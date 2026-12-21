@@ -107,3 +107,13 @@ highlight to compare real tuning effects and select the card to take it.
 Block mode removes the selected card from the current offer and later offers
 this run without replacing it in the current offer. The test deck retains its
 existing draw odds and the camera and race dynamics are unchanged.
+
+The default race display frames both analog dials inside the unbadged wheel.
+Switch to the compact dash in Réglages → Affichage en course. The preference
+is independent of the save and does not affect race physics or timing.
+
+The optional auxiliary gauge uses a fitted-instrument bitmask from the
+simulation (`de_f_instrument_mask`) and a numeric channel
+(`de_f_instrument(channel)`): boost in psi (0), fuel as percent (1), or
+coolant in °C (2). The stock fixtures expose none of these channels and draw
+no placeholder gauge.

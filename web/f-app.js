@@ -497,6 +497,37 @@ function garage(free) {
     if (i >= 3 && status(43) && !status(1)) make(actions,'Aux puits',15,i,!stock);
   });
 }
+// A presentation preference, independent of save and race simulation.
+const cockpitPrefKey='drag-engine/cockpit-v1';
+const cockpitLayouts=new Set(['civic','compact']);
+function setCockpit(layout,persist=false){
+  const chosen=cockpitLayouts.has(layout)?layout:'civic';
+  document.body.dataset.cockpit=chosen;
+  $('cockpit-layout').value=chosen;
+  if(persist)try{localStorage.setItem(cockpitPrefKey,chosen);}catch{}
+}
+let savedCockpit;
+try{savedCockpit=localStorage.getItem(cockpitPrefKey);}catch{}
+setCockpit(savedCockpit);
+$('cockpit-layout').onchange=e=>setCockpit(e.target.value,true);
+
+// Optional fitted channels: the simulation must explicitly advertise a sensor
+// (bit 0 boost, bit 1 fuel, bit 2 coolant) and supply a finite live value.
+const optionalInstruments=[
+  {channel:0,label:'Boost',unit:'psi',min:0,max:25},
+  {channel:1,label:'Carburant',unit:'%',min:0,max:100},
+  {channel:2,label:'Liquide de refroid.',unit:'°C',min:40,max:140},
+];
+function updateAuxInstrument(mask,read){
+  const option=optionalInstruments.find(o=>mask&(1<<o.channel));
+  const value=option?read(option.channel):NaN;
+  const hidden=!Number.isFinite(value);
+  if($('aux-gauge').hidden!==hidden)$('aux-gauge').hidden=hidden;
+  if(!Number.isFinite(value))return;
+  const pos=Math.max(0,Math.min(1,(value-option.min)/(option.max-option.min)));
+  $('aux-needle').setAttribute('transform','rotate('+(-90+180*pos).toFixed(1)+' 44 36)');
+  setText('aux-name',option.label);setText('aux-value',number(value,option.channel===0?1:0)+' '+option.unit);
+}
 const stripEnd=402.336;
 let stripWidth=320;
 const stripResize=new ResizeObserver(entries=>{
@@ -505,7 +536,7 @@ const stripResize=new ResizeObserver(entries=>{
 });
 stripResize.observe($('lanes'));
 function drawTrack(player,rival,signal,ambers,phase,rollout){
-  const ppm=Math.max(23,Math.min(70,stripWidth*.068));
+  const ppm=Math.max(23,Math.min(102,stripWidth*.084));
   const lane=$('lanes'), camera=player+rollout;
   lane.style.setProperty('--road-scroll', (-camera*ppm)+'px');
   lane.style.setProperty('--stands-scroll',(-camera*ppm*.37)+'px');
@@ -525,6 +556,7 @@ function drawTrack(player,rival,signal,ambers,phase,rollout){
   $('progress-rival').style.left=percent(rival);
   setText('distance-label','VOUS '+number(player)+' m · RIVAL '+number(rival)+' m');
 }
+let lastDialRedline;
 function render() {
   screen();
   const phase = frame(0), racing = phase === 2, go = Boolean(frame(1)), active = Boolean(status(1));
@@ -543,10 +575,17 @@ function render() {
   raceScreen.dataset.shiftLocked=String(!active||(phase===1&&Boolean(assists&1))||(phase===2&&Boolean(assists&2)));
   const setNeedle=(id,value,max)=>$(id).setAttribute('transform','rotate('+(-128+256*Math.min(1,Math.max(0,value/max))).toFixed(1)+' 80 77)');
   setNeedle('needle-speed',speed,240);
-  setNeedle('needle-rpm',rpm,7000);
   const redline=status(58)||6900;
-  setNeedle('rpm-limit-marker',redline,7000);
-  setText('redline-value',number(redline));
+  const rpmScale=7000;
+  setNeedle('needle-rpm',rpm,rpmScale);
+  if(redline!==lastDialRedline){
+    lastDialRedline=redline;
+    setNeedle('rpm-limit-marker',redline,rpmScale);
+    const redStart=Math.max(0,(redline-380)/rpmScale), start=(-128+256*redStart)*Math.PI/180;
+    $('rpm-red-arc').setAttribute('d','M '+(80+65*Math.sin(start)).toFixed(2)+' '+(77-65*Math.cos(start)).toFixed(2)+' A 65 65 0 0 1 131.2 117.0');
+    setText('redline-value',number(redline));
+  }
+  updateAuxInstrument(x.de_f_instrument_mask?.()??0,channel=>x.de_f_instrument?.(channel));
   setText('speed',number(speed));
   setText('rpm',number(rpm));
   setText('gear',frame(9)||'N');
