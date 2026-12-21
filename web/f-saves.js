@@ -39,12 +39,14 @@
     let total=0;
     for(const e of s.events){
       if(!Array.isArray(e))return false;
-      if(e[0]==='a'&&e.length===3&&uint(e[1],16)&&uint(e[2],65535))continue;
+      if(e[0]==='m'&&e.length===2&&e[1]===2)continue;
+      if(e[0]==='a'&&e.length===3&&uint(e[1],17)&&uint(e[2],65535))continue;
       if(e[0]!=='t'||e.length!==4||!uint(e[1],12000)||e[1]<1||!uint(e[2],2)||!uint(e[3],100))return false;
       total+=e[1];if(total>1000000)return false;
     }
-    if(!x.de_f_configure(s.seed,s.difficulty,s.assists))return false;
+    if(!x.de_f_configure(s.seed,s.difficulty,s.assists)||!x.de_f_launch_model(1))return false;
     for(const e of s.events){
+      if(e[0]==='m'){if(!x.de_f_launch_model(e[1]))return false;continue;}
       if(e[0]==='a'){if(!x.de_f_action(e[1],e[2]))return false;continue;}
       for(let i=0;i<e[1];i++){
         if(!x.de_f_status(1,0))return false;

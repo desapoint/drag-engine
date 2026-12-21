@@ -28,7 +28,20 @@ const {chromium}=require('playwright');
     await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
     await page.waitForFunction(()=>document.getElementById('load').textContent==='Prototype prêt.');
     const btn = sel=>page.locator(sel);
-    const view=async k=>btn(k==='setup'?'.setup-link':'.primary [data-view="'+k+'"]').click();
+    const activeView=()=>page.locator('body').getAttribute('data-ui');
+    async function view(k){
+      let current=await activeView();
+      if(current===k)return;
+      if(current==='race'){if(await btn('#stage-dialog').isVisible())await page.keyboard.press('Escape');else await btn('#race-back').click();current=await activeView();if(current===k)return;}
+      if(current==='map'){await btn('#map-back').click();if(k==='hub')return;}
+      await btn(k==='setup'?'.setup-link':'.primary [data-view="'+k+'"]').click();
+    }
+    async function fullWindow(screen){
+      assert(await page.evaluate(name=>{
+        const el=document.querySelector('[data-screen="'+name+'"]');
+        return el.getBoundingClientRect().x===0&&Math.abs(el.clientWidth-innerWidth)<2&&el.getBoundingClientRect().height>=innerHeight-1;
+      },screen),screen+' should fill the window');
+    }
     async function fit(width,height){
       await page.setViewportSize({width,height});
       for(const v of ['map','champ','garage','market','setup']){
@@ -45,16 +58,26 @@ const {chromium}=require('playwright');
     for(const [width,height] of [[320,640],[390,844]]){
       await page.setViewportSize({width,height});
       assert(await btn('[data-screen=title]').isVisible());
+      await fullWindow('title');
       assert(await btn('.primary').isHidden());
       assert(await page.evaluate(()=>document.querySelector('#open-slots').getBoundingClientRect().bottom<=innerHeight && document.documentElement.scrollWidth<=innerWidth));
     }
     await page.screenshot({path:'../drag-title-390.png'});
+    await page.setViewportSize({width:1600,height:900});
+    await fullWindow('title');
+    await page.screenshot({path:'../Drag-Engine-Title-Fullscreen.png'});
     assert.equal(await page.evaluate(()=>window.audioProbe.contexts),0);
+    await btn('#open-create').click();
+    await btn('[data-screen=create] button[data-view=title]').click();
+    await page.setViewportSize({width:390,height:844});
     await btn('#open-create').click();
     await btn('#save-name').fill('Atelier test');
     if(!await btn('#create-seed').isVisible()) await btn('#create-save summary').click();await btn('#create-seed').fill('123');
     await btn('#create-start').click();
     assert(await btn('[data-screen=map]').isVisible());
+    await fullWindow('map');
+    assert(await btn('#primary-nav').isHidden());
+    assert(await btn('#map-back').isVisible());
     assert.equal(await btn('#route-tree [data-kind=start]').count(),1);
     assert.equal(await btn('#route-tree [data-kind=rival]').count(),1);
     assert.equal(await btn('#route-tree [data-race-id]').count(),1);
@@ -92,22 +115,32 @@ const {chromium}=require('playwright');
     assert.notEqual(await btn('#civic-preview canvas').evaluate(c=>c.toDataURL()),oldPaint);
     await page.locator('.body-paint summary').click();
     await page.screenshot({path:'../drag-garage-390.png'});
+    const raceActive=()=>btn('[data-screen=race]').getAttribute('data-active');
+    const readRpm=async()=>Number((await btn('#rpm').innerText()).replace(/\D/g,''));
     async function pass(){
       await btn('#shift').click();
+      await page.keyboard.down('w');
       await page.evaluate(()=>{
         const $=id=>document.getElementById(id);
-        $('throttle').value='100';
+        const race=document.querySelector('[data-screen=race]');
+        const pressE=()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'e',code:'KeyE'}));
         let launched=false;
-        for(let i=0;i<5000&&!$('shift').disabled;i++){
-          if(!launched&&$('lights').dataset.phase==='go'){ $('shift').click(); launched=true; }
-          if(launched&&$('shift').classList.contains('ideal')&&Number($('gear').textContent)<5) $('shift').click();
+        for(let i=0;i<5000&&race.dataset.active==='true';i++){
+          if(!launched&&$('lights').dataset.phase==='go'){pressE(); launched=true;}
+          if(launched&&Number($('rpm').textContent.replace(/\D/g,''))>=5500&&Number($('gear').textContent)<5)pressE();
           window.testAdvance(1);
         }
       });
-      assert(await btn('#shift').isDisabled());
+      await page.keyboard.up('w');
+      assert.equal(await raceActive(),'false');
     }
     await view('map');await btn('[data-race-id="1"]').click();
     assert(await btn('[data-screen=race]').isVisible());
+    await fullWindow('race');
+    assert(await btn('.driver-dash #rpm').isVisible());
+    assert.equal(await btn('#race-back').getAttribute('aria-label'),'Retour');
+    assert(await btn('#stage-dialog').isVisible());
+    assert.equal(await btn('#gas,#throttle').count(),0);
     assert(await btn('.primary').isHidden());
     await view('setup');
     assert(await btn('#return-race').isVisible());
@@ -136,30 +169,39 @@ const {chromium}=require('playwright');
     });
     assert(framing.close&&framing.overlap&&framing.treeBetween&&framing.banks&&framing.redNearOnly&&framing.noise,JSON.stringify(framing));
     assert(await page.evaluate(()=>document.querySelector('.race-progress').getBoundingClientRect().width >= document.getElementById('lanes').getBoundingClientRect().width));
+    assert(await btn('#stage-dialog').isVisible());
+    await page.setViewportSize({width:1280,height:800});
+    await page.screenshot({path:'../Drag-Engine-Start-Prompt.png'});
+    await page.setViewportSize({width:390,height:844});
+    await btn('#shift').click();
+    await page.evaluate(()=>window.testAdvance(3));
+    assert(!(await btn('#stage-dialog').isVisible()));
+    assert.equal(await btn('#start-tree').getAttribute('data-staged'),'true');
+    await page.keyboard.press('4');await page.evaluate(()=>window.testAdvance(130));
+    const partialRpm=await readRpm();
+    assert(partialRpm>2000&&partialRpm<6500);
     await page.keyboard.down('w');
     await page.keyboard.down('ArrowUp');
     await page.keyboard.up('w');
-    await page.evaluate(()=>window.testAdvance(1));
-    assert.match(await btn('#throttle-value').innerText(), /100 %/);
+    await page.evaluate(()=>window.testAdvance(155));
+    assert.equal(await readRpm(),6900);
+    assert.equal(await btn('#gear').innerText(),'N');
+    assert.match(await btn('#distance-label').innerText(),/VOUS 0 m/);
     await page.keyboard.up('ArrowUp');
-    await page.evaluate(()=>window.testAdvance(1));
-    assert.match(await btn('#throttle-value').innerText(), /0 %/);
-    await page.keyboard.down('w');
-    await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.testAdvance(1);});
-    assert.match(await btn('#throttle-value').innerText(), /0 %/);
-    await page.keyboard.up('w');
-    await page.keyboard.press('e');
+    await page.keyboard.press('0');
     await page.evaluate(()=>window.testAdvance(3));
-    assert.equal(await btn('#start-tree').getAttribute('data-staged'),'true');
-    await page.evaluate(()=>{
-      for(let i=0;i<400&&document.getElementById('start-tree').dataset.amber!=='1';i++)window.testAdvance(1);
-    });
+    assert((await readRpm())<6900);
+    assert.notEqual(await btn('#needle-rpm').getAttribute('transform'),'rotate(-128 80 77)');
+    assert.equal(await btn('#shift-lights').getAttribute('data-layout'),'none');
     await page.setViewportSize({width:1280,height:800});
     await page.waitForFunction(()=>{
       window.testAdvance(1);
       return document.getElementById('player').getBoundingClientRect().width>190;
     },undefined,{polling:20});
     await btn('#lanes').screenshot({path:'../drag-side-by-side-1280.png'});
+    await fullWindow('race');
+    assert(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1));
+    await page.screenshot({path:'../Drag-Engine-Race-Fullscreen.png'});
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(()=>{
       window.testAdvance(1);
@@ -168,21 +210,21 @@ const {chromium}=require('playwright');
     await btn('#lanes').screenshot({path:'../drag-side-by-side-390.png'});
     await page.keyboard.down('w');
     const observed=await page.evaluate(()=>{
-      const $=id=>document.getElementById(id), signals=new Set();
+      const $=id=>document.getElementById(id), signals=new Set(), race=document.querySelector('[data-screen=race]');
       let launched=false;
       const pressE=()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'e',code:'KeyE'}));
-      for(let i=0;i<5000&&!$('shift').disabled;i++){
+      for(let i=0;i<5000&&race.dataset.active==='true';i++){
         const amber=$('start-tree').dataset.amber;
         if(amber!=='0')signals.add(amber);
         if(!launched&&$('start-tree').dataset.signal==='green'){pressE();launched=true;}
-        if(launched&&$('shift').classList.contains('ideal')&&Number($('gear').textContent)<5)pressE();
+        if(launched&&Number($('rpm').textContent.replace(/\D/g,''))>=5500&&Number($('gear').textContent)<5)pressE();
         window.testAdvance(1);
       }
       return [...signals];
     });
     await page.keyboard.up('w');
-    assert.deepEqual(observed,['1','2','3']);
-    assert(await btn('#shift').isDisabled());
+    assert(observed.includes('3'));
+    assert.equal(await raceActive(),'false');
     assert.match(await btn('#distance-label').textContent(),/VOUS 402 m/);
     assert.equal(await btn('#player').evaluate(e=>e.getBoundingClientRect().x+e.getBoundingClientRect().width/2),framing.center);
     assert.match(await btn('#budget').innerText(), /42 crédits/);
@@ -196,6 +238,11 @@ const {chromium}=require('playwright');
         document.querySelector('[data-kind=rival]').getBoundingClientRect().right<=innerWidth;
     }));
     await btn('#route-tree').screenshot({path:'../drag-route-map-landscape.png'});
+    await fullWindow('map');
+    const node=btn('#route-tree [data-race-id="2"]');
+    await node.hover();
+    assert.equal(await node.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+    await page.screenshot({path:'../Drag-Engine-Map-Fullscreen.png'});
     await page.setViewportSize({width:390,height:844});
     await btn('[data-race-id="3"]').click();await pass();
     await view('map'); assert.equal(await page.getByRole('button',{name:/Prendre carte/}).count(),3);
@@ -247,6 +294,7 @@ const {chromium}=require('playwright');
     assert.match(await btn('#result').innerText(),/Championnat E validé/);
     await view('champ');assert.match(await btn('#rank-log').innerText(),/Championnats validés : E$/);
     const finished=await btn('#rank-log').textContent(), firstBudget=await btn('#budget').textContent();
+    if(await activeView()==='map')await btn('#map-back').click();
     await btn('#open-menu').click();
     await btn('#open-create').click();
     await btn('#save-name').fill('Expert assisté');
@@ -258,8 +306,15 @@ const {chromium}=require('playwright');
     await view('map');await btn('[data-race-id="1"]').click();
     await btn('#shift').click();await page.evaluate(()=>window.testAdvance(30));
     const stoppedAt=await btn('#rpm').textContent();
-    await btn('#open-menu').click();await page.evaluate(()=>window.testAdvance(500));
-    await btn('#resume-session').click();assert.equal(await btn('#rpm').textContent(),stoppedAt);
+    await btn('#race-back').click();assert(await btn('#map-resume-race').isVisible());
+    await page.evaluate(()=>window.testAdvance(500));
+    await btn('#map-resume-race').click();assert.equal(await btn('#rpm').textContent(),stoppedAt);
+    await page.keyboard.press('Escape');assert(await btn('[data-screen=map]').isVisible());
+    await btn('#map-back').click();await btn('#open-menu').click();
+    await page.evaluate(()=>window.testAdvance(500));
+    await btn('#resume-session').click();
+    await view('map');await btn('#map-resume-race').click();
+    assert.equal(await btn('#rpm').textContent(),stoppedAt);
     await page.reload();await page.waitForFunction(()=>!document.getElementById('open-slots').disabled);
     assert(await btn('[data-screen=title]').isVisible());
     await btn('#open-slots').click();
@@ -271,14 +326,17 @@ const {chromium}=require('playwright');
     assert.equal(await btn('#audio-master').inputValue(),'65');
     assert.equal(await btn('#audio-engine').inputValue(),'40');
     assert(await btn('#audio-enabled').isChecked());
+    if(await activeView()==='map')await btn('#map-back').click();
     await btn('#open-menu').click();await btn('#open-slots').click();
     await page.getByRole('button',{name:/Expert assisté/}).click();
     assert(await btn('[data-screen=race]').isVisible());
-    assert.equal(await btn('#shift').textContent(),'Mettre en scène');
+    assert.equal(await btn('#shift').textContent(),'Engager / Lancer');
     assert.match(await btn('#budget').textContent(),/24 crédits/);
     await btn('#shift').click();await page.evaluate(()=>window.testAdvance(10));
-    assert.match(await btn('#shift').textContent(),/Départ assisté/);
-    assert(await btn('#shift').isDisabled());
+    assert.equal(await btn('[data-screen=race]').getAttribute('data-shift-locked'),'true');
+    assert(!(await btn('#stage-dialog').isVisible()));
+    if(await activeView()==='race')await btn('#race-back').click();
+    if(await activeView()==='map')await btn('#map-back').click();
     await btn('#open-menu').click();await btn('#open-create').click();
     await btn('#save-name').fill('Test du faux départ');await btn('#create-start').click();
     await btn('[data-race-id="1"]').click();
@@ -295,6 +353,33 @@ const {chromium}=require('playwright');
     assert(await btn('[data-screen=map]').isVisible());
     assert(await btn('[data-race-id="1"]').isEnabled());
     assert(await btn('[data-screen=race]').isHidden());
+    await view('garage');
+    assert(!(await btn('#two-step-enabled').isChecked()));
+    await btn('#two-step-enabled').check();
+    await btn('#two-step-rpm').evaluate(e=>{e.value='4200';e.dispatchEvent(new Event('change',{bubbles:true}));});
+    assert.equal(await btn('#two-step-rpm').inputValue(),'4200');
+    await view('map');await btn('[data-race-id="1"]').click();
+    await page.evaluate(()=>{
+      let rt=0,keys=[];
+      window.setPad=(pedal,pressed)=>{rt=pedal;keys=pressed;};
+      Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{
+        connected:true,mapping:'standard',buttons:Array.from({length:17},(_,i)=>({
+          pressed:keys.includes(i),value:i===7?rt:keys.includes(i)?1:0
+        }))
+      }]});
+      window.setPad(0,[0]);window.testAdvance(5);
+      window.setPad(1,[]);window.testAdvance(255);
+    });
+    assert(!(await btn('#stage-dialog').isVisible()));
+    assert((await readRpm())>=4080&&(await readRpm())<=4330);
+    assert(await btn('#launch-limit-hud').isVisible());
+    assert.equal(await btn('#start-tree').getAttribute('data-staged'),'true');
+    await page.evaluate(()=>{
+      for(let i=0;i<300&&document.getElementById('start-tree').dataset.signal!=='green';i++)window.testAdvance(1);
+      window.setPad(1,[5]);window.testAdvance(2);
+    });
+    assert.equal(await btn('#gear').innerText(),'1');
+    await page.evaluate(()=>window.setPad(0,[]));
     assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
     console.log('Offline Chromium F: chase camera, full-width progression, start tree, race controls, draft, delivery, install, F→E transition, direct E, car swap, two save slots after reload, and title pause verified at 390px.');

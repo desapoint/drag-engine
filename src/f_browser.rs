@@ -25,6 +25,7 @@ struct Session {
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
     tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32,
+    revised_launch:bool, two_step:[u32;2],
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
     State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5 } }
@@ -52,7 +53,7 @@ impl Session {
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
-            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,
+            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,revised_launch:true,two_step:[0;2],
         };
         s.rate(); s
     }
@@ -97,6 +98,7 @@ impl Session {
         let i=match a {Active::Tree(id)=>u32::from(id),Active::Heat(other)=>32+other as u32};
         let stage_seed=self.seed ^ i.wrapping_mul(6107);
         self.race=Race::new(stage_seed,tuning,et,1.);
+        self.race.configure_launch(self.revised_launch,self.two_step[usize::from(self.modified)]);
         self.race.set_rival_reaction([0.22,0.13,0.075][self.difficulty as usize]);
         self.green_wait=0;
         self.launch_delay=15+stage_seed.rotate_left(15)%10;
@@ -122,6 +124,9 @@ impl Session {
         let free=self.run.state()==State::Free;
         let ready=self.garage.can_start_pass();
         match op {
+            17 if free && (arg==0 || (1_500..=self.build().redline as u32-100).contains(&arg))=>{
+                self.two_step[usize::from(self.modified)]=arg;true
+            },
             1 if free && ready && (1..=u32::from(u16::MAX)).contains(&arg) => {
                 if self.run.begin_tree_pass(arg as u16,self.reputation).is_err() {return false;}
                 let local=if arg>=100 {match arg%10 {1|2=>4.,3=>6.,_=>7.}} else {(arg%10) as f32};
@@ -270,6 +275,7 @@ impl Session {
             52=>self.difficulty,53=>self.assists,
             54=>self.run.completed_node(j).map_or(0,u32::from),55=>self.run.rival_won().into(),
             56=>self.run.linked(j/9,(j%9)/3,j%3).into(),
+            57=>self.two_step[usize::from(self.modified)],58=>self.build().redline as u32,
             _=>0,
         }
     }
@@ -280,6 +286,16 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
     if difficulty>2 || assists>3 {return 0;}
     HOST.with(|h| *h.borrow_mut()=Session::configured(seed,difficulty,assists));1
 }
+#[no_mangle] pub extern "C" fn de_f_launch_model(version:u32)->u32 {
+    if !matches!(version,1|2) {return 0;}
+    HOST.with(|h| {
+        let mut h=h.borrow_mut();
+        h.revised_launch=version==2;
+        let target=h.two_step[usize::from(h.modified)];
+        h.race.configure_launch(version==2,target);
+    });
+    1
+}
 #[no_mangle] pub extern "C" fn de_f_status(k:u32,i:u32)->u32 {HOST.with(|h|h.borrow().status(k,i))}
 #[no_mangle] pub extern "C" fn de_f_action(k:u32,i:u32)->u32 {HOST.with(|h|h.borrow_mut().action(k,i).into())}
 #[no_mangle] pub extern "C" fn de_f_tick(k:u32,p:f32) {HOST.with(|h|h.borrow_mut().step(k,p));}
@@ -287,6 +303,6 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
     HOST.with(|h|{let h=h.borrow(); let f:Frame=h.race.frame();match k {
         0=>f.phase as u32 as f32,1=>u32::from(f.green) as f32,2=>f.rpm,3=>f.load,4=>f.speed,
         5=>f.distance,6=>f.rival_distance,7=>f.elapsed,9=>f.gear as f32,10=>u32::from(f.engine_on) as f32,
-        11=>f.shift_low,12=>f.shift_high,13=>f.result.map_or(0.,|s|s.foul as f32),14=>f.result.map_or(0.,|s|s.rival_et),15=>h.race.start_ambers() as f32,_=>0.
+        11=>f.shift_low,12=>f.shift_high,13=>f.result.map_or(0.,|s|s.foul as f32),14=>f.result.map_or(0.,|s|s.rival_et),15=>h.race.start_ambers() as f32,16=>h.race.rollout_metres(),_=>0.
     }})
 }

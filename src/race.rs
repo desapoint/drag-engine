@@ -3,6 +3,7 @@
 pub const TICK_HZ: u32 = 120;
 pub const QUARTER_MILE: f32 = 402.336;
 const DT: f32 = 1.0 / TICK_HZ as f32;
+const STAGING_BEAM_M: f32 = 0.25;
 const CAPS: [f32; 7] = [0., 15., 24., 35., 47., 62., 79.];
 const PULL: [f32; 7] = [0., 10.5, 9.9, 9.3, 8.4, 7.1, 5.9];
 
@@ -80,6 +81,11 @@ pub struct Race {
     launch_tick: u32,
     rollout: f32,
     throttle: f32,
+    revised_launch: bool,
+    engine_rpm: f32,
+    launch_rpm: f32,
+    two_step_rpm: f32,
+    limiter_cut: bool,
     reaction: f32,
     launch: f32,
     gear: usize,
@@ -112,9 +118,61 @@ impl Race {
         Self { car, rival_et: finite(rival_et, 15., 4., 60.), rival_reaction: 0.13,
             grip: finite(grip, 1., 0.4, 1.4), tick: 0, phase: Phase::Ready,
             stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1.,
+            revised_launch:false, engine_rpm:car.redline.mul_add(0.12,0.).clamp(600.,900.), launch_rpm:0.,
+            two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
             cut: 0, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
             shift_grade: 0, result: None }
+    }
+
+    /// The browser selects the new control physics. Old input logs can still
+    /// replay against the original staging and rollout model.
+    pub fn configure_launch(&mut self, revised: bool, target: u32) {
+        if self.phase != Phase::Ready || self.gear != 0 { return; }
+        self.revised_launch=revised;
+        self.two_step_rpm=(target as f32).min(self.car.redline);
+    }
+
+    pub fn rollout_metres(&self) -> f32 {
+        if self.revised_launch { self.rollout.min(STAGING_BEAM_M) } else { 0. }
+    }
+
+    fn idle_rpm(&self)->f32 { (self.car.redline*0.12).clamp(600.,900.) }
+
+    fn neutral_step(&mut self) {
+        let idle=self.idle_rpm();
+        let cap=self.car.redline;
+        let u=((self.engine_rpm-idle)/(cap-idle)).clamp(0.,1.);
+        if self.two_step_rpm>0. {
+            if self.engine_rpm>=self.two_step_rpm {self.limiter_cut=true;}
+            if self.engine_rpm<self.two_step_rpm-85. {self.limiter_cut=false;}
+        }
+        let combustion=if self.limiter_cut {0.} else {self.throttle*(11_500.-2_300.*u)};
+        let drag=340.+4_300.*u+1_100.*u*u;
+        self.engine_rpm=(self.engine_rpm+(combustion-drag)*DT).clamp(idle,cap);
+    }
+
+    fn couple_launch_rpm(&mut self) {
+        if self.gear!=1 {return;}
+        let coupled=self.driveline_rpm().max(self.idle_rpm());
+        let clutch_slip=(1.-self.speed/7.5).clamp(0.,1.);
+        let target=coupled+(self.launch_rpm-coupled).max(0.)*clutch_slip*self.throttle;
+        self.engine_rpm+=(target-self.engine_rpm)*0.085;
+    }
+
+    fn leave_beam(&mut self,since:u32,release_model:bool) {
+        if since<self.green_after {self.foul(1);return;}
+        self.phase=Phase::Racing;
+        self.launch_tick=self.tick;
+        let rt=since-self.green_after;
+        self.reaction=rt as f32*DT;
+        if !release_model {
+            self.launch=(if rt<=30 {1.} else if rt<=68 {0.78} else {0.51})+self.car.launch;
+        } else {
+            self.distance=(self.rollout-STAGING_BEAM_M).max(0.);
+        }
+        self.gear=1;
+        self.event=3;
     }
 
     pub fn set_rival_reaction(&mut self, seconds: f32) { self.rival_reaction=finite(seconds,0.13,0.01,1.); }
@@ -137,14 +195,24 @@ impl Race {
         self.staged_ticks().saturating_sub(self.green_after) as f32 * DT
     }
 
+    fn driveline_rpm(&self)->f32 {
+        if self.gear==0 {return 0.;}
+        self.car.redline*(0.28+0.72*self.speed/(CAPS[self.gear]*self.car.spread)).clamp(0.,1.)
+    }
+
     fn rpm(&self) -> f32 {
+        if self.revised_launch {
+            return match (self.phase,self.gear) {
+                (Phase::Ready|Phase::Staged,_) | (Phase::Racing,1)=>self.engine_rpm,
+                _=>self.driveline_rpm(),
+            };
+        }
         if self.phase == Phase::Staged {
             let elapsed = self.staged_ticks() as f32 * DT;
             return if elapsed < 0.22 { 100. + 700. * (elapsed / 0.22) }
             else { 850. + (self.car.redline * 0.19 - 850.) * ((elapsed - 0.22) / 0.3).clamp(0., 1.) };
         }
-        if self.gear == 0 { return 0.; }
-        self.car.redline * (0.28 + 0.72 * self.speed / (CAPS[self.gear] * self.car.spread)).clamp(0., 1.)
+        self.driveline_rpm()
     }
 
     fn band(&self) -> (f32, f32) {
@@ -171,6 +239,10 @@ impl Race {
         self.event = 0;
         if self.phase == Phase::Finished { return self.frame(); }
         self.tick = self.tick.saturating_add(1);
+        let release_model=self.revised_launch&&throttle.is_some();
+        if release_model&&self.gear==0&&matches!(self.phase,Phase::Ready|Phase::Staged) {
+            self.neutral_step();
+        }
         match self.phase {
             Phase::Ready => if action == Action::Stage {
                 self.stage_tick = self.tick;
@@ -178,28 +250,35 @@ impl Race {
                 self.event = 1;
             },
             Phase::Staged => {
-                let since = self.staged_ticks();
-                if since == self.green_after { self.event = 2; }
-                if since > self.green_after + 276 { self.foul(2); }
-                else {
-                    let crossed = if let Some(pedal) = throttle {
-                        if action == Action::Launch { self.gear = 1; }
-                        if self.gear == 1 { self.rollout += 0.55 * pedal * DT; }
-                        self.rollout >= 0.25
-                    } else { action == Action::Launch };
-                    if crossed {
-                        if since < self.green_after { self.foul(1); }
-                        else {
-                            self.phase = Phase::Racing;
-                            self.launch_tick = self.tick;
-                            let rt = since - self.green_after;
-                            self.reaction = rt as f32 * DT;
-                            self.launch = (if rt <= 30 { 1. } else if rt <= 68 { 0.78 } else { 0.51 })
-                                + self.car.launch;
-                            self.gear = 1;
-                            self.event = 3;
-                        }
+                let since=self.staged_ticks();
+                if since==self.green_after {self.event=2;}
+                if since>self.green_after+276 {self.foul(2);}
+                else if release_model {
+                    if action==Action::Launch&&self.gear==0 {
+                        self.gear=1;
+                        self.launch_rpm=self.engine_rpm;
+                        let u=((self.launch_rpm-self.idle_rpm())/(self.car.redline-self.idle_rpm())).clamp(0.,1.);
+                        let hit=0.84+0.46*u+self.car.launch;
+                        let traction=(self.grip+self.car.grip).clamp(0.2,1.68);
+                        // Excess hit spins away some of its advantage rather than
+                        // behaving like an unconditional launch boost.
+                        let surplus=(hit-(0.92+0.29*traction)).max(0.);
+                        self.launch=(hit-0.75*surplus).max(0.4);
+                        self.limiter_cut=false;
                     }
+                    if self.gear==1 {
+                        self.advance_car();
+                        self.rollout+=self.speed*DT;
+                        self.couple_launch_rpm();
+                        if self.rollout>=STAGING_BEAM_M { self.leave_beam(since,true); }
+                    }
+                } else {
+                    let crossed=if let Some(pedal)=throttle {
+                        if action==Action::Launch {self.gear=1;}
+                        if self.gear==1 {self.rollout+=0.55*pedal*DT;}
+                        self.rollout>=STAGING_BEAM_M
+                    } else {action==Action::Launch};
+                    if crossed {self.leave_beam(since,false);}
                 }
             },
             Phase::Racing => {
@@ -220,13 +299,14 @@ impl Race {
                     self.event = 4;
                 }
                 self.integrate();
+                if release_model {self.couple_launch_rpm();}
             },
             Phase::Finished => {}
         }
         self.frame()
     }
 
-    fn integrate(&mut self) {
+    fn advance_car(&mut self) {
         let limit = CAPS[self.gear] * self.car.spread;
         let ratio = self.speed / limit;
         let torque = if ratio < 0.51 { 0.78 + ratio * 0.35 } else if ratio > 0.91 { 0.77 } else { 1. };
@@ -240,6 +320,10 @@ impl Race {
         } else { 0. };
         self.speed = (self.speed + (pull * grip * launch * torque * load * self.throttle - 0.27 - self.speed * 0.011) * DT)
             .clamp(0., limit);
+    }
+
+    fn integrate(&mut self) {
+        self.advance_car();
         let step_distance = self.speed * DT;
         if self.distance + step_distance >= QUARTER_MILE {
             let partial = (QUARTER_MILE - self.distance) / step_distance;
@@ -263,14 +347,18 @@ impl Race {
         Frame { tick: self.tick, phase,
             green: phase != Phase::Ready && self.staged_ticks() >= self.green_after
                 && self.result.map_or(true, |r| r.foul == 0),
-            rpm: self.rpm(), load: match phase { Phase::Staged => 0.19,
+            rpm: self.rpm(), load: match phase {
+                Phase::Ready|Phase::Staged if self.revised_launch&&self.gear==0 =>
+                    if self.limiter_cut {0.05} else {0.12+0.78*self.throttle},
+                Phase::Staged if self.revised_launch => self.throttle,
+                Phase::Staged => 0.19,
                 Phase::Racing if self.cut > 0 => 0.12,
                 Phase::Racing if self.penalty > 0 => 0.71,
                 Phase::Racing => self.throttle, _ => 0. },
             speed: self.speed, distance: self.distance, rival_distance: QUARTER_MILE * p * p.sqrt(),
             shift_low, shift_high, elapsed, reaction: self.reaction, slip: self.slip,
             gear: self.gear as u32, result: self.result,
-            engine_on: matches!(phase, Phase::Staged | Phase::Racing),
+            engine_on: matches!(phase, Phase::Staged | Phase::Racing) || self.revised_launch&&phase==Phase::Ready,
             event: self.event, shift_grade: self.shift_grade }
     }
 }
@@ -332,6 +420,52 @@ mod tests {
         assert_eq!(f.distance, 0.);
         assert_eq!(f.rival_distance, 0.);
     }
+    #[test]
+    fn manual_neutral_can_meter_throttle_or_reach_redline_without_moving() {
+        let mut race=Race::new(7,CAR,20.,1.);
+        race.configure_launch(true,0);
+        race.step_controlled(Action::Stage,0.);
+        for _ in 0..150 {race.step_controlled(Action::None,0.38);}
+        let partial=race.frame();
+        assert!((2_000.0..6_000.0).contains(&partial.rpm));
+        for _ in 0..150 {race.step_controlled(Action::None,1.);}
+        assert_eq!(race.frame().rpm,CAR.redline);
+        assert_eq!(race.frame().gear,0);
+        assert_eq!(race.frame().speed,0.);
+        assert_eq!(race.rollout_metres(),0.);
+        for _ in 0..30 {race.step_controlled(Action::None,0.);}
+        assert!(race.frame().rpm < CAR.redline - 500.);
+    }
+
+    #[test]
+    fn two_step_holds_rpm_and_release_moves_before_the_beam() {
+        let mut modern=Race::new(7,CAR,20.,1.);
+        modern.configure_launch(true,4_200);
+        let mut legacy=Race::new(7,CAR,20.,1.);
+        for r in [&mut modern,&mut legacy] {
+            r.step_controlled(Action::Stage,1.);
+            while !r.frame().green {r.step_controlled(Action::None,1.);}
+        }
+        assert!((4_080.0..4_320.0).contains(&modern.frame().rpm));
+        assert_eq!(modern.frame().gear,0);
+        let a=modern.step_controlled(Action::Launch,1.);
+        let b=legacy.step_controlled(Action::Launch,1.);
+        assert_eq!(a.gear,1);
+        assert!(a.speed>0. && modern.rollout_metres()>0.);
+        assert_eq!(b.speed,0.);
+        assert!(!modern.limiter_cut);
+        let ticks_to_beam=|r:&mut Race| {
+            let mut ticks=0;
+            while r.frame().phase==Phase::Staged&&ticks<110 {r.step_controlled(Action::None,1.);ticks+=1;}
+            assert_eq!(r.frame().phase,Phase::Racing);
+            ticks
+        };
+        let modern_ticks=ticks_to_beam(&mut modern);
+        let legacy_ticks=ticks_to_beam(&mut legacy);
+        assert!(modern_ticks<legacy_ticks, "{modern_ticks} must be quicker than {legacy_ticks}");
+        assert!(modern.frame().speed>1.);
+    }
+
     #[test]
     fn early_or_missing_launch_fouls_once() {
         let mut a = Race::new(3, CAR, 15., 1.);

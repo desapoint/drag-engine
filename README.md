@@ -90,4 +90,12 @@ The seven-column map runs left to right, from one start to one optional rival, w
 highlighted. The end-of-run screen explains a loss and can immediately retry
 the same seed in the same save slot. Audio defaults on after the first browser
 interaction; Settings retains the master and engine/exhaust levels locally.
-Use W or Up Arrow for throttle, and E or Space to stage, launch, and shift up.
+Use W or Up Arrow for full throttle, 0–9 for partial throttle, and E or Space to stage, launch, and shift up. Standard gamepads use A for the staging prompt, analog RT for throttle, RB for launch/upshift, and B for Back.
+
+In the F/E game, the live throttle can free-rev the engine in neutral. W and
+Up Arrow use full pedal; number keys or analog RT give partial throttle.
+The optional garage two-step holds a chosen RPM in neutral under sufficient
+throttle, then disengages as soon as first gear is selected. It never launches
+for the driver. The car accelerates before it crosses the beam; that crossing,
+not the gear command, starts the pass or trips a red light. Saved input logs
+without a launch-model marker replay the original dynamics.
