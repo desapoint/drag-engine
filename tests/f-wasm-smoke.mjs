@@ -163,3 +163,32 @@ for(const [fork,allowed,wrong] of [[2,101,102],[3,102,101]]){
   assert.equal(a(1,allowed),1);assert.equal(drive(),1);
 }
 console.log('Seven-column route preserves the old paths and enforces distinct new branches.');
+
+const graph=()=>({widths:Array.from({length:5},(_,i)=>s(49,i)),
+  links:Array.from({length:64},(_,i)=>s(66,i)),
+  nodes:Array.from({length:20},(_,i)=>[s(64,i),s(65,i)])});
+assert.equal(x.de_f_configure_route(6,1,0,3),0,'unknown route models are invalid');
+assert.equal(x.de_f_configure_route(6,1,0,2),1);
+assert.equal(s(67),2);
+const map6=graph();
+assert.deepEqual(map6.widths,[1,4,3,2,1]);
+assert.equal(a(1,1),1);assert.equal(drive(),1);assert.equal(s(2),4);
+const forced=Array.from({length:4},(_,j)=>j).find(j=>map6.links.slice(16+j*4,20+j*4).filter(Boolean).length===1);
+assert(forced!==undefined);
+const forcedId=s(3,forced);
+assert.equal(a(1,forcedId),1);assert.equal(drive(),1);
+if(s(23))assert.equal(a(8,s(24,0)),1);
+assert.equal(s(2),1);
+const other=map6.nodes.slice(8,11).map(([id])=>id).find(id=>id!==s(3,0));
+assert.equal(a(1,other),0,'engine must reject the other race in a multi-node stage');
+assert.deepEqual(graph(),map6,'racing does not regenerate the visible tree');
+assert.equal(x.de_f_configure_route(3,1,0,2),1);
+assert.notDeepEqual(graph(),map6);
+assert.equal(x.de_f_configure_route(6,1,0,2),1);
+assert.deepEqual(graph(),map6);
+assert.equal(a(2,1),1);
+for(let i=0;i<3;i++){assert.equal(a(3),1);drive();}
+assert.equal(s(46),1);assert.equal(a(16),1);assert.equal(s(67),2);assert.equal(s(44),2);
+assert.notDeepEqual(graph(),map6);
+assert.equal(a(1,1),0);
+console.log('Seeded route v2: four choices, forced follow-up, replay stability, and F→E generation verified.');

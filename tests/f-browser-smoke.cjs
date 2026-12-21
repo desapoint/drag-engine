@@ -90,6 +90,16 @@ const {chromium}=require('playwright');
     await page.setViewportSize({width:390,height:844});
     await btn('#open-create').click();
     await btn('#save-name').fill('Atelier test');
+    // Exercise the historical graph, including its old saved race IDs.
+    // Subsequent new slots and restarts below use the current generator.
+    await page.evaluate(()=>{
+      const create=window.dragSaves.create;
+      window.dragSaves.create=(...args)=>{
+        const save=create(...args);
+        if(save.name==='Atelier test'){delete save.routeModel;window.dragSaves.save(save);}
+        return save;
+      };
+    });
     if(!await btn('#create-seed').isVisible()) await btn('#create-save summary').click();await btn('#create-seed').fill('123');
     await btn('#create-start').click();
     assert(await btn('[data-screen=map]').isVisible());
@@ -100,6 +110,7 @@ const {chromium}=require('playwright');
     assert.equal(await btn('#route-tree [data-kind=rival]').count(),1);
     assert.equal(await btn('#route-tree [data-race-id]').count(),1);
     assert.equal(await btn('#route-tree').getAttribute('data-columns'),'7');
+    assert.equal(await btn('#route-tree').getAttribute('data-route-model'),'1');
     assert.equal(await btn('#route-tree > .route-edges > path').count(),20);
     assert(await page.evaluate(()=>document.querySelector('[data-kind=start]').getBoundingClientRect().x <
       document.querySelector('[data-kind=rival]').getBoundingClientRect().x));
@@ -208,7 +219,7 @@ const {chromium}=require('playwright');
       const car=bounds('player'), opponent=bounds('rival'), tree=bounds('start-tree');
       const wheel=document.querySelector('.civic-rim').getBoundingClientRect();
       return car.width/innerWidth>=.36 && car.width/innerWidth<=.43 &&
-        car.bottom-opponent.bottom<car.width*.15 &&
+        car.bottom-opponent.bottom<car.width*.21 && car.bottom-tree.bottom>car.width*.10 &&
         tree.left>car.right && tree.right<innerWidth &&
         wheel.width>=800 && Math.abs(wheel.bottom-innerHeight)<2;
     }),'tight framing keeps the foreground car, tree, and wheel visible');
@@ -372,6 +383,7 @@ const {chromium}=require('playwright');
     await page.locator('[name=difficulty][value="2"]').check();
     await btn('#assist-launch').check();await btn('#assist-shift').check();
     if(!await btn('#create-seed').isVisible()) await btn('#create-save summary').click();await btn('#create-seed').fill('123');await btn('#create-start').click();
+    assert.equal(await btn('#route-tree').getAttribute('data-route-model'),'2');
     await view('setup');assert.match(await btn('#locked-settings').textContent(),/Expert · Aides : départ automatique et vitesses automatiques \(verrouillées\)/);
     assert.equal(await page.locator('[data-screen=setup] [name=difficulty]').count(),0);
     await view('map');await btn('[data-race-id="1"]').click();

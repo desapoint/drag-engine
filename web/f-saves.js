@@ -1,6 +1,7 @@
 /* Offline prototype save slots. Short deterministic input runs let Rust restore
    canonical state without copying physics, market, or bracket rules into JS. */
 (() => {
+  const ROUTE_MODEL=2;
   const prefix='drag-engine/f-e-save-v1/';
   const validId=/^[0-9a-z]+-[0-9a-z]+$/;
   const uint=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
@@ -8,6 +9,7 @@
     return s && s.version===1 && typeof s.id==='string' && validId.test(s.id) &&
       typeof s.name==='string' && s.name.length>0&&s.name.length<=32 &&
       uint(s.seed,4294967295) && uint(s.difficulty,2) && uint(s.assists,3) &&
+      (s.routeModel===undefined||s.routeModel===1||s.routeModel===ROUTE_MODEL) &&
       uint(s.updated,Number.MAX_SAFE_INTEGER) && Array.isArray(s.events) && s.events.length<=40000;
   }
   function list() {
@@ -25,7 +27,7 @@
   function create(name,seed,difficulty,assists) {
     const time=Date.now();
     const id=time.toString(36)+'-'+Math.random().toString(36).slice(2,11);
-    const s={version:1,id,name,seed,difficulty,assists,updated:time,events:[]};
+    const s={version:1,id,name,seed,difficulty,assists,updated:time,routeModel:ROUTE_MODEL,events:[]};
     if(!valid(s))throw Error('Paramètres de sauvegarde invalides.');
     save(s);return s;
   }
@@ -33,6 +35,11 @@
     s.updated=Date.now();
     if(!valid(s))throw Error('La limite de cette sauvegarde a été atteinte.');
     localStorage.setItem(prefix+s.id,JSON.stringify(s));
+  }
+  function start(x,s) {
+    const model=s.routeModel??1;
+    return x.de_f_configure_route?.(s.seed,s.difficulty,s.assists,model) ??
+      (model===1&&x.de_f_configure(s.seed,s.difficulty,s.assists));
   }
   function replay(x,s) {
     if(!valid(s))return false;
@@ -44,7 +51,7 @@
       if(e[0]!=='t'||e.length!==4||!uint(e[1],12000)||e[1]<1||!uint(e[2],2)||!uint(e[3],100))return false;
       total+=e[1];if(total>1000000)return false;
     }
-    if(!x.de_f_configure(s.seed,s.difficulty,s.assists)||!x.de_f_launch_model(1))return false;
+    if(!start(x,s)||!x.de_f_launch_model(1))return false;
     for(const e of s.events){
       if(e[0]==='m'){if(!x.de_f_launch_model(e[1]))return false;continue;}
       if(e[0]==='a'){if(!x.de_f_action(e[1],e[2]))return false;continue;}
@@ -55,5 +62,5 @@
     }
     return true;
   }
-  window.dragSaves={list,create,save,replay};
+  window.dragSaves={list,create,save,start,replay,routeModel:ROUTE_MODEL};
 })();

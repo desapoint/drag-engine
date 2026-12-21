@@ -759,7 +759,7 @@ body:is([data-ui=create],[data-ui=slots]) #front-end #title-car{transform:transl
 .cockpit-settings select{min-width:0;width:100%}
 .cockpit-settings .hint{margin:0}
 [data-screen=race]{background:#0e1720}
-[data-screen=race] #lanes{--anchor:34%;--divider:69%;--far-ground:calc(var(--divider) - var(--car-width)*.071);--near-ground:calc(var(--divider) + var(--car-width)*.064)}
+[data-screen=race] #lanes{--anchor:34%;--divider:69%;--far-ground:calc(var(--divider) - var(--car-width)*.071);--near-ground:calc(var(--divider) + var(--car-width)*.116)}
 body[data-cockpit=civic] [data-screen=race] #telemetry.driver-dash{
   --cockpit-h:clamp(10rem,33svh,19rem);
   --wheel-w:min(calc(var(--cockpit-h)*3.16),97vw);

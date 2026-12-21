@@ -7,7 +7,7 @@ use crate::{
     f_garage::{Component, Garage, Policy},
     f_run::{FRun, State},
     f_market::{Market,CAR_ID,REFRESH_COST},
-    f_tree::{Outcome, RaceNode, RewardKind, TreeSpec},
+    f_tree::{Outcome, RaceNode, RewardKind, TreeSpec, seeded_tree},
     race::{Action, Frame, Phase, Race},
     vehicle_rank::{self,Rank,Rating,Thresholds},
 };
@@ -21,7 +21,7 @@ const FIXTURE: Policy = Policy {
 #[derive(Clone,Copy)]
 enum Active { Tree(u16), Heat(usize) }
 struct Session {
-    seed:u32, difficulty:u32, assists:u32, green_wait:u32, launch_delay:u32, run:FRun, garage:Garage, draft:Draft, race:Race, active:Option<Active>,
+    seed:u32, difficulty:u32, assists:u32, route_model:u32, green_wait:u32, launch_delay:u32, run:FRun, garage:Garage, draft:Draft, race:Race, active:Option<Active>,
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
     tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32,
@@ -47,9 +47,13 @@ fn expanded_tree(base:u16, forks:[RewardKind;2], upper:[RewardKind;2], shortcut_
 impl Session {
     fn new(seed:u32)->Self { Self::configured(seed,1,0) }
     fn configured(seed:u32,difficulty:u32,assists:u32)->Self {
+        Self::configured_route(seed,difficulty,assists,1)
+    }
+    fn configured_route(seed:u32,difficulty:u32,assists:u32,route_model:u32)->Self {
         use RewardKind::{Credits as C,PartCards as P};
+        let tree=if route_model==2 {seeded_tree(seed,0,50)}else{expanded_tree(0,[C,P],[C,P],50)};
         let mut s=Self {
-            seed,difficulty,assists,green_wait:0,launch_delay:0,run:FRun::new(expanded_tree(0,[C,P],[C,P],50)).unwrap(),
+            seed,difficulty,assists,route_model,green_wait:0,launch_delay:0,run:FRun::new(tree).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
@@ -89,7 +93,8 @@ impl Session {
         let base = 20 + (variant%4) as u16 * 10;
         use RewardKind::{Credits as C,PartCards as P};
         let forks=if variant&4==0 { [C,P] } else { [P,C] };
-        self.run=FRun::new(expanded_tree(base,forks,[forks[1],forks[0]],65)).expect("valid E fixture");
+        let tree=if self.route_model==2 {seeded_tree(variant,base,65)}else{expanded_tree(base,forks,[forks[1],forks[0]],65)};
+        self.run=FRun::new(tree).expect("valid E fixture");
         self.tier=2;self.reputation=0;self.standings.clear();
         self.result=0;self.reward=0;
         true
@@ -132,7 +137,9 @@ impl Session {
             },
             1 if free && ready && (1..=u32::from(u16::MAX)).contains(&arg) => {
                 if self.run.begin_tree_pass(arg as u16,self.reputation).is_err() {return false;}
-                let local=if arg>=100 {match arg%10 {1|2=>4.,3=>6.,_=>7.}} else {(arg%10) as f32};
+                let local=if self.route_model==2 && arg!=u32::from(self.run.rival_id()) {
+                    [1.,2.5,4.,5.5,7.][self.run.stages_done().min(4)]
+                }else if arg>=100 {match arg%10 {1|2=>4.,3=>6.,_=>7.}} else {(arg%10) as f32};
                 let et=if self.tier==1 {20.8-local*0.13} else {20.7-local*0.45};
                 self.prepare(Active::Tree(arg as u16),et*self.rival_scale());true
             },
@@ -290,6 +297,10 @@ impl Session {
                     _=>r.and_then(|v|v.current_et_seconds).map_or(0,|v|(v*1000.).round() as u32),
                 }
             },
+            64=>self.run.stage(j/4).get(j%4).map_or(0,|n|n.id.into()),
+            65=>self.run.stage(j/4).get(j%4).map_or(0,|n|prize(n.reward_kind)),
+            66=>self.run.linked(j/16,(j%16)/4,j%4).into(),
+            67=>self.route_model,
             _=>0,
         }
     }
@@ -299,6 +310,10 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 #[no_mangle] pub extern "C" fn de_f_configure(seed:u32,difficulty:u32,assists:u32)->u32 {
     if difficulty>2 || assists>3 {return 0;}
     HOST.with(|h| *h.borrow_mut()=Session::configured(seed,difficulty,assists));1
+}
+#[no_mangle] pub extern "C" fn de_f_configure_route(seed:u32,difficulty:u32,assists:u32,model:u32)->u32 {
+    if difficulty>2 || assists>3 || !matches!(model,1|2) {return 0;}
+    HOST.with(|h| *h.borrow_mut()=Session::configured_route(seed,difficulty,assists,model));1
 }
 #[no_mangle] pub extern "C" fn de_f_launch_model(version:u32)->u32 {
     if !matches!(version,1|2) {return 0;}

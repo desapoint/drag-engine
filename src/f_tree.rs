@@ -22,6 +22,76 @@ pub struct TreeSpec {
     pub shortcut_reputation: u32,
 }
 
+// Route generation is separately versioned from the race simulation. IDs,
+// links, and rewards depend on the seed, not the browser or wall clock.
+pub(crate) fn seeded_tree(seed: u32, base: u16, shortcut_reputation: u32) -> TreeSpec {
+    use RewardKind::{Credits, PartCards};
+    fn draw(state: &mut u32, bound: usize) -> usize {
+        *state = state.wrapping_add(0x9e37_79b9);
+        let mut z = *state;
+        z = (z ^ (z >> 16)).wrapping_mul(0x21f0_aaad);
+        z = (z ^ (z >> 15)).wrapping_mul(0x735a_2d97);
+        ((z ^ (z >> 15)) as usize) % bound
+    }
+    let mut rng = seed ^ u32::from(base).wrapping_mul(0x85eb_ca6b) ^ 0xa2d1_6eb4;
+    let mut widths = [1,1,1,1,1];
+    for w in &mut widths[1..] { *w = 1 + draw(&mut rng,4); }
+    // Keep one starter race. The route also has a later pinch point and
+    // at least two stages in which the path may branch.
+    if !widths[2..].contains(&1) { widths[2 + draw(&mut rng,3)] = 1; }
+    while widths.iter().filter(|&&w|w>1).count() < 2 {
+        let preserve = widths[2..].iter().filter(|&&w|w==1).count()==1;
+        let eligible:Vec<_>=(1..5).filter(|&i|widths[i]==1 && (i==1 || !preserve)).collect();
+        let i=eligible[draw(&mut rng,eligible.len())];
+        widths[i]=2 + draw(&mut rng,3);
+    }
+    let stages:Vec<Vec<RaceNode>> = widths.into_iter().enumerate().map(|(i,n)| {
+        let first_cards=draw(&mut rng,2)==0;
+        (0..n).map(|j| {
+            let cards = i!=0 && match j {0=>first_cards,1=>!first_cards,_=>draw(&mut rng,2)==0};
+            let id=if i==0 {base+1} else {200+base*20+(i*4+j) as u16};
+            RaceNode {id, reward_kind:if cards {PartCards}else{Credits}}
+        }).collect()
+    }).collect();
+    let mut links=Vec::new();
+    for pair in stages.windows(2) {
+        let (left,right)=(&pair[0],&pair[1]);
+        let (l,r)=(left.len(),right.len());
+        let mut edge=[[false;4];4];
+        // A contiguous base cover leaves no stranded node. Distribute
+        // extras to seeded groups instead of repeating equally spaced forks.
+        let mut sizes=[1;4];
+        let groups=l.min(r);
+        for _ in groups..l.max(r) {sizes[draw(&mut rng,groups)]+=1;}
+        let mut cursor=0;
+        for i in 0..groups {
+            for _ in 0..sizes[i] {
+                let (j,k)=if l<=r {(i,cursor)}else{(cursor,i)};
+                edge[j][k]=true;
+                cursor+=1;
+            }
+        }
+        let single:Vec<usize>=(0..l).filter(|&j|edge[j][..r].iter().filter(|&&e|e).count()==1).collect();
+        let reserve=if single.is_empty(){None}else{Some(single[draw(&mut rng,single.len())])};
+        let density=2+draw(&mut rng,3);
+        for j in 0..l {
+            if Some(j)==reserve {continue;}
+            // Only join a neighboring lane to limit crossings and spaghetti.
+            let current=edge[j];
+            for k in 0..r {
+                let adjacent=k>0&&current[k-1]||k+1<r&&current[k+1];
+                if !current[k] && adjacent && draw(&mut rng,10)<density {
+                    edge[j][k]=true;
+                }
+            }
+        }
+        for j in 0..l {for k in 0..r {
+            if edge[j][k] {links.push((left[j].id,right[k].id));}
+        }}
+    }
+    TreeSpec {stages,links,rival_id:base+8,shortcut_reputation}
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreeError {
     InvalidSpec,
@@ -54,7 +124,7 @@ impl FTree {
     pub fn new(spec: TreeSpec) -> Result<Self, TreeError> {
         if !(5..=6).contains(&spec.stages.len())
             || spec.stages.first().map_or(true, |s| s.len() != 1)
-            || spec.stages.iter().any(|stage| stage.is_empty() || stage.len() > 3)
+            || spec.stages.iter().any(|stage| stage.is_empty() || stage.len() > 4)
             || spec.stages.iter().filter(|s| s.len() > 1).count() < 2
         {
             return Err(TreeError::InvalidSpec);
@@ -184,6 +254,54 @@ mod tests {
         let t2=FTree::new(spec()).unwrap();
         assert_eq!(t2.options()[0].id,1);
     }
+    #[test]
+    fn seeded_maps_vary_width_and_topology_without_stranding_nodes() {
+        use std::collections::{BTreeMap, BTreeSet};
+        let mut widths_seen=BTreeSet::new();
+        let mut layouts=BTreeMap::<Vec<usize>,BTreeSet<Vec<(u16,u16)>>>::new();
+        let mut forced_branch=false;
+        for seed in 0..1024 {
+            for base in [0,30] {
+                let s=seeded_tree(seed,base,50);
+                assert_eq!(s,seeded_tree(seed,base,50));
+                assert!(FTree::new(s.clone()).is_ok());
+                assert_eq!(s.stages.len(),5);
+                assert_eq!(s.stages[0],vec![RaceNode{id:base+1,reward_kind:C}]);
+                assert!(s.stages[2..].iter().any(|stage|stage.len()==1));
+                assert!(s.stages.iter().filter(|stage|stage.len()>1).count()>=2);
+                let widths=s.stages.iter().map(Vec::len).collect::<Vec<_>>();
+                widths_seen.extend(widths.iter().copied());
+                if base==0 {layouts.entry(widths).or_default().insert(s.links.clone());}
+                for pair in s.stages.windows(2) {
+                    let exits:Vec<_>=pair[0].iter().map(|n|s.links.iter().filter(|&&(from,_)|from==n.id).count()).collect();
+                    forced_branch|=pair[1].len()>1 && exits.contains(&1) && exits.iter().any(|&n|n>1);
+                }
+            }
+        }
+        assert_eq!(widths_seen,BTreeSet::from([1,2,3,4]));
+        assert!(layouts.len()>30);
+        assert!(layouts.values().any(|links|links.len()>1));
+        assert!(forced_branch);
+    }
+
+    #[test]
+    fn a_single_link_is_enforced_even_with_other_races_next_stage() {
+        let s=seeded_tree(6,0,50);
+        let (left,right)=(&s.stages[1],&s.stages[2]);
+        assert_eq!((left.len(),right.len()),(4,3));
+        let node=left.iter().find(|n|s.links.iter().filter(|&&(from,_)|from==n.id).count()==1).unwrap();
+        let mut tree=FTree::new(s.clone()).unwrap();
+        for id in [s.stages[0][0].id,node.id] {
+            tree.begin(id,0).unwrap();
+            tree.report(id,true).unwrap();
+        }
+        assert_eq!(tree.options().len(),1);
+        let only=tree.options()[0].id;
+        let blocked=right.iter().find(|n|n.id!=only).unwrap().id;
+        assert_eq!(tree.begin(blocked,0),Err(TreeError::Unavailable));
+        assert!(tree.begin(only,0).is_ok());
+    }
+
     #[test]
     fn invalid_configs_never_create_a_tree() {
         let mut s=spec();

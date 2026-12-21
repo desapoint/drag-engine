@@ -173,9 +173,9 @@ function raceMap(count) {
   for(let i=0;i<steps;i++){
     const n=status(49,i), completed=status(54,i);
     columns.push(Array.from({length:n},(_,j)=>{
-      const index=i*3+j,id=status(50,index),reward=prizes[status(51,index)];
-      return {id,name:'Course '+(i+1)+(n===1?'':'ABC'[j]),label:reward,
-        kind:status(51,index)===1?'credits':'cards',y:[[50],[28,72],[17,50,83]][n-1][j],
+      const index=i*4+j,id=status(64,index),rewardKind=status(65,index);
+      return {id,name:'Course '+(i+1)+(n===1?'':'ABCD'[j]),label:prizes[rewardKind],
+        kind:rewardKind===1?'credits':'cards',y:[[50],[28,72],[17,50,83],[13,37,61,85]][n-1][j],
         state:id===completed?'done':i<current?'skipped':available.has(id)?'open':'locked'};
     }));
   }
@@ -190,7 +190,7 @@ function raceMap(count) {
   svg.classList.add('route-edges');
   for(let i=0;i<columns.length-1;i++){
     columns[i].forEach((from,j)=>columns[i+1].forEach((to,k)=>{
-      if(i>0 && i<columns.length-2 && !status(56,(i-1)*9+j*3+k))return;
+      if(i>0 && i<columns.length-2 && !status(66,(i-1)*16+j*4+k))return;
       const path=document.createElementNS(svg.namespaceURI,'path');
       path.setAttribute('d','M '+x(i)+' '+from.y+' C '+(x(i)+47)+' '+from.y+', '+(x(i+1)-47)+' '+to.y+', '+x(i+1)+' '+to.y);
       path.setAttribute('vector-effect','non-scaling-stroke');
@@ -202,12 +202,14 @@ function raceMap(count) {
   }
   map.replaceChildren(svg);
   map.dataset.columns=columns.length;
+  map.dataset.routeModel=status(67);
   const summary={done:'Terminé',skipped:'Non choisie',locked:'Verrouillé',open:'Disponible'};
   columns.forEach((column,i)=>column.forEach(node=>{
     const el=document.createElement(node.state==='open'?'button':'div');
     el.className='route-node'+(node.rival?' route-rival':'');
     el.dataset.state=node.state;
     el.dataset.kind=node.kind;
+    el.dataset.column=i;
     el.style.setProperty('--node-x',x(i)/width*100+'%');
     el.style.setProperty('--node-y',node.y+'%');
     if(node.id)el.dataset.nodeId=String(node.id);
@@ -401,7 +403,7 @@ function continueResult(){
 }
 function screen() {
   const state = status(0), active = status(1), count = status(2);
-  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
+  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
     ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),
     ...Array.from({length:14},(_,i)=>status(35+i)), ...Array.from({length:4},(_,i)=>status(38,i)),
     ...Array.from({length:4},(_,i)=>[status(10,i),status(12,i),status(13,i),status(14,i)].join(':'))].join('|');
@@ -673,8 +675,8 @@ async function startAudio(event){
 }
 function restartRun(seed) {
   if(!slot||status(1))return;
-  slot.seed=seed;slot.events=[['m',2]];passLog=[];passShown=false;resetResult();
-  x.de_f_configure(slot.seed,slot.difficulty,slot.assists);
+  slot.seed=seed;slot.routeModel=window.dragSaves.routeModel;slot.events=[['m',2]];passLog=[];passShown=false;resetResult();
+  window.dragSaves.start(x,slot);
   saveCheckpoint();releaseAll();seen='';queue=0;
   $('seed').value=String(slot.seed);
   if(audio)audio.port.postMessage({civicExhaust:0,silence:true});
@@ -707,7 +709,7 @@ async function boot() {
       const bits=Number($('assist-launch').checked)+2*Number($('assist-shift').checked);
       try {
         const item=window.dragSaves.create(name,seed,difficulty,bits);
-        x.de_f_configure(seed,difficulty,bits);
+        if(!window.dragSaves.start(x,item))throw Error("Modèle de parcours indisponible.");
         openSave(item);
       } catch {setText('create-error','Impossible d’enregistrer cette sauvegarde dans le navigateur.');}
     };

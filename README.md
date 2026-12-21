@@ -117,3 +117,10 @@ simulation (`de_f_instrument_mask`) and a numeric channel
 (`de_f_instrument(channel)`): boost in psi (0), fuel as percent (1), or
 coolant in °C (2). The stock fixtures expose none of these channels and draw
 no placeholder gauge.
+
+New runs use route model 2. The map still has seven columns: one start, five
+race stages, and one optional rival. The opener has one race; later stages
+draw one to four and connect through a seeded, sparse graph. Unlinked nodes
+are never playable, every node remains reachable by some route, and the graph
+is frozen after it opens. Saves without a route version retain the old
+topology, including recorded race IDs; a new attempt opts into model 2.
