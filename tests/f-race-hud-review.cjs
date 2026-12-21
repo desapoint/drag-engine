@@ -86,6 +86,11 @@ if(image){
   await page.screenshot({path:image,scale:'css'});
   const png=readFileSync(image);assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[1920,1080]);
 }
+const cockpitBounds=()=>q('#telemetry').evaluate(e=>[e,...e.querySelectorAll('.civic-dash-skin,.dash-cluster,.dial,.dash-center')].map(n=>{
+  const r=n.getBoundingClientRect();
+  return [r.x,r.y,r.width,r.height];
+}));
+const stationaryCockpit=await cockpitBounds();
 await page.keyboard.down('w');
 await page.evaluate(()=>{for(let i=0;i<550&&document.getElementById('start-tree').dataset.signal!=='green';i++)step(1);});
 assert.equal(await q('#start-tree').getAttribute('data-signal'),'green');
@@ -93,7 +98,7 @@ await page.evaluate(()=>step(48)); // Give the rival a reproducible lead.
 await page.keyboard.press('e');await page.evaluate(()=>step(70));
 assert.equal(await q('#tire-smoke').getAttribute('data-active'),'true');
 assert(await q('#tire-smoke').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>10)));
-assert(await q('#telemetry').evaluate(e=>Number(e.style.getPropertyValue('--seat-load'))>.02));
+assert.deepEqual(await cockpitBounds(),stationaryCockpit,'cockpit and gauges stay fixed while accelerating');
 assert(await page.evaluate(()=>reviewAudio.frames.some(frame=>frame[2]>.1)),'audio gets the tire slip signal');
 await page.evaluate(()=>step(95));
 assert.match(await q('#distance-label').innerText(),/^\+\d+,\d s$/,'a late launch displays a positive same-distance gap');

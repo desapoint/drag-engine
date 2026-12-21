@@ -673,17 +673,13 @@ const vaporCtx=vapor.getContext('2d'), plume=vaporCtx.createRadialGradient(24,24
 plume.addColorStop(0,'#d0d8d9c4');plume.addColorStop(.45,'#d5dcdf65');plume.addColorStop(1,'#bcc8d000');
 vaporCtx.fillStyle=plume;vaporCtx.fillRect(0,0,48,48);
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let puffs=[],puffClock=0,seatLoad=0,previousSpeed=null,lastCam=0,worldMoved=0;
+let puffs=[],puffClock=0,lastCam=0,worldMoved=0;
 function tractionSlip(){
   return frame(9)>0&&status(1)?Math.min(1,frame(17)*Math.min(1,pedal()*1.5)):0;
 }
 function raceFeedback(dt){
-  const current=frame(4), running=screenName==='race'&&status(1)&&!document.hidden;
+  const running=screenName==='race'&&status(1)&&!document.hidden;
   const shift=Math.min(.05,Math.max(0,dt));
-  const target=running&&previousSpeed!==null?Math.max(0,Math.min(1,(current-previousSpeed)/Math.max(shift,.008)/9)):0;
-  previousSpeed=running?current:null;
-  seatLoad=running?(seatLoad+(target-seatLoad)*Math.min(1,shift*10)):0;
-  if(!motion.matches)$('telemetry').style.setProperty('--seat-load',seatLoad.toFixed(3));
   const slip=running&&!motion.matches?tractionSlip():0;
   if(!running||motion.matches){puffs=[];puffClock=0;}
   if(!slip&&!puffs.length){
