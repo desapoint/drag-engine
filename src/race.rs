@@ -382,10 +382,19 @@ impl Race {
     /// staging beam, unlike the green-to-finish time used by the game rules.
     pub fn timing_value(&self, key: u32, rival: bool) -> f32 {
         let Some(result)=self.result else {return -1.};
-        let rt=if rival {self.rival_reaction}else{result.reaction};
-        if !rival && result.foul!=0 {return -1.;}
+        if rival {return self.rival_timing_value(key);}
+        if result.foul!=0 {return -1.;}
+        self.timing_readout(key,result.et,result.reaction,false)
+    }
+
+    /// The rival's existing authored timing profile is independent of the
+    /// player's result. The presentation publishes it at the rival's beam.
+    pub fn rival_timing_value(&self,key:u32)->f32 {
+        self.timing_readout(key,self.rival_et,self.rival_reaction,true)
+    }
+
+    fn timing_readout(&self,key:u32,total:f32,rt:f32,rival:bool)->f32 {
         if key==0 {return rt;}
-        let total=if rival {result.rival_et}else{result.et};
         let et=total-rt;
         let checkpoint=|i:usize| {
             if rival {et*(TIMING_METRES[i]/QUARTER_MILE).powf(2./3.)}

@@ -7,7 +7,7 @@ const rewardCatalog=[
  ['Mise au point piste','Rare','II','rare'],['Cartographie compétition','Rare','III','rare'],
  ['Préparation de pointe','Épique','III','epic'],['Préparation maximale','Épique','III','epic'],
 ];
-let finishView=null;
+let finishView=null,rivalRunoff=null;
 let draftFocus=0,resultPhase="slip",blockMode=false,draftBusy=false,draftNotice="";
 const names = ['Vous', 'Pilote 1', 'Pilote 2', 'Pilote 3', 'Rival de l’arbre'];
 const parts = ['Moteur', 'Boîte', 'Embrayage', 'Pneus', 'Fluides'];
@@ -310,7 +310,7 @@ function raceMap(count) {
   }));
 }
 function resetResult(){
-  finishView=null;
+  finishView=null;rivalRunoff=null;
   $('race-result').classList.remove('finish-receipt');
   $('finish-board').hidden=true;
   resetRaceGap();
@@ -782,11 +782,15 @@ function boardDigits(id,value){
     return svg;
   }));
 }
-function drawFinishBoard(){
+function drawFinishBoard(phase){
   setText('finish-board-units',speedUnits().toUpperCase());
-  for(const [i,key] of ['player','rival'].entries()){
-    const crossed=i===0||!finishView||finishView.rival.x>=stripEnd;
-    const et=crossed?x.de_f_slip(5,i):-1,trap=crossed?x.de_f_slip(7,i):-1;
+  const crossedPlayer=phase===3&&frame(13)===0&&status(8)>0;
+  const values=[
+    ['player',crossedPlayer?x.de_f_slip(5,0):-1,crossedPlayer?x.de_f_slip(7,0):-1],
+    ['rival',rivalRunoff?x.de_f_rival_timing(5):-1,rivalRunoff?x.de_f_rival_timing(7):-1],
+  ];
+  // Latch each lane at its own beam crossing even while the board is offscreen.
+  for(const [key,et,trap] of values){
     boardDigits('finish-'+key+'-et',et>0?et.toFixed(3):'--.---');
     boardDigits('finish-'+key+'-trap',trap>0?speedValue(trap).toFixed(1):'---.-');
   }
@@ -843,23 +847,35 @@ function planShutdown(car,target,grip,health){
   const coast=search(0,18,t=>estimate(t,comfortable)<target);
   return {...limits,coast,service:comfortable};
 }
+function opponentAt(clock){
+  const end=x.de_f_rival_timing(8),rt=x.de_f_rival_timing(0);
+  if(clock<end){
+    const p=clamp01((clock-rt)/Math.max(.001,end-rt));
+    return stripEnd*p*Math.sqrt(p); // Same approach and derivative as the race core.
+  }
+  if(!rivalRunoff){
+    const car=shutdownCar(stripEnd,1.5*stripEnd/(end-rt));
+    rivalRunoff={car,plan:planShutdown(car,finishBoardM+3.9,.81,1),tick:0};
+  }
+  const ticks=Math.floor((clock-end)/shutdownDt);
+  while(rivalRunoff.tick<ticks&&rivalRunoff.car.v>0){
+    shutdownStep(rivalRunoff.car,rivalRunoff.plan,shutdownDt);
+    rivalRunoff.tick++;
+  }
+  return rivalRunoff.car.x;
+}
+function finishReceiptReady(parked,rivalCrossed){return parked&&rivalCrossed;}
 function beginFinish(restored=false){
-  const rivalEt=Math.max(1,frame(14));
-  const rivalStart=Math.min(stripEnd,frame(6));
   const player=shutdownCar(stripEnd,frame(4));
-  const rTrap=x.de_f_slip(7,1);
-  const rival=shutdownCar(rivalStart,Math.max(2,rTrap>0?rTrap:stripEnd/rivalEt*1.5));
   const grip=.48+.40*clamp01(status(20,3)/100);
   // The alpha has aggregate fluids condition, not separate pad/disc health.
   const brakeHealth=.16+.84*clamp01(status(20,4)/100);
-  finishView={player,rival,carry:0,
-    playerPlan:planShutdown(player,finishBoardM,grip,brakeHealth),
-    rivalPlan:planShutdown(shutdownCar(stripEnd,rival.v),finishBoardM+3.9,.81,1),
-    rpm:frame(2),gear:frame(9),done:false,settle:0};
+  finishView={player,carry:0,clock:frame(7),
+    rivalX:opponentAt(frame(7)),playerPlan:planShutdown(player,finishBoardM,grip,brakeHealth),
+    rpm:frame(2),gear:frame(9),done:false,parked:false,settle:0};
   if(restored||motion.matches){
-    // Fast-forward the same shutdown without camera travel in reduced motion
-    // or when opening a saved result. Keep the achieved stopping position.
-    for(let i=0;i<7200&&!finishView.done;i++) advanceFinish(1/120);
+    // Restore the completed scene or skip camera motion for reduced motion.
+    for(let i=0;i<14400&&(!finishView.done||rivalRunoff?.car.v>0);i++)advanceFinish(shutdownDt);
   }
   const index=((slot.seed^Math.imul(slot.events.length,0x9e3779b1))>>>0)%paperEdges.length;
   $('result-paper').style.setProperty('--paper-edge',paperEdges[index]);
@@ -868,17 +884,17 @@ function beginFinish(restored=false){
 function advanceFinish(dt){
   const f=finishView;
   if(!f)return;
-  if(!f.done)shutdownStep(f.player,f.playerPlan,dt);
-  if(f.rival.x<stripEnd){
-    f.rival.x=Math.min(stripEnd,f.rival.x+f.rival.v*dt);
-  }else shutdownStep(f.rival,f.rivalPlan,dt);
+  f.clock+=dt;
+  if(!f.parked)shutdownStep(f.player,f.playerPlan,dt);
+  f.rivalX=opponentAt(f.clock);
   const idle=Math.max(650,Math.min(900,(status(58)||6500)*.12));
   const coupled=idle+Math.max(0,frame(2)-idle)*(f.player.v/Math.max(1,frame(4)));
   const target=f.player.v<3.5?idle:coupled;
   f.rpm+=(target-f.rpm)*Math.min(1,dt*7.5);
   if(f.player.v<3.5)f.gear=0;
   f.settle=f.player.v===0?f.settle+dt:0;
-  f.done=f.settle>=.24;
+  f.parked=f.settle>=.24;
+  f.done=finishReceiptReady(f.parked,Boolean(rivalRunoff));
 }
 const rivalLaneScale=.88;
 let stripWidth=320;
@@ -915,12 +931,10 @@ function drawTrack(player,rival,signal,ambers,phase,rollout){
   position('rubber-start',(156/963-.5)*4.35-camera);
   worldMoved=(camera-lastCam)*ppm;lastCam=camera;
   position('track-finish',stripEnd-player);
-  const nearBoard=Boolean(finish&&Math.abs(finishBoardM-player)*ppm<stripWidth);
+  const nearBoard=Math.abs(finishBoardM-player)*ppm<stripWidth;
   $('finish-board').hidden=!nearBoard;
-  if(nearBoard){
-    position('finish-board',finishBoardM-player);
-    drawFinishBoard();
-  }
+  if(nearBoard)position('finish-board',finishBoardM-player);
+  if(screenName==='race')drawFinishBoard(phase);
   const tree=$('start-tree');
   tree.dataset.amber=String(ambers);
   tree.dataset.signal=signal;
@@ -949,7 +963,8 @@ function render() {
   pulseLoss();
   const raceScreen=document.querySelector('[data-screen=race]');
   raceScreen.dataset.active=String(active);
-  raceScreen.dataset.finish=finish?(finish.done?'stopped':'braking'):'none';
+  raceScreen.dataset.finish=finish?(finish.done?'stopped':finish.parked?'waiting-for-rival':'braking'):'none';
+  raceScreen.dataset.rivalRunoff=rivalRunoff?(rivalRunoff.car.v>0?'rolling':'stopped'):'approach';
   $('race-back').setAttribute('aria-label',finish&&!finish.done?'Passer le ralentissement':'Retour');
   raceScreen.dataset.shiftLocked=String(!active||(phase===1&&Boolean(assists&1))||(phase===2&&Boolean(assists&2)));
   const setNeedle=(id,value,max)=>$(id).setAttribute('transform','rotate('+(-128+256*Math.min(1,Math.max(0,value/max))).toFixed(1)+' 80 77)');
@@ -978,7 +993,8 @@ function render() {
   const twoStepLive=slot&&active&&frame(9)===0&&status(57)>0;
   $('launch-limit-hud').hidden=!twoStepLive;
   if(twoStepLive)setText('launch-limit-hud','2-STEP · '+number(status(57))+' tr/min');
-  const player=finish?.player.x??frame(5), rival=finish?.rival.x??frame(6);
+  const player=finish?.player.x??frame(5), rival=finish?.rivalX??
+    (active&&phase===2?opponentAt(frame(7)):frame(6));
   drawTrack(player,rival,frame(13)===1?'red':go?'green':'idle',frame(15),phase,frame(16));
   window.dragCivicRender?.(player+frame(16),rival,status(41));
 }

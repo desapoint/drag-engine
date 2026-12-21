@@ -339,3 +339,7 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 #[no_mangle] pub extern "C" fn de_f_slip(key:u32,lane:u32)->f32 {
     HOST.with(|h|h.borrow().race.timing_value(key,lane!=0))
 }
+
+#[no_mangle] pub extern "C" fn de_f_rival_timing(key:u32)->f32 {
+    HOST.with(|h|h.borrow().race.rival_timing_value(key))
+}

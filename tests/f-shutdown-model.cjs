@@ -1,7 +1,10 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{resolve}=require('node:path');
 const script=fs.readFileSync(resolve(__dirname,'../web/f-app.js'),'utf8');
 const model=script.slice(script.indexOf('const shutdownDt='),script.indexOf('function beginFinish('));
-const {shutdownCar,planShutdown,shutdownStep}=vm.runInNewContext('const clamp01=v=>Math.max(0,Math.min(1,v));'+model+';({shutdownCar,planShutdown,shutdownStep})');
+const {shutdownCar,planShutdown,shutdownStep,opponentAt,finishReceiptReady}=vm.runInNewContext(
+  'const clamp01=v=>Math.max(0,Math.min(1,v)),stripEnd=402.336,finishBoardM=600.336;let rivalRunoff=null;'+
+  'const x={de_f_rival_timing:k=>({0:.13,8:20})[k]};'+model+
+  ';({shutdownCar,planShutdown,shutdownStep,opponentAt,finishReceiptReady})');
 const dt=1/120,goal=198;
 function drive(v,grip,health){
   const car=shutdownCar(0,v),plan=planShutdown(car,goal,grip,health);
@@ -25,4 +28,11 @@ for(const speed of [32,40,48]){
 }
 const weak=drive(58,.55,.18);
 assert(weak.x>goal+35,'fast entry with poor brakes overshoots naturally');
-console.log('Jerk-limited brake application, safe overshoot and normal stop position verified.');
+const before=opponentAt(19.99),beam=opponentAt(20),after=opponentAt(20.01);
+assert(before<beam&&beam<after,'rival keeps moving through the beam');
+assert(Math.abs((beam-before)-(after-beam))<.07,'beam transition preserves visible pace');
+assert(opponentAt(21)>after,'rival rolls out independently');
+assert(!finishReceiptReady(true,false),'player is parked but rival has not crossed yet');
+assert(!finishReceiptReady(false,true),'rival has crossed but player is still moving');
+assert(finishReceiptReady(true,true),'rival crossing is sufficient; its stop is not required');
+console.log('Jerk-limited braking, natural overshoot, opponent beam continuity, and receipt gate verified.');

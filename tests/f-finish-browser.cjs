@@ -37,7 +37,7 @@ try{
  const item=()=>page.evaluate(()=>{
    const el=id=>document.getElementById(id),section=document.querySelector('[data-screen=race]');
    const center=id=>{const r=el(id).getBoundingClientRect();return (r.left+r.right)/2;};
-   return {phase:section.dataset.finish,speed:Number(el('speed').textContent),rpm:Number(el('rpm').textContent),
+   return {phase:section.dataset.finish,rivalRunoff:section.dataset.rivalRunoff,speed:Number(el('speed').textContent),rpm:Number(el('rpm').textContent),
      elapsed:el('elapsed').textContent,open:el('race-result').open,board:!el('finish-board').hidden,
      align:Math.abs(center('player')-center('finish-board')),car:el('player').getBoundingClientRect().toJSON(),
      boardRect:el('finish-board').getBoundingClientRect().toJSON(),paper:el('result-paper').getBoundingClientRect().toJSON(),
@@ -47,10 +47,15 @@ try{
  });
  await run(6);
  const cross=await item();assert.equal(cross.phase,'braking');assert(cross.speed>90&&!cross.open,JSON.stringify(cross));
+ assert(!cross.board,'board is offscreen at the finish line');
+ assert.match(cross.boardDigits[0],/^\d+\.\d{3}$/,'offscreen board already has the player E.T.');
+ assert.equal(cross.boardDigits[1],'--.---','rival numbers wait for its own beam');
  await page.evaluate(()=>step(250));
  const slowing=await item();assert(slowing.speed<cross.speed&&slowing.speed>0&&!slowing.open);assert.equal(slowing.elapsed,cross.elapsed);
  await page.evaluate(()=>{for(let i=0;i<3300&&document.querySelector('[data-screen=race]').dataset.finish!=='stopped';i++)step(1);});
  await q('#race-result').waitFor();
+ assert.equal(await q('.paper-curl').count(),0,'no separate stray bar overlays the receipt');
+ assert.equal((await item()).rivalRunoff,'rolling','receipt is ready while the rival is still braking');
  await page.waitForTimeout(1100);
  const parked=await item();console.log(parked);
  assert.equal(cross.ppm,parked.ppm,'no finish-line zoom or parallax warp');
@@ -65,6 +70,10 @@ try{
   await page.screenshot({path:process.env.DRAG_FINISH_PNG});
   const png=fs.readFileSync(process.env.DRAG_FINISH_PNG);assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[1920,1080]);
  }
+ const rivalBefore=await q('#rival').boundingBox();
+ await page.evaluate(()=>step(75));
+ const rivalAfter=await q('#rival').boundingBox();
+ assert(rivalAfter.x>rivalBefore.x,'rival keeps moving under the open receipt');
  await q('#result-continue').click();assert(await q('#route-tree').isVisible());
  await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:390,height:844});
  await run(6,65);
