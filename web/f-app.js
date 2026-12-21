@@ -791,28 +791,57 @@ function drawFinishBoard(){
     boardDigits('finish-'+key+'-trap',trap>0?speedValue(trap).toFixed(1):'---.-');
   }
 }
+const shutdownDt=1/120;
 function shutdownCar(position,v){
-  return {x:position,v,pressure:0,heat:0,braking:false};
+  return {x:position,v,brake:0,heat:0,clock:0};
 }
-function brakeToBoard(car,target,grip,dt){
+function shutdownStep(car,plan,dt){
   if(car.v<=0)return;
-  const gripLimit=9.81*grip*.88; // Reserve grip instead of locking the tires.
-  const heatFade=1-.52*clamp01((car.heat-.63)/.65);
-  const brakeLimit=gripLimit*heatFade;
+  const {coast,service,gripLimit,hardware}=plan;
+  // Leave a tire grip margin. Estimated heat can only reduce the available
+  // brake force. Swapping the presentation model does not alter scored wear.
+  const fade=1-.6*clamp01((car.heat-.32)/.67);
+  const limit=Math.min(gripLimit,hardware*fade);
   const drag=.075+.00045*car.v*car.v;
-  const remaining=target-car.x;
-  // Track required deceleration. If we run out of distance, keep braking
-  // within available grip and let the car overshoot rather than snap.
-  const wanted=Math.max(0,(car.v*car.v/(2*Math.max(.45,remaining)))-drag);
-  if(remaining<=car.v*car.v/(2*(brakeLimit*.90+drag))+car.v*.17)car.braking=true;
-  const demand=car.braking?clamp01(wanted/brakeLimit):0;
-  car.pressure+=(demand-car.pressure)*Math.min(1,dt*(car.pressure<demand?8:12));
-  const braking=car.pressure*brakeLimit;
-  const next=Math.max(0,car.v-(drag+braking)*dt);
-  const moving=next===0?Math.min(dt,car.v/(drag+braking)):dt;
-  car.x+=(car.v+next)*.5*moving;
-  car.heat=Math.max(0,car.heat+dt*(braking*car.v/2050-car.heat*(.06+car.v*.0013)));
-  car.v=next;
+  const apply=3.8,release=5.2; // m/s³, not a percentage jump near the board.
+  const demand=car.clock<coast?0:Math.min(service,limit,Math.sqrt(2*release*car.v));
+  car.brake=Math.min(limit,car.brake+Math.max(-release*dt,Math.min(apply*dt,demand-car.brake)));
+  const decel=drag+car.brake;
+  // Integrate exactly to zero inside the last tick. No position rule or
+  // correction at the parking mark, including when braking distance is longer.
+  const used=Math.min(dt,car.v/decel),next=Math.max(0,car.v-decel*used);
+  car.x+=(car.v+next)*.5*used;
+  car.heat=Math.max(0,car.heat+used*(car.brake*car.v/2050-car.heat*(.06+car.v*.0013)));
+  car.v=used<dt?0:next;
+  car.clock+=dt;
+}
+function planShutdown(car,target,grip,health){
+  const limits={gripLimit:9.81*grip*.86,hardware:8.5*(.21+.79*clamp01(health))};
+  const capacity=Math.min(limits.gripLimit,limits.hardware);
+  const comfortable=Math.min(5.3,capacity);
+  // Predict once at the start, choosing only a coast time and a brake effort.
+  // Every later tick runs that same command, independent of camera/position.
+  const estimate=(coast,service)=>{
+    const copy={...car},plan={...limits,coast,service};
+    for(let i=0;i<7200&&copy.v>0;i++)shutdownStep(copy,plan,shutdownDt);
+    return copy.x;
+  };
+  const search=(lo,hi,wantHigher)=>{
+    for(let i=0;i<13;i++){
+      const mid=(lo+hi)*.5;
+      if(wantHigher(mid))lo=mid;else hi=mid;
+    }
+    return (lo+hi)*.5;
+  };
+  if(estimate(0,comfortable)>target){
+    // Brake from the line. If even the full safe effort cannot reach the
+    // nominal stop, accept the overshoot instead of hiding it with a snap.
+    const service=estimate(0,capacity)>target?capacity:
+      search(comfortable,capacity,s=>estimate(0,s)>target);
+    return {...limits,coast:0,service};
+  }
+  const coast=search(0,18,t=>estimate(t,comfortable)<target);
+  return {...limits,coast,service:comfortable};
 }
 function beginFinish(restored=false){
   const rivalEt=Math.max(1,frame(14));
@@ -820,7 +849,12 @@ function beginFinish(restored=false){
   const player=shutdownCar(stripEnd,frame(4));
   const rTrap=x.de_f_slip(7,1);
   const rival=shutdownCar(rivalStart,Math.max(2,rTrap>0?rTrap:stripEnd/rivalEt*1.5));
-  finishView={player,rival,grip:.58+.28*clamp01(status(20,3)/100),carry:0,
+  const grip=.48+.40*clamp01(status(20,3)/100);
+  // The alpha has aggregate fluids condition, not separate pad/disc health.
+  const brakeHealth=.16+.84*clamp01(status(20,4)/100);
+  finishView={player,rival,carry:0,
+    playerPlan:planShutdown(player,finishBoardM,grip,brakeHealth),
+    rivalPlan:planShutdown(shutdownCar(stripEnd,rival.v),finishBoardM+3.9,.81,1),
     rpm:frame(2),gear:frame(9),done:false,settle:0};
   if(restored||motion.matches){
     // Fast-forward the same shutdown without camera travel in reduced motion
@@ -834,10 +868,10 @@ function beginFinish(restored=false){
 function advanceFinish(dt){
   const f=finishView;
   if(!f)return;
-  if(!f.done)brakeToBoard(f.player,finishBoardM-1.6,f.grip,dt);
+  if(!f.done)shutdownStep(f.player,f.playerPlan,dt);
   if(f.rival.x<stripEnd){
     f.rival.x=Math.min(stripEnd,f.rival.x+f.rival.v*dt);
-  }else brakeToBoard(f.rival,finishBoardM+3.9,.81,dt);
+  }else shutdownStep(f.rival,f.rivalPlan,dt);
   const idle=Math.max(650,Math.min(900,(status(58)||6500)*.12));
   const coupled=idle+Math.max(0,frame(2)-idle)*(f.player.v/Math.max(1,frame(4)));
   const target=f.player.v<3.5?idle:coupled;
@@ -855,12 +889,11 @@ const stripResize=new ResizeObserver(entries=>{
 stripResize.observe($('lanes'));
 function drawTrack(player,rival,signal,ambers,phase,rollout){
   const finish=finishView;
-  const normalPpm=Math.max(23,Math.min(124,stripWidth*.103));
-  const framing=finish?clamp01((finish.player.x-(finishBoardM-16))/15):0;
-  const widening=finish?Math.max(.55,Math.min(.88,stripWidth*.29/(Math.max(1,Math.abs(finishBoardM-player))*normalPpm))):1;
-  const ppm=normalPpm*(1-framing*(1-widening));
+  // Keep the exact same world-to-screen scale and anchor through the
+  // finish. Scaling absolute track position with camera zoom looked like
+  // the whole track suddenly accelerated toward the sign.
+  const ppm=Math.max(23,Math.min(124,stripWidth*.103));
   const lane=$('lanes'), camera=player+rollout;
-  lane.style.setProperty('--anchor',(34-framing*(stripWidth<740?0:3.5))+'%');
   lane.style.setProperty('--road-scroll', (-camera*ppm)+'px');
   lane.style.setProperty('--stands-scroll',(-camera*ppm*.56)+'px');
   lane.style.setProperty('--horizon-scroll',(-camera*ppm*.095)+'px');

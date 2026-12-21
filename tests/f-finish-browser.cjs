@@ -41,6 +41,7 @@ try{
      elapsed:el('elapsed').textContent,open:el('race-result').open,board:!el('finish-board').hidden,
      align:Math.abs(center('player')-center('finish-board')),car:el('player').getBoundingClientRect().toJSON(),
      boardRect:el('finish-board').getBoundingClientRect().toJSON(),paper:el('result-paper').getBoundingClientRect().toJSON(),
+     ppm:el('lanes').style.getPropertyValue('--strip-ppm'),
      width:document.documentElement.scrollWidth,title:el('result-title').textContent,
      boardDigits:[el('finish-player-et').dataset.digits,el('finish-rival-et').dataset.digits]};
  });
@@ -52,6 +53,8 @@ try{
  await q('#race-result').waitFor();
  await page.waitForTimeout(1100);
  const parked=await item();console.log(parked);
+ assert.equal(cross.ppm,parked.ppm,'no finish-line zoom or parallax warp');
+ assert.deepEqual(cross.car,parked.car,'same camera anchor and scale through the rollout');
  assert.equal(parked.phase,'stopped');assert.equal(parked.speed,0);assert.equal(parked.elapsed,cross.elapsed);
  assert(parked.rpm>=600&&parked.rpm<=1000);assert(parked.board);assert(parked.align<120);
  assert(parked.width<=1920&&parked.paper.left>parked.car.right&&parked.car.top>parked.boardRect.top);
