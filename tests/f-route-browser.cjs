@@ -30,6 +30,22 @@ const {chromium}=require('playwright');
       assert.equal(await q('#route-tree [data-kind=rival]').count(),1);
       return map();
     }
+    async function paintActiveCar(){
+      if(!await q('#car-color-0').isVisible())await q('.body-paint summary').click();
+      for(const [j,color] of [4,1,2].entries())await q('#car-color-'+j).selectOption(String(color));
+    }
+    async function repaintStock(){
+      await q('#map-back').click();await q('.primary [data-view=garage]').click();
+      await paintActiveCar();await q('.primary [data-view=map]').click();
+    }
+    function markerPixels(){
+      return q('.route-car canvas').evaluate(c=>c.toDataURL());
+    }
+    async function trackPixels(){
+      await q('#stage-dialog').waitFor();
+      await page.evaluate(()=>window.testAdvance(2));
+      return q('#player canvas').evaluate(c=>c.toDataURL());
+    }
     async function drive(id,alreadyOpen=false){
       if(!alreadyOpen)await q('[data-race-id="'+id+'"]').click();
       await q('#shift').click();await page.keyboard.down('w');
@@ -50,7 +66,7 @@ const {chromium}=require('playwright');
       if(await q('#reward-area').isVisible())await q('.reward-pick').first().click();
       await q('#route-tree').waitFor();
     }
-    const a=await fresh(6);assert.deepEqual(a.widths,[1,4,3,2,1]);assert(a.labels.includes('Course 2D'));
+    const a=await fresh(6);await repaintStock();assert.deepEqual(a.widths,[1,4,3,2,1]);assert(a.labels.includes('Course 2D'));
     // Vertical space for four races at normal desktop height.
     const nodes=q('#route-tree [data-column="2"]');
     const bounds=await nodes.evaluateAll(ns=>ns.map(n=>n.getBoundingClientRect().toJSON()));
@@ -88,9 +104,10 @@ const {chromium}=require('playwright');
     await q('[data-race-id="'+alternative+'"]').click();
     assert.equal(await q('.route-destination').getAttribute('data-race-id'),String(forced));
     assert(await q('[data-screen=race]').isHidden());
+    const stockMarker=await markerPixels();
     await page.screenshot({path:resolve(__dirname,'../../Drag-Engine-Route-Car.png')});
     await q('.route-car').evaluate(el=>el.getAnimations()[0].finish());
-    await q('#stage-dialog').waitFor();
+    assert.equal(await trackPixels(),stockMarker,'marker and active repainted stock car are the same sprite');
     assert.equal(await q('.route-car').count(),0);
     await drive(forced,true);
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -110,7 +127,24 @@ const {chromium}=require('playwright');
     await q('.primary [data-view=map]').click();
     assert(await q('[data-race-id="1"]').isVisible());
     assert(await q('[data-screen=race]').isHidden());
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await fresh(120);
+    await q('#map-back').click();await q('.primary [data-view=garage]').click();
+    for(let i=0;i<6;i++)await q('#job').click();
+    await q('.primary [data-view=market]').click();
+    await page.getByRole('button',{name:/Acheter Civic EK bricolée/}).click();
+    await q('.primary [data-view=garage]').click();
+    await page.getByRole('button',{name:'Choisir la Civic bricolée'}).click();
+    await paintActiveCar();
+    await q('.primary [data-view=map]').click();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await q('[data-race-id="1"]').click();
+    await q('.route-car').evaluate(el=>el.getAnimations()[0].pause());
+    const modifiedMarker=await markerPixels();
+    assert.notEqual(modifiedMarker,stockMarker,'the modified wheel setup changes the sprite even with identical paint');
+    await q('.route-car').evaluate(el=>el.getAnimations()[0].finish());
+    assert.equal(await trackPixels(),modifiedMarker,'marker matches the selected modified car exactly');
     assert.deepEqual(errors,[]);
-    console.log('Seeded maps show four choices, enforce a one-link branch, and replay the same map after reload.');
+    console.log('Seeded map, animated route, and pixel-exact selected stock/modified car verified.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

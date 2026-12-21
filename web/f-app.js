@@ -178,6 +178,8 @@ function cancelRouteDrive(){
 function beginMapRace(node,target){
   if(routeDrive||screenName!=='map'||!target.isConnected)return;
   if(matchMedia('(prefers-reduced-motion: reduce)').matches||!Element.prototype.animate){choice(1,node.id);return;}
+  const carSprite=window.dragCivicRouteCar?.(status(41));
+  if(!carSprite){choice(1,node.id);return;}
   const map=$('route-tree'), layer=map.querySelector('.route-edges'), column=status(5);
   const origin=column?map.querySelector('[data-node-id="'+status(54,column-1)+'"]'):map.querySelector('[data-kind=start]');
   if(!origin||!layer){choice(1,node.id);return;}
@@ -198,7 +200,7 @@ function beginMapRace(node,target){
   const marker=document.createElement('div');
   marker.className='route-car';marker.setAttribute('aria-hidden','true');
   marker.style.setProperty('--route-heading',angle+'deg');
-  marker.innerHTML='<svg viewBox="0 0 38 19" focusable="false"><path fill="#8bd0c9" stroke="#101b22" stroke-width="1.1" d="M2 11l4-2 3-5q1-2 4-2h9q2 0 4 2l5 5 4 1 2 3v3H2z"/><path fill="#233a46" d="m8 9 3-5h10q2 0 3 1l4 4H8z"/><path fill="#dceeee" d="M32 11h3v2h-3z"/><path fill="#dca09a" d="M3 11h2v2H3z"/><circle cx="10" cy="15" r="3.6" fill="#111a21"/><circle cx="29" cy="15" r="3.6" fill="#111a21"/><circle cx="10" cy="15" r="1.65" fill="#a6bec4"/><circle cx="29" cy="15" r="1.65" fill="#a6bec4"/></svg>';
+  marker.append(carSprite);
   map.append(marker);map.setAttribute('aria-busy','true');
   edge.classList.add('route-driving');target.classList.add('route-destination');
   const animation=marker.animate([

@@ -839,6 +839,6 @@ body[data-cockpit=civic] .dial-speed .dial-readout output{
 .route-edges path.route-driving{stroke:#e3d4a0;stroke-width:2.7;stroke-opacity:1}
 #route-tree .route-destination .route-icon{outline:2px solid #e3d4a0;outline-offset:3px}
 #route-tree[aria-busy=true] button.route-node{cursor:wait}
-.route-car{position:absolute;z-index:6;width:clamp(1.7rem,3.1vw,2.65rem);aspect-ratio:2/1;
+.route-car{position:absolute;z-index:6;width:clamp(2rem,3.8vw,3.25rem);
   translate:-50% -50%;pointer-events:none;filter:drop-shadow(0 2px 2px #070b10)}
-.route-car svg{display:block;width:100%;height:100%;transform:rotate(var(--route-heading,0deg))}
+.route-car canvas{display:block;width:100%;height:auto;transform:rotate(var(--route-heading,0deg))}

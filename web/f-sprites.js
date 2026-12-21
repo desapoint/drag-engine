@@ -47,12 +47,16 @@
     if(composites.size>=16) composites.delete(composites.keys().next().value);
     composites.set(key,canvas);return canvas;
   }
+  function raceSizedCanvas() {
+    const canvas=document.createElement('canvas');
+    canvas.width=288;canvas.height=Math.round(canvas.width*m.height/m.width);
+    return canvas;
+  }
   function canvasAt(host) {
     if(!host) return null;
     const existing=host.querySelector('canvas');
     if(existing)return existing;
-    const canvas=graphics();
-    if(host.classList.contains('car')){canvas.width=288;canvas.height=Math.round(288*m.height/m.width);}
+    const canvas=host.classList.contains('car')?raceSizedCanvas():graphics();
     return host.appendChild(canvas);
   }
   function draw(canvas, modified, angle, colors) {
@@ -88,6 +92,14 @@
       });
     }
   }
+  // Draw a snapshot from the same layered sprite as the race car without
+  // moving its wheel phase or borrowing the live track canvas.
+  window.dragCivicRouteCar = mod => {
+    if(!built||!paint[mod])return null;
+    const canvas=raceSizedCanvas();
+    draw(canvas,Boolean(mod),0,paint[mod]);
+    return canvas;
+  };
   let last=[NaN,NaN,-1,''];
   window.dragCivicRender = (playerM,rivalM,mod) => {
     if(!built)return;
