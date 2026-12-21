@@ -1296,6 +1296,7 @@ async function boot() {
         operable:status(0)===0&&!status(1)&&!status(23)&&Boolean(status(27)),
         engineOperable:!status(1)&&!status(23)&&status(20,0)>0,
         paint:(slot?.paint??defaultPaint())[status(41)],
+        geometry:window.dragCivicAssets?.manifest,
       }),
       startAudio,sendAudio:frame=>audio?.port.postMessage(frame?{frame}:{silence:true}),
     });

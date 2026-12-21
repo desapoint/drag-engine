@@ -51,6 +51,23 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   await page.reload();await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Garage validation/}).click();
   await q('#map-back').click();await nav('garage');await tab('paint');
   assert.equal(await q('[data-paint-panel="0"][data-paint-color="3"]').getAttribute('aria-pressed'),'true');
+  // Exercise the loaded game renderer with alternative axle metadata.
+  // These are synthetic visual checks, not additional vehicles in the release.
+  for(const [mask,expected,count] of [[[false,true],'01',2],[[true,false],'10',2],[[true,true],'11',4]]){
+    await page.evaluate(m=>window.dragCivicAssets.manifest.drivenAxles=m,mask);
+    await tab('dyno');
+    assert.equal(await q('.dyno-bench').getAttribute('data-driven'),expected);
+    assert.equal(await q('[data-drum-end]').count(),count);
+    for(const [w,h] of [[1920,1080],[1280,720],[390,844]]){
+      await page.setViewportSize({width:w,height:h});
+      assert(await q('.dyno-bench').evaluate(svg=>{
+        if(svg.getAttribute('preserveAspectRatio')!=='xMidYMid meet')return false;
+        const car=svg.querySelector('#dyno-car-frame').getBoundingClientRect(),scene=svg.getBoundingClientRect();
+        return car.width>0&&car.left>=scene.left&&car.right<=scene.right&&car.top>=scene.top&&car.bottom<=scene.bottom&&document.documentElement.scrollWidth<=innerWidth;
+      }));
+    }
+    await tab('overview');
+  }
   assert.deepEqual(errors,[]);
   console.log('Garage 1080p: five tabs, save paint, capped contract, real engine frames and dyno coastdown verified.');
  }finally{await browser.close();}

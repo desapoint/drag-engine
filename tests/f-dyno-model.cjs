@@ -28,3 +28,34 @@ const early=start();for(let i=0;i<250;i++)stepBench(early,car,1);assert(early.ro
 coast(early,false);assert.equal(early.phase,'coast');idle(early);
 assert.equal(exe.de_f_status(19,0),0,'bench leaves campaign time alone');
 console.log('Dyno: live-car torque, shaft output, suspension torque reaction, gradual automatic and manual coast verified.');
+
+const {fitRig,rigAngles}=require('../web/f-dyno.js');
+const sprite=require('../web/civic-sprite/manifest.json');
+const geometry={
+ short:{width:820,height:320,axles:[153,655],axleY:[238,232],radii:[63,68],tireRadiiMetres:[.272,.303]},
+ long:{width:1550,height:395,axles:[236,1286],axleY:[296,288],radii:[82,91],tireRadiiMetres:[.34,.38]},
+};
+const configs=[
+ [{kind:'fwd'},[false,true]], [{kind:'rwd'},[true,false]], [{kind:'awd'},[true,true]],
+ [{kind:'4wd',engaged:true},[true,true]], [{kind:'4wd',engaged:false},[true,false]],
+ [{kind:'4wd',engaged:false,primary:'front'},[false,true]]
+];
+for(const shape of Object.values(geometry))for(const [mode,mask] of configs){
+ const r=fitRig(shape,mode);
+ assert.deepEqual(r.axles.map(a=>Boolean(a.drums)),mask);
+ assert(r.x>=130&&r.x+r.width<=970&&r.y>=100&&r.y+r.height<=550);
+ const span=r.width*(shape.axles[1]-shape.axles[0])/shape.width;
+ assert(Math.abs(r.axles[1].x-r.axles[0].x-span)<1e-9);
+ for(const a of r.axles)if(a.drums){
+  assert(a.drums[0].x<a.x&&a.drums[1].x>a.x);
+  for(const d of a.drums)assert(Math.abs(Math.hypot(d.x-a.x,d.y-a.y)-d.r-a.r)<1e-9);
+ }
+ const angles=rigAngles(r,.01);
+ assert(angles.roller<0);
+ for(const [i,a] of r.axles.entries())assert(Math.abs(angles.wheels[i]*a.metres-(a.drums ? .01 : 0))<1e-10);
+}
+assert.deepEqual(fitRig(sprite,{kind:'rwd'}).axles.map(a=>Boolean(a.drums)),[false,true]); // Active axle metadata wins.
+assert.equal(fitRig({...geometry.long,radii:[0,91]},{kind:'awd'}),null);
+const repeat=()=>{const s=start();for(let i=0;i<4000&&s.phase==='pull';i++)stepBench(s,car,1);return s.samples;};
+assert.deepEqual(repeat(),repeat());
+console.log('Rig: short/long wheelbases, unequal tire radii, FWD/RWD/AWD/4×4, tangent contact and equal surface speed verified; repeated pulls match.');

@@ -11,7 +11,7 @@
   const RPM = TAU / 60;
   const newState = car => ({
     phase:'idle', rpm:car.idle, rollers:0, wheelAngle:0, rollerAngle:0, load:.05,
-    pitch:0, pitchV:0, heave:0, heaveV:0, wheelNm:0, hp:0, time:0, outcome:'', samples:[],
+    surfaceTravel:0, pitch:0, pitchV:0, heave:0, heaveV:0, wheelNm:0, hp:0, time:0, outcome:'', samples:[],
   });
   const stepBench = (s, car, throttle) => {
     const gear = car.reduction;
@@ -66,6 +66,7 @@
     // Screen coordinates use clockwise-positive angles. External rolling
     // contact makes the drum counter-rotate at matching tangential speed.
     s.rollerAngle=(s.rollerAngle-s.rollers*STEP)%TAU;
+    s.surfaceTravel+=s.rollers*ROLLER_RADIUS*STEP;
   };
   function coast(s, finished) {
     if(s.phase!=='pull')return;
@@ -73,9 +74,46 @@
     s.time=0;
     s.outcome=finished?'PASSE TERMINÉE':'PASSE INTERROMPUE';
   }
+  function drivenMask(explicit,mode){
+    if(Array.isArray(explicit)&&explicit.length===2&&explicit.every(v=>typeof v==='boolean')&&explicit.some(Boolean))return explicit;
+    switch(mode?.kind){
+      case 'rwd':return [true,false];
+      case 'awd':return [true,true];
+      case '4wd':return mode.engaged===false?(mode.primary==='front'?[false,true]:[true,false]):[true,true];
+      case 'fwd':return [false,true];
+      default:return null;
+    }
+  }
+  function fitRig(m,mode){
+    const driven=drivenMask(m?.drivenAxles,mode);
+    if(!m||!driven||!Array.isArray(m.axles)||!Array.isArray(m.axleY)||!Array.isArray(m.radii)||
+       ![m.axles,m.axleY,m.radii].every(a=>a.length===2&&a.every(Number.isFinite))||
+       !Number.isFinite(m.width)||!Number.isFinite(m.height)||m.width<=0||m.height<=0||
+       !(m.axles[0]<m.axles[1])||
+       m.axles.some((x,i)=>x<m.radii[i]||x>m.width-m.radii[i]||m.radii[i]<=0||m.axleY[i]<m.radii[i]||m.axleY[i]+m.radii[i]>m.height))return null;
+    // Both axle wells and tie-downs have margins wider than the body.
+    const span=(m.axles[1]-m.axles[0])+2.65*(m.radii[0]+m.radii[1]);
+    const scale=Math.min(820/m.width,860/span,345/m.height);
+    const width=m.width*scale,height=m.height*scale,x=(1100-width)/2;
+    const y=492-scale*Math.max(...m.axleY.map((a,i)=>a+m.radii[i]));
+    const axles=m.axles.map((a,i)=>{
+      const axleX=x+a*scale,axleY=y+m.axleY[i]*scale,tireRadius=m.radii[i]*scale;
+      const metres=Number.isFinite(m.tireRadiiMetres?.[i])&&m.tireRadiiMetres[i]>0?m.tireRadiiMetres[i]:TYRE_RADIUS;
+      const drumRadius=tireRadius*ROLLER_RADIUS/metres;
+      const separation=Math.max(drumRadius+2,.77*tireRadius);
+      const depth=Math.sqrt((tireRadius+drumRadius)**2-separation**2);
+      const drums=driven[i]?[-1,1].map(side=>({x:axleX+side*separation,y:axleY+depth,r:drumRadius})):null;
+      return {x:axleX,y:axleY,r:tireRadius,metres,drums};
+    });
+    if(axles.some(a=>a.drums?.some(d=>!Number.isFinite(d.y))))return null;
+    return {x,y,width,height,axles};
+  }
+  function rigAngles(rig,distance){
+    return {wheels:rig.axles.map(a=>a.drums?distance/a.metres%TAU:0),roller:-(distance/ROLLER_RADIUS%TAU)};
+  }
   // Physical conversions are testable without DOM, canvas, or audio.
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports={newState,stepBench,coast};
+    module.exports={newState,stepBench,coast,fitRig,rigAngles};
     return;
   }
   const qs = id => document.getElementById(id);
@@ -87,26 +125,63 @@
     gas:'dyno-gas',pull:'dyno-pull',stop:'dyno-stop'};
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   let inputs, dom, currentCar, state, present=false, raf=0, previous=0, carry=0, lastChart=0;
-  function drawCar(){
-    if(!state)return;
-    const animate=!motion.matches;
-    window.dragCivicDyno?.(dom['dyno-car-art'],{
-      modified:currentCar.modified,frontAngle:animate?state.wheelAngle:0,
-      pitch:animate?state.pitch:0,heave:animate?state.heave:0,
-    });
-    const angle=animate?state.rollerAngle:0;
-    // Project shallow longitudinal ribs on the exposed half of each cylinder.
-    // End-cap marks use the same signed phase as the moving barrel surface.
-    for(const end of dom.drumEnds)end.setAttribute('transform','translate(-15 12) rotate('+angle*180/Math.PI+')');
-    let ribs='';
-    for(let i=0;i<12;i++){
-      const phase=angle+i*TAU/12;
-      if(Math.sin(phase)>=-.09)continue;
-      const x=22*Math.cos(phase),y=21*Math.sin(phase);
-      ribs+='M'+(x-15).toFixed(2)+' '+(y+12).toFixed(2)+'l22 -26';
+  const n=v=>Number(v.toFixed(2));
+  function drawRig(rig){
+    const frame=qs('dyno-car-frame'),base=qs('dyno-rig'),chocks=qs('dyno-chocks');
+    if(!rig){frame.setAttribute('width',0);base.replaceChildren();chocks.replaceChildren();return;}
+    const {x,y,width,height,axles}=rig;
+    for(const [key,value] of Object.entries({x,y,width,height}))frame.setAttribute(key,n(value));
+    const hardware=[],blocks=[];
+    hardware.push('<ellipse cx="550" cy="495" rx="'+n(width*.45)+'" ry="15" fill="#17242c" opacity=".65"/>');
+    for(const [i,a] of axles.entries()){
+      const cx=n(a.x),ground=n(a.y+a.r);
+      if(!a.drums){
+        const w=n(a.r*.9);
+        hardware.push('<path d="M'+n(cx-w)+' '+(ground-10)+'h'+2*w+'l10 27h-'+(2*w+20)+'Z" fill="#60727e" stroke="#303e48" stroke-width="2"/><ellipse cx="'+cx+'" cy="'+ground+'" rx="'+n(a.r*.56)+'" ry="5" fill="#17232a"/>');
+        blocks.push('<g transform="translate('+cx+' '+ground+') scale('+n(a.r/64)+')" stroke="#222c34" stroke-width="2" stroke-linejoin="round"><path d="M-57 13-44-6-22-8-18 11Z M18 11 22-8 44-6 57 13Z" fill="#74848b"/><path d="M-44-6-22-8-18 11-29 10Z M29 10 18 11 22-8 44-6Z" fill="#a39664"/></g>');
+        continue;
+      }
+      const first=a.drums[0],last=a.drums[1],left=n(first.x-first.r-12),right=n(last.x+last.r+24);
+      const top=n(first.y-first.r-14),bottom=529,well='M'+(left+17)+' '+top+'H'+right+'L'+(right+8)+' '+bottom+'H'+(left-12)+'Z';
+      hardware.push('<clipPath id="dyno-well-'+i+'"><path d="'+well+'"/></clipPath><path d="'+well+'" fill="#152127" stroke="#98a5ad" stroke-width="2"/><g clip-path="url(#dyno-well-'+i+')">');
+      for(const d of a.drums){
+        // The car sprite is almost side-on. Keep the drum axis nearly
+        // perpendicular to the image, with a short, consistent foreshortening.
+        const r=d.r,near=-r*.075,nearY=r*.08,far=r*.145,farY=-r*.13;
+        const x1=n(near),y1=n(nearY),dx=n(far-near),dy=n(farY-nearY);
+        hardware.push('<g transform="translate('+n(d.x)+' '+n(d.y)+')"><path d="M'+x1+' '+n(y1-r)+'l'+dx+' '+dy+'a'+n(r)+' '+n(r)+' 0 0 1 0 '+n(2*r)+'l'+(-dx)+' '+(-dy)+'Z" fill="#6b808d" stroke="#34444e" stroke-width="2"/>'+
+          '<path data-drum-ribs data-r="'+n(r)+'" data-x="'+x1+'" data-y="'+y1+'" data-dx="'+dx+'" data-dy="'+dy+'" stroke="#354853" fill="none" stroke-width="1.5"/>'+
+          '<circle cx="'+x1+'" cy="'+y1+'" r="'+n(r)+'" fill="#354953" stroke="#18272f" stroke-width="2"/>'+
+          '<circle cx="'+x1+'" cy="'+y1+'" r="'+n(r*.76)+'" fill="#283942" stroke="#718894" stroke-width="1.6"/>'+
+          '<path d="M'+n(x1-r*.88)+' '+n(y1-r*.18)+'a'+n(r*.9)+' '+n(r*.9)+' 0 0 1 '+n(r*1.76)+' 0" stroke="#90a6af" stroke-width="2" fill="none" opacity=".63"/>'+
+          '<g data-drum-end data-x="'+x1+'" data-y="'+y1+'"><path d="M0-'+n(r*.35)+'v-'+n(r*.25)+' M'+n(r*.35)+' 0h'+n(r*.25)+' M0 '+n(r*.35)+'v'+n(r*.25)+'" stroke="#b3c5cc" stroke-width="2"/></g></g>');
+      }
+      hardware.push('</g><path d="M'+(left-12)+' '+bottom+'H'+(right+8)+'" stroke="#748691" stroke-width="3"/>');
     }
+    const left=n(x-33),right=n(x+width+33),a=n(x+width*.12),b=n(x+width*.88),mountY=n(y+height*.78);
+    for(const [p,t] of [[left,a],[right,b]])hardware.push('<path d="M'+(p-9)+' 529h18v-7h-18Z" fill="#25323a" stroke="#87969f" stroke-width="2"/><path d="M'+p+' 523 '+t+' '+mountY+'" stroke="#1d2021" stroke-width="8"/><path d="M'+p+' 523 '+t+' '+mountY+'" stroke="#be9d61" stroke-width="4"/>');
+    base.innerHTML=hardware.join('');chocks.innerHTML=blocks.join('');
+    dom.drumEnds=[...base.querySelectorAll('[data-drum-end]')];
+    dom.drumSurfaces=[...base.querySelectorAll('[data-drum-ribs]')];
+    dom.dyno.querySelector('.dyno-bench').dataset.driven=axles.map(a=>a.drums?'1':'0').join('');
+  }
+  function drawCar(){
+    if(!state||!currentCar.rig)return;
+    const animate=!motion.matches;
+    const {wheels,roller}=rigAngles(currentCar.rig,animate?state.surfaceTravel:0);
+    window.dragCivicDyno?.(dom['dyno-car-art'],{
+      modified:currentCar.modified,wheelAngles:wheels,pitch:animate?state.pitch:0,heave:animate?state.heave:0,
+    });
+    for(const end of dom.drumEnds)end.setAttribute('transform','translate('+end.dataset.x+' '+end.dataset.y+') rotate('+roller*180/Math.PI+')');
     for(const surface of dom.drumSurfaces){
-      surface.firstElementChild.setAttribute('d',ribs);
+      const {r,x,y,dx,dy}=surface.dataset;
+      let ribs='';
+      for(let i=0;i<12;i++){
+        const phase=roller+i*TAU/12;
+        if(Math.sin(phase)>=-.09)continue;
+        ribs+='M'+n(+x+r*Math.cos(phase))+' '+n(+y+r*Math.sin(phase))+'l'+dx+' '+dy;
+      }
+      surface.setAttribute('d',ribs);
       surface.style.opacity=String(1/(1+state.rollers*.006));
     }
   }
@@ -115,14 +190,15 @@
     const redline=clamp(pick(a.redline,6900),1500,16000), idle=clamp(redline*.12,600,900);
     const reduction=clamp(pick(a.reduction,6),1,30);
     const wheelTorque=typeof a.wheelTorque==='function'?a.wheelTorque:()=>-1;
-    const operable=a.operable!==false && wheelTorque(redline*.6)>0;
+    const rig=fitRig(a.geometry,a.driveMode);
+    const operable=Boolean(rig)&&a.operable!==false && wheelTorque(redline*.6)>0;
     const firstSample=Math.min(redline-50,Math.max(1500,idle+180));
     const estimates=Array.from({length:41},(_,i)=>{
       const rpm=firstSample+(redline-firstSample)*i/40,nm=Math.max(0,pick(wheelTorque(rpm),0));
       return [nm,nm*rpm*RPM/reduction/WATTS_PER_HP];
     });
     const maximum=(i,step,min)=>Math.max(min,Math.ceil(Math.max(...estimates.map(e=>e[i]))*1.06/step)*step);
-    return {redline,idle,reduction,wheelTorque,operable,firstSample,engineOperable:a.engineOperable!==false,
+    return {redline,idle,reduction,wheelTorque,operable,rig,firstSample,engineOperable:a.engineOperable!==false,
       modified:Boolean(a.modified),maxNm:maximum(0,100,200),maxHp:maximum(1,20,40),
       plotStart:Math.floor(Math.max(0,firstSample-80)/500)*500,
       plotEnd:Math.ceil((redline+80)/500)*500};
@@ -187,6 +263,9 @@
     if(present){unlock(event);return;}
     present=true;currentCar=setup();state=newState(currentCar);
     previous=carry=lastChart=0;
+    drawRig(currentCar.rig);
+    const axle=currentCar.rig?.axles;
+    text(qs('dyno-layout-label'),!axle?'Banc à rouleaux':axle.every(a=>a.drums)?'Banc synchronisé · Intégrale':axle[0].drums?'Banc à rouleaux · Propulsion':'Banc à rouleaux · Traction avant');
     text(qs('dyno-name'),(currentCar.modified?'Civic EK bricolée':'Civic EK d’origine')+' · 3e rapport');
     const note=qs('dyno-audio-status');
     text(note,'Estimations aux roues · modèle du jeu');
@@ -202,9 +281,6 @@
     const els=Object.fromEntries(Object.entries(ids).map(([k,id])=>[k,qs(id)]));
     if(Object.values(els).some(el=>!el))return;
     inputs=options;dom=els;dom.gas.min='0';
-    dom.drumEnds=[...dom.dyno.querySelectorAll('[data-dyno-drum-end]')];
-    dom.drumSurfaces=[...dom.dyno.querySelectorAll('[data-dyno-drum-surface]')];
-    for(const surface of dom.drumSurfaces)surface.append(document.createElementNS('http://www.w3.org/2000/svg','path'));
     dom.pull.addEventListener('click',e=>{
       if(!present||state.phase!=='idle'||!currentCar.operable)return;
       state.phase='pull';state.time=0;state.samples=[];state.outcome='';

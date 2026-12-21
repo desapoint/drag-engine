@@ -73,7 +73,7 @@
         ctx.save();ctx.translate(x,y);ctx.rotate(a);
         ctx.drawImage(asset,-r,-r,r*2,r*2);ctx.restore();
       };
-      const wheelAngle=bench ? (i===1?angle:0) : angle;
+      const wheelAngle=bench ? (bench.wheelAngles[i]??0) : angle;
       layer(all.rotor,wheelAngle);
       layer(all.caliper,0);
       layer(modified?all.modified:all.stock,wheelAngle);
@@ -130,10 +130,10 @@
     for(let k=0;k<3;k++)if($('car-color-'+k))$('car-color-'+k).value=paint[configuration][k];
     if(built)refreshPreview();
   };
-  // Dyno shares the actual layers and paint mixer; only the driven front axle
-  // turns while the tie-downs let the sprung chassis move over fixed hubs.
-  window.dragCivicDyno=(canvas,{modified,frontAngle,pitch,heave})=>{
-    draw(canvas,modified,frontAngle,paint[Number(Boolean(modified))],{pitch,heave});
+  // Dyno shares the actual layers and paint mixer. The rig supplies each
+  // axle’s angle while the chassis moves over its fixed hub centers.
+  window.dragCivicDyno=(canvas,{modified,wheelAngles,pitch,heave})=>{
+    draw(canvas,modified,0,paint[Number(Boolean(modified))],{pitch,heave,wheelAngles});
   };
   // Draw a snapshot from the same layered sprite as the race car without
   // moving its wheel phase or borrowing the live track canvas.

@@ -1,6 +1,8 @@
 {
   "vehicle_id": "civic-ek-hatch-fixture",
   "facing": "right",
+  "drivenAxles": [false, true],
+  "tireRadiiMetres": [0.285, 0.285],
   "width": 963,
   "height": 357,
   "axles": [
