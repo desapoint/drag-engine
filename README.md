@@ -64,3 +64,23 @@ ordinary defeat vs. a championship setback, and scores one four-driver round rob
 with two qualifying places. A genuine unresolved tie is exposed, not silently
 decided by driver ID. The vehicle ranking API uses caller-supplied thresholds:
 no rank thresholds, parts prices, or UI integration are final in this revision.
+
+### Parcours F et E hors ligne (prototype)
+
+Après `sh scripts/build-web.sh` (Rust avec la cible `wasm32-unknown-unknown`, et Node), ouvrez `dist/Drag-Engine-F-Offline.html` dans le navigateur. Ce fichier ne demande pas de serveur. Le marché, les rangs, les deux montages de Civic, l'usure et les réparations aux puits utilisent des paramètres de test, pas des spécifications constructeur ni des valeurs d'équilibrage définitives. L’interface sépare piste, carte, championnats, garage et marché. Le prototype fournit une Civic EK illustrée avec deux jeux de roues, disques et étriers séparés, et peinture par panneau.
+
+`node tests/f-wasm-smoke.mjs` vérifie la simulation et l'économie à partir du build. Avec Playwright et Chromium, `node tests/f-browser-smoke.cjs` vérifie le même fichier hors ligne; définir `CHROMIUM_PATH` si l'exécutable n'est pas installé via Playwright.
+
+Après validation de F, l’arbre E s’ouvre sans réinitialiser le garage ni le tirage. Une voiture E conforme peut aussi s'inscrire directement au championnat E, sans passer par F. Les championnats et seuils de ce build servent à tester la transition, pas à définir l’équilibrage du jeu final. Le build démo s’arrête après validation du championnat E.
+
+Le master du sprite est dans `art/civic-ek/`; les calques d’exécution et leurs pivots sont dans `web/civic-sprite/`. `node tests/f-sprite-qa.cjs` vérifie les deux montages et quatre angles de roue en Chromium. Avec `SPRITE_QA_DIR`, le script écrit les compositions PNG.
+
+Le menu principal crée et charge plusieurs sauvegardes du navigateur. La difficulté des rivaux et les aides de départ et de rapports sont indépendantes et verrouillées par sauvegarde. Les paramètres et la progression sont conservés aux points de contrôle (actions hors course et résultats). En rouvrant une sauvegarde fermée en pleine course, la passe repart depuis son départ. Passer au menu durant la même session met la simulation en pause. Ce prototype ne propose pas encore les modes de méta-progression ni les classements.
+
+La caméra suit la voiture du joueur à l'échelle de la piste. La mini-piste au-dessus conserve les deux positions sur les 402,336 m. Le feu de départ est placé dans le décor et ses trois ambres suivent l'horloge Rust. Les traces de gomme sont décoratives; il n'y a pas encore de phase de burnout jouable.
+
+## F/E alpha builds
+
+- The GitHub Pages workflow builds the current F/E game from Rust/Wasm and serves it at the Pages root.
+- Windows downloads are attached to the alpha prerelease for a tested commit. Use the unsigned, no-install Windows x64 executable, or extract the small offline ZIP and open the HTML in Edge or Chrome.
+- Saves are local to the edition, device, and browser profile. The offline HTML should stay in the same path; no save synchronization is provided.

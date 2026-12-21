@@ -1,0 +1,85 @@
+name: Windows alpha packages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: rustup target add wasm32-unknown-unknown
+      - shell: bash
+        run: sh scripts/build-web.sh
+      - run: node tests/f-wasm-smoke.mjs
+      - name: Build offline ZIP and stage the desktop game
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/offline, dist/release | Out-Null
+          Copy-Item dist/Drag-Engine-F-Offline.html dist/offline/Drag-Engine.html
+          Copy-Item dist/Drag-Engine-F-Offline.html desktop/index.html
+          Copy-Item desktop/OFFLINE.txt dist/offline/README.txt
+          Compress-Archive -Path dist/offline/* -DestinationPath dist/release/Drag-Engine-Offline.zip
+          Expand-Archive dist/release/Drag-Engine-Offline.zip dist/check-zip
+          if ((Get-FileHash dist/check-zip/Drag-Engine.html).Hash -ne (Get-FileHash desktop/index.html).Hash) {
+            throw 'Packaged HTML differs'
+          }
+      - run: npm ci --no-audit --no-fund
+        working-directory: desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run package
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Test the packaged EXE and reopen its save
+        shell: pwsh
+        run: |
+          $env:DRAG_SMOKE_DIR = Join-Path $env:RUNNER_TEMP drag-engine-smoke
+          New-Item -ItemType Directory -Force $env:DRAG_SMOKE_DIR | Out-Null
+          foreach ($stage in @('write','read')) {
+            $launch = Start-Process -FilePath (Resolve-Path dist/windows/Drag-Engine-Windows-x64.exe) -ArgumentList "--smoke-$stage" -PassThru
+            $marker = Join-Path $env:DRAG_SMOKE_DIR "$stage.ok"
+            $failure = Join-Path $env:DRAG_SMOKE_DIR 'failure.txt'
+            $until = [DateTime]::UtcNow.AddSeconds(90)
+            while (!(Test-Path $marker) -and !(Test-Path $failure) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 500 }
+            if (Test-Path $failure) { throw (Get-Content $failure -Raw) }
+            if (!(Test-Path $marker)) { throw "Packaged game did not complete $stage" }
+            if (!$launch.WaitForExit(45000)) { throw 'Packaged game did not exit' }
+            if ($launch.ExitCode -ne 0) { throw "Packaged game exit code: $($launch.ExitCode)" }
+          }
+          Copy-Item dist/windows/Drag-Engine-Windows-x64.exe dist/release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drag-engine-alpha-windows
+          path: dist/release/
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: drag-engine-alpha-windows
+          path: release
+      - name: Publish verified Windows downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="alpha-fe-${GITHUB_SHA:0:12}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists for this commit."
+            exit 0
+          fi
+          gh release create "$TAG" release/Drag-Engine-Windows-x64.exe release/Drag-Engine-Offline.zip \
+            --target "$GITHUB_SHA" --prerelease --title "Drag Engine F/E alpha (${GITHUB_SHA:0:12})" \
+            --notes "Early F/E gameplay slice, not the full F–S campaign. The unsigned x64 EXE bundles its runtime and does not require installation. The small offline ZIP opens in a modern browser. Saves are local to each edition; no synchronization."

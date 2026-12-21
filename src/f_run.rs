@@ -12,7 +12,7 @@ pub enum State {
     TreePass,
     Championship { heats_done: usize },
     ChampionshipTie,
-    QualifiedF,
+    Qualified(Rank),
     RunLost,
 }
 
@@ -23,11 +23,26 @@ pub struct FRun {
     tree: FTree,
     championship: Option<ChampionshipF>,
     state: State,
+    edition_rank: Rank,
 }
 
 impl FRun {
     pub fn new(tree: TreeSpec) -> Result<Self, Error> {
-        Ok(Self { tree: FTree::new(tree).map_err(Error::Tree)?, championship: None, state: State::Free })
+        Ok(Self { tree: FTree::new(tree).map_err(Error::Tree)?, championship: None, state: State::Free, edition_rank: Rank::F })
+    }
+
+    pub fn path_signature(&self, day_tick: u64) -> u32 {
+        self.tree.path().iter().fold(day_tick as u32, |acc,n| acc.rotate_left(5).wrapping_add(u32::from(n.id)*31))
+    }
+    pub fn rival_id(&self) -> u16 { self.tree.layout().rival_id }
+    pub fn stage(&self, index: usize) -> &[RaceNode] {
+        self.tree.layout().stages.get(index).map(Vec::as_slice).unwrap_or(&[])
+    }
+    pub fn stage_count(&self) -> usize { self.tree.layout().stages.len() }
+
+    pub fn stages_done(&self) -> usize { self.tree.path().len() }
+    pub fn rival_available(&self, reputation: u32) -> bool {
+        self.state == State::Free && self.tree.rival_available(reputation)
     }
 
     pub fn state(&self) -> State {
@@ -58,13 +73,18 @@ impl FRun {
 
     /// Start on demand if the edition and tech inspection accept the car.
     /// No dependency on tree completion or the optional rival.
+    #[cfg(test)]
     pub fn start_championship(&mut self, rank: Rank, passes_tech: bool) -> Result<(), Error> {
+        self.start_rank_edition(Rank::F, rank, passes_tech)
+    }
+    pub fn start_rank_edition(&mut self, edition: Rank, car: Rank, passes_tech: bool) -> Result<(), Error> {
         if self.state != State::Free {
             return Err(Error::WrongState);
         }
-        if rank != Rank::F || !passes_tech {
+        if car != edition || !passes_tech {
             return Err(Error::Ineligible);
         }
+        self.edition_rank = edition;
         self.championship = Some(ChampionshipF::default());
         self.state = State::Championship { heats_done: 0 };
         Ok(())
@@ -85,7 +105,7 @@ impl FRun {
             State::Championship { heats_done: heats_done + 1 }
         } else {
             match e.standings().iter().find(|r| r.driver == 0).and_then(|r| r.qualified) {
-                Some(true) => State::QualifiedF,
+                Some(true) => State::Qualified(self.edition_rank),
                 Some(false) => State::Free,
                 None => State::ChampionshipTie,
             }
@@ -134,7 +154,7 @@ mod tests {
         r.report_next_heat(player,t(18.)).unwrap();
         r.report_next_heat(t(16.),t(19.)).unwrap();
         r.report_next_heat(player,t(19.)).unwrap();
-        assert_eq!(r.report_next_heat(t(16.),t(18.)).unwrap(),State::QualifiedF);
+        assert_eq!(r.report_next_heat(t(16.),t(18.)).unwrap(),State::Qualified(Rank::F));
         assert_eq!(r.standings().unwrap()[1].points,2);
         assert_eq!(r.next_pairing(),None);
     }

@@ -1,0 +1,57 @@
+/* Offline prototype save slots. Short deterministic input runs let Rust restore
+   canonical state without copying physics, market, or bracket rules into JS. */
+(() => {
+  const prefix='drag-engine/f-e-save-v1/';
+  const validId=/^[0-9a-z]+-[0-9a-z]+$/;
+  const uint=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
+  function valid(s) {
+    return s && s.version===1 && typeof s.id==='string' && validId.test(s.id) &&
+      typeof s.name==='string' && s.name.length>0&&s.name.length<=32 &&
+      uint(s.seed,4294967295) && uint(s.difficulty,2) && uint(s.assists,3) &&
+      uint(s.updated,Number.MAX_SAFE_INTEGER) && Array.isArray(s.events) && s.events.length<=40000;
+  }
+  function list() {
+    const slots=[];
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(!key?.startsWith(prefix))continue;
+      try {
+        const save=JSON.parse(localStorage.getItem(key));
+        if(valid(save) && key===prefix+save.id) slots.push(save);
+      } catch { /* a damaged record doesn't hide the other slots */ }
+    }
+    return slots.sort((a,b)=>b.updated-a.updated || a.id.localeCompare(b.id));
+  }
+  function create(name,seed,difficulty,assists) {
+    const time=Date.now();
+    const id=time.toString(36)+'-'+Math.random().toString(36).slice(2,11);
+    const s={version:1,id,name,seed,difficulty,assists,updated:time,events:[]};
+    if(!valid(s))throw Error('Paramètres de sauvegarde invalides.');
+    save(s);return s;
+  }
+  function save(s) {
+    s.updated=Date.now();
+    if(!valid(s))throw Error('La limite de cette sauvegarde a été atteinte.');
+    localStorage.setItem(prefix+s.id,JSON.stringify(s));
+  }
+  function replay(x,s) {
+    if(!valid(s))return false;
+    let total=0;
+    for(const e of s.events){
+      if(!Array.isArray(e))return false;
+      if(e[0]==='a'&&e.length===3&&uint(e[1],16)&&uint(e[2],65535))continue;
+      if(e[0]!=='t'||e.length!==4||!uint(e[1],12000)||e[1]<1||!uint(e[2],2)||!uint(e[3],100))return false;
+      total+=e[1];if(total>1000000)return false;
+    }
+    if(!x.de_f_configure(s.seed,s.difficulty,s.assists))return false;
+    for(const e of s.events){
+      if(e[0]==='a'){if(!x.de_f_action(e[1],e[2]))return false;continue;}
+      for(let i=0;i<e[1];i++){
+        if(!x.de_f_status(1,0))return false;
+        x.de_f_tick(e[2],e[3]/100);
+      }
+    }
+    return true;
+  }
+  window.dragSaves={list,create,save,replay};
+})();

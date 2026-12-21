@@ -1,0 +1,114 @@
+/* Canvas compositor. Wheel and rotor rotate together; caliper and exterior never do. */
+(() => {
+  const kit = window.dragCivicAssets;
+  if (!kit) return;
+  const { manifest:m, images:sources } = kit;
+  const all = Object.fromEntries(Object.entries(sources).map(([key,url])=>[key,new Image()]));
+  const colors = ['#22b4b6','#e07543','#b3a26b','#a786dc','#d7e1ea'];
+  const angles = [0,0];
+  let built = false, configuration = 0, paint = [[0,0,0],[2,0,1]], bound = false;
+  const composites = new Map();
+  const $ = id => document.getElementById(id);
+  for (const [key,img] of Object.entries(all)) img.src=sources[key];
+  const ready=Promise.all(Object.values(all).map(img=>img.decode()));
+  function graphics() {
+    const canv=document.createElement('canvas');
+    canv.width=m.width;canv.height=m.height;
+    return canv;
+  }
+  function edge(points,y) {
+    if(y<=points[0][0])return points[0][1];
+    for(let i=1;i<points.length;i++){
+      const [y1,x1]=points[i], [y0,x0]=points[i-1];
+      if(y<=y1)return x0+(y-y0)*(x1-x0)/(y1-y0);
+    }
+    return points.at(-1)[1];
+  }
+  function shell(palette) {
+    const key=palette.join(',');
+    if(composites.has(key)) return composites.get(key);
+    const canvas=graphics(), ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(all.body,0,0);
+    const data=ctx.getImageData(0,0,m.width,m.height), v=data.data;
+    const tints=palette.map(c=>[1,3,5].map(j=>parseInt(colors[c].slice(j,j+2),16)));
+    for(let k=0;k<v.length;k+=4){
+      const r=v[k],g=v[k+1],b=v[k+2];
+      // The generated body is keyed with teal paint. Neutral glass and lights
+      // do not pass the chroma mask. Alpha is never modified.
+      if(v[k+3]===0 || g-r<24 || b-r<18 || g<b*0.80 || b<g*0.66) continue;
+      const x=(k/4)%m.width, y=Math.floor(k/4/m.width);
+      const panel=y<55 ? 0 : x<edge(m.paint.rearCurve,y) ? 0 : x<edge(m.paint.frontCurve,y) ? 1 : 2;
+      const steps=tints[panel];
+      if(palette[panel]===0) continue;
+      const shade=(0.2*r+0.65*g+0.15*b)/142;
+      for(let c=0;c<3;c++) v[k+c]=Math.min(255,steps[c]*shade);
+    }
+    ctx.putImageData(data,0,0);
+    if(composites.size>=16) composites.delete(composites.keys().next().value);
+    composites.set(key,canvas);return canvas;
+  }
+  function canvasAt(host) {
+    if(!host) return null;
+    const existing=host.querySelector('canvas');
+    if(existing)return existing;
+    const canvas=graphics();
+    if(host.classList.contains('car')){canvas.width=288;canvas.height=Math.round(288*m.height/m.width);}
+    return host.appendChild(canvas);
+  }
+  function draw(canvas, modified, angle, colors) {
+    if(!canvas || !built) return;
+    const ctx=canvas.getContext('2d');
+    ctx.setTransform(canvas.width/m.width,0,0,canvas.height/m.height,0,0);
+    ctx.clearRect(0,0,m.width,m.height);
+    ctx.drawImage(all.underlay,0,0,m.width,m.height);
+    for(const [i,x] of m.axles.entries()){
+      const y=m.axleY[i], r=m.radii[i];
+      const layer=(asset,a)=>{
+        ctx.save();ctx.translate(x,y);ctx.rotate(a);
+        ctx.drawImage(asset,-r,-r,r*2,r*2);ctx.restore();
+      };
+      layer(all.rotor,angle);
+      layer(all.caliper,0);
+      layer(modified?all.modified:all.stock,angle);
+    }
+    ctx.drawImage(shell(colors),0,0);
+  }
+  function refreshPreview(){
+    draw(canvasAt($('civic-preview')),Boolean(configuration),0,paint[configuration]);
+  }
+  function bind() {
+    if(bound)return;
+    bound=true;
+    for (let k=0;k<3;k++) {
+      const picker=$('car-color-'+k);
+      if(!picker)continue;
+      picker.addEventListener('change',()=>{
+        const index=Number(picker.value);
+        if(index>=0&&index<colors.length){paint[configuration][k]=index;refreshPreview();}
+      });
+    }
+  }
+  let last=[NaN,NaN,-1,''];
+  window.dragCivicRender = (playerM,rivalM,mod) => {
+    if(!built)return;
+    if(configuration!==mod){
+      configuration=mod;
+      for(let k=0;k<3;k++) if($('car-color-'+k))$('car-color-'+k).value=paint[mod][k];
+      refreshPreview();
+    }
+    const phase = meters => Math.round(meters / .29 / (2*Math.PI) * 48) % 48 * (2*Math.PI/48);
+    angles[0]=phase(playerM);angles[1]=phase(rivalM);
+    const colorKey=paint[mod].join(',');
+    if(last[0]!==angles[0]||last[2]!==mod||last[3]!==colorKey)draw(canvasAt($('player')),Boolean(mod),angles[0],paint[mod]);
+    if(last[1]!==angles[1])draw(canvasAt($('rival')),true,angles[1],[3,3,3]);
+    last=[...angles,mod,colorKey];
+  };
+  ready.then(()=>{
+    built=true;bind();
+    for(let k=0;k<3;k++) if($('car-color-'+k))$('car-color-'+k).value=paint[0][k];
+    document.body.classList.add('civic-art-ready');
+    refreshPreview();
+    draw(canvasAt($('title-car')),true,0,[3,0,0]);
+    window.dragCivicRender(0,0,0);
+  }).catch(()=>{ /* keep usable if a sprite fails to decode */ });
+})();

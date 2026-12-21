@@ -71,12 +71,15 @@ fn finite(v: f32, fallback: f32, min: f32, max: f32) -> f32 {
 pub struct Race {
     car: CarSpec,
     rival_et: f32,
+    rival_reaction: f32,
     grip: f32,
     tick: u32,
     phase: Phase,
     stage_tick: u32,
     green_after: u32,
     launch_tick: u32,
+    rollout: f32,
+    throttle: f32,
     reaction: f32,
     launch: f32,
     gear: usize,
@@ -106,12 +109,22 @@ impl Race {
         rng ^= rng << 13;
         rng ^= rng >> 17;
         rng ^= rng << 5;
-        Self { car, rival_et: finite(rival_et, 15., 4., 60.),
+        Self { car, rival_et: finite(rival_et, 15., 4., 60.), rival_reaction: 0.13,
             grip: finite(grip, 1., 0.4, 1.4), tick: 0, phase: Phase::Ready,
-            stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0,
+            stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1.,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
             cut: 0, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
             shift_grade: 0, result: None }
+    }
+
+    pub fn set_rival_reaction(&mut self, seconds: f32) { self.rival_reaction=finite(seconds,0.13,0.01,1.); }
+
+    /// Amber count for the start tree, derived from the simulation clock.
+    pub fn start_ambers(&self) -> u32 {
+        if self.phase != Phase::Staged {return 0;}
+        match self.green_after.saturating_sub(self.staged_ticks()) {
+            121..=180=>1,61..=120=>2,1..=60=>3,_=>0,
+        }
     }
 
     fn staged_ticks(&self) -> u32 { self.tick.saturating_sub(self.stage_tick) }
@@ -146,7 +159,15 @@ impl Race {
         self.event = 6;
     }
 
-    pub fn step(&mut self, action: Action) -> Frame {
+    pub fn step(&mut self, action: Action) -> Frame { self.step_inner(action, None) }
+
+    /// User input path: selecting first gear is not crossing the starting beam.
+    pub fn step_controlled(&mut self, action: Action, throttle: f32) -> Frame {
+        self.step_inner(action, Some(finite(throttle, 0., 0., 1.)))
+    }
+
+    fn step_inner(&mut self, action: Action, throttle: Option<f32>) -> Frame {
+        self.throttle = throttle.unwrap_or(1.);
         self.event = 0;
         if self.phase == Phase::Finished { return self.frame(); }
         self.tick = self.tick.saturating_add(1);
@@ -160,17 +181,24 @@ impl Race {
                 let since = self.staged_ticks();
                 if since == self.green_after { self.event = 2; }
                 if since > self.green_after + 276 { self.foul(2); }
-                else if action == Action::Launch {
-                    if since < self.green_after { self.foul(1); }
-                    else {
-                        self.phase = Phase::Racing;
-                        self.launch_tick = self.tick;
-                        let rt = since - self.green_after;
-                        self.reaction = rt as f32 * DT;
-                        self.launch = (if rt <= 30 { 1. } else if rt <= 68 { 0.78 } else { 0.51 })
-                            + self.car.launch;
-                        self.gear = 1;
-                        self.event = 3;
+                else {
+                    let crossed = if let Some(pedal) = throttle {
+                        if action == Action::Launch { self.gear = 1; }
+                        if self.gear == 1 { self.rollout += 0.55 * pedal * DT; }
+                        self.rollout >= 0.25
+                    } else { action == Action::Launch };
+                    if crossed {
+                        if since < self.green_after { self.foul(1); }
+                        else {
+                            self.phase = Phase::Racing;
+                            self.launch_tick = self.tick;
+                            let rt = since - self.green_after;
+                            self.reaction = rt as f32 * DT;
+                            self.launch = (if rt <= 30 { 1. } else if rt <= 68 { 0.78 } else { 0.51 })
+                                + self.car.launch;
+                            self.gear = 1;
+                            self.event = 3;
+                        }
                     }
                 }
             },
@@ -210,7 +238,7 @@ impl Race {
         self.slip = if self.gear <= 2 {
             ((pull * launch / (6.5 * grip) - 0.65).max(0.) * (1. - ratio.clamp(0., 1.)) * load).clamp(0., 1.)
         } else { 0. };
-        self.speed = (self.speed + (pull * grip * launch * torque * load - 0.27 - self.speed * 0.011) * DT)
+        self.speed = (self.speed + (pull * grip * launch * torque * load * self.throttle - 0.27 - self.speed * 0.011) * DT)
             .clamp(0., limit);
         let step_distance = self.speed * DT;
         if self.distance + step_distance >= QUARTER_MILE {
@@ -231,14 +259,14 @@ impl Race {
         let elapsed = self.elapsed();
         let (shift_low, shift_high) = self.band();
         let phase = self.phase;
-        let p = ((elapsed - 0.13) / (self.rival_et - 0.13)).clamp(0., 1.);
+        let p = ((elapsed - self.rival_reaction) / (self.rival_et - self.rival_reaction)).clamp(0., 1.);
         Frame { tick: self.tick, phase,
             green: phase != Phase::Ready && self.staged_ticks() >= self.green_after
                 && self.result.map_or(true, |r| r.foul == 0),
             rpm: self.rpm(), load: match phase { Phase::Staged => 0.19,
                 Phase::Racing if self.cut > 0 => 0.12,
                 Phase::Racing if self.penalty > 0 => 0.71,
-                Phase::Racing => 1., _ => 0. },
+                Phase::Racing => self.throttle, _ => 0. },
             speed: self.speed, distance: self.distance, rival_distance: QUARTER_MILE * p * p.sqrt(),
             shift_low, shift_high, elapsed, reaction: self.reaction, slip: self.slip,
             gear: self.gear as u32, result: self.result,

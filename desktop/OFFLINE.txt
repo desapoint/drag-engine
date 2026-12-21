@@ -1,0 +1,5 @@
+Drag Engine • F/E alpha
+Extract the ZIP and open Drag-Engine.html in Edge or Chrome. No internet is required.
+Keep the file in the same location and open it in the same browser to resume local saves.
+The EXE, offline HTML, and web editions do not share saves.
+This is an early F/E gameplay slice, not the full F–S campaign.

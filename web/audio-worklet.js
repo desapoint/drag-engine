@@ -3,11 +3,13 @@ class DragDsp extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.x = new WebAssembly.Instance(options.processorOptions.module).exports;
-    this.x.de_audio_init(sampleRate, options.processorOptions.kind);
+    if (options.processorOptions.civic) this.x.de_audio_civic(sampleRate, options.processorOptions.exhaust);
+    else this.x.de_audio_init(sampleRate, options.processorOptions.kind);
     this.pending = [];
     this.port.onmessage = ({data}) => {
       if (data.mix) this.x.de_audio_mix(...data.mix);
       if (data.kind !== undefined) this.x.de_audio_init(sampleRate,data.kind);
+      if (data.civicExhaust !== undefined) { this.pending.length=0; this.x.de_audio_civic(sampleRate,data.civicExhaust); }
       if (data.frame) {
         if (this.pending.length >= 32) this.pending.shift();
         this.pending.push(data.frame);

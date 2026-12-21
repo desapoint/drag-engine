@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drag Engine | Essai F et E</title>
+<link rel="stylesheet" href="./f-style.css">
+<script type="module" src="./f-sprite-kit.js"></script>
+<script type="module" src="./f-saves.js"></script>
+<script type="module" src="./f-app.js"></script>
+</head>
+<body>
+<header class="masthead" id="session-masthead" hidden><div><span class="eyebrow">QUART DE MILLE / HORS LIGNE</span><h1>Drag Engine</h1></div>
+<div class="actions"><button type="button" data-view="title" id="open-menu" aria-label="Menu principal">Menu</button><button type="button" class="setup-link" data-view="setup" aria-label="Réglages">⚙</button></div></header>
+<nav id="primary-nav" hidden class="primary" aria-label="Navigation du jeu">
+<button type="button" data-view="race" aria-current="page"><span aria-hidden="true">◉</span>Course</button>
+<button type="button" data-view="map"><span aria-hidden="true">⌁</span>Carte</button>
+<button type="button" data-view="champ"><span aria-hidden="true">◇</span>Championnat</button>
+<button type="button" data-view="garage"><span aria-hidden="true">▤</span>Garage</button>
+<button type="button" data-view="market"><span aria-hidden="true">▦</span>Marché</button>
+</nav>
+<main>
+<section data-screen="title" class="title-screen" aria-labelledby="game-title">
+<div class="title-cover"><span class="eyebrow">QUART DE MILLE / SOLO HORS LIGNE</span>
+<h1 id="game-title" tabindex="-1">Drag<br><em>Engine</em></h1><div id="title-car" aria-hidden="true"></div>
+<span class="title-issue" aria-hidden="true">01 / F–E</span></div>
+<div class="title-actions"><button id="open-create" type="button" data-view="create" disabled>Nouvelle sauvegarde</button>
+<button id="open-slots" type="button" data-view="slots" disabled>Charger une sauvegarde</button>
+<button id="resume-session" type="button" hidden>Reprendre la session</button></div>
+<p id="load" role="status">Chargement de la simulation…</p>
+</section>
+<section data-screen="create" aria-labelledby="create-title" class="menu-panel" hidden>
+<h2 id="create-title">Nouvelle sauvegarde</h2>
+<p>La difficulté et les aides restent fixes après la création.</p>
+<form id="create-save" class="save-form">
+<label>Nom de la sauvegarde <input id="save-name" maxlength="32" required placeholder="Ex. Première run"></label>
+<fieldset><legend>Difficulté des rivaux</legend>
+<label><input type="radio" name="difficulty" value="0"> Accessible <small>Rivaux plus lents</small></label>
+<label><input type="radio" name="difficulty" value="1" checked> Standard</label>
+<label><input type="radio" name="difficulty" value="2"> Expert <small>Rivaux plus rapides</small></label></fieldset>
+<fieldset><legend>Aides au pilotage</legend>
+<label><input id="assist-launch" type="checkbox"> Départ assisté</label>
+<label><input id="assist-shift" type="checkbox"> Changements de rapport assistés</label>
+<p class="hint">Sans aide, tu commandes le départ et les rapports. Même avec les aides, tu contrôles l’accélérateur.</p>
+</fieldset>
+<details><summary>Seed du parcours</summary><label>Seed facultative <input id="create-seed" type="number" min="0" max="4294967295" step="1" placeholder="Aléatoire si vide"></label></details>
+<div class="actions"><button type="submit" id="create-start">Créer et jouer</button><button type="button" data-view="title">Retour</button></div>
+<p id="create-error" role="alert"></p></form>
+</section>
+<section data-screen="slots" aria-labelledby="slots-title" class="menu-panel" hidden>
+<h2 id="slots-title">Sauvegardes locales</h2>
+<p>Les sauvegardes restent dans ce navigateur, sans compte ni synchronisation.</p>
+<div id="slots-list"></div><p id="slots-error" role="alert"></p>
+<button type="button" data-view="title">Retour</button>
+</section>
+<section data-screen="race" aria-labelledby="tracks" hidden>
+<div class="screen-title"><div><span class="eyebrow">402,3 M / SOLO</span><h2 id="tracks">Piste</h2></div><output id="lights" aria-live="polite">En attente</output></div>
+<div class="race-progress" aria-label="Progression au quart de mille">
+<div class="progress-caption"><span>0 m</span><span id="distance-label">VOUS 0 m · RIVAL 0 m</span><span>402 m</span></div>
+<div class="progress-lanes" aria-hidden="true"><div><i id="progress-player"></i></div><div><i id="progress-rival"></i></div></div>
+</div>
+<div class="race-stage"><div id="lanes" aria-hidden="true">
+<div class="lane lane-player"><span class="lane-name">VOUS</span><span id="player" class="car"></span></div>
+<div class="lane lane-rival"><span class="lane-name">RIVAL</span><span id="rival" class="car"></span></div>
+<div class="track-world" id="track-grid"></div>
+<div class="track-object" id="rubber-start"><i></i><i></i><i></i><i></i></div>
+<div class="track-object" id="track-finish"></div>
+<div class="track-object" id="start-tree" data-amber="0" data-signal="idle">
+<i class="stager pre"></i><i class="stager staged"></i>
+<i class="amber a1"></i><i class="amber a2"></i><i class="amber a3"></i><i class="green"></i><i class="red"></i>
+</div>
+</div></div>
+<div class="tach" aria-hidden="true"><span>TR/MIN</span><span class="tach-fill"><i id="tach-bar"></i></span><span>6.9K</span></div>
+<dl id="telemetry">
+<div><dt>Vitesse</dt><dd id="speed">0 km/h</dd></div><div><dt>Régime</dt><dd id="rpm">0 tr/min</dd></div><div><dt>Rapport</dt><dd id="gear">N</dd></div><div><dt>Vert → arrivée</dt><dd id="elapsed">0,00 s</dd></div>
+</dl>
+<div class="controls">
+<button type="button" id="shift" disabled>Mettre en scène</button>
+<button type="button" id="gas" disabled>Accélérer</button>
+<details class="pedal"><summary>Dosage manuel <output id="throttle-value">0 %</output></summary><label>Accélérateur <input id="throttle" type="range" min="0" max="100" value="0" disabled></label></details>
+<p id="hint">Clavier : ↑ pour accélérer, Espace pour mettre en scène ou monter un rapport.</p>
+</div>
+<p id="result" role="status"></p>
+<div class="actions race-next"><button data-view="map" type="button">Choisir une course</button><button data-view="champ" type="button">Voir le championnat</button></div>
+</section>
+<section data-screen="map" aria-labelledby="route" hidden>
+<h2 id="route">Arbre et rival</h2>
+<p id="progress"></p><details><summary>Voir toutes les étapes</summary><ol id="roadmap"></ol></details>
+<div class="actions" id="branches"></div><div class="actions" id="cards" hidden aria-label="Cartes de récompense"></div>
+<button type="button" id="challenge" disabled>Défier le rival facultatif</button>
+</section>
+<section data-screen="champ" aria-labelledby="champ" hidden>
+<h2 id="champ">Championnats</h2>
+<p>Format de test : 4 pilotes · 1 point par victoire · 2 places qualificatives.</p>
+<p>Une voiture du rang demandé suffit pour s’inscrire. Pas besoin d’avoir battu le rival de l’arbre.</p>
+<p id="rank-log"></p>
+<div class="actions"><button type="button" id="enter" disabled>S’inscrire au F</button>
+<button type="button" id="enter-e" disabled>S’inscrire au E</button>
+<button type="button" id="advance" hidden>Ouvrir l’arbre E</button><button type="button" id="heat" hidden>Lancer la prochaine manche</button></div>
+<h3 id="edition" hidden></h3><table id="standings" hidden><caption>Classement du championnat</caption><thead><tr><th>Place</th><th>Pilote</th><th>Points</th><th>Meilleur temps</th><th>Résultat</th></tr></thead><tbody></tbody></table>
+</section>
+<section data-screen="garage" aria-labelledby="garage" hidden>
+<h2 id="garage">Garage d’essai</h2>
+<div id="civic-preview" role="img" aria-label="Aperçu de la Civic EK"></div>
+<details class="body-paint"><summary>Peinture par panneau</summary><div><label>Arrière<select id="car-color-0"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select></label><label>Porte<select id="car-color-1"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select></label><label>Avant<select id="car-color-2"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select></label></div></details>
+<p id="rating"></p><div id="cars" class="actions"></div><p id="budget"></p><div class="actions"><button id="job" type="button">Contrat</button><button id="wait" type="button">Attendre une journée</button></div>
+<table id="parts"><caption>État et commandes</caption><thead><tr><th>Pièce</th><th>État</th><th>Stock</th><th>Atelier</th></tr></thead><tbody></tbody></table>
+<p>Les deux échappements changent le son, pas les performances du montage d’essai.</p>
+<div class="actions"><button type="button" id="sound">Activer le son</button>
+<label>Échappement <select id="exhaust"><option value="0">A · Type origine</option><option value="1">B · Moins étouffé</option></select></label></div>
+</section>
+<section data-screen="market" aria-labelledby="market" hidden>
+<h2 id="market">Marché d’essai</h2>
+<p>Le stock évolue par petites touches après les victoires. Si une pièce manque, commande-la à l’atelier.</p>
+<div id="shelf" class="actions"></div>
+<button id="refresh" type="button">Changer une annonce</button>
+</section>
+<section data-screen="setup" aria-labelledby="session" hidden>
+<h2 id="session">Sauvegarde en cours</h2><p id="locked-settings"></p><p>Le menu principal permet de changer de sauvegarde.</p>
+<form id="new-run"><label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" value="123" required></label>
+<button id="reset" disabled>Lancer une nouvelle tentative</button></form>
+<p id="save-health" role="status"></p>
+</section>
+</main>
+</body></html>

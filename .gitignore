@@ -1,2 +1,5 @@
 /target/
 /dist/
+
+/desktop/node_modules/
+/desktop/index.html

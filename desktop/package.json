@@ -1,0 +1,30 @@
+{
+  "name": "drag-engine-desktop",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "description": "Drag Engine F/E alpha",
+  "author": "Drag Engine",
+  "main": "main.cjs",
+  "scripts": {
+    "package": "electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.desapoint.dragengine",
+    "productName": "Drag Engine",
+    "artifactName": "Drag-Engine-Windows-x64.exe",
+    "directories": {
+      "output": "../dist/windows"
+    },
+    "files": [
+      "main.cjs",
+      "index.html"
+    ],
+    "win": {
+      "signAndEditExecutable": false
+    }
+  }
+}

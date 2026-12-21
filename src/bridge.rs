@@ -182,3 +182,18 @@ pub extern "C" fn de_text(group:u32,index:u32,i:u32)->u32 {
         s.as_bytes().get(i as usize).copied().unwrap_or(0).into()
     })
 }
+
+#[no_mangle]
+pub extern "C" fn de_audio_civic(rate:u32, variant:u32) {
+    de_audio_init(rate,4);
+    de_audio_civic_exhaust(variant);
+    de_audio_mix(0.84,0.);
+}
+#[no_mangle]
+pub extern "C" fn de_audio_civic_exhaust(variant:u32) {
+    HOST.with(|h| {
+        if let Some(a)=h.borrow_mut().audio.as_mut() {
+            a.set_exhaust(if variant==1 {crate::civic::FREER_FLOW} else {crate::civic::FACTORY_STYLE});
+        }
+    });
+}
