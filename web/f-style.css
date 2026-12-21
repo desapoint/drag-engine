@@ -776,7 +776,7 @@ body[data-cockpit=civic] .civic-rim{
 }
 body[data-cockpit=civic] .dash-cluster{
   width:calc(var(--wheel-w)*.568);height:calc(var(--wheel-w)*.168);position:absolute;z-index:1;
-  left:50%;bottom:calc(var(--wheel-w)*.079);translate:-50% 0;
+  left:50%;bottom:calc(var(--wheel-w)*.070);translate:-50% 0;
   grid-template-columns:minmax(0,1fr) minmax(0,.62fr) minmax(0,1fr);align-items:center;
 }
 body[data-cockpit=civic] .dash-cluster .dial{height:100%;width:100%}
