@@ -759,10 +759,10 @@ body:is([data-ui=create],[data-ui=slots]) #front-end #title-car{transform:transl
 .cockpit-settings select{min-width:0;width:100%}
 .cockpit-settings .hint{margin:0}
 [data-screen=race]{background:#0e1720}
-[data-screen=race] #lanes{--anchor:34%;--divider:63%;--far-ground:calc(var(--divider) - var(--car-width)*.116);--near-ground:calc(var(--divider) + var(--car-width)*.091)}
+[data-screen=race] #lanes{--anchor:34%;--divider:69%;--far-ground:calc(var(--divider) - var(--car-width)*.071);--near-ground:calc(var(--divider) + var(--car-width)*.064)}
 body[data-cockpit=civic] [data-screen=race] #telemetry.driver-dash{
-  --cockpit-h:clamp(9rem,29svh,17rem);
-  --wheel-w:min(calc(var(--cockpit-h)*3.02),97vw);
+  --cockpit-h:clamp(10rem,33svh,19rem);
+  --wheel-w:min(calc(var(--cockpit-h)*3.16),97vw);
   flex:0 0 var(--cockpit-h);height:var(--cockpit-h);min-height:0;
   display:block;padding:0;border:0;overflow:clip;background:linear-gradient(#141d2500,#0e1720 69%);
   margin:calc(var(--cockpit-h)*-.39) 0 0;
@@ -775,8 +775,8 @@ body[data-cockpit=civic] .civic-rim{
   width:var(--wheel-w);height:auto;overflow:visible;filter:drop-shadow(0 2px 7px #080b0fc4)
 }
 body[data-cockpit=civic] .dash-cluster{
-  width:calc(var(--wheel-w)*.585);height:calc(var(--wheel-w)*.188);position:absolute;z-index:1;
-  left:50%;bottom:calc(var(--wheel-w)*.066);translate:-50% 0;
+  width:calc(var(--wheel-w)*.568);height:calc(var(--wheel-w)*.168);position:absolute;z-index:1;
+  left:50%;bottom:calc(var(--wheel-w)*.079);translate:-50% 0;
   grid-template-columns:minmax(0,1fr) minmax(0,.62fr) minmax(0,1fr);align-items:center;
 }
 body[data-cockpit=civic] .dash-cluster .dial{height:100%;width:100%}

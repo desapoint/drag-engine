@@ -199,6 +199,16 @@ const {chromium}=require('playwright');
     assert(await page.evaluate(()=>document.querySelector('.race-progress').getBoundingClientRect().width >= document.getElementById('lanes').getBoundingClientRect().width));
     assert(await btn('#stage-dialog').isVisible());
     await page.setViewportSize({width:1280,height:800});
+    assert(await page.evaluate(()=>{
+      window.testAdvance(2);
+      const bounds=id=>document.getElementById(id).getBoundingClientRect();
+      const car=bounds('player'), opponent=bounds('rival'), tree=bounds('start-tree');
+      const wheel=document.querySelector('.civic-rim').getBoundingClientRect();
+      return car.width/innerWidth>=.36 && car.width/innerWidth<=.43 &&
+        car.bottom-opponent.bottom<car.width*.15 &&
+        tree.left>car.right && tree.right<innerWidth &&
+        wheel.width>=800 && Math.abs(wheel.bottom-innerHeight)<2;
+    }),'tight framing keeps the foreground car, tree, and wheel visible');
     await page.screenshot({path:'../Drag-Engine-Start-Prompt.png'});
     await page.setViewportSize({width:390,height:844});
     await btn('#shift').click();
@@ -233,7 +243,7 @@ const {chromium}=require('playwright');
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(()=>{
       window.testAdvance(1);
-      return document.getElementById('player').getBoundingClientRect().width<150;
+      const w=document.getElementById('player').getBoundingClientRect().width;return w>160&&w<185;
     },undefined,{polling:20});
     await btn('#lanes').screenshot({path:'../drag-side-by-side-390.png'});
     await page.keyboard.down('w');

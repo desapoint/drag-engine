@@ -536,7 +536,7 @@ const stripResize=new ResizeObserver(entries=>{
 });
 stripResize.observe($('lanes'));
 function drawTrack(player,rival,signal,ambers,phase,rollout){
-  const ppm=Math.max(23,Math.min(102,stripWidth*.084));
+  const ppm=Math.max(23,Math.min(124,stripWidth*.103));
   const lane=$('lanes'), camera=player+rollout;
   lane.style.setProperty('--road-scroll', (-camera*ppm)+'px');
   lane.style.setProperty('--stands-scroll',(-camera*ppm*.37)+'px');

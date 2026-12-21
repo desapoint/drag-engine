@@ -106,10 +106,10 @@
     <defs>
       <linearGradient id="civic-molded" x2=".15" y2="1"><stop stop-color="#4a545d"/><stop offset=".2" stop-color="#292f37"/><stop offset=".56" stop-color="#1a232b"/><stop offset="1" stop-color="#0d151d"/></linearGradient>
       <linearGradient id="civic-binnacle" x2="0" y2="1"><stop stop-color="#0a1016"/><stop offset=".76" stop-color="#17202a"/><stop offset="1" stop-color="#080e14"/></linearGradient>
-      <filter id="civic-mold-grain" x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".71" numOctaves="3" stitchTiles="stitch" result="t"/><feColorMatrix in="t" type="saturate" values="0"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+      <filter id="civic-mold-grain" x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".36 .52" numOctaves="3" stitchTiles="stitch" result="t"/><feColorMatrix in="t" type="matrix" values="0.595 1.201 .204 0 -.5  .595 1.201 .204 0 -.5  .595 1.201 .204 0 -.5  0 0 0 1 0"/><feComposite in2="SourceAlpha" operator="in"/></filter>
     </defs>
     <path id="civic-dash-mold" d="M0 109Q107 109 208 95C328 81 350 18 495 7Q600-5 705 7C850 18 872 81 992 95Q1093 109 1200 109V265H0Z" fill="url(#civic-molded)"/>
-    <use href="#civic-dash-mold" filter="url(#civic-mold-grain)" opacity=".195" style="mix-blend-mode:soft-light"/>
+    <use href="#civic-dash-mold" filter="url(#civic-mold-grain)" opacity=".55" style="mix-blend-mode:soft-light"/>
     <path d="M0 109Q107 109 208 95C328 81 350 18 495 7Q600-5 705 7C850 18 872 81 992 95Q1093 109 1200 109" fill="none" stroke="#56626c" stroke-width="1.6"/>
     <path d="M336 238C360 159 391 73 470 36Q600 5 730 36C809 73 840 159 864 238L823 260H377Z" fill="url(#civic-binnacle)" stroke="#111923" stroke-width="7"/>
     <path d="M351 243C374 160 405 76 480 45Q600 16 720 45C795 76 826 160 849 243" fill="none" stroke="#788791" stroke-opacity=".31" stroke-width="2.5"/>
@@ -119,11 +119,11 @@
       <linearGradient id="civic-rim-rubber" x2=".15" y2="1"><stop stop-color="#515c66"/><stop offset=".16" stop-color="#353f48"/><stop offset=".47" stop-color="#202a34"/><stop offset=".81" stop-color="#1a232c"/><stop offset="1" stop-color="#111820"/></linearGradient>
       <linearGradient id="civic-rim-spoke" x2="0" y2="1"><stop stop-color="#333e48"/><stop offset=".38" stop-color="#24303b"/><stop offset="1" stop-color="#111922"/></linearGradient>
       <linearGradient id="civic-hub" x2="0" y2="1"><stop stop-color="#404a53"/><stop offset=".24" stop-color="#29333e"/><stop offset="1" stop-color="#171f27"/></linearGradient>
-      <filter id="civic-rim-grain" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".68" numOctaves="3" stitchTiles="stitch" result="t"/><feColorMatrix in="t" type="saturate" values="0"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+      <filter id="civic-rim-grain" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".47 .63" numOctaves="3" stitchTiles="stitch" result="t"/><feColorMatrix in="t" type="matrix" values="0.595 1.201 .204 0 -.5  .595 1.201 .204 0 -.5  .595 1.201 .204 0 -.5  0 0 0 1 0"/><feComposite in2="SourceAlpha" operator="in"/></filter>
     </defs>
     <path d="M53 278C74 121 202 24 400 24S726 121 747 278" fill="none" stroke="#070b10" stroke-width="39"/>
     <path id="civic-rim-band" d="M53 278C74 121 202 24 400 24S726 121 747 278" fill="none" stroke="url(#civic-rim-rubber)" stroke-width="33"/>
-    <use href="#civic-rim-band" filter="url(#civic-rim-grain)" opacity=".29" style="mix-blend-mode:soft-light"/>
+    <use href="#civic-rim-band" filter="url(#civic-rim-grain)" opacity=".57" style="mix-blend-mode:overlay"/>
     <path d="M38 268C67 103 201 9 400 9S733 103 762 268" fill="none" stroke="#737e85" stroke-opacity=".43" stroke-width="1.5"/>
     <path d="M68 272C93 131 212 40 400 40S707 131 732 272" fill="none" stroke="#080e15" stroke-opacity=".9" stroke-width="2"/>
     <path d="M87 183Q169 213 318 213H482Q631 213 713 183L736 229Q613 250 489 263H311Q187 250 64 229Z" fill="url(#civic-rim-spoke)" stroke="#101923" stroke-width="2"/>
