@@ -1116,7 +1116,8 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
 }
 #start-tree .tree-foot{width:95%}
 #tree-ground{
-  --cast-reach:clamp(30px,5.0vw,96px);--cast-cabinet:clamp(28px,4.55vw,87px);
+  --cast-reach:clamp(26px,4.0vw,76px);--cast-cabinet:clamp(25px,3.65vw,70px);
+  --cast-angle:-18deg;
   background:none;
 }
 #tree-ground::before,#tree-ground::after{
@@ -1125,13 +1126,13 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
 }
 #tree-ground::before{
   width:calc(var(--cast-reach) + 3px);height:clamp(3px,.39vw,7px);
-  transform:translateY(-50%) rotate(-45deg);
+  transform:translateY(-50%) rotate(var(--cast-angle));
   filter:blur(clamp(.75px,.095vw,1.8px));
   background:linear-gradient(90deg,#1016118c,#10161154 62%,#1016113d);
 }
 #tree-ground::after{
-  width:var(--cast-cabinet);height:clamp(15px,3.25vw,60px);
-  transform:translateY(-50%) rotate(-45deg) translateX(var(--cast-reach));
+  width:var(--cast-cabinet);height:clamp(12px,2.15vw,41px);
+  transform:translateY(-50%) rotate(var(--cast-angle)) translateX(var(--cast-reach));
   /* Penumbra widens at the cabinet, farther from the ground than the foot. */
   border-radius:12% 16% 19% 14%;
   filter:blur(clamp(2.2px,.36vw,7px));
@@ -1140,4 +1141,10 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
 @media(max-width:640px){
   #start-tree .tree-head{padding:4px 4px 5px}
   #start-tree .tree-plates{inset:4px 4px auto}
+}
+
+/* A low, raised concrete timing island between the two tire paths. */
+#tree-island{
+  z-index:1;top:var(--divider);width:calc(var(--car-width)*1.31);height:calc(var(--car-width)*.112);
+  transform:translate(-85.2%,-56%);overflow:visible;
 }

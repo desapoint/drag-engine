@@ -763,7 +763,7 @@ function drawTrack(player,rival,signal,ambers,phase,rollout){
   const treeOffset=beam+.95-camera;
   position('player',0);position('player-ground',0);
   position('rival',rivalOffset);position('rival-ground',rivalOffset);
-  position('track-start',beam-camera);position('start-tree',treeOffset);position('tree-ground',treeOffset);
+  position('track-start',beam-camera);position('start-tree',treeOffset);position('tree-ground',treeOffset);position('tree-island',treeOffset);
   position('rubber-start',(156/963-.5)*4.35-camera);
   worldMoved=(camera-lastCam)*ppm;lastCam=camera;
   position('track-finish',stripEnd-player);

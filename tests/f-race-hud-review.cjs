@@ -58,16 +58,20 @@ assert(Math.abs(stage.ratio-.88)<.002);
 assert(stage.marks.some(x=>x[1]>25),'at least one of these marks should start on screen');
 assert(await page.evaluate(()=>{
   const tree=document.getElementById('start-tree'),head=tree.querySelector('.tree-head'),anchor=document.getElementById('tree-ground');
-  const pos=head.getBoundingClientRect();
+  const pos=head.getBoundingClientRect(), island=document.getElementById('tree-island');
+  const slab=island.getBoundingClientRect(),car=document.getElementById('player').getBoundingClientRect();
+  if(!(slab.left<car.left&&slab.right>pos.right&&slab.top<tree.getBoundingClientRect().bottom&&
+       slab.bottom>tree.getBoundingClientRect().bottom&&
+       island.style.getPropertyValue('--world')===tree.style.getPropertyValue('--world')))return false;
   const cabinetShadow=getComputedStyle(anchor,'::after'), mastShadow=getComputedStyle(anchor,'::before');
   const cast=new DOMMatrixReadOnly(cabinetShadow.transform);
   const angle=Math.atan2(cast.b,cast.a)*180/Math.PI;
   return getComputedStyle(head).transform==='none'&&pos.width>=104&&pos.width<=112&&
-    Math.abs(angle+45)<.05&&cast.e>40&&cast.f<-40&&
+    Math.abs(angle+18)<.05&&cast.e>60&&cast.f<-20&&
     getComputedStyle(anchor).backgroundImage==='none'&&cabinetShadow.clipPath==='none'&&
     parseFloat(cabinetShadow.filter.slice(5))>parseFloat(mastShadow.filter.slice(5))+3&&
     getComputedStyle(document.querySelector('.track-aggregate')).backgroundImage.startsWith('url(');
-}),'A1 uses an enlarged straight cabinet and an anchored 45-degree cast shadow without an oval below');
+}),'A1 uses an enlarged straight cabinet and an anchored shallow cast shadow without an oval below');
 assert.equal(await q('.tree-bank .tree-staging i').count(),4);
 assert.equal(await q('#distance-end').count(),0);
 assert.equal(await q('#distance-label').innerText(),'—');
