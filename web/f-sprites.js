@@ -73,6 +73,33 @@
     }
     ctx.drawImage(shell(colors),0,0);
   }
+  function showTitleCar(){
+    const host=$('title-car'), canvas=canvasAt(host);
+    if(!canvas)return;
+    const titlePaint=[3,0,0], inTitle=()=>document.body.dataset.ui==='title'&&!$('front-end').hidden;
+    const motion=matchMedia('(prefers-reduced-motion: reduce)');
+    const parked=()=>draw(canvas,true,0,titlePaint);
+    parked(); // Decode and composite the complete sprite before it can appear.
+    if(!inTitle()||motion.matches||!canvas.animate)return;
+    const duration=1420;
+    const start='translateX(calc(-125vw - 2rem))';
+    const entrance=canvas.animate([{transform:start},{transform:'translateX(0)'}],
+      {duration,easing:'cubic-bezier(.25,.54,.22,1)',fill:'both'});
+    const wheelRadius=(m.radii[0]+m.radii[1])/2;
+    const step=()=>{
+      if(!inTitle()||motion.matches||entrance.playState==='finished'){
+        parked();entrance.cancel();return;
+      }
+      const progress=entrance.effect.getComputedTiming().progress??0;
+      const renderedWidth=canvas.offsetWidth;
+      if(renderedWidth>0){
+        const distance=(innerWidth*1.25+32)*(progress-1);
+        draw(canvas,true,distance*m.width/renderedWidth/wheelRadius,titlePaint);
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
   function refreshPreview(){
     draw(canvasAt($('civic-preview')),Boolean(configuration),0,paint[configuration]);
   }
@@ -121,7 +148,7 @@
     for(let k=0;k<3;k++) if($('car-color-'+k))$('car-color-'+k).value=paint[0][k];
     document.body.classList.add('civic-art-ready');
     refreshPreview();
-    draw(canvasAt($('title-car')),true,0,[3,0,0]);
+    showTitleCar();
     window.dragCivicRender(0,0,0);
   }).catch(()=>{ /* keep usable if a sprite fails to decode */ });
 })();
