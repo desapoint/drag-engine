@@ -125,3 +125,22 @@ draw one to four and connect through a seeded, sparse graph. Unlinked nodes
 are never playable, every node remains reachable by some route, and the graph
 is frozen after it opens. Saves without a route version retain the old
 topology, including recorded race IDs; a new attempt opts into model 2.
+
+### F/E reward and start rule versions
+
+New runs use family-based reward cards. At most one tune, one tire setup and
+one brake setup are active per vehicle; drafting another of the same family
+replaces it. The comparison uses the mounted vehicle and a standardized dry
+launch; it doesn't display forecast race times or pretend the normalized
+couple/traction model is calibrated to OEM units. Brake values compare the
+available cold and standardized hot effort, not guaranteed stop distances.
+
+A seeded kit offer can be banked (up to two per run). It restores a selected
+component while off track or between championship heats, with no credit, pit
+window or calendar cost. Completed results are not rewound.
+
+Existing saves replay their original reward model. A new run adopts the current
+reward model. The launch rule is recorded separately: a newly staged pass
+flags actual powered motion before green while permitting stationary revving
+and stationary gear selection. Previously logged passes replay under the
+original start rule.

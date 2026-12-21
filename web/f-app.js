@@ -6,6 +6,10 @@ const rewardCatalog=[
  ['Optimisation moteur','Commune','II','common'],['Cartographie sport','Rare','II','rare'],
  ['Mise au point piste','Rare','II','rare'],['Cartographie compétition','Rare','III','rare'],
  ['Préparation de pointe','Épique','III','epic'],['Préparation maximale','Épique','III','epic'],
+ ['Carto agressive','Épique','III','epic'],['Haut régime','Rare','II','rare'],['Rapports courts','Rare','II','rare'],
+ ['Pneus départ','Rare','II','rare'],['Pneus route','Commune','I','common'],['Gomme tendre','Épique','III','epic'],
+ ['Plaquettes endurance','Rare','II','rare'],['Plaquettes sprint','Rare','II','rare'],['Disques ventilés','Rare','II','rare'],
+ ['Kit secours','Rare','II','rare'],
 ];
 let finishView=null,rivalRunoff=null;
 let draftFocus=0,resultPhase="slip",blockMode=false,draftBusy=false,draftNotice="";
@@ -58,8 +62,8 @@ function openSave(item) {
   passShown=Boolean(status(1)||status(23)||status(0)===5);raceOrigin=status(0)===2?'champ':'map';
   slot=item;resetResult();passLog=[];seen='';queue=0;releaseAll();
   // Old laps use the old dynamics. A pending, not-yet-started pass can switch.
-  if(!slot.events.some(e=>e[0]==='m'))slot.events.push(['m',2]);
-  x.de_f_launch_model(2);
+  if(slot.events.findLast(e=>e[0]==='m')?.[1]!==3)slot.events.push(['m',3]);
+  x.de_f_launch_model(3);
   $('seed').value=String(item.seed);
   setText('locked-settings',item.name+' · '+difficultyNames[item.difficulty]+' · Aides : '+assistSummary(item.assists)+' (verrouillées)');
   if(audio)audio.port.postMessage({civicExhaust:status(15),silence:true});
@@ -332,50 +336,60 @@ function timingRows(){
   });
 }
 function rewardOffer(){return Array.from({length:status(23)},(_,i)=>status(24,i));}
-function rewardPoints(id){return Math.min(id,32-status(60));}
 function rewardRank(n){return n?'FEDCBAS'[n-1]??'—':'—';}
-function rewardTime(ms){return ms?number(ms/1000,3)+' s':'—';}
-function cardIcon(){
+function cardIcon(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('aria-hidden','true');
   const path=document.createElementNS(svg.namespaceURI,'path');
-  path.setAttribute('d','M8 31a16 16 0 1 1 32 0H8z M15 27l-3-1 M18 18l-2-3 M24 16v-4 M32 20l3-3 M24 29l7-10 M13 36h22');
+  const paths=[
+    'M8 31a16 16 0 1 1 32 0H8z M15 27l-3-1 M18 18l-2-3 M24 16v-4 M30 26l7-8 M14 36h20',
+    'M24 6a18 18 0 1 0 0 36 18 18 0 0 0 0-36Zm0 10a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z',
+    'M24 7a17 17 0 1 0 0 34 17 17 0 0 0 0-34Zm0 11a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM13 18h3m16-3h3m-3 20h3m-21-4h3',
+    'M6 16h36v23H6z M17 16v-6h14v6 M24 21v13m-6-6h12',
+  ];
+  path.setAttribute('d',paths[id===18?3:id>=15?2:id>=12?1:0]);
   svg.append(path);return svg;
+}
+const stat=(id,key)=>x.de_f_vehicle_stat(id,key);
+function fullCarStats(table,after=null){
+  const value=(id,key)=>{
+    if(key==='hot')return stat(id,5)*(1-stat(id,7)*clamp01((.8-.32)/.67));
+    return stat(id,key);
+  };
+  const groups=[
+    ['Classe',[['Rang',0,rewardRank,0]]],
+    ['Moteur',[['Couple',1,v=>number(v)+' % réf.',1],['Régime max.',2,v=>number(v)+' tr/min',0],['Rapports',15,v=>number(v)+' % réf.',0]]],
+    ['Motricité',[['Patinage',3,v=>number(v)+' %',-1]]],
+    ['Freinage',[['Freins froids',5,v=>number(v,2)+' m/s²',1],['Freins chauds','hot',v=>number(v,2)+' m/s²',1],
+      ['Refroidissement',8,v=>number(v*100)+' % réf.',1]]],
+    ['Usure / passe',[['Pneus',9,v=>number(v)+' pts',-1],['Embrayage',10,v=>number(v)+' pts',-1],
+      ['Moteur',13,v=>number(v)+' pts',-1],['Boîte',14,v=>number(v)+' pts',-1]]],
+    ['Condition',[['Pneus',11,v=>number(v)+' %',1],['Embrayage',12,v=>number(v)+' %',1],['Kits secours',16,number,1]]],
+  ];
+  const body=table.tBodies[0];body.replaceChildren();
+  for(const [group,rows] of groups){
+    const heading=document.createElement('th');heading.colSpan=after===null?2:3;heading.textContent=group;
+    body.insertRow().append(heading);
+    for(const [label,key,format,direction] of rows){
+      const tr=body.insertRow(),a=value(0,key),b=after===null?a:value(after,key);
+      const th=document.createElement('th');th.scope='row';th.textContent=label;tr.append(th);
+      tr.insertCell().textContent=a<0?'—':format(a);
+      if(after!==null){
+        const cell=tr.insertCell();cell.textContent=b<0?'—':format(b);
+        if(cell.textContent!==tr.cells[1].textContent){
+          if(direction)cell.className=(b-a)*direction>0?'better':'worse';
+          else cell.className='changed-value';
+        }
+      }
+    }
+  }
 }
 function rewardPreview(){
   const info=rewardCatalog[draftFocus];
   if(!info)return;
-  const points=rewardPoints(draftFocus), current=status(60);
   $('reward-preview').dataset.rarity=info[3];
-  setText('preview-title',info[0]);setText('preview-detail',points?
-    'Mise au point moteur · +'+points+' pts pour cette run.':'Limite de mise au point déjà atteinte (32 pts).');
-  const health=i=>status(20,i)+' %';
-  const same=(label,value)=>[label,value,value];
-  const groups=[
-    ['Performance',[
-      ['Rang du montage',rewardRank(status(35)),rewardRank(status(62,draftFocus))],
-      ['¼ mi · état actuel',rewardTime(status(37)),rewardTime(status(63,draftFocus))],
-      ['¼ mi · bon état',rewardTime(status(36)),rewardTime(status(61,draftFocus))]
-    ]],
-    ['Moteur',[
-      ['Mise au point',current+' pts',current+points+' pts'],
-      same('État moteur',health(0)),same('Zone rouge',number(status(58))+' tr/min'),
-      same('Échappement',status(15)?'Sport':'D’origine')
-    ]],
-    ['Transmission',[same('Boîte',health(1)),same('Embrayage',health(2))]],
-    ['Châssis',[same('Pneus',health(3))]],
-    ['Fluides',[same('État des fluides',health(4))]],
-  ];
-  const tbody=$('preview-stats').tBodies[0];tbody.replaceChildren();
-  for(const [group,rows] of groups){
-    const heading=document.createElement('th');heading.colSpan=3;heading.textContent=group;
-    tbody.insertRow().append(heading);
-    for(const [label,before,after] of rows){
-      const tr=tbody.insertRow();tr.classList.toggle('changed',before!==after);
-      const th=document.createElement('th');th.scope='row';th.textContent=label;tr.append(th);
-      tr.insertCell().textContent=before;tr.insertCell().textContent=after;
-    }
-  }
+  setText('preview-title',info[0]);
+  fullCarStats($('preview-stats'),draftFocus);
   for(const b of $('cards').querySelectorAll('[data-reward-id]'))b.setAttribute('aria-pressed',String(Number(b.dataset.rewardId)===draftFocus));
 }
 function previewReward(id,focus=false){
@@ -403,6 +417,7 @@ function renderRewardOffer(){
   const show=resultPhase==='draft'&&offer.length;
   $('reward-area').hidden=!show;
   $('race-result').classList.toggle('with-draft',Boolean(show));
+  if(show)$('race-result').classList.remove('finish-receipt');
   $('race-result').setAttribute('aria-labelledby',show?'draft-title':'result-title');
   $('slip-feed').hidden=Boolean(show);
   $('result-continue').hidden=Boolean(show);
@@ -412,19 +427,17 @@ function renderRewardOffer(){
   cards.style.setProperty('--offer-count',offer.length);
   cards.replaceChildren();
   for(const [i,id] of offer.entries()){
-    const [name,rarity,level,key]=rewardCatalog[id],points=rewardPoints(id);
+    const [name,rarity,level,key]=rewardCatalog[id];
     const slot=document.createElement('div');slot.className='reward-slot';slot.dataset.rarity=key;
     slot.dataset.id=String(id);
     const fanIndex=i-(offer.length-1)/2;
     slot.style.setProperty('--tilt',fanIndex*7+'deg');
     slot.style.setProperty('--drop',Math.abs(fanIndex)*15+'px');
     const choose=document.createElement('button');choose.type='button';choose.className='reward-pick';choose.dataset.rewardId=String(id);
-    const top=document.createElement('span');top.className='reward-card-grade';top.textContent=rarity+' · Niv. '+level;
-    const art=document.createElement('span');art.className='reward-card-art';art.append(cardIcon());
+    const top=document.createElement('span');top.className='reward-card-grade';top.textContent=rarity+' · '+level;
+    const art=document.createElement('span');art.className='reward-card-art';art.append(cardIcon(id));
     const title=document.createElement('strong');title.textContent=name;
-    const detail=document.createElement('span');detail.className='reward-card-note';detail.textContent='Améliore la mise au point du moteur.';
-    const effect=document.createElement('span');effect.className='reward-card-effect';effect.textContent='+'+points+' pts moteur';
-    choose.append(top,art,title,detail,effect);
+    choose.append(top,art,title);
     choose.onpointerenter=choose.onfocus=()=>{if(!draftBusy)previewReward(id);};
     choose.onclick=()=>activateReward(id);
     slot.append(choose);cards.append(slot);
@@ -499,7 +512,7 @@ function continueResult(){
 }
 function screen() {
   const state = status(0), active = status(1), count = status(2);
-  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
+  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),status(68),status(69),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
     ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),
     ...Array.from({length:14},(_,i)=>status(35+i)), ...Array.from({length:4},(_,i)=>status(38,i)),
     ...Array.from({length:4},(_,i)=>[status(10,i),status(12,i),status(13,i),status(14,i)].join(':'))].join('|');
@@ -533,8 +546,9 @@ function screen() {
   setText('two-step-value',number(Number($('two-step-rpm').value))+' tr/min');
   standings();
   garage(state === 0 && !active && !status(23));
+  repairKit('champ-repair-kit',state===2&&!active);
   const foul = Math.round(frame(13));
-  const foulText = ['', 'Faux départ : tu as franchi le faisceau avant le vert.', 'Départ manqué : tu n’as pas lancé la voiture à temps.', 'Passe non terminée : ta voiture n’a pas franchi l’arrivée.'][foul] || 'Passe non terminée.';
+  const foulText = ['', 'Faux départ : ta voiture a bougé avant le vert.', 'Départ manqué : tu n’as pas lancé la voiture à temps.', 'Passe non terminée : ta voiture n’a pas franchi l’arrivée.'][foul] || 'Passe non terminée.';
   const results = ['', 'Passe gagnée.', 'Passe perdue.', foulText, 'Rival battu.'];
   let message = results[status(8)] || '';
   if (status(7) === 1) message += ' Récompense : 18 crédits de test.';
@@ -556,6 +570,24 @@ function screen() {
   setText('result',message.trim());
   renderRewardOffer();
 }
+function repairKit(id,usable){
+  const panel=$(id);
+  const kits=status(69);
+  panel.hidden=!kits;
+  panel.replaceChildren();
+  if(!kits)return;
+  const title=document.createElement('b');title.textContent='Kits secours · '+kits;
+  const select=document.createElement('select');select.setAttribute('aria-label','Pièce à réparer');
+  parts.forEach((name,i)=>{
+    const hp=status(20,i);
+    if(hp>=100)return;
+    const opt=document.createElement('option');opt.value=String(i);opt.textContent=name+' · '+hp+' %';select.append(opt);
+  });
+  const use=document.createElement('button');use.type='button';use.textContent='Réparer';
+  select.disabled=use.disabled=!usable||!select.options.length;
+  use.onclick=()=>choice(18,Number(select.value));
+  panel.append(title,select,use);
+}
 function garage(free) {
   const make = (parent, label, op, arg, disabled = false) => {
     const b = document.createElement('button');
@@ -565,9 +597,9 @@ function garage(free) {
   const credits = status(18), time = status(19), day = status(30);
   $('budget').textContent = credits + ' crédits · Jour ' + (1 + Math.floor(time/day)) + ' · ' + (time % day) + '/' + day;
   const label = status(41) ? 'Civic EK bricolée' : 'Civic EK d’origine';
-  const estimate = ms => ms ? number(ms/1000,3)+' s' : 'non roulant';
-  $('rating').textContent = label + ' · Rang ' + ('FEDCBAS'[status(35)-1] ?? '—') +
-    ' · Référence '+ estimate(status(36))+' · État actuel '+ estimate(status(37));
+  $('rating').textContent=label+' · Rang '+rewardRank(status(35));
+  fullCarStats($('garage-stats'));
+  repairKit('garage-repair-kit',free||status(0)===2&&!status(1));
   const select = $('cars'); select.replaceChildren();
   make(select,'Choisir la Civic d’origine',14,0,!free || !status(41));
   if (status(40)) make(select,'Choisir la Civic bricolée',14,1,!free || Boolean(status(41)));
@@ -804,7 +836,7 @@ function shutdownStep(car,plan,dt){
   const {coast,service,gripLimit,hardware}=plan;
   // Leave a tire grip margin. Estimated heat can only reduce the available
   // brake force. Swapping the presentation model does not alter scored wear.
-  const fade=1-.6*clamp01((car.heat-.32)/.67);
+  const fade=1-(plan.fade??.6)*clamp01((car.heat-.32)/.67);
   const limit=Math.min(gripLimit,hardware*fade);
   const drag=.075+.00045*car.v*car.v;
   const apply=3.8,release=5.2; // m/s³, not a percentage jump near the board.
@@ -815,12 +847,13 @@ function shutdownStep(car,plan,dt){
   // correction at the parking mark, including when braking distance is longer.
   const used=Math.min(dt,car.v/decel),next=Math.max(0,car.v-decel*used);
   car.x+=(car.v+next)*.5*used;
-  car.heat=Math.max(0,car.heat+used*(car.brake*car.v/2050-car.heat*(.06+car.v*.0013)));
+  car.heat=Math.max(0,car.heat+used*(car.brake*car.v/2050-car.heat*(.06+car.v*.0013)*(plan.cooling??1)));
   car.v=used<dt?0:next;
   car.clock+=dt;
 }
-function planShutdown(car,target,grip,health){
-  const limits={gripLimit:9.81*grip*.86,hardware:8.5*(.21+.79*clamp01(health))};
+function planShutdown(car,target,grip,health,profile=null){
+  const limits={gripLimit:9.81*grip*.86,hardware:8.5*(.21+.79*clamp01(health))*(profile?.bite??1),
+    fade:profile?.fade??.6,cooling:profile?.cooling??1};
   const capacity=Math.min(limits.gripLimit,limits.hardware);
   const comfortable=Math.min(5.3,capacity);
   // Predict once at the start, choosing only a coast time and a brake effort.
@@ -867,11 +900,11 @@ function opponentAt(clock){
 function finishReceiptReady(parked,rivalCrossed){return parked&&rivalCrossed;}
 function beginFinish(restored=false){
   const player=shutdownCar(stripEnd,frame(4));
-  const grip=.48+.40*clamp01(status(20,3)/100);
+  const modern=status(68)===2, grip=modern?stat(0,4):.48+.40*clamp01(status(20,3)/100);
   // The alpha has aggregate fluids condition, not separate pad/disc health.
   const brakeHealth=.16+.84*clamp01(status(20,4)/100);
   finishView={player,carry:0,clock:frame(7),
-    rivalX:opponentAt(frame(7)),playerPlan:planShutdown(player,finishBoardM,grip,brakeHealth),
+    rivalX:opponentAt(frame(7)),playerPlan:planShutdown(player,finishBoardM,grip,brakeHealth,modern?{bite:stat(0,6),fade:stat(0,7),cooling:stat(0,8)}:null),
     rpm:frame(2),gear:frame(9),done:false,parked:false,settle:0};
   if(restored||motion.matches){
     // Restore the completed scene or skip camera motion for reduced motion.
@@ -1050,11 +1083,11 @@ const audioMix=()=>[.84*audioPrefs.engine/100,.83];
 function playTreeCue(green){
   if(!audioPrefs.enabled||!masterGain||context.state!=='running'||document.hidden)return;
   const tone=context.createOscillator(), envelope=context.createGain();
-  const t=context.currentTime, duration=green ? .16 : .09;
+  const t=context.currentTime, duration=green ? .19 : .12;
   tone.type='triangle';
   tone.frequency.value=green?980:560;
   envelope.gain.setValueAtTime(0,t);
-  envelope.gain.linearRampToValueAtTime(green ? .16 : .12,t+.007);
+  envelope.gain.linearRampToValueAtTime(green ? .30 : .23,t+.004);
   envelope.gain.exponentialRampToValueAtTime(.001,t+duration);
   tone.connect(envelope).connect(masterGain);
   tone.onended=()=>{tone.disconnect();envelope.disconnect();};
@@ -1071,35 +1104,42 @@ function syncAudio(persist=false){
   if(audio)audio.port.postMessage({mix:audioMix()});
 }
 async function startAudio(event){
-  if(!event.isTrusted||!x||!audioPrefs.enabled||soundBusy)return;
-  if(audio){
-    if(context.state!=='running')context.resume().catch(()=>{});
-    return;
+  if(!event.isTrusted||!x||!audioPrefs.enabled)return;
+  // The timed start cues do not depend on loading the engine worklet.
+  // Build and unlock their output graph during trusted keyboard or click input.
+  if(!context){
+    try {
+      context=new AudioContext();
+      masterGain=context.createGain();
+      masterGain.gain.value=audioPrefs.master/100;
+      masterGain.connect(context.destination);
+    } catch {
+      if(context)context.close().catch(()=>{});
+      context=masterGain=null;
+      setText('audio-status','Le son n’a pas démarré. Interagis avec le jeu pour réessayer.');
+      return;
+    }
   }
+  if(context.state!=='running')context.resume().catch(()=>{});
+  if(audio||soundBusy)return;
   soundBusy=true;
   try {
-    context=new AudioContext();
-    // Request autoplay unlock inside the trusted input, before any await.
-    context.resume().catch(()=>{});
     const inline=$('worklet-source');
     const url=inline?'data:text/javascript;base64,'+inline.textContent.trim():'./audio-worklet.js';
     await context.audioWorklet.addModule(url);
-    masterGain=context.createGain();
-    masterGain.gain.value=audioPrefs.enabled?audioPrefs.master/100:0;
     audio=new AudioWorkletNode(context,'drag-dsp',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
       processorOptions:{module:wasm,civic:true,exhaust:status(15),mix:audioMix()}});
-    audio.connect(masterGain).connect(context.destination);
+    audio.connect(masterGain);
     setText('audio-status','');
     syncAudio();
   } catch {
-    if(context)context.close().catch(()=>{});
-    context=audio=masterGain=null;
-    setText('audio-status','Le son n’a pas démarré. Interagis avec le jeu pour réessayer.');
+    audio=null;
+    setText('audio-status','Le son moteur n’a pas démarré. Les signaux de départ restent actifs.');
   } finally {soundBusy=false;}
 }
 function restartRun(seed) {
   if(!slot||status(1))return;
-  slot.seed=seed;slot.routeModel=window.dragSaves.routeModel;slot.events=[['m',2]];passLog=[];passShown=false;resetResult();
+  slot.seed=seed;slot.routeModel=window.dragSaves.routeModel;slot.rewardModel=window.dragSaves.rewardModel;slot.events=[['m',3]];passLog=[];passShown=false;resetResult();
   window.dragSaves.start(x,slot);
   saveCheckpoint();releaseAll();seen='';queue=0;
   $('seed').value=String(slot.seed);

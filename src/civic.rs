@@ -44,10 +44,14 @@ pub fn reference_pass(seed: u32) -> Option<Pass> {
 }
 
 pub(crate) fn reference_pass_for(seed: u32, car: CarSpec, forward_gears: u32) -> Option<Pass> {
+    reference_pass_with_traction(seed,car,forward_gears,false)
+}
+pub(crate) fn reference_pass_with_traction(seed:u32,car:CarSpec,forward_gears:u32,traction:bool)->Option<Pass>{
     if !(1..=6).contains(&forward_gears) || !car.redline.is_finite() {
         return None;
     }
     let mut race = Race::new(seed, car, 19., 1.);
+    if traction {race.configure_traction_feedback();}
     let mut frames = Vec::new();
     let mut green_tick = None;
     for _ in 0..(96 * TICK_HZ) {

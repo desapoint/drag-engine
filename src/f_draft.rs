@@ -20,12 +20,14 @@ pub struct Draft {
     bans_used: u8,
     rerolls_used: u8,
     offer: Option<Offer>,
+    grouped: bool,
 }
 
 impl Draft {
     pub fn new(seed: u64, limits: Limits) -> Self {
-        Self { seed, draw_no: 0, limits, banned: BTreeSet::new(), bans_used: 0, rerolls_used: 0, offer: None }
+        Self { seed, draw_no: 0, limits, banned: BTreeSet::new(), bans_used: 0, rerolls_used: 0, offer: None, grouped:false }
     }
+    pub fn prefer_families(&mut self){self.grouped=true;}
     pub fn limits(&self) -> Limits { self.limits }
     pub fn set_limits(&mut self, limits: Limits) { self.limits = limits; }
     pub fn bans_left(&self) -> u8 { self.limits.bans.saturating_sub(self.bans_used) }
@@ -81,8 +83,12 @@ impl Draft {
         let n = self.limits.choices.min(pool.len());
         for i in 0..n {
             sequence = sequence.wrapping_add(0x9e3779b97f4a7c15);
-            let j = i + (mix(sequence) % (pool.len() - i) as u64) as usize;
-            pool.swap(i, j);
+            let new_families=if self.grouped {
+                (i..pool.len()).filter(|&j| !pool[..i].iter().any(|&k| k.saturating_sub(9)/3==pool[j].saturating_sub(9)/3)).collect::<Vec<_>>()
+            } else {Vec::new()};
+            let j=if new_families.is_empty(){i+(mix(sequence)%(pool.len()-i) as u64) as usize}
+                else{new_families[(mix(sequence)%new_families.len() as u64) as usize]};
+            pool.swap(i,j);
         }
         pool.truncate(n);
         pool

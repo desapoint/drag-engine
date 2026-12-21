@@ -309,16 +309,16 @@
     </header></div>
     <div id="reward-area" class="reward-area" hidden>
       <div class="reward-deck">
-        <header class="reward-deck-head"><p class="eyebrow">VICTOIRE · RÉCOMPENSE DE COURSE</p><h4 id="draft-title">Choisis ta récompense</h4><span>Survole pour comparer · Clique pour prendre</span></header>
+        <header class="reward-deck-head"><p class="eyebrow">VICTOIRE</p><h4 id="draft-title">Récompenses</h4></header>
         <div id="cards" class="reward-cards" aria-label="Cartes de récompense"></div>
         <div class="reward-tools"><button type="button" id="draft-reroll">Relancer</button><button type="button" id="draft-block" aria-pressed="false">Bloquer</button><span id="draft-quotas"></span><p id="reward-message" class="reward-message" role="status"></p></div>
       </div>
       <aside id="reward-preview" class="reward-preview" aria-label="Aperçu avant et après">
-        <p class="eyebrow">FICHE TECHNIQUE · MONTAGE ACTUEL</p>
+        <p class="eyebrow">MONTAGE</p>
         <h4 id="preview-title">Choisis une carte</h4>
-        <p id="preview-detail"></p>
+
         <table id="preview-stats"><thead><tr><th scope="col">Statistique</th><th scope="col">Actuel</th><th scope="col">Aperçu</th></tr></thead><tbody></tbody></table>
-        <p class="preview-keys">← → : aperçu · Entrée / A : prendre · Y : relancer · X : bloquer</p>
+        <p class="preview-keys">Piste sèche · départ de référence</p>
       </aside>
     </div>
     <button type="button" id="result-continue">Continuer</button>
@@ -363,14 +363,17 @@
 <div class="actions"><button type="button" id="enter" disabled>S’inscrire au F</button>
 <button type="button" id="enter-e" disabled>S’inscrire au E</button>
 <button type="button" id="advance" hidden>Ouvrir l’arbre E</button><button type="button" id="heat" hidden>Lancer la prochaine manche</button><button data-view="race" id="champ-resume-race" type="button" hidden>Reprendre la manche</button></div>
+<div id="champ-repair-kit" class="repair-kit" hidden></div>
 <h3 id="edition" hidden></h3><table id="standings" hidden><caption>Classement du championnat</caption><thead><tr><th>Place</th><th>Pilote</th><th>Points</th><th>Meilleur temps</th><th>Résultat</th></tr></thead><tbody></tbody></table>
 </section>
 <section data-screen="garage" aria-labelledby="garage" hidden>
 <h2 id="garage">Garage d’essai</h2>
-<div id="civic-preview" role="img" aria-label="Aperçu de la Civic EK"></div>
+<div class="garage-content"><div class="garage-work"><div id="civic-preview" role="img" aria-label="Aperçu de la Civic EK"></div>
 <details class="body-paint"><summary>Peinture par panneau</summary><div><label>Arrière<select id="car-color-0"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select></label><label>Porte<select id="car-color-1"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select></label><label>Avant<select id="car-color-2"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select></label></div></details>
 <p id="rating"></p><div id="cars" class="actions"></div><p id="budget"></p><div class="actions"><button id="job" type="button">Contrat</button><button id="wait" type="button">Attendre une journée</button></div>
+<div id="garage-repair-kit" class="repair-kit" hidden></div>
 <table id="parts"><caption>État et commandes</caption><thead><tr><th>Pièce</th><th>État</th><th>Stock</th><th>Atelier</th></tr></thead><tbody></tbody></table>
+
 <p>Les deux échappements changent le son, pas les performances du montage d’essai.</p>
 <fieldset class="launch-tune">
 <legend>Réglage du départ</legend>
@@ -380,6 +383,7 @@
 <p class="hint">Le limiteur tient le régime en N si tu accélères assez. Il se coupe en 1re et ne lance pas la voiture.</p>
 </fieldset>
 <div class="actions"><label>Échappement <select id="exhaust"><option value="0">A · Type origine</option><option value="1">B · Moins étouffé</option></select></label></div>
+</div><section class="vehicle-sheet" aria-labelledby="vehicle-sheet-title"><h3 id="vehicle-sheet-title">Fiche technique</h3><table id="garage-stats"><thead><tr><th scope="col">Statistique</th><th scope="col">Actuel</th></tr></thead><tbody></tbody></table></section></div>
 </section>
 <section data-screen="market" aria-labelledby="market" hidden>
 <h2 id="market">Marché d’essai</h2>

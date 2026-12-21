@@ -1155,7 +1155,7 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
   --board-post-width:clamp(.48rem,.8vw,1rem);
   /* Seat the posts on the barrier line, not on the racing surface. */
   --board-foot:calc(var(--road-edge) - clamp(.82rem,2.65svh,1.78rem));
-  z-index:3;top:auto;bottom:calc(100% - var(--board-foot) + var(--board-post-height));
+  z-index:1;top:auto;bottom:calc(100% - var(--board-foot) + var(--board-post-height));
   width:clamp(11.5rem,19vw,22.75rem);box-sizing:border-box;
   color:#d7d9cb;background:#171d20;border:3px solid #5e696a;border-radius:.3rem;
   box-shadow:0 4px 0 #070d11,0 12px 24px #050a11a6,inset 0 0 0 2px #090e12;
@@ -1218,4 +1218,31 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
 @keyframes finish-cta{from{opacity:0}to{opacity:1}}
 @media(max-width:760px){
   #race-result.finish-receipt:not(.with-draft){inset:auto .45rem .45rem auto;width:min(25rem,calc(100% - .9rem));max-height:55svh}
+}
+
+/* Reward artwork stays simple; the right panel carries the tradeoffs. */
+@media(min-width:741px){
+  #race-result .reward-area{grid-template-columns:minmax(0,1fr) minmax(20rem,34%)}
+}
+#race-result .reward-card-art{flex:1 1 auto;min-height:0;margin:.6em 0 .72em}
+#race-result .reward-pick strong{font-size:clamp(.65rem,8.8cqw,1.28rem)}
+#race-result .reward-preview>.eyebrow{color:#c9dda7}
+#race-result .reward-preview h4{font-size:clamp(1rem,2.1vw,2.1rem);margin:0 0 .48rem}
+#preview-stats td.better{color:#c7e59f}
+#preview-stats td.worse{color:#ffb68f}
+#preview-stats td.changed-value{color:#e8d7a4}
+#preview-stats th,#preview-stats td{font-variant-numeric:tabular-nums}
+@media(min-height:920px) and (min-width:1080px){
+  #preview-stats{font-size:.91rem}
+  #preview-stats :is(th,td){padding-block:.30rem}
+}
+.repair-kit:not([hidden]){display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;border-block:1px solid #5e6e60;padding:.64rem 0;margin:.75rem 0;color:#d5e7bb}
+.vehicle-sheet{padding:.8rem 0;margin:.55rem 0;max-width:39rem;background:transparent;border:0}
+.vehicle-sheet h3{margin:0 0 .5rem}
+#garage-stats th[colspan]{background:#253641;color:#d5dfdd}
+@media(min-width:1024px){
+  body[data-ui=garage] main{width:min(100%,92rem);max-width:none}
+  .garage-content{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(19rem,1fr);gap:1.45rem;align-items:start}
+  .garage-work{min-width:0}
+  .vehicle-sheet{border-left:1px solid #50606b;padding:.65rem 0 .65rem 1.35rem;margin:0}
 }

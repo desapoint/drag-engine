@@ -106,6 +106,8 @@ pub struct Race {
     rollout: f32,
     throttle: f32,
     revised_launch: bool,
+    strict_launch_motion: bool,
+    traction_feedback: bool,
     engine_rpm: f32,
     launch_rpm: f32,
     two_step_rpm: f32,
@@ -144,7 +146,7 @@ impl Race {
         Self { car, rival_et: finite(rival_et, 15., 4., 60.), rival_reaction: 0.13,
             grip: finite(grip, 1., 0.4, 1.4), tick: 0, phase: Phase::Ready,
             stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1.,
-            revised_launch:false, engine_rpm:car.redline.mul_add(0.12,0.).clamp(600.,900.), launch_rpm:0.,
+            revised_launch:false, strict_launch_motion:false, traction_feedback:false, engine_rpm:car.redline.mul_add(0.12,0.).clamp(600.,900.), launch_rpm:0.,
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
             cut: 0, shift_sync: None, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
@@ -158,6 +160,13 @@ impl Race {
         self.revised_launch=revised;
         self.two_step_rpm=(target as f32).min(self.car.redline);
     }
+
+    /// Keep old recorded runs on their original beam-only start rule.
+    pub fn configure_strict_launch_motion(&mut self,strict:bool){
+        if self.phase==Phase::Ready{self.strict_launch_motion=strict;}
+    }
+
+    pub fn configure_traction_feedback(&mut self) { self.traction_feedback=true; }
 
     pub fn rollout_metres(&self) -> f32 {
         if self.revised_launch { self.rollout.min(STAGING_BEAM_M) } else { 0. }
@@ -297,9 +306,13 @@ impl Race {
                     }
                     if self.gear==1 {
                         self.advance_car();
-                        self.rollout+=self.speed*DT;
-                        self.couple_launch_rpm();
-                        if self.rollout>=STAGING_BEAM_M { self.leave_beam(since,true); }
+                        if self.strict_launch_motion && since < self.green_after && self.speed > 0. {
+                            self.foul(1);
+                        } else {
+                            self.rollout+=self.speed*DT;
+                            self.couple_launch_rpm();
+                            if self.rollout>=STAGING_BEAM_M { self.leave_beam(since,true); }
+                        }
                     }
                 } else {
                     let crossed=if let Some(pedal)=throttle {
@@ -348,7 +361,9 @@ impl Race {
         self.slip = if self.gear <= 2 {
             ((pull * launch / (6.5 * grip) - 0.65).max(0.) * (1. - ratio.clamp(0., 1.)) * load).clamp(0., 1.)
         } else { 0. };
-        self.speed = (self.speed + (pull * grip * launch * torque * load * self.throttle - 0.27 - self.speed * 0.011) * DT)
+        // In the new reward rules excess wheelspin wastes delivered force.
+        let contact=if self.traction_feedback {(1.-0.62*(self.slip*self.throttle-0.12).max(0.)).max(0.45)}else{1.};
+        self.speed = (self.speed + (pull * grip * launch * torque * load * self.throttle * contact - 0.27 - self.speed * 0.011) * DT)
             .clamp(0., limit);
     }
 
@@ -584,6 +599,44 @@ mod tests {
         let legacy_ticks=ticks_to_beam(&mut legacy);
         assert!(modern_ticks<legacy_ticks, "{modern_ticks} must be quicker than {legacy_ticks}");
         assert!(modern.frame().speed>1.);
+    }
+
+    #[test]
+    fn strict_start_checks_motion_even_one_tick_before_green() {
+        for strict in [false, true] {
+            let mut race = Race::new(7, CAR, 20., 1.);
+            race.configure_launch(true, 0);
+            race.configure_strict_launch_motion(strict);
+            race.step_controlled(Action::Stage, 0.);
+            while race.staged_ticks() + 2 < race.green_after {
+                let frame = race.step_controlled(Action::None, 1.);
+                assert_eq!(frame.speed, 0.); // Free revs in neutral.
+            }
+            let frame = race.step_controlled(Action::Launch, 1.);
+            if strict {
+                assert_eq!(frame.result.unwrap().foul, 1);
+                assert_eq!(race.rollout_metres(), 0.);
+            } else {
+                assert_eq!(frame.phase, Phase::Staged);
+                assert!(race.rollout_metres() > 0.);
+                assert!(race.rollout_metres() < STAGING_BEAM_M);
+            }
+        }
+
+        let mut race = Race::new(7, CAR, 20., 1.);
+        race.configure_launch(true, 0);
+        race.configure_strict_launch_motion(true);
+        race.step_controlled(Action::Stage, 0.);
+        let parked = race.step_controlled(Action::Launch, 0.);
+        assert_eq!(parked.gear, 1); // Selecting a gear without motion is legal.
+        assert_eq!(parked.speed, 0.);
+        while race.staged_ticks() + 1 < race.green_after {
+            assert_eq!(race.step_controlled(Action::None, 0.).phase, Phase::Staged);
+        }
+        let frame = race.step_controlled(Action::None, 1.);
+        assert!(frame.green && frame.speed > 0. && frame.result.is_none());
+        while race.frame().phase == Phase::Staged { race.step_controlled(Action::None, 1.); }
+        assert_eq!(race.frame().phase, Phase::Racing);
     }
 
     #[test]

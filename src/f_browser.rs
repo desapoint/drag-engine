@@ -13,6 +13,22 @@ use crate::{
 };
 const PARTS: [Component; 5] = [Component::Engine,Component::Gearbox,Component::Clutch,Component::Tires,Component::Fluids];
 const DECK: [u16; 8] = [1,2,3,4,5,6,7,8];
+const TRADEOFFS:[u16;9]=[9,10,11,12,13,14,15,16,17];
+const REPAIR_KIT:u16=18;
+#[derive(Clone,Copy)]
+struct BrakeProfile{bite:f32,fade:f32,cooling:f32}
+fn brake_profile(pads:u16)->BrakeProfile{
+    match pads{
+        15=>BrakeProfile{bite:0.84,fade:0.26,cooling:1.18}, // Endurance: less cold bite.
+        16=>BrakeProfile{bite:1.16,fade:0.84,cooling:0.83}, // Sprint: more bite, faster fade.
+        17=>BrakeProfile{bite:1.00,fade:0.46,cooling:1.48}, // Vented: added mass.
+        _=>BrakeProfile{bite:1.,fade:0.60,cooling:1.},
+    }
+}
+fn extra_wear(perks:[u16;3])->[u8;5]{
+    [if perks[0]==10{3}else{0},if perks[0]==11{2}else{0},if perks[0]==9{4}else{0},
+     match perks[1]{12=>5,13=>2,14=>8,_=>0},0]
+}
 const FIXTURE: Policy = Policy {
     starting_credits: 24, job_credits: 12, job_ticks: 2, ticks_per_day: 8, service_ticks: 1,
     prices:[55,42,26,22,12], standard_ticks:16, express_ticks:8, express_cost:10,
@@ -25,7 +41,7 @@ struct Session {
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
     tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32,
-    revised_launch:bool, two_step:[u32;2],
+    revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32,
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
     State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5 } }
@@ -57,7 +73,7 @@ impl Session {
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
-            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,revised_launch:true,two_step:[0;2],
+            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,
         };
         s.rate(); s
     }
@@ -69,11 +85,75 @@ impl Session {
             ..STOCK
         }
     }
-    fn build(&self)->crate::race::CarSpec { self.build_for_points(self.tuning_points()) }
+    fn build_for_perks(&self,p:[u16;3])->crate::race::CarSpec{
+        let mut car=self.build_for_points(self.tuning_points());
+        match p[0]{
+            9=>car.power+=0.14,
+            10=>{car.power+=0.06;car.redline+=400.;},
+            11=>{car.drive*=1.05;car.spread*=0.93;},
+            _=>{},
+        }
+        car.grip+=match p[1]{12=>0.11,13=>0.065,14=>0.17,_=>0.};
+        if p[1]==14{car.drive*=0.99;}
+        if p[2]==17{car.drive*=0.98;}
+        car
+    }
+    fn installed(&self)->[u16;3]{self.perks[usize::from(self.modified)]}
+    fn build(&self)->crate::race::CarSpec { self.build_for_perks(self.installed()) }
+    fn projected(&self,id:u16)->Option<([u16;3],crate::race::CarSpec)>{
+        let mut p=self.installed();
+        if id==0 || id==REPAIR_KIT {return Some((p,self.build()));}
+        if self.reward_model==1 && (1..=8).contains(&id){
+            return Some((p,self.build_for_points(self.tuning_points().saturating_add(id).min(32))));
+        }
+        if self.reward_model!=2 || !TRADEOFFS.contains(&id){return None;}
+        p[usize::from((id-9)/3)]=id;
+        Some((p,self.build_for_perks(p)))
+    }
+    fn vehicle_stat(&self,id:u16,key:u32)->f32{
+        if id!=0 && !self.draft.visible().is_some_and(|v|v.contains(&id)){return -1.;}
+        let Some((p,healthy))=self.projected(id) else{return -1.;};
+        let current=self.garage.current_setup(healthy);
+        let brake=brake_profile(p[2]);
+        let wear=extra_wear(p);
+        let condition=|part|self.garage.condition(part) as f32;
+        let grip=0.48+0.4*condition(Component::Tires)/100.+(healthy.grip-self.build_for_points(0).grip);
+        let health=0.16+0.84*condition(Component::Fluids)/100.;
+        let brake_force=8.5*(0.21+0.79*health)*brake.bite;
+        match key{
+            0=>if id==0{self.rating}else{self.rating_for(healthy)}.map_or(-1.,|r|r.rank as u32 as f32+1.),
+            1=>current.map_or(-1.,|c|100.*c.drive/STOCK.drive*(1.+c.power/(1.+c.power*0.85))),
+            2=>healthy.redline,
+            3=>current.map_or(-1.,|c| {
+                let mut race=Race::new(crate::civic::SEED,c,20.,1.);
+                race.configure_launch(true,0);
+                if self.reward_model==2{race.configure_traction_feedback();}
+                let mut f=race.step_controlled(Action::Stage,1.);
+                while !f.green{f=race.step_controlled(Action::None,1.);}
+                let mut peak=race.step_controlled(Action::Launch,1.).slip;
+                for _ in 0..120{peak=peak.max(race.step_controlled(Action::None,1.).slip);}
+                peak*100.
+            }),
+            4=>grip,
+            5=>brake_force,
+            6=>brake.bite,
+            7=>brake.fade,
+            8=>brake.cooling,
+            9=>(FIXTURE.wear_per_pass[3]+wear[3]) as f32,
+            10=>(FIXTURE.wear_per_pass[2]+wear[2]) as f32,
+            11=>condition(Component::Tires),
+            12=>condition(Component::Clutch),
+            13=>(FIXTURE.wear_per_pass[0]+wear[0]) as f32,
+            14=>(FIXTURE.wear_per_pass[1]+wear[1]) as f32,
+            15=>100.*healthy.spread/STOCK.spread,
+            16=>self.kits.saturating_add(u8::from(id==REPAIR_KIT)).min(2).into(),
+            _=>-1.,
+        }
+    }
     fn rating_for(&self,healthy:crate::race::CarSpec)->Option<Rating> {
         let current=self.garage.current_setup(healthy);
         let test=Thresholds::new([16.15,14.5,13.5,12.5,11.5,10.5]).unwrap();
-        let mut rating=vehicle_rank::estimate(healthy,current.unwrap_or(healthy),5,test);
+        let mut rating=vehicle_rank::estimate_for_rules(healthy,current.unwrap_or(healthy),5,test,self.reward_model==2);
         if current.is_none() {
             if let Some(r)=rating.as_mut() {r.current_et_seconds=None;}
         }
@@ -107,6 +187,8 @@ impl Session {
         let stage_seed=self.seed ^ i.wrapping_mul(6107);
         self.race=Race::new(stage_seed,tuning,et,1.);
         self.race.configure_launch(self.revised_launch,self.two_step[usize::from(self.modified)]);
+        self.race.configure_strict_launch_motion(self.strict_launch);
+        if self.reward_model==2{self.race.configure_traction_feedback();}
         self.race.set_rival_reaction([0.22,0.13,0.075][self.difficulty as usize]);
         self.green_wait=0;
         self.launch_delay=15+stage_seed.rotate_left(15)%10;
@@ -123,15 +205,29 @@ impl Session {
     fn action(&mut self, op:u32,arg:u32)->bool {
         if self.active.is_some() { return false; }
         if matches!(op,8..=10) {
-            if matches!(op,8..=9) && !(1..=8).contains(&arg) {return false;}
-            return match op {8=>self.draft.choose(arg as u16).map(|_|{let slot=&mut self.cards[usize::from(self.modified)]; *slot=slot.saturating_add(arg as u16).min(32);self.rate();}).is_ok(),
-                9=>self.draft.ban(arg as u16).is_ok(),10=>self.draft.reroll().is_ok(),_=>false};
+            if matches!(op,8..=9) && arg>u16::MAX as u32{return false;}
+            let id=arg as u16;
+            return match op {
+                8=>{
+                    if self.draft.choose(id).is_err(){return false;}
+                    let i=usize::from(self.modified);
+                    if self.reward_model==1{self.cards[i]=self.cards[i].saturating_add(id).min(32);}
+                    else if id==REPAIR_KIT{self.kits=self.kits.saturating_add(1).min(2);}
+                    else{self.perks[i][usize::from((id-9)/3)]=id;}
+                    self.rate();true
+                },
+                9=>self.draft.ban(id).is_ok(),10=>self.draft.reroll().is_ok(),_=>false
+            };
         }
         if self.draft.visible().is_some() { return false; }
         if op==16 {return self.advance_tree();}
         let free=self.run.state()==State::Free;
         let ready=self.garage.can_start_pass();
         match op {
+            18 if self.kits>0 && (free||state(self.run.state())==2) && arg<=4=>{
+                if !self.garage.emergency_repair(PARTS[arg as usize]){return false;}
+                self.kits-=1;self.rate();true
+            },
             17 if free && (arg==0 || (1_500..=self.build().redline as u32-100).contains(&arg))=>{
                 self.two_step[usize::from(self.modified)]=arg;true
             },
@@ -216,7 +312,9 @@ impl Session {
         let Some(slip)=self.race.step_controlled(input,throttle).result else {return;};
         let pass=PassTime::from_slip(slip).unwrap_or(PassTime::NoTime);
         self.active=None;
-        self.garage.record_pass(); self.rate();
+        if self.reward_model==2{self.garage.record_pass_with(extra_wear(self.installed()));}
+        else{self.garage.record_pass();}
+        self.rate();
         let won=slip.foul==0 && slip.et<slip.rival_et;
         self.result=if slip.foul!=0 {3} else if won {1} else {2};
         match active {
@@ -226,7 +324,17 @@ impl Session {
                     self.reward=prize(kind);
                     self.reputation=self.reputation.saturating_add(10);
                     if kind==RewardKind::Credits {self.garage.award(18);}
-                    else {self.draft.open(&DECK).expect("fixture pool has enough cards");}
+                    else {
+                        if self.reward_model==1 {self.draft.open(&DECK).expect("legacy pool");}
+                        else{
+                            let equipped=self.installed();
+                            let mut pool:Vec<_>=TRADEOFFS.into_iter().filter(|id|!equipped.contains(id)).collect();
+                            self.offers+=1;
+                            // An occasional seeded rescue option, never required to proceed.
+                            if self.kits<2 && (self.offers+self.seed%3)%3==0 {pool.push(REPAIR_KIT);}
+                            self.draft.open(&pool).expect("tradeoff pool has enough cards");
+                        }
+                    }
                 },
                 Outcome::RivalWon=>{self.rotate_market();self.result=4;self.garage.award(25);},
                 Outcome::RunLost=>{},
@@ -301,6 +409,7 @@ impl Session {
             65=>self.run.stage(j/4).get(j%4).map_or(0,|n|prize(n.reward_kind)),
             66=>self.run.linked(j/16,(j%16)/4,j%4).into(),
             67=>self.route_model,
+            68=>self.reward_model,69=>self.kits.into(),
             _=>0,
         }
     }
@@ -316,12 +425,14 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
     HOST.with(|h| *h.borrow_mut()=Session::configured_route(seed,difficulty,assists,model));1
 }
 #[no_mangle] pub extern "C" fn de_f_launch_model(version:u32)->u32 {
-    if !matches!(version,1|2) {return 0;}
+    if !matches!(version,1..=3) {return 0;}
     HOST.with(|h| {
         let mut h=h.borrow_mut();
-        h.revised_launch=version==2;
+        h.revised_launch=version>=2;
+        h.strict_launch=version==3;
         let target=h.two_step[usize::from(h.modified)];
-        h.race.configure_launch(version==2,target);
+        h.race.configure_launch(version>=2,target);
+        h.race.configure_strict_launch_motion(version==3);
     });
     1
 }
@@ -342,4 +453,21 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 
 #[no_mangle] pub extern "C" fn de_f_rival_timing(key:u32)->f32 {
     HOST.with(|h|h.borrow().race.rival_timing_value(key))
+}
+
+
+#[no_mangle] pub extern "C" fn de_f_reward_model(version:u32)->u32 {
+    if !matches!(version,1|2){return 0;}
+    HOST.with(|h|{
+        let mut h=h.borrow_mut();
+        if h.active.is_some()||h.garage.time()!=0||h.medals!=0||h.draft.visible().is_some(){return 0;}
+        h.reward_model=version;
+        h.draft=Draft::new(h.seed.into(),BASE_LIMITS);
+        if version==2{h.draft.prefer_families();}
+        h.rate();1
+    })
+}
+#[no_mangle] pub extern "C" fn de_f_vehicle_stat(card:u32,key:u32)->f32 {
+    if card>u16::MAX as u32{return -1.;}
+    HOST.with(|h|h.borrow().vehicle_stat(card as u16,key))
 }

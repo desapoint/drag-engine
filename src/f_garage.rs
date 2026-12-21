@@ -88,11 +88,22 @@ impl Garage {
         })
     }
     pub fn record_pass(&mut self) {
-        for (state, wear) in self.health.iter_mut().zip(self.policy.wear_per_pass) {
+        self.record_pass_with([0;COMPONENTS]);
+    }
+    pub fn record_pass_with(&mut self, extra:[u8;COMPONENTS]) {
+        for (i,(state, wear)) in self.health.iter_mut().zip(self.policy.wear_per_pass).enumerate() {
+            let wear=wear.saturating_add(extra[i]);
             *state = state.saturating_sub(wear);
         }
         // Event days and repair windows are scheduled by the event, not each heat.
         if !self.in_event { self.advance(self.policy.ticks_per_day); }
+    }
+    /// Instant one-use recovery handled by the caller; the garage clock is unchanged.
+    pub fn emergency_repair(&mut self, target: Component) -> bool {
+        let condition=&mut self.health[target as usize];
+        if *condition==100 {return false;}
+        *condition=100;
+        true
     }
     pub fn shop_job(&mut self) -> Result<(), Error> {
         self.ensure_free()?;
