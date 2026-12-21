@@ -136,9 +136,15 @@
     for(const [i,a] of axles.entries()){
       const cx=n(a.x),ground=n(a.y+a.r);
       if(!a.drums){
-        const w=n(a.r*.9);
-        hardware.push('<path d="M'+n(cx-w)+' '+(ground-10)+'h'+2*w+'l10 27h-'+(2*w+20)+'Z" fill="#60727e" stroke="#303e48" stroke-width="2"/><ellipse cx="'+cx+'" cy="'+ground+'" rx="'+n(a.r*.56)+'" ry="5" fill="#17232a"/>');
-        blocks.push('<g transform="translate('+cx+' '+ground+') scale('+n(a.r/64)+')" stroke="#222c34" stroke-width="2" stroke-linejoin="round"><path d="M-57 13-44-6-22-8-18 11Z M18 11 22-8 44-6 57 13Z" fill="#74848b"/><path d="M-44-6-22-8-18 11-29 10Z M29 10 18 11 22-8 44-6Z" fill="#a39664"/></g>');
+        const w=n(a.r*.96);
+        hardware.push('<path d="M'+n(cx-w)+' '+(ground-10)+'h'+2*w+'l10 22h-'+(2*w+20)+'Z" fill="url(#dyno-deck)" opacity=".6"/><ellipse cx="'+cx+'" cy="'+ground+'" rx="'+n(a.r*.44)+'" ry="4" fill="#162329" opacity=".8"/>');
+        // A low wedge touches the tread close to the deck. It is not a clamp
+        // and does not extend over the sidewall below the hub.
+        const wedge='<path d="M14 1h34l2 3H12z" fill="#1b262c" opacity=".72"/>'+
+          '<path d="M16 0 35-11h12V0Z" fill="#3b4549" stroke="#202b30" stroke-width="1.4"/>'+
+          '<path d="m16 0 19-11h11l-6 3h-5L22 0Z" fill="#68757a"/>'+
+          '<path d="M38-8h5v6h-5z" fill="#a89558"/>';
+        blocks.push('<g transform="translate('+cx+' '+ground+') scale('+n(a.r/64)+')">'+wedge+'<g transform="scale(-1 1)">'+wedge+'</g></g>');
         continue;
       }
       const first=a.drums[0],last=a.drums[1],left=n(first.x-first.r-12),right=n(last.x+last.r+24);
