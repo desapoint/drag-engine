@@ -1151,19 +1151,33 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
 
 /* Shutdown lane and trackside timing display. */
 #finish-board{
-  z-index:3;top:auto;bottom:calc(100% - var(--far-ground) + var(--car-width)*.39);
-  width:clamp(10.4rem,17vw,20rem);box-sizing:border-box;
+  --board-post-height:clamp(1.2rem,2.45svh,1.7rem);
+  --board-post-width:clamp(.48rem,.8vw,1rem);
+  /* Seat the posts on the barrier line, not on the racing surface. */
+  --board-foot:calc(var(--road-edge) - clamp(.82rem,2.65svh,1.78rem));
+  z-index:3;top:auto;bottom:calc(100% - var(--board-foot) + var(--board-post-height));
+  width:clamp(11.5rem,19vw,22.75rem);box-sizing:border-box;
   color:#d7d9cb;background:#171d20;border:3px solid #5e696a;border-radius:.3rem;
   box-shadow:0 4px 0 #070d11,0 12px 24px #050a11a6,inset 0 0 0 2px #090e12;
-  padding:.5rem .65rem;isolation:isolate
+  padding:.56rem .74rem;isolation:isolate
 }
-#finish-board::after{
-  content:'';position:absolute;z-index:-1;top:100%;left:12%;width:12%;height:clamp(2rem,5vh,4rem);
-  background:linear-gradient(90deg,#20262a,#535b5b 33%,#222b30 90%);box-shadow:clamp(7rem,12vw,14.4rem) 0 #323b3e
+#finish-board::before,#finish-board::after{
+  content:'';position:absolute;z-index:-1;top:calc(100% - 1px);width:calc(var(--board-post-width) + .6rem);
+  height:calc(var(--board-post-height) + 3px);
+  /* Matching bolted brackets, square steel uprights, and base plates. */
+  background:
+    radial-gradient(circle,#a6acaa 0 1px,#181f21 1.05px 1.6px,transparent 1.7px) left .07rem top .04rem / .36rem .36rem no-repeat,
+    radial-gradient(circle,#a6acaa 0 1px,#181f21 1.05px 1.6px,transparent 1.7px) right .07rem top .04rem / .36rem .36rem no-repeat,
+    linear-gradient(#707776,#293134) top center / 100% .38rem no-repeat,
+    linear-gradient(#555e5b,#1d2526) bottom center / 100% .2rem no-repeat,
+    linear-gradient(90deg,#252c2f 0 13%,#707877 16% 23%,#485153 26% 73%,#31393c 77% 100%) center / var(--board-post-width) 100% no-repeat;
+  filter:drop-shadow(1px 2px 1px #0c121369)
 }
+#finish-board::before{left:17%}
+#finish-board::after{right:17%}
 .finish-board-head{
   display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:.24rem .3rem .35rem;
-  color:#ddd9bd;font:850 clamp(.57rem,1.05vw,1.1rem)/1 ui-monospace,monospace;letter-spacing:.1em
+  color:#ddd9bd;font:850 clamp(.6rem,1.15vw,1.2rem)/1 ui-monospace,monospace;letter-spacing:.1em
 }
 .finish-board-head span:last-child{color:#b9a77b;font-size:.62em}
 .finish-board-grid{
@@ -1172,8 +1186,8 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
   font:800 clamp(.45rem,.75vw,.71rem)/1.1 ui-monospace,monospace;letter-spacing:.065em
 }
 .finish-board-grid>span:nth-child(n+4):not(.finish-lane){display:flex;justify-content:center;gap:1px}
-.finish-board-grid svg{display:block;width:calc(var(--car-width)*.037);max-width:1.22rem;height:auto;min-width:0}
-.finish-board-grid svg.decimal{width:calc(var(--car-width)*.0111);max-width:.366rem}
+.finish-board-grid svg{display:block;width:calc(var(--car-width)*.042);max-width:1.38rem;height:auto;min-width:0}
+.finish-board-grid svg.decimal{width:calc(var(--car-width)*.0126);max-width:.414rem}
 .finish-board-grid svg path{fill:#542724;opacity:.58}
 .finish-board-grid svg .lit{fill:#ff654d;opacity:1;filter:drop-shadow(0 0 2px #ff4d2f99)}
 .finish-board-grid .finish-lane{color:#c3c9c1;text-align:left}
