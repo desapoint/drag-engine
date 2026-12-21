@@ -30,14 +30,25 @@ fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Cham
     State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5 } }
 fn prize(r:RewardKind)->u32 { match r {RewardKind::Credits=>1,RewardKind::PartCards=>2} }
 fn time(s:f32)->PassTime { PassTime::from_seconds(s).unwrap_or(PassTime::NoTime) }
+fn expanded_tree(base:u16, forks:[RewardKind;2], upper:[RewardKind;2], shortcut_reputation:u32)->TreeSpec {
+    use RewardKind::{Credits as C,PartCards as P};
+    let n=|id,reward_kind|RaceNode{id:base+id,reward_kind};
+    // Preserve the old race IDs, reward types, and every previously valid path.
+    let links=[(1,2),(1,3),(2,101),(2,4),(3,4),(3,102),(101,5),(4,5),(4,103),(4,6),
+        (102,6),(5,104),(5,7),(103,7),(6,7),(6,105)];
+    TreeSpec {
+        stages:vec![vec![n(1,C)],vec![n(2,forks[0]),n(3,forks[1])],vec![n(101,C),n(4,P),n(102,P)],
+            vec![n(5,upper[0]),n(103,C),n(6,upper[1])],vec![n(104,P),n(7,C),n(105,P)]],
+        links:links.into_iter().map(|(a,b)|(base+a,base+b)).collect(),
+        rival_id:base+8,shortcut_reputation,
+    }
+}
 impl Session {
     fn new(seed:u32)->Self { Self::configured(seed,1,0) }
     fn configured(seed:u32,difficulty:u32,assists:u32)->Self {
         use RewardKind::{Credits as C,PartCards as P};
-        let n=|id,reward_kind| RaceNode{id,reward_kind};
         let mut s=Self {
-            seed,difficulty,assists,green_wait:0,launch_delay:0,run:FRun::new(TreeSpec { stages:vec![vec![n(1,C)],vec![n(2,C),n(3,P)],vec![n(4,P)],
-                vec![n(5,C),n(6,P)],vec![n(7,C)]],rival_id:8,shortcut_reputation:50 }).unwrap(),
+            seed,difficulty,assists,green_wait:0,launch_delay:0,run:FRun::new(expanded_tree(0,[C,P],[C,P],50)).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
@@ -73,14 +84,8 @@ impl Session {
         variant ^= variant>>16;
         let base = 20 + (variant%4) as u16 * 10;
         use RewardKind::{Credits as C,PartCards as P};
-        let n=|id,reward_kind|RaceNode {id:base+id,reward_kind};
         let forks=if variant&4==0 { [C,P] } else { [P,C] };
-        let spec=TreeSpec {
-            stages: vec![vec![n(1,C)],vec![n(2,forks[0]),n(3,forks[1])],vec![n(4,P)],
-                         vec![n(5,forks[1]),n(6,forks[0])], vec![n(7,C)]],
-            rival_id:base+8, shortcut_reputation:65,
-        };
-        self.run=FRun::new(spec).expect("valid E fixture");
+        self.run=FRun::new(expanded_tree(base,forks,[forks[1],forks[0]],65)).expect("valid E fixture");
         self.tier=2;self.reputation=0;self.standings.clear();
         self.result=0;self.reward=0;
         true
@@ -119,7 +124,7 @@ impl Session {
         match op {
             1 if free && ready && (1..=u32::from(u16::MAX)).contains(&arg) => {
                 if self.run.begin_tree_pass(arg as u16,self.reputation).is_err() {return false;}
-                let local=(arg % 10) as f32;
+                let local=if arg>=100 {match arg%10 {1|2=>4.,3=>6.,_=>7.}} else {(arg%10) as f32};
                 let et=if self.tier==1 {20.8-local*0.13} else {20.7-local*0.45};
                 self.prepare(Active::Tree(arg as u16),et*self.rival_scale());true
             },
@@ -227,7 +232,7 @@ impl Session {
         }
     }
     fn status(&self,k:u32,i:u32)->u32 {
-        let options=self.run.tree_options();let j=i as usize;
+        let options=if matches!(k,2..=4) {self.run.tree_options()} else {Vec::new()};let j=i as usize;
         let ready=self.garage.can_start_pass();
         let cards=self.draft.visible().unwrap_or(&[]);
         let standing=self.standings.get(j);
@@ -260,9 +265,11 @@ impl Session {
             44=>self.tier,45=>self.edition,46=>self.medals,47=>self.run.rival_id().into(),
             48=>self.run.stage_count() as u32,
             49=>self.run.stage(j).len() as u32,
-            50=>self.run.stage(j/2).get(j%2).map_or(0,|n|n.id.into()),
-            51=>self.run.stage(j/2).get(j%2).map_or(0,|n|prize(n.reward_kind)),
+            50=>self.run.stage(j/3).get(j%3).map_or(0,|n|n.id.into()),
+            51=>self.run.stage(j/3).get(j%3).map_or(0,|n|prize(n.reward_kind)),
             52=>self.difficulty,53=>self.assists,
+            54=>self.run.completed_node(j).map_or(0,u32::from),55=>self.run.rival_won().into(),
+            56=>self.run.linked(j/9,(j%9)/3,j%3).into(),
             _=>0,
         }
     }

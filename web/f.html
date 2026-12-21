@@ -12,7 +12,6 @@
 <header class="masthead" id="session-masthead" hidden><div><span class="eyebrow">QUART DE MILLE / HORS LIGNE</span><h1>Drag Engine</h1></div>
 <div class="actions"><button type="button" data-view="title" id="open-menu" aria-label="Menu principal">Menu</button><button type="button" class="setup-link" data-view="setup" aria-label="Réglages">⚙</button></div></header>
 <nav id="primary-nav" hidden class="primary" aria-label="Navigation du jeu">
-<button type="button" data-view="race" aria-current="page"><span aria-hidden="true">◉</span>Course</button>
 <button type="button" data-view="map"><span aria-hidden="true">⌁</span>Carte</button>
 <button type="button" data-view="champ"><span aria-hidden="true">◇</span>Championnat</button>
 <button type="button" data-view="garage"><span aria-hidden="true">▤</span>Garage</button>
@@ -38,8 +37,8 @@
 <label><input type="radio" name="difficulty" value="1" checked> Standard</label>
 <label><input type="radio" name="difficulty" value="2"> Expert <small>Rivaux plus rapides</small></label></fieldset>
 <fieldset><legend>Aides au pilotage</legend>
-<label><input id="assist-launch" type="checkbox"> Départ assisté</label>
-<label><input id="assist-shift" type="checkbox"> Changements de rapport assistés</label>
+<label><input id="assist-launch" type="checkbox"> Départ automatique</label>
+<label><input id="assist-shift" type="checkbox"> Changement de vitesse automatique</label>
 <p class="hint">Sans aide, tu commandes le départ et les rapports. Même avec les aides, tu contrôles l’accélérateur.</p>
 </fieldset>
 <details><summary>Seed du parcours</summary><label>Seed facultative <input id="create-seed" type="number" min="0" max="4294967295" step="1" placeholder="Aléatoire si vide"></label></details>
@@ -64,9 +63,20 @@
 <div class="track-world" id="track-grid"></div>
 <div class="track-object" id="rubber-start"><i></i><i></i><i></i><i></i></div>
 <div class="track-object" id="track-finish"></div>
+<div class="track-object" id="track-start"></div>
 <div class="track-object" id="start-tree" data-amber="0" data-signal="idle">
-<i class="stager pre"></i><i class="stager staged"></i>
-<i class="amber a1"></i><i class="amber a2"></i><i class="amber a3"></i><i class="green"></i><i class="red"></i>
+<div class="tree-head">
+<div class="tree-bank tree-bank-rival">
+<span class="tree-staging"><i class="pre"></i><i class="staged"></i></span>
+<i class="tree-lamp a1"></i><i class="tree-lamp a2"></i><i class="tree-lamp a3"></i>
+<i class="tree-lamp green"></i><i class="tree-lamp red"></i>
+</div>
+<div class="tree-bank tree-bank-player">
+<span class="tree-staging"><i class="pre"></i><i class="staged"></i></span>
+<i class="tree-lamp a1"></i><i class="tree-lamp a2"></i><i class="tree-lamp a3"></i>
+<i class="tree-lamp green"></i><i class="tree-lamp red"></i>
+</div>
+</div><div class="tree-mast"></div><div class="tree-foot"></div>
 </div>
 </div></div>
 <div class="tach" aria-hidden="true"><span>TR/MIN</span><span class="tach-fill"><i id="tach-bar"></i></span><span>6.9K</span></div>
@@ -77,16 +87,25 @@
 <button type="button" id="shift" disabled>Mettre en scène</button>
 <button type="button" id="gas" disabled>Accélérer</button>
 <details class="pedal"><summary>Dosage manuel <output id="throttle-value">0 %</output></summary><label>Accélérateur <input id="throttle" type="range" min="0" max="100" value="0" disabled></label></details>
-<p id="hint">Clavier : ↑ pour accélérer, Espace pour mettre en scène ou monter un rapport.</p>
+<p id="hint">Clavier : W ou ↑ pour accélérer. E ou Espace pour se placer, partir ou monter un rapport.</p>
 </div>
 <p id="result" role="status"></p>
 <div class="actions race-next"><button data-view="map" type="button">Choisir une course</button><button data-view="champ" type="button">Voir le championnat</button></div>
 </section>
+<section data-screen="loss" class="loss-screen" aria-labelledby="loss-title" hidden>
+<p class="eyebrow">BILAN DE LA RUN</p>
+<h2 id="loss-title" tabindex="-1">Run terminée</h2>
+<p id="loss-reason" class="loss-reason"></p>
+<p id="loss-progress"></p>
+<div class="actions"><button type="button" id="retry-run">Recommencer la run</button><button type="button" data-view="title">Menu principal</button></div>
+<p class="hint">Même sauvegarde et même seed. Tu repars à la première course.</p>
+</section>
 <section data-screen="map" aria-labelledby="route" hidden>
-<h2 id="route">Arbre et rival</h2>
-<p id="progress"></p><details><summary>Voir toutes les étapes</summary><ol id="roadmap"></ol></details>
-<div class="actions" id="branches"></div><div class="actions" id="cards" hidden aria-label="Cartes de récompense"></div>
-<button type="button" id="challenge" disabled>Défier le rival facultatif</button>
+<h2 id="route">Parcours</h2>
+<p id="progress"></p>
+<div class="actions" id="cards" hidden aria-label="Cartes de récompense"></div>
+<p id="map-guide" class="hint">Pars de la gauche. Les courses accessibles sont en vert. Les chemins se rejoignent vers le rival facultatif.</p>
+<div class="route-scroll" tabindex="0" role="region" aria-label="Carte de course, de gauche à droite" aria-describedby="map-guide"><div id="route-tree"></div></div>
 </section>
 <section data-screen="champ" aria-labelledby="champ" hidden>
 <h2 id="champ">Championnats</h2>
@@ -105,8 +124,7 @@
 <p id="rating"></p><div id="cars" class="actions"></div><p id="budget"></p><div class="actions"><button id="job" type="button">Contrat</button><button id="wait" type="button">Attendre une journée</button></div>
 <table id="parts"><caption>État et commandes</caption><thead><tr><th>Pièce</th><th>État</th><th>Stock</th><th>Atelier</th></tr></thead><tbody></tbody></table>
 <p>Les deux échappements changent le son, pas les performances du montage d’essai.</p>
-<div class="actions"><button type="button" id="sound">Activer le son</button>
-<label>Échappement <select id="exhaust"><option value="0">A · Type origine</option><option value="1">B · Moins étouffé</option></select></label></div>
+<div class="actions"><label>Échappement <select id="exhaust"><option value="0">A · Type origine</option><option value="1">B · Moins étouffé</option></select></label></div>
 </section>
 <section data-screen="market" aria-labelledby="market" hidden>
 <h2 id="market">Marché d’essai</h2>
@@ -115,7 +133,17 @@
 <button id="refresh" type="button">Changer une annonce</button>
 </section>
 <section data-screen="setup" aria-labelledby="session" hidden>
-<h2 id="session">Sauvegarde en cours</h2><p id="locked-settings"></p><p>Le menu principal permet de changer de sauvegarde.</p>
+<h2 id="session">Réglages</h2>
+<fieldset class="sound-settings"><legend>Son</legend>
+<label class="sound-enable"><input id="audio-enabled" type="checkbox" checked> Activer le son</label>
+<label for="audio-master">Volume général <output id="audio-master-value" for="audio-master">100 %</output></label>
+<input id="audio-master" type="range" min="0" max="100" value="100">
+<label for="audio-engine">Moteur et échappement <output id="audio-engine-value" for="audio-engine">100 %</output></label>
+<input id="audio-engine" type="range" min="0" max="100" value="100">
+<p id="audio-status" class="hint" role="status"></p>
+</fieldset>
+<button type="button" id="return-race" data-view="race" hidden>Reprendre la course</button>
+<p id="locked-settings"></p><p>Le menu principal permet de changer de sauvegarde.</p>
 <form id="new-run"><label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" value="123" required></label>
 <button id="reset" disabled>Lancer une nouvelle tentative</button></form>
 <p id="save-health" role="status"></p>

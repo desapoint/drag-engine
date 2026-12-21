@@ -40,6 +40,10 @@ impl FRun {
     }
     pub fn stage_count(&self) -> usize { self.tree.layout().stages.len() }
 
+    pub fn completed_node(&self, index: usize) -> Option<u16> {
+        self.tree.path().get(index).map(|node| node.id)
+    }
+    pub fn rival_won(&self) -> bool { self.tree.rival_won() }
     pub fn stages_done(&self) -> usize { self.tree.path().len() }
     pub fn rival_available(&self, reputation: u32) -> bool {
         self.state == State::Free && self.tree.rival_available(reputation)
@@ -49,8 +53,14 @@ impl FRun {
         self.state
     }
 
-    pub fn tree_options(&self) -> &[RaceNode] {
-        if self.state == State::Free { self.tree.options() } else { &[] }
+    pub fn tree_options(&self) -> Vec<RaceNode> {
+        if self.state == State::Free { self.tree.options() } else { Vec::new() }
+    }
+    pub fn linked(&self, stage:usize, from:usize, to:usize)->bool {
+        match (self.stage(stage).get(from), self.stage(stage+1).get(to)) {
+            (Some(a),Some(b))=>self.tree.linked(a.id,b.id),
+            _=>false,
+        }
     }
 
     pub fn begin_tree_pass(&mut self, race_id: u16, reputation: u32) -> Result<(), Error> {
@@ -132,7 +142,7 @@ mod tests {
                 vec![n(5,Credits),n(6,PartCards)],
                 vec![n(7,Credits)],
             ],
-            rival_id: 8, shortcut_reputation: 50,
+            links: Vec::new(), rival_id: 8, shortcut_reputation: 50,
         }
     }
     fn t(sec: f32) -> PassTime {

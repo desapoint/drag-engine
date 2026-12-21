@@ -10,6 +10,17 @@ const {chromium}=require('playwright');
     page.on('pageerror',e=>errors.push(e.message));
     page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
     await page.addInitScript(()=>{
+      const probe=window.audioProbe={contexts:0,mix:[]};
+      window.AudioContext=class extends AudioContext {
+        constructor(...args){super(...args);probe.contexts++;probe.context=this;}
+        createGain(){const gain=super.createGain();probe.gain=gain;return gain;}
+      };
+      window.AudioWorkletNode=class extends AudioWorkletNode {
+        constructor(...args){super(...args);probe.mix.push(args[2].processorOptions.mix);
+          const post=this.port.postMessage.bind(this.port);
+          this.port.postMessage=(message)=>{if(message.mix)probe.mix.push(message.mix);post(message);};
+        }
+      };
       let next, t=1;
       window.requestAnimationFrame=fn=>{next=fn;return 1;};
       window.testAdvance=n=>{for(let i=0;next&&i<n;i++){const fn=next;next=null;fn(t+=1000/120);}};
@@ -20,13 +31,13 @@ const {chromium}=require('playwright');
     const view=async k=>btn(k==='setup'?'.setup-link':'.primary [data-view="'+k+'"]').click();
     async function fit(width,height){
       await page.setViewportSize({width,height});
-      for(const v of ['race','map','champ','garage','market','setup']){
+      for(const v of ['map','champ','garage','market','setup']){
         await view(v);
         assert.equal(await page.locator('[data-screen]:visible').count(),1);
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),v+' overflows at '+width);
       }
-      await view('race');
-      assert(await page.evaluate(()=>document.querySelector('.race-next').getBoundingClientRect().bottom<=innerHeight));
+      assert(await btn('[data-screen=race]').isHidden());
+      assert.equal(await btn('.primary [data-view="race"]').count(),0);
     }
     await page.waitForFunction(()=>document.body.classList.contains('civic-art-ready'));
     assert.equal(await page.locator('#player canvas').count(),1);
@@ -38,13 +49,42 @@ const {chromium}=require('playwright');
       assert(await page.evaluate(()=>document.querySelector('#open-slots').getBoundingClientRect().bottom<=innerHeight && document.documentElement.scrollWidth<=innerWidth));
     }
     await page.screenshot({path:'../drag-title-390.png'});
+    assert.equal(await page.evaluate(()=>window.audioProbe.contexts),0);
     await btn('#open-create').click();
     await btn('#save-name').fill('Atelier test');
     if(!await btn('#create-seed').isVisible()) await btn('#create-save summary').click();await btn('#create-seed').fill('123');
     await btn('#create-start').click();
     assert(await btn('[data-screen=map]').isVisible());
+    assert.equal(await btn('#route-tree [data-kind=start]').count(),1);
+    assert.equal(await btn('#route-tree [data-kind=rival]').count(),1);
+    assert.equal(await btn('#route-tree [data-race-id]').count(),1);
+    assert.equal(await btn('#route-tree').getAttribute('data-columns'),'7');
+    assert.equal(await btn('#route-tree > .route-edges > path').count(),20);
+    assert(await page.evaluate(()=>document.querySelector('[data-kind=start]').getBoundingClientRect().x <
+      document.querySelector('[data-kind=rival]').getBoundingClientRect().x));
+    assert.equal(await btn('#route-tree path[data-from="2"][data-to="101"]').count(),1);
+    assert.equal(await btn('#route-tree path[data-from="3"][data-to="101"]').count(),0);
     await fit(320,640);await fit(390,844);
     await page.screenshot({path:'../drag-ui-390.png'});
+    await view('setup');
+    assert(await btn('#audio-enabled').isChecked());
+    if(process.env.DRAG_TEST_AUDIO==='1'){
+      await page.waitForFunction(()=>window.audioProbe.context.state==='running'&&window.audioProbe.mix.length>0,undefined,{polling:20});
+      assert.deepEqual(await page.evaluate(()=>window.audioProbe.mix[0]),[.84,0]);
+    }
+    async function volume(kind,value){
+      await btn('#audio-'+kind).evaluate((e,p)=>{e.value=String(p);e.dispatchEvent(new Event('input',{bubbles:true}));},value);
+    }
+    await volume('master',65);await volume('engine',40);
+    assert.match(await btn('#audio-master-value').innerText(),/65 %/);
+    assert.match(await btn('#audio-engine-value').innerText(),/40 %/);
+    if(process.env.DRAG_TEST_AUDIO==='1'){
+      assert.deepEqual(await page.evaluate(()=>window.audioProbe.mix.at(-1)),[.84*.40,0]);
+      await page.waitForFunction(()=>Math.abs(window.audioProbe.gain.gain.value-.65)<.04,undefined,{polling:20});
+    }
+    await btn('#audio-enabled').uncheck();
+    if(process.env.DRAG_TEST_AUDIO==='1')await page.waitForFunction(()=>window.audioProbe.gain.gain.value<.03,undefined,{polling:20});
+    await btn('#audio-enabled').check();
     await view('garage');
     await page.locator('.body-paint summary').click();
     const oldPaint=await btn('#civic-preview canvas').evaluate(c=>c.toDataURL());
@@ -52,9 +92,6 @@ const {chromium}=require('playwright');
     assert.notEqual(await btn('#civic-preview canvas').evaluate(c=>c.toDataURL()),oldPaint);
     await page.locator('.body-paint summary').click();
     await page.screenshot({path:'../drag-garage-390.png'});
-    if(process.env.DRAG_TEST_AUDIO==='1'){
-      await btn('#sound').click();await page.waitForFunction(()=>document.getElementById('sound').textContent==='Couper le son');
-    }
     async function pass(){
       await btn('#shift').click();
       await page.evaluate(()=>{
@@ -70,28 +107,105 @@ const {chromium}=require('playwright');
       assert(await btn('#shift').isDisabled());
     }
     await view('map');await btn('[data-race-id="1"]').click();
+    assert(await btn('[data-screen=race]').isVisible());
+    assert(await btn('.primary').isHidden());
+    await view('setup');
+    assert(await btn('#return-race').isVisible());
+    await btn('#return-race').click();
+    assert(await btn('[data-screen=race]').isVisible());
     const framing=await page.evaluate(()=>{
       window.testAdvance(2);
       const rect=id=>document.getElementById(id).getBoundingClientRect();
       const player=rect('player'), rival=rect('rival'), tree=rect('start-tree'), road=rect('lanes');
-      return {center:player.x+player.width/2, close:player.width>=85,
-        treeBetween:tree.top+tree.height/2>player.top+player.height/2 &&
-          tree.top+tree.height/2<rival.top+rival.height/2 && tree.left<road.right,
+      const stack=id=>Number(getComputedStyle(document.getElementById(id).parentElement).zIndex);
+      const lit=sel=>getComputedStyle(document.querySelector(sel)).boxShadow;
+      const treeElement=document.getElementById('start-tree');
+      const redOff=lit('.tree-bank-player .red');
+      treeElement.dataset.signal='red';
+      const redNearOnly=lit('.tree-bank-player .red')!==redOff && lit('.tree-bank-rival .red')===redOff;
+      treeElement.dataset.signal='idle';
+      return {center:player.x+player.width/2, close:player.width>=85 && player.width>rival.width,
+        overlap:player.top<rival.bottom && rival.top<player.top && player.bottom>rival.bottom &&
+          player.left<rival.right && rival.left<player.right && stack('player')>stack('rival'),
+        treeBetween:tree.bottom>rival.bottom && tree.bottom<player.bottom &&
+          tree.top>=road.top && tree.right<road.right,
+        banks:document.querySelectorAll('.tree-bank').length===2 &&
+          [...document.querySelectorAll('.tree-bank')].every(bank=>bank.querySelectorAll('.tree-lamp').length===5),
+        redNearOnly,
         noise:getComputedStyle(document.getElementById('lanes'),'::before').backgroundImage.includes('Turbulence')};
     });
-    assert(framing.close&&framing.treeBetween&&framing.noise);
+    assert(framing.close&&framing.overlap&&framing.treeBetween&&framing.banks&&framing.redNearOnly&&framing.noise,JSON.stringify(framing));
     assert(await page.evaluate(()=>document.querySelector('.race-progress').getBoundingClientRect().width >= document.getElementById('lanes').getBoundingClientRect().width));
-    await pass();
+    await page.keyboard.down('w');
+    await page.keyboard.down('ArrowUp');
+    await page.keyboard.up('w');
+    await page.evaluate(()=>window.testAdvance(1));
+    assert.match(await btn('#throttle-value').innerText(), /100 %/);
+    await page.keyboard.up('ArrowUp');
+    await page.evaluate(()=>window.testAdvance(1));
+    assert.match(await btn('#throttle-value').innerText(), /0 %/);
+    await page.keyboard.down('w');
+    await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.testAdvance(1);});
+    assert.match(await btn('#throttle-value').innerText(), /0 %/);
+    await page.keyboard.up('w');
+    await page.keyboard.press('e');
+    await page.evaluate(()=>window.testAdvance(3));
+    assert.equal(await btn('#start-tree').getAttribute('data-staged'),'true');
+    await page.evaluate(()=>{
+      for(let i=0;i<400&&document.getElementById('start-tree').dataset.amber!=='1';i++)window.testAdvance(1);
+    });
+    await page.setViewportSize({width:1280,height:800});
+    await page.waitForFunction(()=>{
+      window.testAdvance(1);
+      return document.getElementById('player').getBoundingClientRect().width>190;
+    },undefined,{polling:20});
+    await btn('#lanes').screenshot({path:'../drag-side-by-side-1280.png'});
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForFunction(()=>{
+      window.testAdvance(1);
+      return document.getElementById('player').getBoundingClientRect().width<150;
+    },undefined,{polling:20});
+    await btn('#lanes').screenshot({path:'../drag-side-by-side-390.png'});
+    await page.keyboard.down('w');
+    const observed=await page.evaluate(()=>{
+      const $=id=>document.getElementById(id), signals=new Set();
+      let launched=false;
+      const pressE=()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'e',code:'KeyE'}));
+      for(let i=0;i<5000&&!$('shift').disabled;i++){
+        const amber=$('start-tree').dataset.amber;
+        if(amber!=='0')signals.add(amber);
+        if(!launched&&$('start-tree').dataset.signal==='green'){pressE();launched=true;}
+        if(launched&&$('shift').classList.contains('ideal')&&Number($('gear').textContent)<5)pressE();
+        window.testAdvance(1);
+      }
+      return [...signals];
+    });
+    await page.keyboard.up('w');
+    assert.deepEqual(observed,['1','2','3']);
+    assert(await btn('#shift').isDisabled());
     assert.match(await btn('#distance-label').textContent(),/VOUS 402 m/);
     assert.equal(await btn('#player').evaluate(e=>e.getBoundingClientRect().x+e.getBoundingClientRect().width/2),framing.center);
     assert.match(await btn('#budget').innerText(), /42 crédits/);
-    await view('map');await btn('[data-race-id="3"]').click();await pass();
+    await view('map');
+    assert.equal(await btn('#route-tree [data-race-id]').count(),2);
+    assert.equal(await btn('#route-tree [data-node-id="1"]').getAttribute('data-state'),'done');
+    await page.setViewportSize({width:1280,height:800});
+    assert(await page.evaluate(()=>{
+      const scroller=document.querySelector('.route-scroll');
+      return scroller.scrollWidth===scroller.clientWidth &&
+        document.querySelector('[data-kind=rival]').getBoundingClientRect().right<=innerWidth;
+    }));
+    await btn('#route-tree').screenshot({path:'../drag-route-map-landscape.png'});
+    await page.setViewportSize({width:390,height:844});
+    await btn('[data-race-id="3"]').click();await pass();
     await view('map'); assert.equal(await page.getByRole('button',{name:/Prendre carte/}).count(),3);
     await page.getByRole('button',{name:/Bloquer carte/}).first().click();
     assert.equal(await page.getByRole('button',{name:/Prendre carte/}).count(),2);
     await page.getByRole('button',{name:/Relancer/}).click();
     assert.equal(await page.getByRole('button',{name:/Prendre carte/}).count(),3);
     await page.getByRole('button',{name:/Prendre carte/}).first().click();
+    assert.equal(await btn('#route-tree [data-node-id="2"]').getAttribute('data-state'),'skipped');
+    assert.deepEqual(await btn('#route-tree [data-race-id]').evaluateAll(ns=>ns.map(n=>Number(n.dataset.raceId))),[4,102]);
     await view('garage');
     const clutch=page.getByRole('row',{name:/Embrayage/});
     await clutch.getByRole('button',{name:/Commander/}).click();
@@ -139,7 +253,7 @@ const {chromium}=require('playwright');
     await page.locator('[name=difficulty][value="2"]').check();
     await btn('#assist-launch').check();await btn('#assist-shift').check();
     if(!await btn('#create-seed').isVisible()) await btn('#create-save summary').click();await btn('#create-seed').fill('123');await btn('#create-start').click();
-    await view('setup');assert.match(await btn('#locked-settings').textContent(),/Expert · Aides : départ et rapports \(verrouillées\)/);
+    await view('setup');assert.match(await btn('#locked-settings').textContent(),/Expert · Aides : départ automatique et vitesses automatiques \(verrouillées\)/);
     assert.equal(await page.locator('[data-screen=setup] [name=difficulty]').count(),0);
     await view('map');await btn('[data-race-id="1"]').click();
     await btn('#shift').click();await page.evaluate(()=>window.testAdvance(30));
@@ -153,6 +267,10 @@ const {chromium}=require('playwright');
     await page.getByRole('button',{name:/Atelier test/}).click();
     assert.equal(await btn('#rank-log').textContent(),finished);
     assert.equal(await btn('#budget').textContent(),firstBudget);
+    await view('setup');
+    assert.equal(await btn('#audio-master').inputValue(),'65');
+    assert.equal(await btn('#audio-engine').inputValue(),'40');
+    assert(await btn('#audio-enabled').isChecked());
     await btn('#open-menu').click();await btn('#open-slots').click();
     await page.getByRole('button',{name:/Expert assisté/}).click();
     assert(await btn('[data-screen=race]').isVisible());
@@ -161,6 +279,22 @@ const {chromium}=require('playwright');
     await btn('#shift').click();await page.evaluate(()=>window.testAdvance(10));
     assert.match(await btn('#shift').textContent(),/Départ assisté/);
     assert(await btn('#shift').isDisabled());
+    await btn('#open-menu').click();await btn('#open-create').click();
+    await btn('#save-name').fill('Test du faux départ');await btn('#create-start').click();
+    await btn('[data-race-id="1"]').click();
+    await page.keyboard.press('e');await page.evaluate(()=>window.testAdvance(4));
+    await page.keyboard.down('w');await page.keyboard.press('e');await page.evaluate(()=>window.testAdvance(120));await page.keyboard.up('w');
+    assert(await btn('[data-screen=loss]').isVisible());
+    assert.match(await btn('#loss-reason').innerText(),/Faux départ/);
+    await btn('[data-screen=loss]').screenshot({path:'../drag-run-ended.png'});
+    assert(await btn('.primary').isHidden());
+    await page.reload();await btn('#open-slots').click();
+    await page.getByRole('button',{name:/Test du faux départ/}).click();
+    assert(await btn('[data-screen=loss]').isVisible());
+    await btn('#retry-run').click();
+    assert(await btn('[data-screen=map]').isVisible());
+    assert(await btn('[data-race-id="1"]').isEnabled());
+    assert(await btn('[data-screen=race]').isHidden());
     assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
     console.log('Offline Chromium F: chase camera, full-width progression, start tree, race controls, draft, delivery, install, F→E transition, direct E, car swap, two save slots after reload, and title pause verified at 390px.');

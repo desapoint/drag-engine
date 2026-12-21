@@ -140,3 +140,19 @@ for(let i=0;i<500&&!f(1);i++){lights.add(f(15));x.de_f_tick(0,0);}
 assert.deepEqual([...lights],[0,1,2,3]);
 assert.equal(f(15),0);assert.equal(f(1),1);
 console.log('Start tree: three sequential ambers and green derived from the Rust race clock.');
+
+// Extra branches are enforced by the game, not only drawn in the browser.
+for(const [fork,allowed,wrong] of [[2,101,102],[3,102,101]]){
+  x.de_f_new(123);
+  assert.equal(s(48),5);
+  assert.deepEqual(Array.from({length:5},(_,i)=>s(49,i)),[1,2,3,3,3]);
+  assert.equal(a(1,1),1);assert.equal(drive(),1);
+  assert.equal(a(1,fork),1);assert.equal(drive(),1);
+  if(s(23))assert.equal(a(8,s(24,0)),1);
+  assert.equal(s(54,1),fork);
+  assert.equal(s(2),2);assert([s(3,0),s(3,1)].includes(allowed));
+  assert([s(3,0),s(3,1)].includes(4),'Legacy branch remains playable');
+  assert.equal(a(1,wrong),0,'Unlinked branch cannot be entered');
+  assert.equal(a(1,allowed),1);assert.equal(drive(),1);
+}
+console.log('Seven-column route preserves the old paths and enforces distinct new branches.');

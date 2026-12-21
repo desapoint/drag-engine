@@ -84,3 +84,10 @@ La caméra suit la voiture du joueur à l'échelle de la piste. La mini-piste au
 - The GitHub Pages workflow builds the current F/E game from Rust/Wasm and serves it at the Pages root.
 - Windows downloads are attached to the alpha prerelease for a tested commit. Use the unsigned, no-install Windows x64 executable, or extract the small offline ZIP and open the HTML in Edge or Chrome.
 - Saves are local to the edition, device, and browser profile. The offline HTML should stay in the same path; no save synchronization is provided.
+
+The race strip opens from an accepted race on the map or a championship heat.
+The seven-column map runs left to right, from one start to one optional rival, with the completed branch
+highlighted. The end-of-run screen explains a loss and can immediately retry
+the same seed in the same save slot. Audio defaults on after the first browser
+interaction; Settings retains the master and engine/exhaust levels locally.
+Use W or Up Arrow for throttle, and E or Space to stage, launch, and shift up.

@@ -7,12 +7,13 @@ const prizes = ['', 'Crédits', 'Cartes de pièces'];
 const formats = [0,1,2,3].map(d => new Intl.NumberFormat('fr-CA',{minimumFractionDigits:d, maximumFractionDigits:d}));
 const number = (n, digits = 0) => formats[digits].format(n);
 function setText(id, value) { const el=$(id), v=String(value); if(el.textContent!==v) el.textContent=v; }
-let x, wasm, audio, context, soundBusy = false, command = 0, up = false;
+let x, wasm, audio, context, masterGain, soundBusy = false, command = 0;
+const throttleKeys = new Set();
 let gasPointer = null;
-let screenName='title', slot=null, priorScreen='map', passLog=[];
+let screenName='title', slot=null, priorScreen='map', passLog=[], passShown=false;
 const titleScreens=new Set(['title','create','slots']);
 const difficultyNames=['Accessible','Standard','Expert'];
-const assistSummary=bits=>[bits&1?'départ':null,bits&2?'rapports':null].filter(Boolean).join(' et ')||'aucune';
+const assistSummary=bits=>[bits&1?'départ automatique':null,bits&2?'vitesses automatiques':null].filter(Boolean).join(' et ')||'aucune';
 function saveCheckpoint() {
   if(!slot)return;
   try { window.dragSaves.save(slot);setText('save-health','Sauvegarde locale à jour.'); }
@@ -46,21 +47,30 @@ function listSlots() {
   } catch {setText('slots-error','Ce navigateur ne permet pas l’accès aux sauvegardes locales.');}
 }
 function openSave(item) {
+  passShown=Boolean(status(1));
   slot=item;passLog=[];seen='';queue=0;releaseAll();
   $('seed').value=String(item.seed);
   setText('locked-settings',item.name+' · '+difficultyNames[item.difficulty]+' · Aides : '+assistSummary(item.assists)+' (verrouillées)');
   if(audio)audio.port.postMessage({civicExhaust:status(15),silence:true});
-  goView(status(1)?'race':'map');render();
+  goView(status(0)===5?'loss':status(1)?'race':'map');render();
+}
+function chrome() {
+  const menu=titleScreens.has(screenName), racing=Boolean(slot&&status(1));
+  $('session-masthead').hidden=menu;
+  $('primary-nav').hidden=menu||racing||screenName==='loss';
+  $('return-race').hidden=!racing;
 }
 function goView(view) {
+  if(view==='race'&&!passShown) view='map';
   if (!document.querySelector('[data-screen="'+view+'"]')) return;
   const wasMenu=titleScreens.has(screenName);
   if(titleScreens.has(view) && !wasMenu){
     priorScreen=screenName;releaseAll();queue=0;
     if(audio) audio.port.postMessage({silence:true});
   }
+  if(screenName==='race' && view!=='race'){releaseAll();queue=0;if(audio)audio.port.postMessage({silence:true});}
   screenName=view;
-  $('session-masthead').hidden=$('primary-nav').hidden=titleScreens.has(view);
+  chrome();
   $('resume-session').hidden=!slot;
   if(view==='slots')listSlots();
   for (const panel of document.querySelectorAll('[data-screen]')) panel.hidden = panel.dataset.screen !== view;
@@ -69,23 +79,24 @@ function goView(view) {
     else b.removeAttribute('aria-current');
   }
   window.scrollTo(0,0);
+  if(view==='loss')$('loss-title').focus({preventScroll:true});
 }
 let stamp = 0, queue = 0, seen = '', lastPhase = '', lastSoundTick = 0;
 
-function pedal() { return up || gasPointer !== null ? 1 : Number($('throttle').value) / 100; }
+function pedal() { return throttleKeys.size || gasPointer !== null ? 1 : Number($('throttle').value) / 100; }
 function choice(action, arg) {
   if (!slot || !x.de_f_action(action, arg ?? 0)) return false;
   slot.events.push(['a',action,arg ?? 0]);saveCheckpoint();
   queue = command = 0;
   if (!status(1)) zeroPedal();
-  if (status(1) && (action===1 || action===3)) goView("race");
+  if (status(1) && (action===1 || action===3)){passShown=true;goView("race");}
   if (action===16) goView("map");
   render();
   return true;
 }
-function zeroPedal() { $('throttle').value = '0'; up = false; gasPointer=null; $('gas').classList.remove('pressed'); }
+function zeroPedal() { $('throttle').value = '0'; throttleKeys.clear(); gasPointer=null; $('gas').classList.remove('pressed'); }
 function shift() {
-  if (!x || !slot || screenName!=='race' || !status(1)) return;
+  if (!x || !slot || screenName!=='race' || !status(1) || $('shift').disabled) return;
   command = frame(0) === 0 ? 1 : 2;
 }
 function releaseAll() { zeroPedal(); command = 0; }
@@ -102,24 +113,85 @@ function standings() {
     }
   }
 }
+function raceMap(count) {
+  const map=$('route-tree'), steps=status(48), current=status(5);
+  const available=new Set(Array.from({length:count},(_,i)=>status(3,i)));
+  const columns=[[{name:'Départ',label:'',state:'done',kind:'start',y:50}]];
+  for(let i=0;i<steps;i++){
+    const n=status(49,i), completed=status(54,i);
+    columns.push(Array.from({length:n},(_,j)=>{
+      const index=i*3+j,id=status(50,index),reward=prizes[status(51,index)];
+      return {id,name:'Course '+(i+1)+(n===1?'':'ABC'[j]),label:reward,
+        kind:status(51,index)===1?'credits':'cards',y:[[50],[28,72],[17,50,83]][n-1][j],
+        state:id===completed?'done':i<current?'skipped':available.has(id)?'open':'locked'};
+    }));
+  }
+  columns.push([{id:status(47),name:'Rival '+status(47),label:'Facultatif',y:50,rival:true,kind:'rival',
+    state:status(55)?'done':status(6)?'open':'locked'}]);
+  const width=100*columns.length;
+  const x=i=>50+i*100;
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 '+width+' 100');
+  svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('aria-hidden','true');
+  svg.classList.add('route-edges');
+  for(let i=0;i<columns.length-1;i++){
+    columns[i].forEach((from,j)=>columns[i+1].forEach((to,k)=>{
+      if(i>0 && i<columns.length-2 && !status(56,(i-1)*9+j*3+k))return;
+      const path=document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d','M '+x(i)+' '+from.y+' C '+(x(i)+47)+' '+from.y+', '+(x(i+1)-47)+' '+to.y+', '+x(i+1)+' '+to.y);
+      path.setAttribute('vector-effect','non-scaling-stroke');
+      if(from.id)path.dataset.from=from.id;
+      if(to.id)path.dataset.to=to.id;
+      if(from.state==='done'&&(to.state==='done'||to.state==='open'))path.classList.add(to.state==='done'?'taken':'reachable');
+      svg.append(path);
+    }));
+  }
+  map.replaceChildren(svg);
+  map.dataset.columns=columns.length;
+  const summary={done:'Terminé',skipped:'Non choisie',locked:'Verrouillé',open:'Disponible'};
+  columns.forEach((column,i)=>column.forEach(node=>{
+    const el=document.createElement(node.state==='open'?'button':'div');
+    el.className='route-node'+(node.rival?' route-rival':'');
+    el.dataset.state=node.state;
+    el.dataset.kind=node.kind;
+    el.style.setProperty('--node-x',x(i)/width*100+'%');
+    el.style.setProperty('--node-y',node.y+'%');
+    if(node.id)el.dataset.nodeId=String(node.id);
+    if(node.rival)el.id='challenge';
+    if(node.state==='open'){
+      el.type='button';
+      if(!node.rival)el.dataset.raceId=String(node.id);
+      el.onclick=()=>choice(1,node.id);
+    }
+    if(node.id)el.setAttribute('aria-label',node.name+' · '+node.label+' · '+summary[node.state]);
+    const icon=document.createElementNS(svg.namespaceURI,'svg');icon.classList.add('route-icon');
+    icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
+    const mark=document.createElementNS(svg.namespaceURI,'path');
+    mark.setAttribute('d',{
+      start:'M8 5l10 7-10 7z',
+      rival:'M4 4l15 16m1-16L5 20M4 4v7l7-3m9-4v7l-7-3',
+      credits:'M4 8c0-2 3-4 8-4s8 2 8 4-3 4-8 4-8-2-8-4v4c0 2 3 4 8 4s8-2 8-4V8M4 12v4c0 2 3 4 8 4s8-2 8-4v-4',
+      cards:'M9 4h10v15H9zM6 7l-3 1 3 13 7-1M12 9h4m-4 4h4',
+    }[node.kind]);
+    icon.append(mark);
+    const name=document.createElement('strong');name.textContent=node.name;
+    const detail=document.createElement('span');
+    detail.textContent=node.state==='done'&&node.id?'✓ '+node.label:node.label;
+    el.append(icon,name);if(node.label)el.append(detail);
+    map.append(el);
+  }));
+}
 function screen() {
   const state = status(0), active = status(1), count = status(2);
-  const key = [state,active,count,status(3,0),status(3,1),status(5),status(6),status(7),status(8),status(9),status(15),status(17),...Array.from({length:10},(_,i)=>status(18+i)),
+  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
     ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),
     ...Array.from({length:14},(_,i)=>status(35+i)), ...Array.from({length:4},(_,i)=>status(38,i)),
     ...Array.from({length:4},(_,i)=>[status(10,i),status(12,i),status(13,i),status(14,i)].join(':'))].join('|');
   if (key === seen) return;
   seen = key;
-  const branches = $('branches');
-  branches.replaceChildren();
-  for (let i=0;i<count;i++) {
-    const id = status(3,i), tip = prizes[status(4,i)];
-    const b = document.createElement('button');
-    b.type = 'button'; b.dataset.raceId = String(id);
-    b.textContent = 'Course '+id+' · '+tip;
-    b.onclick = () => choice(1,id);
-    branches.append(b);
-  }
+  chrome();
+  raceMap(count);
   const tier=status(44)===2?'E':'F', edition=status(45)===2?'E':'F', medals=status(46);
   $('progress').textContent = 'Arbre '+tier+' · '+status(5)+' / '+status(48)+' étapes · '+status(17)+' réputation (test)';
   $('rank-log').textContent = medals ?
@@ -128,18 +200,6 @@ function screen() {
   $('edition').textContent = 'Résultats · Championnat '+edition;
   $('edition').hidden = !status(9);
   $('advance').hidden = state!==4 || edition!=='F' || tier!=='F';
-  $('challenge').textContent = 'Défier le rival '+status(47)+' (facultatif)';
-  $('challenge').disabled = !status(6);
-  const roadmap=$('roadmap');roadmap.replaceChildren();
-  for(let i=0;i<status(48);i++){
-    const row=document.createElement('li');
-    const lanes=Array.from({length:status(49,i)},(_,j)=>{
-      const ix=i*2+j;return 'Course '+status(50,ix)+' ('+prizes[status(51,ix)]+')';
-    });
-    row.textContent = lanes.join(' ou ') + (i<status(5) ? ' · terminée' : '');
-    if (i === status(5)) row.setAttribute('aria-current','step');
-    roadmap.append(row);
-  }
   const available=state===0 && !active && status(27) && !status(23);
   $('enter').disabled = !available || status(35)!==1 || Boolean(medals&1);
   $('enter-e').disabled = !available || status(35)!==2;
@@ -153,7 +213,9 @@ function screen() {
   $('reset').disabled = Boolean(active);
   standings();
   garage(state === 0 && !active && !status(23));
-  const results = ['', 'Passe gagnée.', 'Passe perdue.', 'Faux départ, départ manqué ou passe non terminée.', 'Rival battu.'];
+  const foul = Math.round(frame(13));
+  const foulText = ['', 'Faux départ : tu as franchi le faisceau avant le vert.', 'Départ manqué : tu n’as pas lancé la voiture à temps.', 'Passe non terminée : ta voiture n’a pas franchi l’arrivée.'][foul] || 'Passe non terminée.';
+  const results = ['', 'Passe gagnée.', 'Passe perdue.', foulText, 'Rival battu.'];
   let message = results[status(8)] || '';
   if (status(7) === 1) message += ' Récompense : 18 crédits de test.';
   if (status(7) === 2 && status(23)) message += ' Choisis une carte de test.';
@@ -162,7 +224,12 @@ function screen() {
   if (state === 4) message += edition==='F' ?
     ' Championnat F validé. Tu peux maintenant ouvrir l’arbre E.' :
     ' Championnat E validé. Fin de cet essai, pas de la carrière complète.';
-  if (state === 5) message += ' Run terminée. Une nouvelle tentative repart de la première course.';
+  if (state === 5) {
+    setText('loss-reason',foul ? foulText :
+      'Ton adversaire a franchi l’arrivée en premier. '+number(frame(7),3)+' s pour toi · '+number(frame(14),3)+' s pour ton adversaire.');
+    setText('loss-progress','Arbre '+tier+' · '+status(5)+' / '+status(48)+' étapes terminées');
+    if(!titleScreens.has(screenName)&&screenName!=='loss')goView('loss');
+  }
   if (state === 0 && status(9) && status(8)) message += ' Le championnat ne termine pas la run.';
   $('result').textContent = message.trim();
 }
@@ -229,7 +296,7 @@ function drawTrack(player,rival,signal,ambers,phase){
   lane.style.setProperty('--rubber-width', (ppm*11)+'px');
   const position=(id,m)=>$(id).style.setProperty('--world', (m*ppm)+'px');
   position('player',0);position('rival',rival-player);
-  position('start-tree',3.55-player);position('rubber-start',-5.25-player);
+  position('track-start',3.25-player);position('start-tree',3.55-player);position('rubber-start',-5.25-player);
   position('track-finish',stripEnd-player);
   const tree=$('start-tree');
   tree.dataset.amber=String(ambers);
@@ -254,7 +321,7 @@ function render() {
   const automatic=phase===1 ? assists&1 : phase===2 ? assists&2 : 0;
   $('shift').disabled=!active||Boolean(automatic);
   setText('shift',phase===0?'Mettre en scène':phase===1?(automatic?'Départ assisté':'Engager / lancer'):
-    (automatic?'Rapports assistés':'Monter un rapport'));
+    (automatic?'Changement de vitesse automatique':'Monter un rapport'));
   if (racing) $('shift').classList.toggle('ideal',frame(2)>=frame(11)&&frame(2)<=frame(12));
   setText('speed',number(frame(4)*3.6)+' km/h');
   setText('rpm',number(frame(2))+' tr/min');
@@ -268,7 +335,7 @@ function render() {
 }
 function tick(now) {
   if (!stamp) stamp = now;
-  if(!titleScreens.has(screenName))queue += Math.min(60,now-stamp);
+  if(screenName==='race')queue += Math.min(60,now-stamp);
   stamp = now;
   let stepped = false;
   while(queue >= 1000/120) {
@@ -288,28 +355,59 @@ function tick(now) {
   render();
   requestAnimationFrame(tick);
 }
-async function toggleSound() {
-  if (soundBusy || !x) return;
-  soundBusy = true;
+const audioKey='drag-engine/audio-v1';
+const audioPrefs={enabled:true,master:100,engine:100};
+try {
+  const saved=JSON.parse(localStorage.getItem(audioKey));
+  if(typeof saved?.enabled==='boolean')audioPrefs.enabled=saved.enabled;
+  for(const key of ['master','engine'])if(Number.isInteger(saved?.[key])&&saved[key]>=0&&saved[key]<=100)audioPrefs[key]=saved[key];
+} catch { /* use defaults if storage is unavailable */ }
+const audioMix=()=>[.84*audioPrefs.engine/100,0];
+function syncAudio(persist=false){
+  if(persist)try{localStorage.setItem(audioKey,JSON.stringify(audioPrefs));}catch{}
+  $('audio-enabled').checked=audioPrefs.enabled;
+  for(const key of ['master','engine']){
+    $('audio-'+key).value=String(audioPrefs[key]);
+    setText('audio-'+key+'-value',audioPrefs[key]+' %');
+  }
+  if(masterGain)masterGain.gain.setTargetAtTime(audioPrefs.enabled?audioPrefs.master/100:0,context.currentTime,.012);
+  if(audio)audio.port.postMessage({mix:audioMix()});
+}
+async function startAudio(event){
+  if(!event.isTrusted||!x||!audioPrefs.enabled||soundBusy)return;
+  if(audio){
+    if(context.state!=='running')context.resume().catch(()=>{});
+    return;
+  }
+  soundBusy=true;
   try {
-    if (!context) {
-      context = new AudioContext();
-      const inline=$('worklet-source');
-      // A self-contained data module loads from file://; Blob worklets do not
-      // in Chromium for this origin.
-      const url=inline ? 'data:text/javascript;base64,'+inline.textContent.trim() : './audio-worklet.js';
-      await Promise.all([context.resume(),context.audioWorklet.addModule(url)]);
-      audio = new AudioWorkletNode(context,'drag-dsp',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
-        processorOptions:{module:wasm,civic:true,exhaust:status(15)}});
-      audio.connect(context.destination);
-    } else if(context.state==='running') await context.suspend();
-    else await context.resume();
-    $('sound').textContent = context.state==='running'?'Couper le son':'Activer le son';
-  } catch(e) {
-    if (context) await context.close().catch(()=>{});
-    context = audio = null;
-    $('load').textContent = 'Audio indisponible; les courses restent jouables.';
-  } finally { soundBusy = false; }
+    context=new AudioContext();
+    // Request autoplay unlock inside the trusted input, before any await.
+    context.resume().catch(()=>{});
+    const inline=$('worklet-source');
+    const url=inline?'data:text/javascript;base64,'+inline.textContent.trim():'./audio-worklet.js';
+    await context.audioWorklet.addModule(url);
+    masterGain=context.createGain();
+    masterGain.gain.value=audioPrefs.enabled?audioPrefs.master/100:0;
+    audio=new AudioWorkletNode(context,'drag-dsp',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
+      processorOptions:{module:wasm,civic:true,exhaust:status(15),mix:audioMix()}});
+    audio.connect(masterGain).connect(context.destination);
+    setText('audio-status','');
+    syncAudio();
+  } catch {
+    if(context)context.close().catch(()=>{});
+    context=audio=masterGain=null;
+    setText('audio-status','Le son n’a pas démarré. Interagis avec le jeu pour réessayer.');
+  } finally {soundBusy=false;}
+}
+function restartRun(seed) {
+  if(!slot||status(1))return;
+  slot.seed=seed;slot.events=[];passLog=[];passShown=false;
+  x.de_f_configure(slot.seed,slot.difficulty,slot.assists);
+  saveCheckpoint();releaseAll();seen='';queue=0;
+  $('seed').value=String(slot.seed);
+  if(audio)audio.port.postMessage({civicExhaust:0,silence:true});
+  goView('map');render();
 }
 async function boot() {
   try {
@@ -349,8 +447,10 @@ async function boot() {
       e.preventDefault();gasPointer=e.pointerId;gas.setPointerCapture(gasPointer);gas.classList.add('pressed');
     });
     for(const event of ['pointerup','pointercancel','lostpointercapture'])gas.addEventListener(event,releaseGas);
-    $('sound').onclick=toggleSound;
-    $('challenge').onclick=()=>choice(1,status(47));
+    syncAudio();
+    $('audio-enabled').onchange=e=>{audioPrefs.enabled=e.target.checked;syncAudio(true);startAudio(e);};
+    for(const key of ['master','engine'])$('audio-'+key).oninput=e=>{audioPrefs[key]=Number(e.target.value);syncAudio(true);};
+    for(const type of ['click','keydown'])window.addEventListener(type,startAudio);
     $('enter').onclick=()=>choice(2,1);
     $('enter-e').onclick=()=>choice(2,2);
     $('advance').onclick=()=>choice(16);
@@ -359,22 +459,19 @@ async function boot() {
     $('wait').onclick=()=>choice(11);
     $('refresh').onclick=()=>choice(12);
     $('exhaust').onchange=()=>{if(choice(4,Number($('exhaust').value)) && audio) audio.port.postMessage({civicExhaust:status(15)});};
-    $('new-run').onsubmit=e=>{
-      e.preventDefault();
-      if(!slot||status(1))return;
-      slot.seed=Number($('seed').value);slot.events=[];passLog=[];
-      x.de_f_configure(slot.seed,slot.difficulty,slot.assists);
-      saveCheckpoint();releaseAll();seen='';
-      if(audio) audio.port.postMessage({civicExhaust:0, silence:true});
-      render();
-    };
+    $('retry-run').onclick=()=>restartRun(slot.seed);
+    $('new-run').onsubmit=e=>{e.preventDefault();restartRun(Number($('seed').value));};
     window.addEventListener('keydown',e=>{
       if(e.code==='Escape'&&!titleScreens.has(screenName)){goView('title');return;}
-      if(screenName!=='race'||e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input,select'))return;
-      if(e.code==='ArrowUp'){e.preventDefault();up=true;}
-      if(e.code==='Space'&&!e.repeat&&!e.target.closest?.('button')){e.preventDefault();shift();}
+      if(screenName!=='race'||e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input,select,textarea,[contenteditable=true]'))return;
+      if(e.code==='ArrowUp'||e.key.toLowerCase()==='w'){
+        e.preventDefault();if(!e.repeat) throttleKeys.add(e.code);
+      }
+      if(e.key.toLowerCase()==='e'||(e.code==='Space'&&!e.target.closest?.('button,summary,a'))){
+        e.preventDefault();if(!e.repeat) shift();
+      }
     });
-    window.addEventListener('keyup',e=>{ if(e.code==='ArrowUp') up=false; });
+    window.addEventListener('keyup',e=>throttleKeys.delete(e.code));
     window.addEventListener('blur',releaseAll);
     document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseAll(); if(audio) audio.port.postMessage({silence:true});}});
     $('load').textContent='Prototype prêt.';

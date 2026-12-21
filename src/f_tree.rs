@@ -16,6 +16,8 @@ pub struct RaceNode {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeSpec {
     pub stages: Vec<Vec<RaceNode>>,
+    // Empty keeps the legacy all-to-all connections between adjacent stages.
+    pub links: Vec<(u16,u16)>,
     pub rival_id: u16,
     pub shortcut_reputation: u32,
 }
@@ -52,14 +54,29 @@ impl FTree {
     pub fn new(spec: TreeSpec) -> Result<Self, TreeError> {
         if !(5..=6).contains(&spec.stages.len())
             || spec.stages.first().map_or(true, |s| s.len() != 1)
-            || spec.stages.iter().any(Vec::is_empty)
-            || spec.stages.iter().filter(|s| s.len() > 1).count() != 2
+            || spec.stages.iter().any(|stage| stage.is_empty() || stage.len() > 3)
+            || spec.stages.iter().filter(|s| s.len() > 1).count() < 2
         {
             return Err(TreeError::InvalidSpec);
         }
         let mut used = std::collections::BTreeSet::from([spec.rival_id]);
         if !spec.stages.iter().flatten().all(|n| used.insert(n.id)) {
             return Err(TreeError::InvalidSpec);
+        }
+        if !spec.links.is_empty() {
+            let mut seen=std::collections::BTreeSet::new();
+            for &(from,to) in &spec.links {
+                if !seen.insert((from,to)) || !spec.stages.windows(2).any(|pair|
+                    pair[0].iter().any(|n|n.id==from) && pair[1].iter().any(|n|n.id==to)) {
+                    return Err(TreeError::InvalidSpec);
+                }
+            }
+            for pair in spec.stages.windows(2) {
+                if pair[0].iter().any(|n| !spec.links.iter().any(|&(from,_)| from==n.id)) ||
+                    pair[1].iter().any(|n| !spec.links.iter().any(|&(_,to)| to==n.id)) {
+                    return Err(TreeError::InvalidSpec);
+                }
+            }
         }
         Ok(Self { spec, path: Vec::new(), active: None, lost: false, rival_won: false })
     }
@@ -72,11 +89,16 @@ impl FTree {
         &self.path
     }
 
-    pub fn options(&self) -> &[RaceNode] {
-        if self.lost || self.active.is_some() {
-            return &[];
-        }
-        self.spec.stages.get(self.path.len()).map(Vec::as_slice).unwrap_or(&[])
+    pub fn rival_won(&self) -> bool { self.rival_won }
+
+    pub fn linked(&self, from:u16, to:u16) -> bool {
+        self.spec.links.is_empty() || self.spec.links.contains(&(from,to))
+    }
+
+    pub fn options(&self) -> Vec<RaceNode> {
+        if self.lost || self.active.is_some() { return Vec::new(); }
+        self.spec.stages.get(self.path.len()).into_iter().flatten().copied()
+            .filter(|n|self.path.last().is_none_or(|p|self.linked(p.id,n.id))).collect()
     }
 
     pub fn rival_available(&self, reputation: u32) -> bool {
@@ -85,7 +107,7 @@ impl FTree {
     }
 
     pub fn begin(&mut self, id: u16, reputation: u32) -> Result<(), TreeError> {
-        if let Some(node) = self.options().iter().copied().find(|n| n.id == id) {
+        if let Some(node) = self.options().into_iter().find(|n| n.id == id) {
             self.active = Some(ActiveRace::Stage(node));
         } else if id == self.spec.rival_id && self.rival_available(reputation) {
             self.active = Some(ActiveRace::Rival(id));
@@ -133,7 +155,7 @@ mod tests {
             stages: vec![
                 vec![n(1,C)], vec![n(2,C),n(3,P)], vec![n(4,P)], vec![n(5,C),n(6,P)], vec![n(7,C)],
             ],
-            rival_id: 8, shortcut_reputation: 120,
+            links: Vec::new(), rival_id: 8, shortcut_reputation: 120,
         }
     }
     #[test]
