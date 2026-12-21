@@ -549,3 +549,59 @@ body:is([data-ui=title],[data-ui=map],[data-ui=race]) main>section:not([hidden])
 /* Italic display type can overhang its box but must never block the menu. */
 .title-screen #game-title{pointer-events:none}
 .title-screen .title-actions{position:relative;z-index:2}
+
+/* One continuous front-end scene. Only the controls move between its views. */
+body:is([data-ui=create],[data-ui=slots]){padding:0;background:#0a1119}
+body:is([data-ui=create],[data-ui=slots]) main{width:100%;max-width:none;padding:0}
+#front-end{overflow:clip;width:100%;max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none}
+#front-end .title-cover{overflow:clip;--menu-inset:clamp(1rem,6.5vw,8rem);padding:0}
+#front-end [data-screen]{position:relative;z-index:2;width:100%;margin:0;padding:var(--menu-inset);border:0;border-radius:0;background:none;box-shadow:none}
+#front-end [data-screen]>:not(.title-index){animation:menu-enter .26s cubic-bezier(.17,.72,.32,1) both}
+#front-end [data-screen=title]{min-height:100svh;display:flex;flex-direction:column;justify-content:center}
+#front-end [data-screen][hidden]{display:none!important}
+#front-end #title-car{pointer-events:none;transition:transform .42s cubic-bezier(.17,.72,.32,1),opacity .32s ease;transform-origin:65% 50%}
+body:is([data-ui=create],[data-ui=slots]) #front-end #title-car{transform:translateX(7%) scale(.87);opacity:1;filter:brightness(.74)}
+#front-end .save-scene{--menu-accent:#d2e4a2;--menu-rule:#8fa5a24d;flex:1;padding-top:clamp(1.15rem,5.7vh,4rem);padding-bottom:3.4rem;background:linear-gradient(90deg,#0b141deb 0%,#0b141d9c 43%,#0b141d26 69%,transparent 83%)}
+.save-crumb{display:flex;align-items:center;gap:.7rem;font:740 .7rem ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#b9cdca}
+#front-end .save-back{width:2.6rem;min-height:2.6rem;padding:0;background:#14212b99;border:1px solid #7b939785;box-shadow:none;font-size:1.55rem;color:#f0f3ef}
+.save-scene h2{font-size:clamp(2.15rem,5.4vw,5.1rem);line-height:.98;margin:.42em 0 .16em;text-transform:uppercase;letter-spacing:-.068em;font-style:italic;font-weight:950;max-width:12ch}
+.save-scene h2:focus{outline:none}
+.save-scene>p{max-width:40rem;margin:.55rem 0 1.3rem;color:#aebfc9}
+#front-end .save-form,#slots-list{width:min(100%,38rem);max-width:none}
+#front-end .save-form{gap:.92rem}
+#front-end .save-form>label,#front-end .save-form legend{font-weight:780;letter-spacing:.035em}
+#front-end .save-form>label>input,#front-end .save-form details input{width:min(100%,24rem);padding:.56rem .64rem;border:0;border-bottom:1px solid #b2c6c3a1;border-radius:0;background:#0b1620ba}
+#front-end .save-form fieldset{border:0;border-bottom:1px solid var(--menu-rule);border-radius:0;padding:.24rem 0 .69rem;gap:.34rem;background:none}
+#front-end .save-form fieldset legend{padding:0 0 .25rem}
+#front-end .save-form fieldset label{display:flex;align-items:center;min-height:2rem;gap:.5rem;font-size:.9rem;cursor:pointer}
+#front-end .save-form fieldset label small{font-size:.7rem}
+#front-end .save-form input:is([type=checkbox],[type=radio]){accent-color:var(--menu-accent)}
+#front-end .save-form details summary{color:#b6c6cd;font-size:.83rem;cursor:pointer}
+#front-end .save-form .hint{font-size:.75rem;margin:.35rem 0 0}
+#front-end .save-form #create-start{border:none;border-left:3px solid #f1f9dc;border-radius:0;background:var(--menu-accent);padding:.65rem .9rem;min-height:2.65rem;box-shadow:none}
+#front-end .save-form #create-start span{margin-left:1.3rem}
+#front-end .slot-entry{display:block;width:100%;padding:.65rem 2rem .65rem .8rem;border:0;border-bottom:1px solid var(--menu-rule);border-radius:0;box-shadow:none;background:linear-gradient(90deg,#1a2c3acc,#18283200);position:relative;text-align:left;font-weight:780;transition:translate .16s,background-color .16s}
+#front-end .slot-entry::after{content:'›';position:absolute;right:.75rem;top:50%;translate:0 -50%;color:var(--menu-accent);font-size:1.25rem}
+#front-end :is(.title-actions button,.slot-entry,.save-back){transition:translate .16s ease,color .16s ease,background-color .16s ease}
+#front-end :is(.title-actions button,.slot-entry):is(:hover,:focus-visible):not(:disabled){translate:.34rem 0;color:#e5f2cf}
+#front-end .title-actions #open-create:is(:hover,:focus-visible):not(:disabled){color:#131b15}
+#front-end button:focus-visible,#front-end input:focus-visible{outline:2px solid #d2e4a2;outline-offset:2px}
+@keyframes menu-enter{from{opacity:0;translate:-20px 0}to{opacity:1;translate:0 0}}
+@media(max-width:640px){
+  #front-end .title-cover{overflow:clip;--menu-inset:clamp(.85rem,6vw,2rem)}
+  #front-end [data-screen=title]{justify-content:flex-start}
+  body:is([data-ui=create],[data-ui=slots]) #front-end #title-car{transform:translate(18%,-25%);opacity:.23}
+  #front-end .save-scene{background:linear-gradient(90deg,#0a131cd9,#0a131c66)}
+  #front-end .save-scene h2{max-width:none;line-height:1.05}
+}
+@media(prefers-reduced-motion:reduce){
+  #front-end #title-car,#front-end [data-screen]>:not(.title-index),#front-end button{animation:none;transition:none}
+  #front-end :is(.title-actions button,.slot-entry):is(:hover,:focus-visible){translate:none}
+}
+@media(max-height:790px) and (min-width:641px){
+  #front-end .save-scene{padding-top:1.1rem;padding-bottom:2.5rem}
+  .save-scene h2{font-size:clamp(2rem,4.6vw,4.05rem);line-height:.95;margin:.32em 0 .14em}
+  .save-scene>p{margin:.4rem 0 .82rem}
+  #front-end .save-form{gap:.65rem}
+  #front-end .save-form fieldset label{min-height:1.75rem}
+}

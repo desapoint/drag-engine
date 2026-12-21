@@ -69,7 +69,7 @@ function chrome() {
 function goView(view) {
   if(view==='race'&&!passShown) view='map';
   if (!document.querySelector('[data-screen="'+view+'"]')) return;
-  const wasMenu=titleScreens.has(screenName);
+  const previous=screenName,wasMenu=titleScreens.has(previous);
   if(titleScreens.has(view) && !wasMenu){
     priorScreen=screenName;releaseAll();queue=0;
     if(audio) audio.port.postMessage({silence:true});
@@ -79,6 +79,7 @@ function goView(view) {
   screenName=view;
   document.body.dataset.ui=view;
   chrome();
+  $('front-end').hidden=!titleScreens.has(view);
   $('resume-session').hidden=!slot;
   if(view==='slots')listSlots();
   for (const panel of document.querySelectorAll('[data-screen]')) panel.hidden = panel.dataset.screen !== view;
@@ -87,6 +88,8 @@ function goView(view) {
     else b.removeAttribute('aria-current');
   }
   window.scrollTo(0,0);
+  if(view==='create'||view==='slots') $(view+'-title').focus({preventScroll:true});
+  if(view==='title'&&(previous==='create'||previous==='slots')) $(previous==='create'?'open-create':'open-slots').focus({preventScroll:true});
   if(view==='loss')$('loss-title').focus({preventScroll:true});
 }
 let stamp = 0, queue = 0, seen = '', lastPhase = '', lastSoundTick = 0;
@@ -510,6 +513,7 @@ async function boot() {
     $('retry-run').onclick=()=>restartRun(slot.seed);
     $('new-run').onsubmit=e=>{e.preventDefault();restartRun(Number($('seed').value));};
     window.addEventListener('keydown',e=>{
+      if(e.code==='Escape'&&(screenName==='create'||screenName==='slots')){e.preventDefault();goView('title');return;}
       if(e.code==='Escape'&&!titleScreens.has(screenName)){
         e.preventDefault();goView(screenName==='race'?raceOrigin:screenName==='map'?'hub':'title');return;
       }

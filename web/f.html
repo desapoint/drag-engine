@@ -18,9 +18,10 @@
 <button type="button" data-view="market"><span aria-hidden="true">▦</span>Marché</button>
 </nav>
 <main>
-<section data-screen="title" class="title-screen" aria-labelledby="game-title">
+<div class="title-screen" id="front-end">
 <div class="title-cover">
-  <div id="title-car" aria-hidden="true"></div>
+<div id="title-car" aria-hidden="true"></div>
+<section data-screen="title" aria-labelledby="game-title">
   <div class="title-identity">
     <span class="eyebrow title-kicker"><i></i> QUART DE MILLE / SOLO</span>
     <h1 id="game-title" tabindex="-1">Drag<br><em>Engine</em></h1>
@@ -31,33 +32,34 @@
     </div>
     <p id="load" role="status">Chargement de la simulation…</p>
   </div>
-  <div class="title-index" aria-hidden="true"><span>402,3 M</span><span>F–E / ALPHA</span></div>
-</div>
 </section>
-<section data-screen="create" aria-labelledby="create-title" class="menu-panel" hidden>
-<h2 id="create-title">Nouvelle sauvegarde</h2>
+<section data-screen="create" aria-labelledby="create-title" class="save-scene" hidden>
+<div class="save-crumb"><button type="button" class="save-back" data-view="title" aria-label="Retour au menu principal">←</button><span>Drag Engine / Carrière</span></div>
+<h2 tabindex="-1" id="create-title">Nouvelle sauvegarde</h2>
 <p>La difficulté et les aides restent fixes après la création.</p>
 <form id="create-save" class="save-form">
 <label>Nom de la sauvegarde <input id="save-name" maxlength="32" required placeholder="Ex. Première run"></label>
 <fieldset><legend>Difficulté des rivaux</legend>
-<label><input type="radio" name="difficulty" value="0"> Accessible <small>Rivaux plus lents</small></label>
-<label><input type="radio" name="difficulty" value="1" checked> Standard</label>
-<label><input type="radio" name="difficulty" value="2"> Expert <small>Rivaux plus rapides</small></label></fieldset>
+<label><input type="radio" name="difficulty" value="0"> <span>Accessible <small>Rivaux plus lents</small></span></label>
+<label><input type="radio" name="difficulty" value="1" checked> <span>Standard <small>Rythme de référence</small></span></label>
+<label><input type="radio" name="difficulty" value="2"> <span>Expert <small>Rivaux plus rapides</small></span></label></fieldset>
 <fieldset><legend>Aides au pilotage</legend>
 <label><input id="assist-launch" type="checkbox"> Départ automatique</label>
 <label><input id="assist-shift" type="checkbox"> Changement de vitesse automatique</label>
 <p class="hint">Sans aide, tu commandes le départ et les rapports. Même avec les aides, tu contrôles l’accélérateur.</p>
 </fieldset>
 <details><summary>Seed du parcours</summary><label>Seed facultative <input id="create-seed" type="number" min="0" max="4294967295" step="1" placeholder="Aléatoire si vide"></label></details>
-<div class="actions"><button type="submit" id="create-start">Créer et jouer</button><button type="button" data-view="title">Retour</button></div>
+<div class="actions"><button type="submit" id="create-start">Créer et jouer <span aria-hidden="true">→</span></button></div>
 <p id="create-error" role="alert"></p></form>
 </section>
-<section data-screen="slots" aria-labelledby="slots-title" class="menu-panel" hidden>
-<h2 id="slots-title">Sauvegardes locales</h2>
+<section data-screen="slots" aria-labelledby="slots-title" class="save-scene" hidden>
+<div class="save-crumb"><button type="button" class="save-back" data-view="title" aria-label="Retour au menu principal">←</button><span>Drag Engine / Carrière</span></div>
+<h2 tabindex="-1" id="slots-title">Sauvegardes locales</h2>
 <p>Les sauvegardes restent dans ce navigateur, sans compte ni synchronisation.</p>
 <div id="slots-list"></div><p id="slots-error" role="alert"></p>
-<button type="button" data-view="title">Retour</button>
 </section>
+<div class="title-index" aria-hidden="true"><span>402,3 M</span><span>F–E / ALPHA</span></div>
+</div></div>
 <section data-screen="race" aria-labelledby="tracks" hidden>
 <div class="game-hud race-hud">
   <div class="hud-row">
