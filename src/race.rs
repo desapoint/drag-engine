@@ -7,6 +7,29 @@ const DT: f32 = 1.0 / TICK_HZ as f32;
 const STAGING_BEAM_M: f32 = 0.25;
 const CAPS: [f32; 7] = [0., 15., 24., 35., 47., 62., 79.];
 const PULL: [f32; 7] = [0., 10.5, 9.9, 9.3, 8.4, 7.1, 5.9];
+const SHIFT_REENGAGE_START: f32 = 0.38;
+const SHIFT_COAST_BASE_RPM_S: f32 = 1_100.;
+const SHIFT_COAST_RPM_FACTOR: f32 = 0.45;
+
+#[derive(Clone, Copy)]
+struct ShiftSync {
+    from_rpm: f32,
+    ticks: u32,
+}
+
+impl ShiftSync {
+    fn rpm(self, remaining: u32, coupled_rpm: f32) -> f32 {
+        let elapsed = (self.ticks - remaining) as f32;
+        let progress = elapsed / self.ticks as f32;
+        let coast_rate = SHIFT_COAST_BASE_RPM_S + SHIFT_COAST_RPM_FACTOR * self.from_rpm;
+        // During the existing torque cut the free engine sheds revs. The
+        // clutch then draws it to the new gear's speed without a second snap.
+        let coast = (self.from_rpm - coast_rate * elapsed * DT).max(coupled_rpm);
+        let catch = ((progress - SHIFT_REENGAGE_START) / (1. - SHIFT_REENGAGE_START)).clamp(0., 1.);
+        let lock = catch * catch * (3. - 2. * catch);
+        coast + (coupled_rpm - coast) * lock
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CarSpec {
@@ -93,6 +116,7 @@ pub struct Race {
     speed: f32,
     distance: f32,
     cut: u32,
+    shift_sync: Option<ShiftSync>,
     penalty: u32,
     clean_shifts: u32,
     slip: f32,
@@ -123,7 +147,7 @@ impl Race {
             revised_launch:false, engine_rpm:car.redline.mul_add(0.12,0.).clamp(600.,900.), launch_rpm:0.,
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
-            cut: 0, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
+            cut: 0, shift_sync: None, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
             shift_grade: 0, result: None, timing:[0.;6] }
     }
 
@@ -203,6 +227,9 @@ impl Race {
     }
 
     fn rpm(&self) -> f32 {
+        if let Some(sync) = self.shift_sync.filter(|_| self.cut > 0) {
+            return sync.rpm(self.cut, self.driveline_rpm());
+        }
         if self.revised_launch {
             return match (self.phase,self.gear) {
                 (Phase::Ready|Phase::Staged,_) | (Phase::Racing,1)=>self.engine_rpm,
@@ -296,6 +323,7 @@ impl Race {
                     self.gear += 1;
                     let extra = if self.shift_grade < 0 { 0.23 } else if self.shift_grade > 0 { 0.13 } else { 0. };
                     self.cut = (((0.17 + self.car.shift_lag).max(0.05) + extra) * TICK_HZ as f32).round() as u32;
+                    self.shift_sync = Some(ShiftSync { from_rpm: rpm, ticks: self.cut });
                     self.penalty = (if self.shift_grade < 0 { 0.65 } else if self.shift_grade > 0 { 0.28 } else { 0. }
                         * TICK_HZ as f32).round() as u32;
                     self.event = 4;
@@ -346,6 +374,7 @@ impl Race {
             self.event = 5;
         } else { self.distance += step_distance; }
         self.cut = self.cut.saturating_sub(1);
+        if self.cut == 0 { self.shift_sync = None; }
         self.penalty = self.penalty.saturating_sub(1);
     }
 
@@ -437,6 +466,50 @@ mod tests {
         assert_eq!(Race::new(7,CAR,15.,1.).timing_value(1,false),-1.);
 
     }
+    #[test]
+    fn upshift_coasts_and_catches_in_the_existing_cut_window() {
+        // Normal, worn, and fastest supported gearbox. Cover the grade
+        // penalties and both the lifted and held throttle cases.
+        for lag in [-0.12, 0.034, 0.3] {
+            for (fraction, grade) in [(0.73, -1), (0.86, 0), (0.97, 1)] {
+                for pedal in [0., 1.] {
+                    for gear in 1..6 {
+                        let mut race = Race::new(7, CarSpec { shift_lag: lag, ..CAR }, 20., 1.);
+                        race.phase = Phase::Racing;
+                        race.gear = gear;
+                        race.speed = (fraction - 0.28) / 0.72 * CAPS[gear] * race.car.spread;
+                        let before = race.rpm();
+                        let first = race.step_controlled(Action::Shift, pedal);
+                        let gap = before - race.driveline_rpm();
+                        assert_eq!((first.gear, first.event, first.shift_grade), (gear as u32 + 1, 4, grade));
+                        assert!(first.rpm < before && first.rpm > before - gap * 0.3);
+                        let mut prev = first.rpm;
+                        while race.cut > 0 {
+                            let next = race.step_controlled(Action::None, pedal);
+                            assert!(next.rpm + 0.01 >= race.driveline_rpm());
+                            assert!((prev - next.rpm).abs() < gap * 0.5);
+                            prev = next.rpm;
+                        }
+                        assert_eq!(race.rpm(), race.driveline_rpm());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rev_sync_does_not_move_beam_crossings_or_change_shift_scoring() {
+        let (inputs, expected, result) = play(CAR, 16, 0.858);
+        let mut legacy = Race::new(7, CAR, 15., 1.);
+        for (input, mut frame) in inputs.into_iter().zip(expected) {
+            legacy.step(input);
+            legacy.shift_sync = None;
+            if legacy.cut > 0 { frame.rpm = legacy.driveline_rpm(); }
+            assert_eq!(legacy.frame(), frame);
+        }
+        assert_eq!(legacy.frame().result, Some(result));
+    }
+
     #[test]
     fn timing_and_build_improve_or_penalize_the_pass() {
         let (_, _, clean) = play(CAR, 16, 0.858);

@@ -34,7 +34,7 @@ The native build provides the Rust library and command-line checks/WAVs. The por
 
 ## Layout
 
-- `src/race.rs`: fixed-step race, timing tree, shift window, opponent pace and timing slip.
+- `src/race.rs`: fixed-step race, timing tree, shift window, opponent pace and timing slip. While upshifting, the tach and engine audio follow free RPM decay and clutch synchronization over the existing torque cut; the timing rules are unchanged.
 - `src/progression.rs`: career data, seeded forks, run-only rewards and portable saves.
 - `src/audio.rs`: platform-independent procedural audio and tests.
 - `src/audio_tire.rs`: dry wheelspin voice adapted from [DragLab Engine Sound Lab v9.30](https://draglab-engine-sound-lab.dryferry32.chatgpt.site). Its rubber resonance and scrub are driven by the race's normalized slip signal; it does not change race physics.

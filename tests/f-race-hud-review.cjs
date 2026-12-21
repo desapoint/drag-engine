@@ -102,6 +102,31 @@ assert(moving.sameCenters&&moving.planted&&moving.width>0&&moving.opponentWorld!
 const [road,horizon,stands,barrier]=moving.camera;
 assert(0>horizon&&horizon>stands&&stands>barrier&&barrier>road);
 assert.deepEqual(moving.marks.map(x=>x[0]),stage.marks.map(x=>x[0]),'tire dressing stays fixed during a pass');
+const readRpm=()=>page.evaluate(()=>Number(document.getElementById('rpm').textContent.replace(/[^0-9]/g,'')));
+const rpmAtShift=await page.evaluate(()=>{
+  const rpm=()=>Number(document.getElementById('rpm').textContent.replace(/[^0-9]/g,''));
+  for(let i=0;i<250 && rpm()<5400;i++) step(1);
+  return rpm();
+});
+assert(rpmAtShift>=5400 && rpmAtShift<5500);
+const audioBefore=await page.evaluate(()=>reviewAudio.frames.length);
+await page.keyboard.press('e');
+await page.evaluate(()=>step(1));
+assert.equal(await q('#gear').textContent(),'2');
+const initial=await readRpm();
+assert(initial<rpmAtShift && initial>rpmAtShift-100,'tach starts to coast instead of jumping');
+const curve=await page.evaluate(()=>{
+  const angle=()=>parseFloat(document.getElementById('needle-rpm').getAttribute('transform').slice(7));
+  const rpm=()=>Number(document.getElementById('rpm').textContent.replace(/[^0-9]/g,''));
+  const samples=[];
+  for(let i=0;i<34;i++){step(1);samples.push([rpm(),angle()]);}
+  return samples;
+});
+assert(curve.some(([rpm])=>rpm<rpmAtShift-850),'clutch settles to the new gear speed');
+assert(curve.every(([rpm,angle])=>Math.abs(angle-(-128+256*rpm/7000))<.2),'needle reads the simulation RPM');
+const cutFrames=await page.evaluate(i=>reviewAudio.frames.slice(i).filter(f=>f[1]<.2).map(f=>f[0]),audioBefore);
+assert(cutFrames.length>=6 && cutFrames[0]>rpmAtShift-180 && Math.min(...cutFrames)<rpmAtShift-800,
+  'the audio worklet receives intermediate revs during the torque cut');
 await page.keyboard.up('w');await q('#race-back').click();await q('#map-back').click();
 await q('.setup-link').click();
 await q('#distance-units').selectOption('miles');
