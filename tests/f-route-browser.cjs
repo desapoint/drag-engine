@@ -5,7 +5,7 @@ const {chromium}=require('playwright');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
   try{
-    const page=await browser.newPage({viewport:{width:1440,height:900},offline:true,reducedMotion:'reduce'});
+    const page=await browser.newPage({viewport:{width:1920,height:1080},offline:true,reducedMotion:'reduce'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(()=>{
       let next,t=1;
@@ -86,20 +86,39 @@ const {chromium}=require('playwright');
     }),'straight edges precisely align with icon centers');
     await page.emulateMedia({reducedMotion:'no-preference'});
     await q('[data-race-id="'+forced+'"]').click();
-    const animated=await q('.route-car').evaluate(el=>{
-      const a=el.getAnimations()[0];a.pause();a.currentTime=a.effect.getTiming().duration/2;
-      const frames=a.effect.getKeyframes();
-      const last=document.querySelector('#route-tree [data-node-id="1"]');
-      const dest=document.querySelector('#route-tree .route-destination');
-      const style=e=>[e.style.getPropertyValue('--node-x'),e.style.getPropertyValue('--node-y')];
-      return {start:[frames[0].left,frames[0].top],end:[frames.at(-1).left,frames.at(-1).top],
-        expectedStart:style(last),expectedEnd:style(dest),current:getComputedStyle(el).left,active:document.body.dataset.ui};
+    const alignment=()=>q('.route-car').evaluate(el=>{
+      const animation=el.getAnimations()[0];
+      animation.pause();
+      const duration=animation.effect.getTiming().duration;
+      const edge=document.querySelector('.route-edges path.route-driving');
+      const point=f=>edge.getPointAtLength(edge.getTotalLength()*f).matrixTransform(edge.getScreenCTM());
+      const start=point(0),end=point(1),dx=end.x-start.x,dy=end.y-start.y,length=Math.hypot(dx,dy);
+      const canvas=el.querySelector('canvas'),style=getComputedStyle(canvas);
+      const angle=parseFloat(style.rotate)*Math.PI/180;
+      const tireAngle=parseFloat(style.getPropertyValue('--route-tire-angle'))*Math.PI/180;
+      const error=Math.abs(Math.sin(angle+tireAngle-Math.atan2(dy,dx)));
+      const positions=[0,.22,.44,.66,.88,.96].map(f=>{
+        animation.currentTime=duration*f;
+        const {x,y}=el.getBoundingClientRect();
+        return {distance:Math.abs(dx*(y-start.y)-dy*(x-start.x))/length,
+          progress:((x-start.x)*dx+(y-start.y)*dy)/(length*length)};
+      });
+      return {positions,error,active:document.body.dataset.ui};
     });
-    assert.equal(animated.active,'map');
-    for(let i=0;i<2;i++){
-      assert(Math.abs(parseFloat(animated.start[i])-parseFloat(animated.expectedStart[i]))<.001);
-      assert(Math.abs(parseFloat(animated.end[i])-parseFloat(animated.expectedEnd[i]))<.001);
+    function assertAlignment(animated){
+      assert.equal(animated.active,'map');
+      assert(animated.error<.001,'tire contact line points along the actual SVG edge');
+      assert(animated.positions.every(p=>p.distance<1),'contact pivot stays on the edge throughout its sweep');
+      assert(Math.abs(animated.positions[0].progress)<.003);
+      assert(animated.positions.slice(1,5).every((p,i)=>p.progress>animated.positions[i].progress));
+      assert(animated.positions.slice(4).every(p=>Math.abs(p.progress-1)<.003),'car settles exactly at the destination');
     }
+    assertAlignment(await alignment());
+    await page.setViewportSize({width:1280,height:800});await page.waitForTimeout(65);
+    assertAlignment(await alignment());
+    await page.setViewportSize({width:1920,height:1080});await page.waitForTimeout(65);
+    assertAlignment(await alignment());
+    await q('.route-car').evaluate(el=>{const a=el.getAnimations()[0];a.currentTime=a.effect.getTiming().duration*.38;});
     const alternative=next.playable.find(id=>id!==forced);
     await q('[data-race-id="'+alternative+'"]').click();
     assert.equal(await q('.route-destination').getAttribute('data-race-id'),String(forced));
@@ -109,6 +128,9 @@ const {chromium}=require('playwright');
     await q('.route-car').evaluate(el=>el.getAnimations()[0].finish());
     assert.equal(await trackPixels(),stockMarker,'marker and active repainted stock car are the same sprite');
     assert.equal(await q('.route-car').count(),0);
+    assert(await q('#stage-dialog').evaluate(el=>el.classList.contains('route-arrival')));
+    const raster=await q('#player canvas').evaluate(c=>({width:c.width,display:c.getBoundingClientRect().width,dpr:devicePixelRatio}));
+    assert(raster.display>480 && raster.width>=raster.display*raster.dpr,'1080p race draws from a native-resolution sprite');
     await drive(forced,true);
     await page.emulateMedia({reducedMotion:'reduce'});
     const after=await map();assert.deepEqual(after.widths,a.widths);assert.deepEqual(after.links,a.links);

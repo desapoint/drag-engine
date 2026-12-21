@@ -54,7 +54,7 @@ function listSlots() {
   } catch {setText('slots-error','Ce navigateur ne permet pas l’accès aux sauvegardes locales.');}
 }
 function openSave(item) {
-  passShown=Boolean(status(1)||status(23));raceOrigin=status(0)===2?'champ':'map';resetResult();
+  passShown=Boolean(status(1)||status(23)||status(0)===5);raceOrigin=status(0)===2?'champ':'map';resetResult();
   slot=item;passLog=[];seen='';queue=0;releaseAll();
   // Old laps use the old dynamics. A pending, not-yet-started pass can switch.
   if(!slot.events.some(e=>e[0]==='m'))slot.events.push(['m',2]);
@@ -62,13 +62,13 @@ function openSave(item) {
   $('seed').value=String(item.seed);
   setText('locked-settings',item.name+' · '+difficultyNames[item.difficulty]+' · Aides : '+assistSummary(item.assists)+' (verrouillées)');
   if(audio)audio.port.postMessage({civicExhaust:status(15),silence:true});
-  goView(status(0)===5?'loss':passShown?'race':'map');render();
+  goView(passShown?'race':'map');render();
 }
 function chrome() {
   const menu=titleScreens.has(screenName), racing=Boolean(slot&&status(1));
   const full=screenName==='race'||screenName==='map';
   $('session-masthead').hidden=menu||full;
-  $('primary-nav').hidden=menu||full||screenName==='loss';
+  $('primary-nav').hidden=menu||full;
   $('return-race').hidden=!racing;
   $('map-resume-race').hidden=!racing;
   $('champ-resume-race').hidden=!racing||raceOrigin!=='champ';
@@ -83,7 +83,7 @@ function goView(view) {
     if(audio) audio.port.postMessage({silence:true});
   }
   if(screenName==='race' && view!=='race'){releaseAll();queue=0;if(audio)audio.port.postMessage({silence:true});}
-  if(view!=='race')for(const id of ['stage-dialog','race-result'])if($(id).open)$(id).close();
+  if(view!=='race')for(const id of ['stage-dialog','race-result','loss-dialog'])if($(id).open){$(id).close();$(id).classList.remove('route-arrival');}
   screenName=view;
   document.body.dataset.ui=view;
   chrome();
@@ -98,7 +98,6 @@ function goView(view) {
   window.scrollTo(0,0);
   if(view==='create'||view==='slots') $(view+'-title').focus({preventScroll:true});
   if(view==='title'&&(previous==='create'||previous==='slots')) $(previous==='create'?'open-create':'open-slots').focus({preventScroll:true});
-  if(view==='loss')$('loss-title').focus({preventScroll:true});
 }
 let stamp = 0, queue = 0, seen = '', lastPhase = '', lastSoundTick = 0;
 
@@ -112,7 +111,9 @@ function pollController(){
   if(screenName==='race'&&document.hasFocus()){
     if(raw<0.06)padNeedsNeutral=false;
     padPedal=padNeedsNeutral||raw<0.06?0:raw;
-    if($('race-result').open){
+    if($('loss-dialog').open){
+      if(edge(0))restartRun(slot.seed);
+    } else if($('race-result').open){
       if(resultPhase==='draft'){
         if(edge(3)||edge(4))stepReward(edge(3)?-1:1);
         if(edge(0))activateReward(draftFocus);
@@ -142,7 +143,7 @@ function choice(action, arg) {
 }
 function zeroPedal(){throttleKeys.clear();keyPedal=padPedal=0;padNeedsNeutral=true;}
 function shift(){
-  if(!x||!slot||screenName!=='race'||!status(1)||$('race-result').open)return;
+  if(!x||!slot||screenName!=='race'||!status(1)||$('race-result').open||$('loss-dialog').open)return;
   const phase=frame(0),assists=status(53);
   if(phase===0)command=1;
   else if((phase===1&&!(assists&1)&&frame(9)===0)||(phase===2&&!(assists&2)))command=2;
@@ -152,7 +153,7 @@ function stagePrompt(active,phase){
   const dialog=$('stage-dialog');
   const open=screenName==='race'&&Boolean(active)&&phase===0;
   if(open&&!dialog.open)dialog.showModal();
-  else if(!open&&dialog.open)dialog.close();
+  else if(!open&&dialog.open){dialog.close();dialog.classList.remove('route-arrival');}
 }
 function standings() {
   const table = $('standings');
@@ -171,7 +172,7 @@ let routeDrive=null;
 function cancelRouteDrive(){
   const drive=routeDrive;if(!drive)return;
   routeDrive=null;
-  drive.animation.cancel();drive.marker.remove();drive.target.classList.remove('route-destination');
+  drive.resize.disconnect();drive.animation.cancel();drive.marker.remove();drive.target.classList.remove('route-destination');
   if(drive.temporary)drive.edge.remove();else drive.edge.classList.remove('route-driving');
   drive.map.removeAttribute('aria-busy');
 }
@@ -185,8 +186,6 @@ function beginMapRace(node,target){
   if(!origin||!layer){choice(1,node.id);return;}
   const norm=(el,k)=>parseFloat(el.style.getPropertyValue('--node-'+k));
   const ax=norm(origin,'x'),ay=norm(origin,'y'),bx=norm(target,'x'),by=norm(target,'y');
-  const rect=map.getBoundingClientRect(), dx=(bx-ax)*rect.width/100,dy=(by-ay)*rect.height/100;
-  const angle=Math.atan2(dy,dx)*180/Math.PI;
   let edge=[...layer.querySelectorAll('path[data-to]')].find(e=>e.dataset.to===String(node.id)&&
     e.dataset.from===origin.dataset.nodeId);
   const temporary=!edge;
@@ -199,20 +198,38 @@ function beginMapRace(node,target){
   }
   const marker=document.createElement('div');
   marker.className='route-car';marker.setAttribute('aria-hidden','true');
-  marker.style.setProperty('--route-heading',angle+'deg');
   marker.append(carSprite);
   map.append(marker);map.setAttribute('aria-busy','true');
   edge.classList.add('route-driving');target.classList.add('route-destination');
+  const orient=()=>{
+    const matrix=edge.getScreenCTM();
+    const end=edge.getTotalLength();
+    if(!matrix||!end)return 0;
+    const startPoint=edge.getPointAtLength(0).matrixTransform(matrix);
+    const endPoint=edge.getPointAtLength(end).matrixTransform(matrix);
+    const dx=endPoint.x-startPoint.x,dy=endPoint.y-startPoint.y;
+    marker.style.setProperty('--route-heading',Math.atan2(dy,dx)*180/Math.PI+'deg');
+    return Math.hypot(dx,dy);
+  };
+  const span=orient(), resize=new ResizeObserver(orient);resize.observe(map);
+  // Animate a compositor transform on a map-sized layer. Percentages use
+  // the map as their reference, so both endpoints stay attached on resize.
+  const at=(x,y)=>'translate3d('+x+'%,'+y+'%,0)';
+  const end=at(bx,by);
   const animation=marker.animate([
-    {left:ax+'%',top:ay+'%',opacity:.2,offset:0},
-    {left:(ax+.16*(bx-ax))+'%',top:(ay+.16*(by-ay))+'%',opacity:1,offset:.16},
-    {left:bx+'%',top:by+'%',opacity:1,offset:1},
-  ],{duration:Math.max(370,Math.min(650,340+Math.hypot(dx,dy)*.42)),easing:'cubic-bezier(.3,.1,.34,1)',fill:'both'});
-  const drive={map,animation,marker,edge,temporary,target};routeDrive=drive;
+    {transform:at(ax,ay),easing:'cubic-bezier(.38,.04,.39,1)'},
+    {transform:end,offset:.88},
+    {transform:end},
+  ],{duration:Math.round(Math.max(440,Math.min(750,380+span*.75))),fill:'both'});
+  const drive={map,animation,marker,edge,temporary,target,resize};routeDrive=drive;
   animation.finished.then(()=>{
     if(routeDrive!==drive)return;
     cancelRouteDrive();
-    if(screenName==='map'&&target.isConnected)choice(1,node.id);
+    if(screenName==='map'&&target.isConnected){
+      const dialog=$('stage-dialog');
+      dialog.classList.add('route-arrival');
+      if(!choice(1,node.id))dialog.classList.remove('route-arrival');
+    }
   }).catch(()=>{});
 }
 function raceMap(count) {
@@ -443,6 +460,15 @@ function pulseResult(){
     dialog.showModal();$('result-continue').focus();
   } else if(!show&&dialog.open)dialog.close();
 }
+function pulseLoss(){
+  const dialog=$('loss-dialog');
+  const show=screenName==='race'&&status(0)===5;
+  if(show&&!dialog.open){
+    releaseAll();
+    if(audio)audio.port.postMessage({silence:true});
+    dialog.showModal();$('loss-title').focus({preventScroll:true});
+  } else if(!show&&dialog.open)dialog.close();
+}
 function continueResult(){
   if(!$('race-result').open)return;
   if(status(23)){
@@ -502,7 +528,6 @@ function screen() {
     setText('loss-reason',foul ? foulText :
       'Ton adversaire a franchi l’arrivée en premier. '+number(frame(7),3)+' s pour toi · '+number(frame(14),3)+' s pour ton adversaire.');
     setText('loss-progress','Arbre '+tier+' · '+status(5)+' / '+status(48)+' étapes terminées');
-    if(!titleScreens.has(screenName)&&screenName!=='loss')goView('loss');
   }
   if (state === 0 && status(9) && status(8)) message += ' Le championnat ne termine pas la run.';
   const titles=['Passe terminée','Passe gagnée','Passe perdue','Passe invalide','Rival battu'];
@@ -622,6 +647,7 @@ function render() {
   const assists=status(53), speed=frame(4)*3.6, rpm=frame(2);
   stagePrompt(active,phase);
   pulseResult();
+  pulseLoss();
   const raceScreen=document.querySelector('[data-screen=race]');
   raceScreen.dataset.active=String(active);
   raceScreen.dataset.shiftLocked=String(!active||(phase===1&&Boolean(assists&1))||(phase===2&&Boolean(assists&2)));
@@ -664,7 +690,12 @@ function tick(now) {
   while(queue >= 1000/120) {
     queue -= 1000/120;
     if (slot && status(1)) {
+      const amber=frame(15), green=frame(1);
       x.de_f_tick(command,rememberTick(command,pedal())); command=0;stepped=true;
+      if(screenName==='race'&&status(1)&&!frame(13)){
+        if(!green&&frame(1))playTreeCue(true);
+        else if(!frame(1)&&frame(15)>amber)playTreeCue(false);
+      }
       if(!status(1)){
         for(const e of passLog)slot.events.push(e);
         passLog=[];saveCheckpoint();
@@ -686,6 +717,19 @@ try {
   for(const key of ['master','engine'])if(Number.isInteger(saved?.[key])&&saved[key]>=0&&saved[key]<=100)audioPrefs[key]=saved[key];
 } catch { /* use defaults if storage is unavailable */ }
 const audioMix=()=>[.84*audioPrefs.engine/100,0];
+function playTreeCue(green){
+  if(!audioPrefs.enabled||!masterGain||context.state!=='running'||document.hidden)return;
+  const tone=context.createOscillator(), envelope=context.createGain();
+  const t=context.currentTime, duration=green ? .16 : .09;
+  tone.type='triangle';
+  tone.frequency.value=green?980:560;
+  envelope.gain.setValueAtTime(0,t);
+  envelope.gain.linearRampToValueAtTime(green ? .16 : .12,t+.007);
+  envelope.gain.exponentialRampToValueAtTime(.001,t+duration);
+  tone.connect(envelope).connect(masterGain);
+  tone.onended=()=>{tone.disconnect();envelope.disconnect();};
+  tone.start(t);tone.stop(t+duration+.005);
+}
 function syncAudio(persist=false){
   if(persist)try{localStorage.setItem(audioKey,JSON.stringify(audioPrefs));}catch{}
   $('audio-enabled').checked=audioPrefs.enabled;
@@ -765,6 +809,7 @@ async function boot() {
     };
     for (const b of document.querySelectorAll('[data-view]')) b.onclick=()=>goView(b.dataset.view);
     $('stage-dialog').addEventListener('cancel',e=>{e.preventDefault();goView(raceOrigin);});
+    $('loss-dialog').addEventListener('cancel',e=>e.preventDefault());
     $('race-result').addEventListener('cancel',e=>{e.preventDefault();if(blockMode&&!draftBusy)toggleBlock();});
     $('result-continue').onclick=continueResult;
     $('draft-reroll').onclick=rerollReward;
@@ -787,6 +832,7 @@ async function boot() {
     $('retry-run').onclick=()=>restartRun(slot.seed);
     $('new-run').onsubmit=e=>{e.preventDefault();restartRun(Number($('seed').value));};
     window.addEventListener('keydown',e=>{
+      if($('loss-dialog').open){if(e.code==='Escape')e.preventDefault();return;}
       if($('race-result').open){
         if(e.code==='Escape'){e.preventDefault();if(blockMode&&!draftBusy)toggleBlock();}
         else if(resultPhase==='draft'&&!draftBusy&&(e.code==='ArrowLeft'||e.code==='ArrowRight')){e.preventDefault();stepReward(e.code==='ArrowLeft'?-1:1);}

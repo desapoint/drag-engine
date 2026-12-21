@@ -10,10 +10,15 @@ const {chromium}=require('playwright');
     page.on('pageerror',e=>errors.push(e.message));
     page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
     await page.addInitScript(()=>{
-      const probe=window.audioProbe={contexts:0,mix:[]};
+      const probe=window.audioProbe={contexts:0,mix:[],cues:[]};
       window.AudioContext=class extends AudioContext {
         constructor(...args){super(...args);probe.contexts++;probe.context=this;}
-        createGain(){const gain=super.createGain();probe.gain=gain;return gain;}
+        createGain(){const gain=super.createGain();probe.gain??=gain;return gain;}
+        createOscillator(){
+          const osc=super.createOscillator(), start=osc.start.bind(osc);
+          osc.start=(...args)=>{probe.cues.push(osc.frequency.value);start(...args);};
+          return osc;
+        }
       };
       window.AudioWorkletNode=class extends AudioWorkletNode {
         constructor(...args){super(...args);probe.mix.push(args[2].processorOptions.mix);
@@ -225,6 +230,7 @@ const {chromium}=require('playwright');
     }),'tight framing keeps the foreground car, tree, and wheel visible');
     await page.screenshot({path:'../Drag-Engine-Start-Prompt.png'});
     await page.setViewportSize({width:390,height:844});
+    const cueCount=await page.evaluate(()=>window.audioProbe.cues.length);
     await btn('#shift').click();
     await page.evaluate(()=>window.testAdvance(3));
     assert(!(await btn('#stage-dialog').isVisible()));
@@ -276,6 +282,8 @@ const {chromium}=require('playwright');
     });
     await page.keyboard.up('w');
     assert(observed.includes('3'));
+    if(process.env.DRAG_TEST_AUDIO==='1')
+      assert.deepEqual(await page.evaluate(n=>window.audioProbe.cues.slice(n),cueCount),[560,560,560,980]);
     assert.equal(await raceActive(),'false');
     assert.match(await btn('#distance-label').textContent(),/VOUS 402 m/);
     assert.equal(await btn('#player').evaluate(e=>e.getBoundingClientRect().x+e.getBoundingClientRect().width/2),framing.center);
@@ -425,14 +433,26 @@ const {chromium}=require('playwright');
     await btn('[data-race-id="1"]').click();
     await page.keyboard.press('e');await page.evaluate(()=>window.testAdvance(4));
     await page.keyboard.down('w');await page.keyboard.press('e');await page.evaluate(()=>window.testAdvance(120));await page.keyboard.up('w');
-    assert(await btn('[data-screen=loss]').isVisible());
+    assert(await btn('#loss-dialog').isVisible());
+    assert(await btn('[data-screen=race]').isVisible());
+    assert(await btn('#loss-dialog').evaluate(el=>el.matches(':modal')));
+    assert(await btn('#lanes').isVisible());
     assert.match(await btn('#loss-reason').innerText(),/Faux départ/);
-    await btn('[data-screen=loss]').screenshot({path:'../drag-run-ended.png'});
+    await page.keyboard.press('Escape');
+    assert(await btn('#loss-dialog').isVisible(),'Escape cannot leave a finished run in gameplay');
+    await page.screenshot({path:'../drag-run-ended.png'});
+    await page.setViewportSize({width:1920,height:1080});
+    await page.evaluate(()=>window.testAdvance(2));
+    await page.screenshot({path:'../Drag-Engine-Loss-1080.png'});
     assert(await btn('.primary').isHidden());
     await page.reload();await btn('#open-slots').click();
     await page.getByRole('button',{name:/Test du faux départ/}).click();
-    assert(await btn('[data-screen=loss]').isVisible());
+    assert(await btn('#loss-dialog').isVisible());
+    assert(await btn('[data-screen=race]').isVisible());
+    assert(await btn('#loss-dialog').evaluate(el=>el.matches(':modal')));
+    assert(await btn('#lanes').isVisible());
     await btn('#retry-run').click();
+    assert(!(await btn('#loss-dialog').isVisible()));
     assert(await btn('[data-screen=map]').isVisible());
     assert(await btn('[data-race-id="1"]').isEnabled());
     assert(await btn('[data-screen=race]').isHidden());

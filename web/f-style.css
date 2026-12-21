@@ -209,11 +209,21 @@ section{border-radius:.25rem;background:linear-gradient(155deg,#1b293a,#101922)}
 .sound-settings input[type=range]{width:100%;accent-color:var(--green)}
 .sound-settings output{font:650 .84rem ui-monospace,monospace;color:var(--green)}
 .sound-settings p:empty{display:none}
-.loss-screen{max-width:42rem;margin:.4rem auto;padding:clamp(1rem,4vw,2rem);border-top:.3rem solid #fa646a;background:radial-gradient(ellipse at top right,#30202b,#131b29 72%)}
-.loss-screen h2{margin:.2rem 0 .65rem;font-size:clamp(1.8rem,7vw,3.5rem);line-height:1;font-style:italic;text-transform:uppercase}
-.loss-screen .loss-reason{color:#ffd3d4;font-weight:670}
-.loss-screen .actions{margin:1rem 0 .45rem}
+#loss-dialog{position:fixed;inset:0;width:min(calc(100% - 2rem),35rem);max-height:calc(100% - 2rem);margin:auto;
+  box-sizing:border-box;overflow:auto;padding:clamp(1rem,3.2vw,2.3rem);
+  border:1px solid #566272;border-top:3px solid #ef7777;border-radius:.25rem;
+  background:linear-gradient(147deg,#2c222c,#18202b 66%,#121a24);color:#edf3fa;
+  box-shadow:0 24px 85px #020508bc}
+#loss-dialog::backdrop{background:#070b13a6}
+#loss-dialog h2{margin:.2rem 0 .65rem;font-size:clamp(1.8rem,4.5vw,3.4rem);line-height:1;font-style:italic;text-transform:uppercase}
+#loss-dialog .eyebrow,#loss-dialog .loss-reason{color:#ffd3d4}
+#loss-dialog .loss-reason{font-weight:700}
+#loss-dialog .actions{display:flex;flex-wrap:wrap;gap:.55rem;margin:1.1rem 0 .55rem}
 #retry-run{font-weight:850;background:var(--green);border-color:var(--green);color:#111a0c}
+@media(prefers-reduced-motion:no-preference){
+  #loss-dialog[open]{animation:loss-enter 180ms ease-out both}
+}
+@keyframes loss-enter{from{opacity:0;transform:translateY(.7rem)}to{opacity:1;transform:translateY(0)}}
 
 .route-scroll{width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#61758d #182335;margin-top:.5rem}
 #route-tree{--node-icon:clamp(1.85rem,3.3vw,2.7rem);position:relative;isolation:isolate;width:100%;min-width:39rem;height:clamp(13.5rem,29vw,18.5rem);margin:0 auto;
@@ -839,6 +849,15 @@ body[data-cockpit=civic] .dial-speed .dial-readout output{
 .route-edges path.route-driving{stroke:#e3d4a0;stroke-width:2.7;stroke-opacity:1}
 #route-tree .route-destination .route-icon{outline:2px solid #e3d4a0;outline-offset:3px}
 #route-tree[aria-busy=true] button.route-node{cursor:wait}
-.route-car{position:absolute;z-index:6;width:clamp(2rem,3.8vw,3.25rem);
-  translate:-50% -50%;pointer-events:none;filter:drop-shadow(0 2px 2px #070b10)}
-.route-car canvas{display:block;width:100%;height:auto;transform:rotate(var(--route-heading,0deg))}
+/* Route coordinates and sprite rotation are independent of the sprite size. */
+.route-car{position:absolute;inset:0;z-index:6;pointer-events:none}
+.route-car canvas{position:absolute;left:0;top:0;display:block;width:clamp(2.15rem,4.2vw,3.65rem);height:auto;
+  translate:calc(-1 * var(--route-pivot-x)) calc(-1 * var(--route-pivot-y));
+  transform-origin:var(--route-pivot-x) var(--route-pivot-y);
+  rotate:calc(var(--route-heading,0deg) - var(--route-tire-angle));
+  filter:drop-shadow(0 1px 2px #070b10)}
+@media(prefers-reduced-motion:no-preference){
+  #stage-dialog.route-arrival[open]{animation:route-stage-in 185ms ease-out both}
+  #stage-dialog.route-arrival[open]::backdrop{animation:route-stage-in 185ms ease-out both}
+}
+@keyframes route-stage-in{from{opacity:0}to{opacity:1}}

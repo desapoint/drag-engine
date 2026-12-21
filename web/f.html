@@ -282,14 +282,14 @@
     <button type="button" id="result-continue">Continuer</button>
   </div>
 </dialog>
-</section>
-<section data-screen="loss" class="loss-screen" aria-labelledby="loss-title" hidden>
+<dialog id="loss-dialog" class="loss-screen" aria-labelledby="loss-title" aria-describedby="loss-reason loss-progress">
 <p class="eyebrow">BILAN DE LA RUN</p>
 <h2 id="loss-title" tabindex="-1">Run terminée</h2>
 <p id="loss-reason" class="loss-reason"></p>
 <p id="loss-progress"></p>
 <div class="actions"><button type="button" id="retry-run">Recommencer la run</button><button type="button" data-view="title">Menu principal</button></div>
 <p class="hint">Même sauvegarde et même seed. Tu repars à la première course.</p>
+</dialog>
 </section>
 <section data-screen="hub" aria-labelledby="hub-title" hidden>
 <div class="hub-intro">

@@ -47,17 +47,13 @@
     if(composites.size>=16) composites.delete(composites.keys().next().value);
     composites.set(key,canvas);return canvas;
   }
-  function raceSizedCanvas() {
-    const canvas=document.createElement('canvas');
-    canvas.width=288;canvas.height=Math.round(canvas.width*m.height/m.width);
-    return canvas;
-  }
   function canvasAt(host) {
     if(!host) return null;
     const existing=host.querySelector('canvas');
     if(existing)return existing;
-    const canvas=host.classList.contains('car')?raceSizedCanvas():graphics();
-    return host.appendChild(canvas);
+    // The closer race camera can display the car much wider than the old
+    // 288px buffer. Composite at the artwork's native resolution.
+    return host.appendChild(graphics());
   }
   function draw(canvas, modified, angle, colors) {
     if(!canvas || !built) return;
@@ -96,8 +92,13 @@
   // moving its wheel phase or borrowing the live track canvas.
   window.dragCivicRouteCar = mod => {
     if(!built||!paint[mod])return null;
-    const canvas=raceSizedCanvas();
+    const canvas=graphics();
     draw(canvas,Boolean(mod),0,paint[mod]);
+    // Place the route under the tires, not through the middle of the image.
+    const rear=m.axleY[0]+m.radii[0], front=m.axleY[1]+m.radii[1];
+    canvas.style.setProperty('--route-pivot-x',((m.axles[0]+m.axles[1])/2/m.width*100)+'%');
+    canvas.style.setProperty('--route-pivot-y',((rear+front)/2/m.height*100)+'%');
+    canvas.style.setProperty('--route-tire-angle',(Math.atan2(front-rear,m.axles[1]-m.axles[0])*180/Math.PI)+'deg');
     return canvas;
   };
   let last=[NaN,NaN,-1,''];
