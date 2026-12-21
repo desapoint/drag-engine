@@ -97,16 +97,29 @@ const {chromium}=require('playwright');
       const angle=parseFloat(style.rotate)*Math.PI/180;
       const tireAngle=parseFloat(style.getPropertyValue('--route-tire-angle'))*Math.PI/180;
       const error=Math.abs(Math.sin(angle+tireAngle-Math.atan2(dy,dx)));
+      const layer=el.parentElement,map=layer.parentElement,scroll=map.closest('.route-scroll');
+      const dimensions=()=>[document.scrollingElement,scroll,map].flatMap(n=>[n.scrollWidth,n.scrollHeight,n.scrollLeft,n.scrollTop]);
+      layer.style.display='none';const baseline=dimensions();layer.style.display='';
+      const from=document.querySelector('#route-tree [data-node-id="'+edge.dataset.from+'"]');
+      const to=document.querySelector('#route-tree [data-node-id="'+edge.dataset.to+'"]');
+      const underneath=[from,to].every(node=>Number(getComputedStyle(node).zIndex)>Number(getComputedStyle(layer).zIndex));
       const positions=[0,.22,.44,.66,.88,.96].map(f=>{
         animation.currentTime=duration*f;
         const {x,y}=el.getBoundingClientRect();
         return {distance:Math.abs(dx*(y-start.y)-dy*(x-start.x))/length,
+          opacity:Number(getComputedStyle(el).opacity),widths:dimensions(),
           progress:((x-start.x)*dx+(y-start.y)*dy)/(length*length)};
       });
-      return {positions,error,active:document.body.dataset.ui};
+      return {positions,error,active:document.body.dataset.ui,duration,baseline,underneath};
     });
     function assertAlignment(animated){
       assert.equal(animated.active,'map');
+      assert(animated.duration>=550 && animated.duration<=920);
+      assert(animated.underneath,'both icons render in front of the car');
+      assert.equal(animated.positions[0].opacity,0);
+      assert.equal(animated.positions[2].opacity,1);
+      assert.equal(animated.positions[4].opacity,0);
+      for(const p of animated.positions) assert.deepEqual(p.widths,animated.baseline,'the car must not add overflow or move the scroll position');
       assert(animated.error<.001,'tire contact line points along the actual SVG edge');
       assert(animated.positions.every(p=>p.distance<1),'contact pivot stays on the edge throughout its sweep');
       assert(Math.abs(animated.positions[0].progress)<.003);
@@ -115,6 +128,8 @@ const {chromium}=require('playwright');
     }
     assertAlignment(await alignment());
     await page.setViewportSize({width:1280,height:800});await page.waitForTimeout(65);
+    assertAlignment(await alignment());
+    await page.setViewportSize({width:390,height:844});await page.waitForTimeout(65);
     assertAlignment(await alignment());
     await page.setViewportSize({width:1920,height:1080});await page.waitForTimeout(65);
     assertAlignment(await alignment());

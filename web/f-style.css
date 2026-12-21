@@ -849,8 +849,11 @@ body[data-cockpit=civic] .dial-speed .dial-readout output{
 .route-edges path.route-driving{stroke:#e3d4a0;stroke-width:2.7;stroke-opacity:1}
 #route-tree .route-destination .route-icon{outline:2px solid #e3d4a0;outline-offset:3px}
 #route-tree[aria-busy=true] button.route-node{cursor:wait}
-/* Route coordinates and sprite rotation are independent of the sprite size. */
-.route-car{position:absolute;inset:0;z-index:6;pointer-events:none}
+/* Contain the translated viewport-sized carrier, not the map itself:
+   intentional horizontal panning on narrow screens still works. */
+.route-motion-viewport{position:absolute;inset:0;overflow:hidden;overflow:clip;z-index:1;pointer-events:none}
+#route-tree .route-node{z-index:2}
+.route-car{position:absolute;inset:0;pointer-events:none}
 .route-car canvas{position:absolute;left:0;top:0;display:block;width:clamp(2.15rem,4.2vw,3.65rem);height:auto;
   translate:calc(-1 * var(--route-pivot-x)) calc(-1 * var(--route-pivot-y));
   transform-origin:var(--route-pivot-x) var(--route-pivot-y);

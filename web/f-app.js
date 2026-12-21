@@ -172,7 +172,7 @@ let routeDrive=null;
 function cancelRouteDrive(){
   const drive=routeDrive;if(!drive)return;
   routeDrive=null;
-  drive.resize.disconnect();drive.animation.cancel();drive.marker.remove();drive.target.classList.remove('route-destination');
+  drive.resize.disconnect();drive.animation.cancel();drive.viewport.remove();drive.target.classList.remove('route-destination');
   if(drive.temporary)drive.edge.remove();else drive.edge.classList.remove('route-driving');
   drive.map.removeAttribute('aria-busy');
 }
@@ -198,8 +198,10 @@ function beginMapRace(node,target){
   }
   const marker=document.createElement('div');
   marker.className='route-car';marker.setAttribute('aria-hidden','true');
-  marker.append(carSprite);
-  map.append(marker);map.setAttribute('aria-busy','true');
+  const viewport=document.createElement('div');
+  viewport.className='route-motion-viewport';viewport.setAttribute('aria-hidden','true');
+  marker.append(carSprite);viewport.append(marker);
+  map.append(viewport);map.setAttribute('aria-busy','true');
   edge.classList.add('route-driving');target.classList.add('route-destination');
   const orient=()=>{
     const matrix=edge.getScreenCTM();
@@ -217,11 +219,13 @@ function beginMapRace(node,target){
   const at=(x,y)=>'translate3d('+x+'%,'+y+'%,0)';
   const end=at(bx,by);
   const animation=marker.animate([
-    {transform:at(ax,ay),easing:'cubic-bezier(.38,.04,.39,1)'},
-    {transform:end,offset:.88},
-    {transform:end},
-  ],{duration:Math.round(Math.max(440,Math.min(750,380+span*.75))),fill:'both'});
-  const drive={map,animation,marker,edge,temporary,target,resize};routeDrive=drive;
+    {transform:at(ax,ay),opacity:0,easing:'cubic-bezier(.38,.04,.39,1)'},
+    {opacity:1,offset:.15},
+    {opacity:1,offset:.75},
+    {transform:end,opacity:0,offset:.88},
+    {transform:end,opacity:0},
+  ],{duration:Math.round(Math.max(550,Math.min(920,465+span*.93))),fill:'both'});
+  const drive={map,animation,viewport,edge,temporary,target,resize};routeDrive=drive;
   animation.finished.then(()=>{
     if(routeDrive!==drive)return;
     cancelRouteDrive();
