@@ -47,7 +47,6 @@ section h2{font-size:clamp(1.3rem,3vw,2rem);letter-spacing:-.035em;line-height:1
 .lane{height:clamp(2.5rem,8vw,5.4rem);border-bottom:1px dashed #657182}
 .car{top:auto;bottom:.28rem;width:clamp(1.2rem,12vw,6rem);height:clamp(.5rem,3.2vw,1.6rem)}
 #telemetry{grid-template-columns:repeat(4,minmax(0,1fr));gap:.28rem;margin:.55rem 0}
-#telemetry>div{padding:.4rem .28rem;background:#0b131c;border-radius:.45rem;border:1px solid var(--line);text-align:center}
 #telemetry dt{font-size:clamp(.56rem,2vw,.78rem)}
 #telemetry dd{font-size:clamp(.75rem,3vw,1.3rem);white-space:nowrap}
 .controls{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;border-top:0;padding-top:.15rem}
@@ -127,8 +126,6 @@ section{border-radius:.25rem;background:linear-gradient(155deg,#1b293a,#101922)}
 .tach-fill{height:.48rem;display:block;background:#091119;overflow:hidden}
 .tach-fill i{height:100%;display:block;transform:scaleX(0);transform-origin:left;background:repeating-linear-gradient(90deg,transparent 0 6px,#0b131a 6px 8px),linear-gradient(90deg,#a9ff73 0%,#c4ff54 66%,#ffd057 81%,#ff5c60 100%)}
 #telemetry dd{font-family:ui-monospace,monospace;font-weight:850;letter-spacing:-.04em}
-#telemetry>div{border-radius:.15rem;border-top:2px solid #556475}
-#telemetry>div:nth-child(3){border-top-color:var(--green)}#telemetry>div:nth-child(3) dd{color:var(--green)}
 .controls>button{border-radius:.15rem;border-bottom-width:3px;text-transform:uppercase;letter-spacing:.025em}
 #gas{background:linear-gradient(150deg,#3d5223,#222d1c)}
 #gas.pressed{background:var(--green)}
