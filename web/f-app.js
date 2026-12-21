@@ -77,6 +77,7 @@ function goView(view) {
   if(view==='race'&&!passShown) view='map';
   if (!document.querySelector('[data-screen="'+view+'"]')) return;
   const previous=screenName,wasMenu=titleScreens.has(previous);
+  if(previous==='map'&&view!=='map')cancelRouteDrive();
   if(titleScreens.has(view) && !wasMenu){
     priorScreen=screenName;releaseAll();queue=0;
     if(audio) audio.port.postMessage({silence:true});
@@ -166,7 +167,54 @@ function standings() {
     }
   }
 }
+let routeDrive=null;
+function cancelRouteDrive(){
+  const drive=routeDrive;if(!drive)return;
+  routeDrive=null;
+  drive.animation.cancel();drive.marker.remove();drive.target.classList.remove('route-destination');
+  if(drive.temporary)drive.edge.remove();else drive.edge.classList.remove('route-driving');
+  drive.map.removeAttribute('aria-busy');
+}
+function beginMapRace(node,target){
+  if(routeDrive||screenName!=='map'||!target.isConnected)return;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches||!Element.prototype.animate){choice(1,node.id);return;}
+  const map=$('route-tree'), layer=map.querySelector('.route-edges'), column=status(5);
+  const origin=column?map.querySelector('[data-node-id="'+status(54,column-1)+'"]'):map.querySelector('[data-kind=start]');
+  if(!origin||!layer){choice(1,node.id);return;}
+  const norm=(el,k)=>parseFloat(el.style.getPropertyValue('--node-'+k));
+  const ax=norm(origin,'x'),ay=norm(origin,'y'),bx=norm(target,'x'),by=norm(target,'y');
+  const rect=map.getBoundingClientRect(), dx=(bx-ax)*rect.width/100,dy=(by-ay)*rect.height/100;
+  const angle=Math.atan2(dy,dx)*180/Math.PI;
+  let edge=[...layer.querySelectorAll('path[data-to]')].find(e=>e.dataset.to===String(node.id)&&
+    e.dataset.from===origin.dataset.nodeId);
+  const temporary=!edge;
+  if(temporary){
+    edge=document.createElementNS(layer.namespaceURI,'path');
+    const width=layer.viewBox.baseVal.width;
+    edge.setAttribute('d','M '+ax*width/100+' '+ay+' L '+bx*width/100+' '+by);
+    edge.setAttribute('vector-effect','non-scaling-stroke');
+    layer.append(edge); // An explicitly available early rival has no ordinary stage edge.
+  }
+  const marker=document.createElement('div');
+  marker.className='route-car';marker.setAttribute('aria-hidden','true');
+  marker.style.setProperty('--route-heading',angle+'deg');
+  marker.innerHTML='<svg viewBox="0 0 38 19" focusable="false"><path fill="#8bd0c9" stroke="#101b22" stroke-width="1.1" d="M2 11l4-2 3-5q1-2 4-2h9q2 0 4 2l5 5 4 1 2 3v3H2z"/><path fill="#233a46" d="m8 9 3-5h10q2 0 3 1l4 4H8z"/><path fill="#dceeee" d="M32 11h3v2h-3z"/><path fill="#dca09a" d="M3 11h2v2H3z"/><circle cx="10" cy="15" r="3.6" fill="#111a21"/><circle cx="29" cy="15" r="3.6" fill="#111a21"/><circle cx="10" cy="15" r="1.65" fill="#a6bec4"/><circle cx="29" cy="15" r="1.65" fill="#a6bec4"/></svg>';
+  map.append(marker);map.setAttribute('aria-busy','true');
+  edge.classList.add('route-driving');target.classList.add('route-destination');
+  const animation=marker.animate([
+    {left:ax+'%',top:ay+'%',opacity:.2,offset:0},
+    {left:(ax+.16*(bx-ax))+'%',top:(ay+.16*(by-ay))+'%',opacity:1,offset:.16},
+    {left:bx+'%',top:by+'%',opacity:1,offset:1},
+  ],{duration:Math.max(370,Math.min(650,340+Math.hypot(dx,dy)*.42)),easing:'cubic-bezier(.3,.1,.34,1)',fill:'both'});
+  const drive={map,animation,marker,edge,temporary,target};routeDrive=drive;
+  animation.finished.then(()=>{
+    if(routeDrive!==drive)return;
+    cancelRouteDrive();
+    if(screenName==='map'&&target.isConnected)choice(1,node.id);
+  }).catch(()=>{});
+}
 function raceMap(count) {
+  cancelRouteDrive();
   const map=$('route-tree'), steps=status(48), current=status(5);
   const available=new Set(Array.from({length:count},(_,i)=>status(3,i)));
   const columns=[[{name:'Départ',label:'',state:'done',kind:'start',y:50}]];
@@ -175,7 +223,7 @@ function raceMap(count) {
     columns.push(Array.from({length:n},(_,j)=>{
       const index=i*4+j,id=status(64,index),rewardKind=status(65,index);
       return {id,name:'Course '+(i+1)+(n===1?'':'ABCD'[j]),label:prizes[rewardKind],
-        kind:rewardKind===1?'credits':'cards',y:[[50],[28,72],[17,50,83],[13,37,61,85]][n-1][j],
+        kind:rewardKind===1?'credits':'cards',y:[[50],[32,68],[14,50,86],[14,38,62,86]][n-1][j],
         state:id===completed?'done':i<current?'skipped':available.has(id)?'open':'locked'};
     }));
   }
@@ -192,7 +240,7 @@ function raceMap(count) {
     columns[i].forEach((from,j)=>columns[i+1].forEach((to,k)=>{
       if(i>0 && i<columns.length-2 && !status(66,(i-1)*16+j*4+k))return;
       const path=document.createElementNS(svg.namespaceURI,'path');
-      path.setAttribute('d','M '+x(i)+' '+from.y+' C '+(x(i)+47)+' '+from.y+', '+(x(i+1)-47)+' '+to.y+', '+x(i+1)+' '+to.y);
+      path.setAttribute('d','M '+x(i)+' '+from.y+' L '+x(i+1)+' '+to.y);
       path.setAttribute('vector-effect','non-scaling-stroke');
       if(from.id)path.dataset.from=from.id;
       if(to.id)path.dataset.to=to.id;
@@ -217,7 +265,7 @@ function raceMap(count) {
     if(node.state==='open'){
       el.type='button';
       if(!node.rival)el.dataset.raceId=String(node.id);
-      el.onclick=()=>choice(1,node.id);
+      el.onclick=()=>beginMapRace(node,el);
     }
     if(node.id)el.setAttribute('aria-label',node.name+' · '+node.label+' · '+summary[node.state]);
     const icon=document.createElementNS(svg.namespaceURI,'svg');icon.classList.add('route-icon');

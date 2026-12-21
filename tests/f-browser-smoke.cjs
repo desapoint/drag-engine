@@ -5,7 +5,7 @@ const {chromium}=require('playwright');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--autoplay-policy=no-user-gesture-required']});
   try {
-    const ctx=await browser.newContext({offline:true,viewport:{width:390,height:900}});
+    const ctx=await browser.newContext({offline:true,reducedMotion:'reduce',viewport:{width:390,height:900}});
     const page=await ctx.newPage(), errors=[], requests=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});

@@ -216,16 +216,16 @@ section{border-radius:.25rem;background:linear-gradient(155deg,#1b293a,#101922)}
 #retry-run{font-weight:850;background:var(--green);border-color:var(--green);color:#111a0c}
 
 .route-scroll{width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#61758d #182335;margin-top:.5rem}
-#route-tree{position:relative;isolation:isolate;width:100%;min-width:39rem;height:clamp(13.5rem,29vw,18.5rem);margin:0 auto;
+#route-tree{--node-icon:clamp(1.85rem,3.3vw,2.7rem);position:relative;isolation:isolate;width:100%;min-width:39rem;height:clamp(13.5rem,29vw,18.5rem);margin:0 auto;
   background:radial-gradient(ellipse at 50% 50%,#23314866,transparent 72%),
     linear-gradient(90deg,#26375122 1px,transparent 1px) center/14.2857% 100%,
     linear-gradient(#26375122 1px,transparent 1px) center/100% 2.2rem}
 .route-edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.route-edges path{fill:none;stroke:#687b94;stroke-width:2.5;stroke-dasharray:0 6;stroke-linecap:round}
+.route-edges path{fill:none;stroke:#71859c;stroke-width:1.35;stroke-opacity:.52;stroke-linecap:round}
 .route-edges .taken,.route-edges .reachable{stroke:#b4ef6e}
-.route-edges .taken{stroke:#80a952;stroke-width:3;stroke-dasharray:none}
-#route-tree .route-node{position:absolute;top:var(--node-y);left:var(--node-x);transform:translate(-50%,-25%);
-  display:flex;flex-direction:column;align-items:center;gap:1px;width:13.6%;padding:0 .24rem .14rem;
+.route-edges .taken{stroke:#80a952;stroke-width:2.65;stroke-opacity:1}.route-edges .reachable{stroke-width:2;stroke-opacity:.88}
+#route-tree .route-node{position:absolute;top:calc(var(--node-y) - var(--node-icon)/2);left:var(--node-x);transform:translateX(-50%);
+  display:grid;justify-items:center;align-content:start;gap:.18rem;width:13.6%;padding:0;
   border:0;border-radius:.3rem;background:none;color:#b9c9dc;line-height:1.05;text-align:center;text-shadow:0 1px 3px #090f1a,0 0 4px #101821}
 #route-tree button.route-node:hover{background:#a6e75913}
 .route-icon{width:1.95rem;height:1.95rem;padding:.3rem;border:1px solid #617084;border-radius:.33rem;background:#171f2d;
@@ -325,7 +325,8 @@ button.back-button:focus-visible{outline:2px solid #d2e4a2;outline-offset:2px}
 #route-tree .route-node:not([data-state=open]):hover{color:#b9c9dc}
 #route-tree .route-node strong,#route-tree .route-node span{background:none}
 .route-edges .taken{stroke:#82a9ac}.route-edges .reachable{stroke:#d2c79a}
-#route-tree .route-icon{width:clamp(1.85rem,3.3vw,2.7rem);height:clamp(1.85rem,3.3vw,2.7rem);padding:.36rem;box-shadow:none}
+#route-tree .route-icon{width:var(--node-icon);height:var(--node-icon);padding:.36rem;box-shadow:none}
+#route-tree .route-node :is(strong,span){line-height:1.15;padding:0;white-space:nowrap}
 #route-tree .route-node strong{font-size:clamp(.74rem,1.29vw,1rem)}
 #route-tree .route-node span{font-size:clamp(.62rem,.88vw,.75rem)}
 [data-screen=race]{display:flex;flex-direction:column;min-height:100svh;background:#0a121c}
@@ -833,3 +834,11 @@ body[data-cockpit=civic] .dial-speed .dial-readout output{
   .civic-vent{opacity:.67}
   body[data-cockpit=civic] .dial-speed .dial-readout output{padding:.02em .16em}
 }
+
+/* The route marker follows the same anchors as the straight SVG links. */
+.route-edges path.route-driving{stroke:#e3d4a0;stroke-width:2.7;stroke-opacity:1}
+#route-tree .route-destination .route-icon{outline:2px solid #e3d4a0;outline-offset:3px}
+#route-tree[aria-busy=true] button.route-node{cursor:wait}
+.route-car{position:absolute;z-index:6;width:clamp(1.7rem,3.1vw,2.65rem);aspect-ratio:2/1;
+  translate:-50% -50%;pointer-events:none;filter:drop-shadow(0 2px 2px #070b10)}
+.route-car svg{display:block;width:100%;height:100%;transform:rotate(var(--route-heading,0deg))}

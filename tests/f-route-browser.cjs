@@ -5,7 +5,7 @@ const {chromium}=require('playwright');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
   try{
-    const page=await browser.newPage({viewport:{width:1440,height:900},offline:true});
+    const page=await browser.newPage({viewport:{width:1440,height:900},offline:true,reducedMotion:'reduce'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(()=>{
       let next,t=1;
@@ -30,8 +30,9 @@ const {chromium}=require('playwright');
       assert.equal(await q('#route-tree [data-kind=rival]').count(),1);
       return map();
     }
-    async function drive(id){
-      await q('[data-race-id="'+id+'"]').click();await q('#shift').click();await page.keyboard.down('w');
+    async function drive(id,alreadyOpen=false){
+      if(!alreadyOpen)await q('[data-race-id="'+id+'"]').click();
+      await q('#shift').click();await page.keyboard.down('w');
       await page.evaluate(()=>{
         const $=id=>document.getElementById(id),race=document.querySelector('[data-screen=race]');
         let launched=false;
@@ -58,7 +59,41 @@ const {chromium}=require('playwright');
     const next=await map();assert.equal(next.playable.length,4);
     const forced=next.playable.find(id=>next.links.filter(([from])=>from===id).length===1);
     assert(forced);assert(next.playable.some(id=>next.links.filter(([from])=>from===id).length>1));
-    await drive(forced);
+    assert(await page.evaluate(()=>{
+      const edge=document.querySelector('#route-tree path[data-from="1"]');
+      const from=document.querySelector('#route-tree [data-node-id="1"] .route-icon').getBoundingClientRect();
+      const to=document.querySelector('#route-tree [data-node-id="'+edge.dataset.to+'"] .route-icon').getBoundingClientRect();
+      const point=(distance,r)=>{const p=edge.getPointAtLength(distance).matrixTransform(edge.getScreenCTM());
+        return Math.hypot(p.x-(r.x+r.width/2),p.y-(r.y+r.height/2));};
+      return /^M [^A-Z]+ L [^A-Z]+$/.test(edge.getAttribute('d')) &&
+        point(0,from)<1.5 && point(edge.getTotalLength(),to)<1.5;
+    }),'straight edges precisely align with icon centers');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await q('[data-race-id="'+forced+'"]').click();
+    const animated=await q('.route-car').evaluate(el=>{
+      const a=el.getAnimations()[0];a.pause();a.currentTime=a.effect.getTiming().duration/2;
+      const frames=a.effect.getKeyframes();
+      const last=document.querySelector('#route-tree [data-node-id="1"]');
+      const dest=document.querySelector('#route-tree .route-destination');
+      const style=e=>[e.style.getPropertyValue('--node-x'),e.style.getPropertyValue('--node-y')];
+      return {start:[frames[0].left,frames[0].top],end:[frames.at(-1).left,frames.at(-1).top],
+        expectedStart:style(last),expectedEnd:style(dest),current:getComputedStyle(el).left,active:document.body.dataset.ui};
+    });
+    assert.equal(animated.active,'map');
+    for(let i=0;i<2;i++){
+      assert(Math.abs(parseFloat(animated.start[i])-parseFloat(animated.expectedStart[i]))<.001);
+      assert(Math.abs(parseFloat(animated.end[i])-parseFloat(animated.expectedEnd[i]))<.001);
+    }
+    const alternative=next.playable.find(id=>id!==forced);
+    await q('[data-race-id="'+alternative+'"]').click();
+    assert.equal(await q('.route-destination').getAttribute('data-race-id'),String(forced));
+    assert(await q('[data-screen=race]').isHidden());
+    await page.screenshot({path:resolve(__dirname,'../../Drag-Engine-Route-Car.png')});
+    await q('.route-car').evaluate(el=>el.getAnimations()[0].finish());
+    await q('#stage-dialog').waitFor();
+    assert.equal(await q('.route-car').count(),0);
+    await drive(forced,true);
+    await page.emulateMedia({reducedMotion:'reduce'});
     const after=await map();assert.deepEqual(after.widths,a.widths);assert.deepEqual(after.links,a.links);
     assert.deepEqual(after.playable,next.links.filter(([from])=>from===forced).map(([,to])=>to));
     await page.screenshot({path:resolve(__dirname,'../../Drag-Engine-Seed-6-Forced-Path.png')});
@@ -66,6 +101,15 @@ const {chromium}=require('playwright');
     assert.deepEqual(await map(),after,'generated map and route choice survive reload');
     const b=await fresh(3);assert.deepEqual(b.widths,[1,4,1,3,4]);assert.notDeepEqual(a.links,b.links);
     await page.screenshot({path:resolve(__dirname,'../../Drag-Engine-Seed-3-Branching.png')});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await q('[data-race-id="1"]').focus();await page.keyboard.press('Enter');
+    await q('.route-car').evaluate(el=>el.getAnimations()[0].pause());
+    await page.keyboard.press('Escape');
+    assert.equal(await q('body').getAttribute('data-ui'),'hub');
+    assert.equal(await q('.route-car').count(),0);
+    await q('.primary [data-view=map]').click();
+    assert(await q('[data-race-id="1"]').isVisible());
+    assert(await q('[data-screen=race]').isHidden());
     assert.deepEqual(errors,[]);
     console.log('Seeded maps show four choices, enforce a one-link branch, and replay the same map after reload.');
   }finally{await browser.close();}
