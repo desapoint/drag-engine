@@ -57,3 +57,10 @@ isolated engine/exhaust comparison, not a full race mix or a power-gain claim.
 The output contains two separate WAV files, an A-then-B WAV (one-second separator),
 and the common telemetry CSV. This native test does not add a Civic to the browser
 career or implement a championship, vehicle art, rank thresholds, or final balance.
+
+The first-release F rules are being built separately from the older browser career.
+The new Rust controller validates a five- or six-stage tree with two forks, tracks
+ordinary defeat vs. a championship setback, and scores one four-driver round robin
+with two qualifying places. A genuine unresolved tie is exposed, not silently
+decided by driver ID. The vehicle ranking API uses caller-supplied thresholds:
+no rank thresholds, parts prices, or UI integration are final in this revision.

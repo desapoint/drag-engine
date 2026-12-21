@@ -8,7 +8,7 @@ use std::{fs, io::{self, BufWriter, Write}, path::Path};
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const SEED: u32 = 123;
 const ENGINE: u32 = 4;
-const STOCK: CarSpec = CarSpec {
+pub(crate) const STOCK: CarSpec = CarSpec {
     id: "civic-ek-fixture",
     name: "Civic EK-inspired 1.6 I4",
     redline: 6_900.,
@@ -40,7 +40,14 @@ pub struct Pass {
 
 /// Reference driver: reaction and shift target are fixed for reproducibility.
 pub fn reference_pass(seed: u32) -> Option<Pass> {
-    let mut race = Race::new(seed, STOCK, 19., 1.);
+    reference_pass_for(seed, STOCK, 5)
+}
+
+pub(crate) fn reference_pass_for(seed: u32, car: CarSpec, forward_gears: u32) -> Option<Pass> {
+    if !(1..=6).contains(&forward_gears) || !car.redline.is_finite() {
+        return None;
+    }
+    let mut race = Race::new(seed, car, 19., 1.);
     let mut frames = Vec::new();
     let mut green_tick = None;
     for _ in 0..(96 * TICK_HZ) {
@@ -51,7 +58,7 @@ pub fn reference_pass(seed: u32) -> Option<Pass> {
         let input = match prior.phase {
             Phase::Ready => Action::Stage,
             Phase::Staged if green_tick.is_some_and(|g| prior.tick - g >= 14) => Action::Launch,
-            Phase::Racing if prior.gear < 5 && prior.rpm >= STOCK.redline * 0.858 => Action::Shift,
+            Phase::Racing if prior.gear < forward_gears && prior.rpm >= car.redline * 0.858 => Action::Shift,
             _ => Action::None,
         };
         let frame = race.step(input);

@@ -1,0 +1,166 @@
+//! First-release F progression controller. It deliberately does not use the
+//! old 24-race prototype. UI, garage and edition calendar supply their own data.
+use crate::{
+    championship::{ChampionshipF, PassTime, Standing, HEATS},
+    f_tree::{FTree, Outcome, RaceNode, TreeError, TreeSpec},
+    vehicle_rank::Rank,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Free,
+    TreePass,
+    Championship { heats_done: usize },
+    ChampionshipTie,
+    QualifiedF,
+    RunLost,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error { WrongState, Ineligible, Tree(TreeError) }
+
+pub struct FRun {
+    tree: FTree,
+    championship: Option<ChampionshipF>,
+    state: State,
+}
+
+impl FRun {
+    pub fn new(tree: TreeSpec) -> Result<Self, Error> {
+        Ok(Self { tree: FTree::new(tree).map_err(Error::Tree)?, championship: None, state: State::Free })
+    }
+
+    pub fn state(&self) -> State {
+        self.state
+    }
+
+    pub fn tree_options(&self) -> &[RaceNode] {
+        if self.state == State::Free { self.tree.options() } else { &[] }
+    }
+
+    pub fn begin_tree_pass(&mut self, race_id: u16, reputation: u32) -> Result<(), Error> {
+        if self.state != State::Free {
+            return Err(Error::WrongState);
+        }
+        self.tree.begin(race_id, reputation).map_err(Error::Tree)?;
+        self.state = State::TreePass;
+        Ok(())
+    }
+
+    pub fn report_tree_pass(&mut self, race_id: u16, won: bool) -> Result<Outcome, Error> {
+        if self.state != State::TreePass {
+            return Err(Error::WrongState);
+        }
+        let outcome = self.tree.report(race_id, won).map_err(Error::Tree)?;
+        self.state = if outcome == Outcome::RunLost { State::RunLost } else { State::Free };
+        Ok(outcome)
+    }
+
+    /// Start on demand if the edition and tech inspection accept the car.
+    /// No dependency on tree completion or the optional rival.
+    pub fn start_championship(&mut self, rank: Rank, passes_tech: bool) -> Result<(), Error> {
+        if self.state != State::Free {
+            return Err(Error::WrongState);
+        }
+        if rank != Rank::F || !passes_tech {
+            return Err(Error::Ineligible);
+        }
+        self.championship = Some(ChampionshipF::default());
+        self.state = State::Championship { heats_done: 0 };
+        Ok(())
+    }
+
+    pub fn next_pairing(&self) -> Option<(usize, usize)> {
+        let State::Championship { heats_done } = self.state else { return None };
+        HEATS.get(heats_done).copied()
+    }
+
+    pub fn report_next_heat(&mut self, first: PassTime, second: PassTime) -> Result<State, Error> {
+        let State::Championship { heats_done } = self.state else { return Err(Error::WrongState) };
+        let e = self.championship.as_mut().ok_or(Error::WrongState)?;
+        if !e.record(heats_done, first, second) {
+            return Err(Error::WrongState);
+        }
+        self.state = if !e.completed() {
+            State::Championship { heats_done: heats_done + 1 }
+        } else {
+            match e.standings().iter().find(|r| r.driver == 0).and_then(|r| r.qualified) {
+                Some(true) => State::QualifiedF,
+                Some(false) => State::Free,
+                None => State::ChampionshipTie,
+            }
+        };
+        Ok(self.state)
+    }
+
+    pub fn standings(&self) -> Option<Vec<Standing>> {
+        self.championship.as_ref().map(ChampionshipF::standings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::f_tree::RewardKind::{Credits, PartCards};
+    fn tree() -> TreeSpec {
+        let n=|id, reward_kind| RaceNode {id, reward_kind};
+        TreeSpec {
+            stages: vec![
+                vec![n(1,Credits)],
+                vec![n(2,Credits),n(3,PartCards)],
+                vec![n(4,PartCards)],
+                vec![n(5,Credits),n(6,PartCards)],
+                vec![n(7,Credits)],
+            ],
+            rival_id: 8, shortcut_reputation: 50,
+        }
+    }
+    fn t(sec: f32) -> PassTime {
+        PassTime::from_seconds(sec).unwrap()
+    }
+
+    #[test]
+    fn player_can_qualify_without_beating_tree_rival_and_one_lost_heat() {
+        let mut r = FRun::new(tree()).unwrap();
+        assert_eq!(r.start_championship(Rank::S,true), Err(Error::Ineligible));
+        assert_eq!(r.start_championship(Rank::F,false), Err(Error::Ineligible));
+        r.start_championship(Rank::F,true).unwrap();
+        assert_eq!(r.begin_tree_pass(1,0), Err(Error::WrongState));
+        let pass=crate::civic::reference_pass(crate::civic::SEED).unwrap().result;
+        let player=PassTime::from_slip(pass).unwrap();
+        assert_eq!(r.next_pairing(),Some((0,1)));
+        assert_eq!(r.report_next_heat(player,t(16.)).unwrap(), State::Championship {heats_done:1});
+        r.report_next_heat(t(18.),t(19.)).unwrap();
+        r.report_next_heat(player,t(18.)).unwrap();
+        r.report_next_heat(t(16.),t(19.)).unwrap();
+        r.report_next_heat(player,t(19.)).unwrap();
+        assert_eq!(r.report_next_heat(t(16.),t(18.)).unwrap(),State::QualifiedF);
+        assert_eq!(r.standings().unwrap()[1].points,2);
+        assert_eq!(r.next_pairing(),None);
+    }
+    #[test]
+    fn championship_loss_returns_to_tree_but_ordinary_loss_ends_run() {
+        let mut r=FRun::new(tree()).unwrap();
+        r.begin_tree_pass(1,0).unwrap();
+        r.report_tree_pass(1,true).unwrap();
+        r.start_championship(Rank::F,true).unwrap();
+        for (a,b) in [(0.,16.),(18.,19.),(0.,18.),(16.,19.),(0.,19.),(16.,18.)] {
+            r.report_next_heat(if a==0. {PassTime::NoTime} else {t(a)},t(b)).unwrap();
+        }
+        assert_eq!(r.state(),State::Free);
+        assert_eq!(r.tree_options()[0].id,2);
+        r.begin_tree_pass(2,0).unwrap();
+        r.report_tree_pass(2,false).unwrap();
+        assert_eq!(r.state(),State::RunLost);
+        assert_eq!(r.start_championship(Rank::F,true),Err(Error::WrongState));
+    }
+    #[test]
+    fn unresolved_tie_does_not_silently_promote() {
+        let mut r = FRun::new(tree()).unwrap();
+        r.start_championship(Rank::F,true).unwrap();
+        for _ in HEATS {
+            r.report_next_heat(PassTime::NoTime,PassTime::NoTime).unwrap();
+        }
+        assert_eq!(r.state(),State::ChampionshipTie);
+    }
+}
