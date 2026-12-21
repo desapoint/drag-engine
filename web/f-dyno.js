@@ -63,7 +63,9 @@
     s.heaveV+=(heaveTarget-s.heave)*118*STEP-s.heaveV*14*STEP;
     s.heave+=s.heaveV*STEP;
     s.wheelAngle=(s.wheelAngle+s.rollers/rollRatio*STEP)%TAU;
-    s.rollerAngle=(s.rollerAngle+s.rollers*STEP)%TAU;
+    // Screen coordinates use clockwise-positive angles. External rolling
+    // contact makes the drum counter-rotate at matching tangential speed.
+    s.rollerAngle=(s.rollerAngle-s.rollers*STEP)%TAU;
   };
   function coast(s, finished) {
     if(s.phase!=='pull')return;
@@ -92,11 +94,20 @@
       modified:currentCar.modified,frontAngle:animate?state.wheelAngle:0,
       pitch:animate?state.pitch:0,heave:animate?state.heave:0,
     });
-    const glint=dom.dyno.querySelector('.rotor-glint');
-    if(glint){
-      glint.style.stroke=state.rollers>.15&&!motion.matches?'#a1b3bf':'transparent';
-      glint.style.strokeDasharray='3 9';
-      glint.style.strokeDashoffset=String((state.rollerAngle*12/TAU)%12);
+    const angle=animate?state.rollerAngle:0;
+    // Project shallow longitudinal ribs on the exposed half of each cylinder.
+    // End-cap marks use the same signed phase as the moving barrel surface.
+    for(const end of dom.drumEnds)end.setAttribute('transform','translate(-15 12) rotate('+angle*180/Math.PI+')');
+    let ribs='';
+    for(let i=0;i<12;i++){
+      const phase=angle+i*TAU/12;
+      if(Math.sin(phase)>=-.09)continue;
+      const x=22*Math.cos(phase),y=21*Math.sin(phase);
+      ribs+='M'+(x-15).toFixed(2)+' '+(y+12).toFixed(2)+'l22 -26';
+    }
+    for(const surface of dom.drumSurfaces){
+      surface.firstElementChild.setAttribute('d',ribs);
+      surface.style.opacity=String(1/(1+state.rollers*.006));
     }
   }
   function setup(){
@@ -191,6 +202,9 @@
     const els=Object.fromEntries(Object.entries(ids).map(([k,id])=>[k,qs(id)]));
     if(Object.values(els).some(el=>!el))return;
     inputs=options;dom=els;dom.gas.min='0';
+    dom.drumEnds=[...dom.dyno.querySelectorAll('[data-dyno-drum-end]')];
+    dom.drumSurfaces=[...dom.dyno.querySelectorAll('[data-dyno-drum-surface]')];
+    for(const surface of dom.drumSurfaces)surface.append(document.createElementNS('http://www.w3.org/2000/svg','path'));
     dom.pull.addEventListener('click',e=>{
       if(!present||state.phase!=='idle'||!currentCar.operable)return;
       state.phase='pull';state.time=0;state.samples=[];state.outcome='';

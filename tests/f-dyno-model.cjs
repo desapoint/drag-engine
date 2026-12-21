@@ -7,6 +7,12 @@ const car={
 };
 const start=()=>({...newState(car),phase:'pull'});
 const sweep=start();
+// Check signed projected direction and no-slip tangential distance before either
+// angle wraps. Dynamics are unchanged; positive roller speed is a magnitude.
+const rolling=start();for(let i=0;i<30;i++)stepBench(rolling,car,1);
+assert.ok(rolling.wheelAngle>0&&rolling.rollerAngle<0);
+assert.ok(Math.abs(rolling.wheelAngle*.285+rolling.rollerAngle*.193)<1e-10);
+
 const mechanics=()=>[sweep.rpm,sweep.rollers,sweep.wheelAngle,sweep.rollerAngle,sweep.load,sweep.pitch,sweep.heave,sweep.wheelNm,sweep.hp];
 for(let i=0;i<4000&&sweep.phase==='pull';i++){stepBench(sweep,car,1);assert(mechanics().every(Number.isFinite));}
 assert.equal(sweep.phase,'coast');assert.ok(sweep.samples.length>20);
