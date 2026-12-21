@@ -130,6 +130,10 @@ pub extern "C" fn de_audio_update(rpm:f32,load:f32,slip:f32,on:u32,event:u32) {
     HOST.with(|h| {if let Some(a)=&mut h.borrow_mut().audio {a.update(rpm,load,slip,on!=0,event);}});
 }
 #[no_mangle]
+pub extern "C" fn de_audio_update_with_speed(rpm:f32,load:f32,slip:f32,on:u32,event:u32,road_mps:f32) {
+    HOST.with(|h| {if let Some(a)=&mut h.borrow_mut().audio {a.update_with_speed(rpm,load,slip,on!=0,event,road_mps);}});
+}
+#[no_mangle]
 pub extern "C" fn de_audio_mix(engine:f32,aux:f32) {
     HOST.with(|h| {if let Some(a)=&mut h.borrow_mut().audio {a.set_mix(engine,aux);}});
 }

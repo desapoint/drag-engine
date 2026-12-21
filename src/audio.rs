@@ -105,9 +105,14 @@ impl Audio {
     /// The simulation supplies mechanical input at its own fixed tick rate.
     /// Slip is normalized, not a relative speed. Discrete events should be sent once, not repeated on subsequent ticks.
     pub fn update(&mut self, rpm: f32, load: f32, slip: f32, engine_on: bool, event: u32) {
+        self.update_with_speed(rpm, load, slip, engine_on, event, 0.);
+    }
+
+    /// Update the tire acoustics with road speed without changing the race.
+    pub fn update_with_speed(&mut self, rpm: f32, load: f32, slip: f32, engine_on: bool, event: u32, road_mps: f32) {
         self.rpm = sane(rpm, 0., 18_000.);
         self.load = sane(load, 0., 1.);
-        self.tire.update(sane(slip, 0., 1.));
+        self.tire.update(sane(slip, 0., 1.), sane(road_mps, 0., 180.));
         self.on = engine_on;
         match event {
             1 => { self.starter = 1.; self.shift = 0.20; }
@@ -300,12 +305,24 @@ mod tests {
             a.update(6000., 0., 0., true, 0);
             let peak = (0..sr / 500).map(|_| a.sample().abs()).fold(0., f32::max);
             assert!(peak > 0.002, "release must not click off");
-            for _ in 0..sr / 3 { a.sample(); }
-            assert_eq!(a.sample(), 0.);
+            for _ in 0..sr / 8 { a.sample(); }
+            assert!((0..sr / 50).any(|_| a.sample().abs() > 0.0005), "Unity-style release still audible at 125 ms");
+            for _ in 0..sr { a.sample(); }
+            assert!((0..sr / 20).all(|_| a.sample().abs() < 0.0001));
             a.set_mix(0., 0.);
             a.update(6000., 1., 0.16, true, 0);
             assert!((0..512).all(|_| a.sample() == 0.));
         }
+    }
+
+    #[test]
+    fn road_speed_changes_tire_timbre_at_fixed_slip() {
+        let mut a = Audio::new(48_000, 4);
+        let mut b = Audio::new(48_000, 4);
+        for p in [&mut a, &mut b] { p.set_mix(0., 1.); }
+        a.update_with_speed(6000., 1., 0.16, true, 0, 0.);
+        b.update_with_speed(6000., 1., 0.16, true, 0, 8.);
+        assert!((0..24_000).filter(|_| (a.sample() - b.sample()).abs() > 0.005).count() > 1_000);
     }
 
     #[test]

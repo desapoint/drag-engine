@@ -99,7 +99,7 @@ await page.keyboard.press('e');await page.evaluate(()=>step(70));
 assert.equal(await q('#tire-smoke').getAttribute('data-active'),'true');
 assert(await q('#tire-smoke').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>10)));
 assert.deepEqual(await cockpitBounds(),stationaryCockpit,'cockpit and gauges stay fixed while accelerating');
-assert(await page.evaluate(()=>reviewAudio.frames.some(frame=>frame[2]>.1)),'audio gets the tire slip signal');
+assert(await page.evaluate(()=>reviewAudio.frames.some(frame=>frame[2]>.1&&frame[5]>0)),'audio gets tire slip and road speed');
 await page.evaluate(()=>step(95));
 assert.match(await q('#distance-label').innerText(),/^\+\d+,\d s$/,'a late launch displays a positive same-distance gap');
 const moving=await dressing();

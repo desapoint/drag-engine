@@ -3,7 +3,7 @@ const key = 'drag-engine.career.v1';
 const asset = name => new URL(name, import.meta.url);
 const stepMs = 1000/120, maxFrame = 250;
 let x, module, audio, audioNode, audioPending, action = 0, previous, accumulator = 0;
-let finishedText = '', shiftText = '', lastScreen = '', lastSoundFrame = [0,0,0,0,0];
+let finishedText = '', shiftText = '', lastScreen = '', lastSoundFrame = [0,0,0,0,0,0];
 const numbers = new Intl.NumberFormat(undefined,{maximumFractionDigits:0});
 const state = () => x.de_career(0), get = i => x.de_frame(i), car = () => x.de_career(3);
 const seed = () => globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now()>>>0;
@@ -105,8 +105,8 @@ function intent() {
   if(audio?.state==='suspended')void audio.resume().catch(()=>{});
 }
 function audioFrame(ev) {
-  lastSoundFrame=[get(3),get(4),get(12),get(14),0];
-  if(audioNode)audioNode.port.postMessage({frame:[...lastSoundFrame.slice(0,4),ev]});
+  lastSoundFrame=[get(3),get(4),get(12),get(14),0,get(5)];
+  if(audioNode)audioNode.port.postMessage({frame:[...lastSoundFrame.slice(0,4),ev,lastSoundFrame[5]]});
 }
 function frame(now) {
   if(previous!==undefined && !document.hidden && state()===0) {

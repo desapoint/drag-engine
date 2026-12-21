@@ -37,7 +37,7 @@ The native build provides the Rust library and command-line checks/WAVs. The por
 - `src/race.rs`: fixed-step race, timing tree, shift window, opponent pace and timing slip. While upshifting, the tach and engine audio follow free RPM decay and clutch synchronization over the existing torque cut; the timing rules are unchanged.
 - `src/progression.rs`: career data, seeded forks, run-only rewards and portable saves.
 - `src/audio.rs`: platform-independent procedural audio and tests.
-- `src/audio_tire.rs`: dry wheelspin voice adapted from [DragLab Engine Sound Lab v9.30](https://draglab-engine-sound-lab.dryferry32.chatgpt.site). Its rubber resonance and scrub are driven by the race's normalized slip signal; it does not change race physics.
+- `src/audio_tire.rs`: dry tire resonance, scrub and contact release adapted from [Unity DragLab's tire synth](https://github.com/desapoint/DragLab/blob/dd99b10d7c534e68ca887c1b42d3f0b1d2681715/Game/Assets/DragLab/Scripts/Domain/TireFeedback.cs). Road speed and an audio-only split of the normalized slip signal drive the two contact voices; traction and race timing are unchanged.
 - `src/bridge.rs`: small number-based Wasm adapter; `web/` is only UI, I/O and rendering.
 - `tests/web-smoke.mjs`: tests the compiled Wasm ABI, including save recovery and actual PCM output.
 

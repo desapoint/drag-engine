@@ -22,7 +22,11 @@ class DragDsp extends AudioWorkletProcessor {
   process(_, outputs) {
     const out = outputs[0]?.[0];
     if (!out) return true;
-    while(this.pending.length) this.x.de_audio_update(...this.pending.shift());
+    while(this.pending.length) {
+      const [rpm,load,slip,on,event,speed=0]=this.pending.shift();
+      if(this.x.de_audio_update_with_speed) this.x.de_audio_update_with_speed(rpm,load,slip,on,event,speed);
+      else this.x.de_audio_update(rpm,load,slip,on,event);
+    }
     for(let offset=0;offset<out.length;offset+=2048) {
       const length=Math.min(2048,out.length-offset), ptr=this.x.de_audio_block(length);
       out.set(new Float32Array(this.x.memory.buffer,ptr,length),offset);
