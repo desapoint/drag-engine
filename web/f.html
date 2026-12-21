@@ -106,6 +106,18 @@
     <defs>
       <linearGradient id="civic-molded" x2=".15" y2="1"><stop stop-color="#4a545d"/><stop offset=".2" stop-color="#292f37"/><stop offset=".56" stop-color="#1a232b"/><stop offset="1" stop-color="#0d151d"/></linearGradient>
       <linearGradient id="civic-binnacle" x2="0" y2="1"><stop stop-color="#0a1016"/><stop offset=".76" stop-color="#17202a"/><stop offset="1" stop-color="#080e14"/></linearGradient>
+      <radialGradient id="civic-dial-well" cx=".42" cy=".30" r=".7"><stop stop-color="#202e3b"/><stop offset=".66" stop-color="#101923"/><stop offset="1" stop-color="#080e14"/></radialGradient>
+      <linearGradient id="civic-dial-bezel" x1=".16" x2=".83" y1="0" y2="1"><stop stop-color="#a8b7bd"/><stop offset=".19" stop-color="#657982"/><stop offset=".44" stop-color="#273541"/><stop offset=".74" stop-color="#485963"/><stop offset="1" stop-color="#172028"/></linearGradient>
+      <linearGradient id="civic-dial-glass" x2=".69" y2="1"><stop stop-color="#b8d3e3" stop-opacity=".18"/><stop offset=".54" stop-color="#90aec2" stop-opacity=".038"/><stop offset="1" stop-color="#90aec2" stop-opacity="0"/></linearGradient>
+      <linearGradient id="civic-vent-trim" x2=".1" y2="1"><stop stop-color="#53616b"/><stop offset=".16" stop-color="#252f39"/><stop offset=".82" stop-color="#101921"/><stop offset="1" stop-color="#374450"/></linearGradient>
+      <linearGradient id="civic-dash-facet" x2=".12" y2="1"><stop stop-color="#53616b" stop-opacity=".4"/><stop offset="1" stop-color="#101820" stop-opacity=".05"/></linearGradient>
+      <g id="civic-side-vent">
+        <path d="M0 6 112 0Q124 0 128 8l7 34q0 8-10 8L7 47q-8 0-8-7L-5 13q-2-6 5-7Z" fill="url(#civic-vent-trim)" stroke="#778791" stroke-opacity=".38" stroke-width="1.4"/>
+        <path d="M5 11 113 6q6 0 9 6l6 26q1 5-6 5L12 41q-5 0-5-4Z" fill="#080f15" stroke="#3c4a54"/>
+        <path d="M7 16 121 12m-112 11 113-3m-111 11 113-2m-112 9 114-1" fill="none" stroke="#26343e" stroke-width="4"/>
+        <path d="M8 15.2 122 11.2m-112 11 113-3m-111 11 113-2m-112 9 114-1" fill="none" stroke="#82919a" stroke-opacity=".46" stroke-width=".85"/>
+        <path d="m58 24 20-1q2 0 2 2l1 7-21 1-2-7Z" fill="#33414d" stroke="#0b1218" stroke-width="1.2"/>
+      </g>
       <filter id="civic-mold-grain" x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".36 .52" numOctaves="3" stitchTiles="stitch" result="t"/><feColorMatrix in="t" type="matrix" values="0.595 1.201 .204 0 -.5  .595 1.201 .204 0 -.5  .595 1.201 .204 0 -.5  0 0 0 1 0"/><feComposite in2="SourceAlpha" operator="in"/></filter>
     </defs>
     <path id="civic-dash-mold" d="M0 109Q107 109 208 95C328 81 350 18 495 7Q600-5 705 7C850 18 872 81 992 95Q1093 109 1200 109V265H0Z" fill="url(#civic-molded)"/>
@@ -113,6 +125,12 @@
     <path d="M0 109Q107 109 208 95C328 81 350 18 495 7Q600-5 705 7C850 18 872 81 992 95Q1093 109 1200 109" fill="none" stroke="#56626c" stroke-width="1.6"/>
     <path d="M336 238C360 159 391 73 470 36Q600 5 730 36C809 73 840 159 864 238L823 260H377Z" fill="url(#civic-binnacle)" stroke="#111923" stroke-width="7"/>
     <path d="M351 243C374 160 405 76 480 45Q600 16 720 45C795 76 826 160 849 243" fill="none" stroke="#788791" stroke-opacity=".31" stroke-width="2.5"/>
+    <path d="M0 118Q127 121 235 94C319 73 373 17 493 12Q600-1 707 12C827 17 881 73 965 94Q1073 121 1200 118V144Q1073 146 966 121C855 95 830 49 738 34Q600 14 462 34C370 49 345 95 234 121Q127 146 0 144Z" fill="url(#civic-dash-facet)" opacity=".64"/>
+    <path d="M0 126Q136 129 234 105C323 83 374 30 483 20Q600 8 717 20C826 30 877 83 966 105Q1064 129 1200 126" fill="none" stroke="#8a9ba5" stroke-opacity=".29" stroke-width="1.1"/>
+    <path d="M0 221Q176 212 321 227M879 227q145-15 321-6" fill="none" stroke="#060d14" stroke-opacity=".78" stroke-width="3"/>
+    <path d="M0 223Q176 214 321 229M879 229q145-15 321-6" fill="none" stroke="#7f8e98" stroke-opacity=".34" stroke-width="1"/>
+    <use class="civic-vent" href="#civic-side-vent" x="102" y="160"/>
+    <use class="civic-vent" href="#civic-side-vent" transform="translate(1098 160) scale(-1 1)"/>
   </svg>
   <svg class="civic-rim" aria-hidden="true" viewBox="0 0 800 255" preserveAspectRatio="xMidYMax meet">
     <defs>
@@ -126,9 +144,16 @@
     <use href="#civic-rim-band" filter="url(#civic-rim-grain)" opacity=".50" style="mix-blend-mode:overlay"/>
     <path d="M38 268C67 103 201 9 400 9S733 103 762 268" fill="none" stroke="#737e85" stroke-opacity=".43" stroke-width="1.5"/>
     <path d="M68 272C93 131 212 40 400 40S707 131 732 272" fill="none" stroke="#080e15" stroke-opacity=".9" stroke-width="2"/>
+    <path d="M79 240C110 117 218 43 400 43S690 117 721 240" fill="none" stroke="#060c12" stroke-opacity=".60" stroke-width="2.7"/>
+    <path d="M81 236C111 118 219 46 400 46S689 118 719 236" fill="none" stroke="#afbbc0" stroke-opacity=".30" stroke-width="1.65" stroke-linecap="round" stroke-dasharray="1 4.8"/>
+    <path d="M53 237C63 185 90 137 127 98m546 0c37 39 64 87 74 139" fill="none" stroke="#9ca9b0" stroke-opacity=".17" stroke-width="1.7"/>
     <path d="M87 183Q169 213 318 213H482Q631 213 713 183L736 229Q613 250 489 263H311Q187 250 64 229Z" fill="url(#civic-rim-spoke)" stroke="#101923" stroke-width="2"/>
+    <path d="M88 188Q186 220 317 216H483Q614 220 712 188" fill="none" stroke="#a3b0b8" stroke-opacity=".39" stroke-width="1.6"/>
+    <path d="M79 219Q178 248 310 245H490Q622 248 721 219l8 10Q616 260 491 266H309Q184 260 71 229Z" fill="#090f15" opacity=".33"/>
+    <path d="M100 199q98 29 204 31m192 0q106-2 204-31" fill="none" stroke="#536570" stroke-opacity=".47" stroke-width="1.1"/>
     <path d="M298 247Q305 210 336 202Q400 186 464 202Q495 210 502 247L487 274H313Z" fill="url(#civic-hub)" stroke="#65737f" stroke-width="1.65"/>
-    <path d="M329 235Q353 209 400 209T471 235" fill="none" stroke="#586672" stroke-opacity=".48"/>
+    <path d="M305 249Q313 217 342 210Q400 194 458 210Q487 217 495 249" fill="none" stroke="#0f1720" stroke-width="1.8"/>
+    <path d="M307 251Q316 220 343 212Q400 196 457 212Q484 220 493 251" fill="none" stroke="#899aa7" stroke-opacity=".37" stroke-width="1.2"/>
   </svg>
   <svg class="dash-wheel" aria-hidden="true" viewBox="0 0 320 114" preserveAspectRatio="xMidYMax meet">
     <defs><linearGradient id="wheel-leather" x2="0" y2="1"><stop stop-color="#657079"/><stop offset=".33" stop-color="#333b43"/><stop offset=".8" stop-color="#171e28"/><stop offset="1" stop-color="#080d14"/></linearGradient><linearGradient id="wheel-spoke" x2="0" y2="1"><stop stop-color="#66727c"/><stop offset="1" stop-color="#171f27"/></linearGradient></defs>
@@ -143,10 +168,18 @@
     <div class="dial dial-speed">
 <svg aria-hidden="true" viewBox="0 0 160 153">
 <circle cx="80" cy="77" r="69" class="dial-rim"/>
+<g class="dial-depth" fill="none">
+  <circle cx="80" cy="77" r="71" class="dial-housing"/>
+  <circle cx="80" cy="77" r="68.3" class="dial-bezel"/>
+  <circle cx="80" cy="77" r="63" class="dial-step"/>
+  <path d="M 24.3 75 A 56 56 0 0 1 127 45 Q 82 47 24.3 75Z" class="dial-glass"/>
+  <path d="M 36 127 A 66.5 66.5 0 0 0 124 127" class="dial-lower-glint"/>
+</g>
 <path class="dial-arc" d="M 28.8 117.0 A 65 65 0 1 1 131.2 117.0"/>
 
 <line x1="39.0" y1="109.0" x2="31.1" y2="115.2" class="tick major"/><text x="45.3" y="106.1">0</text><line x1="29.4" y1="103.2" x2="24.9" y2="105.5" class="tick"/><line x1="25.4" y1="93.3" x2="20.6" y2="94.8" class="tick"/><line x1="23.3" y1="83.0" x2="18.3" y2="83.5" class="tick"/><line x1="28.2" y1="72.8" x2="18.2" y2="72.0" class="tick major"/><text x="36.1" y="75.4">40</text><line x1="25.0" y1="61.9" x2="20.2" y2="60.6" class="tick"/><line x1="28.8" y1="52.0" x2="24.3" y2="49.8" class="tick"/><line x1="34.3" y1="43.0" x2="30.3" y2="40.0" class="tick"/><line x1="44.8" y1="38.8" x2="38.0" y2="31.4" class="tick major"/><text x="50.2" y="46.6">80</text><line x1="49.8" y1="28.7" x2="47.1" y2="24.4" class="tick"/><line x1="59.3" y1="23.9" x2="57.4" y2="19.2" class="tick"/><line x1="69.4" y1="21.0" x2="68.5" y2="16.1" class="tick"/><line x1="80.0" y1="25.0" x2="80.0" y2="15.0" class="tick major"/><text x="80.0" y="35.0">120</text><line x1="90.6" y1="21.0" x2="91.5" y2="16.1" class="tick"/><line x1="100.7" y1="23.9" x2="102.6" y2="19.2" class="tick"/><line x1="110.2" y1="28.7" x2="112.9" y2="24.4" class="tick"/><line x1="115.2" y1="38.8" x2="122.0" y2="31.4" class="tick major"/><text x="109.8" y="46.6">160</text><line x1="125.7" y1="43.0" x2="129.7" y2="40.0" class="tick"/><line x1="131.2" y1="52.0" x2="135.7" y2="49.8" class="tick"/><line x1="135.0" y1="61.9" x2="139.8" y2="60.6" class="tick"/><line x1="131.8" y1="72.8" x2="141.8" y2="72.0" class="tick major"/><text x="123.9" y="75.4">200</text><line x1="136.7" y1="83.0" x2="141.7" y2="83.5" class="tick"/><line x1="134.6" y1="93.3" x2="139.4" y2="94.8" class="tick"/><line x1="130.6" y1="103.2" x2="135.1" y2="105.5" class="tick"/><line x1="121.0" y1="109.0" x2="128.9" y2="115.2" class="tick major"/><text x="114.7" y="106.1">240</text>
-<path id="needle-speed" class="dial-needle" d="M 77 87 L 80 26 L 83 87 Z" transform="rotate(-128 80 77)"/><circle class="dial-pivot" cx="80" cy="77" r="4.5"/>
+<path id="needle-speed" class="dial-needle" d="M 78.5 89 L 79.2 27 L 80 23 L 81 28 L 82 89 Z" transform="rotate(-128 80 77)"/>
+<circle class="dial-pivot" cx="80" cy="77" r="4.5"/><circle class="dial-depth dial-pivot-cap" cx="80" cy="77" r="2.55"/>
 </svg>
 <div class="dial-readout"><span>Vitesse</span><output id="speed">0</output><small>km/h</small></div>
 </div>
@@ -161,10 +194,18 @@
     <div class="dial dial-rpm">
 <svg aria-hidden="true" viewBox="0 0 160 153">
 <circle cx="80" cy="77" r="69" class="dial-rim"/>
+<g class="dial-depth" fill="none">
+  <circle cx="80" cy="77" r="71" class="dial-housing"/>
+  <circle cx="80" cy="77" r="68.3" class="dial-bezel"/>
+  <circle cx="80" cy="77" r="63" class="dial-step"/>
+  <path d="M 24.3 75 A 56 56 0 0 1 127 45 Q 82 47 24.3 75Z" class="dial-glass"/>
+  <path d="M 36 127 A 66.5 66.5 0 0 0 124 127" class="dial-lower-glint"/>
+</g>
 <path class="dial-arc" d="M 28.8 117.0 A 65 65 0 1 1 131.2 117.0"/>
 <path id="rpm-red-arc" class="dial-red" d="M 145.0 75.9 A 65 65 0 0 1 131.2 117.0"/>
 <line x1="39.0" y1="109.0" x2="31.1" y2="115.2" class="tick major"/><text x="45.3" y="106.1">0</text><line x1="30.1" y1="104.5" x2="25.7" y2="106.9" class="tick"/><line x1="26.3" y1="96.2" x2="21.6" y2="97.9" class="tick"/><line x1="24.0" y1="87.5" x2="19.1" y2="88.4" class="tick"/><line x1="28.0" y1="78.3" x2="18.0" y2="78.5" class="tick major"/><text x="36.0" y="80.1">1</text><line x1="23.5" y1="69.3" x2="18.6" y2="68.7" class="tick"/><line x1="25.4" y1="60.5" x2="20.7" y2="59.0" class="tick"/><line x1="28.8" y1="52.0" x2="24.3" y2="49.8" class="tick"/><line x1="37.5" y1="47.1" x2="29.3" y2="41.3" class="tick major"/><text x="44.0" y="53.7">2</text><line x1="39.2" y1="37.2" x2="35.6" y2="33.7" class="tick"/><line x1="46.0" y1="31.2" x2="43.1" y2="27.2" class="tick"/><line x1="53.7" y1="26.4" x2="51.4" y2="22.0" class="tick"/><line x1="63.7" y1="27.6" x2="60.5" y2="18.1" class="tick major"/><text x="66.2" y="37.2">3</text><line x1="70.9" y1="20.7" x2="70.1" y2="15.8" class="tick"/><line x1="80.0" y1="20.0" x2="80.0" y2="15.0" class="tick"/><line x1="89.1" y1="20.7" x2="89.9" y2="15.8" class="tick"/><line x1="96.3" y1="27.6" x2="99.5" y2="18.1" class="tick major"/><text x="93.8" y="37.2">4</text><line x1="106.3" y1="26.4" x2="108.6" y2="22.0" class="tick"/><line x1="114.0" y1="31.2" x2="116.9" y2="27.2" class="tick"/><line x1="120.8" y1="37.2" x2="124.4" y2="33.7" class="tick"/><line x1="122.5" y1="47.1" x2="130.7" y2="41.3" class="tick major"/><text x="116.0" y="53.7">5</text><line x1="131.2" y1="52.0" x2="135.7" y2="49.8" class="tick"/><line x1="134.6" y1="60.5" x2="139.3" y2="59.0" class="tick"/><line x1="136.5" y1="69.3" x2="141.4" y2="68.7" class="tick"/><line x1="132.0" y1="78.3" x2="142.0" y2="78.5" class="tick major"/><text x="124.0" y="80.1">6</text><line x1="136.0" y1="87.5" x2="140.9" y2="88.4" class="tick"/><line x1="133.7" y1="96.2" x2="138.4" y2="97.9" class="tick"/><line x1="129.9" y1="104.5" x2="134.3" y2="106.9" class="tick"/><line x1="121.0" y1="109.0" x2="128.9" y2="115.2" class="tick major"/><text x="114.7" y="106.1">7</text>
-<path id="rpm-limit-marker" class="dial-redline" d="M 80 11 v 12"/><path id="needle-rpm" class="dial-needle" d="M 77 87 L 80 26 L 83 87 Z" transform="rotate(-128 80 77)"/><circle class="dial-pivot" cx="80" cy="77" r="4.5"/>
+<path id="rpm-limit-marker" class="dial-redline" d="M 80 11 v 12"/><path id="needle-rpm" class="dial-needle" d="M 78.5 89 L 79.2 27 L 80 23 L 81 28 L 82 89 Z" transform="rotate(-128 80 77)"/>
+<circle class="dial-pivot" cx="80" cy="77" r="4.5"/><circle class="dial-depth dial-pivot-cap" cx="80" cy="77" r="2.55"/>
 </svg>
 <div class="dial-readout"><span>Régime</span><output id="rpm" aria-label="Régime moteur">0</output><small>tr/min</small><span class="redline-label">LIMITE <b id="redline-value">6 900</b></span></div>
 </div>

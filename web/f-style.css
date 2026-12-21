@@ -808,3 +808,28 @@ body[data-cockpit=civic] .shift-lights[data-layout=none]{display:none}
 @media(max-height:560px) and (min-width:641px){
   body[data-cockpit=civic] [data-screen=race] #telemetry.driver-dash{--cockpit-h:clamp(6.8rem,29svh,10rem)}
 }
+
+/* Individual material layers in the classic, unbadged cockpit. */
+.dial-depth{display:none}
+body[data-cockpit=civic] .dial-depth{display:inline}
+body[data-cockpit=civic] .dial-rim{fill:url(#civic-dial-well);stroke:#0a121a;stroke-width:2}
+.dial-housing{stroke:#060b10;stroke-width:3.1}
+.dial-bezel{stroke:url(#civic-dial-bezel);stroke-width:2.4}
+.dial-step{stroke:#a1b5bd;stroke-opacity:.22;stroke-width:.7}
+.dial-glass{fill:url(#civic-dial-glass);stroke:none}
+.dial-lower-glint{stroke:#8da6b7;stroke-opacity:.34;stroke-width:.72}
+body[data-cockpit=civic] .dial-arc{stroke-width:1.35}
+body[data-cockpit=civic] .dial .tick{stroke:#788995}
+body[data-cockpit=civic] .dial .tick.major{stroke:#f2f5ed;stroke-linecap:round}
+body[data-cockpit=civic] .dial text{paint-order:stroke;stroke:#101821;stroke-width:.64}
+body[data-cockpit=civic] .dial-pivot{fill:#2e3c47;stroke:#9dacb4;stroke-width:1.15}
+.dial-pivot-cap{fill:#a3b3ba;stroke:#24313b;stroke-width:.75}
+body[data-cockpit=civic] .dial-speed .dial-readout output{
+  border-radius:.13rem;padding:.06em .20em .09em;
+  background:linear-gradient(#070d13d9,#1c2a34a1);
+  box-shadow:0 1px 0 #64778545,inset 0 1px 1px #060b12;line-height:.93;
+}
+@media(max-width:640px){
+  .civic-vent{opacity:.67}
+  body[data-cockpit=civic] .dial-speed .dial-readout output{padding:.02em .16em}
+}
