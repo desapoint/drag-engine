@@ -3,6 +3,10 @@
 
 use std::f32::consts::TAU;
 
+#[path = "audio_tire.rs"]
+mod audio_tire;
+use audio_tire::TireVoice;
+
 const MAX_RATE: u32 = 192_000;
 const RING: usize = 8192; // Covers the longest permitted reflected path at 192 kHz.
 const GEOMETRIES: [Geometry; 5] = [
@@ -56,7 +60,6 @@ pub struct Audio {
     exhaust: Option<Exhaust>,
     rpm: f32,
     load: f32,
-    slip: f32,
     on: bool,
     rev_phase: f64,
     slot: usize,
@@ -75,7 +78,7 @@ pub struct Audio {
     cue_level: f32,
     cue_phase: f32,
     shift: f32,
-    tire_lp: f32,
+    tire: TireVoice,
     rng: u32,
     engine_mix: f32,
     aux_mix: f32,
@@ -88,11 +91,11 @@ impl Audio {
         let geom = GEOMETRIES.get(kind as usize).copied().unwrap_or(GEOMETRIES[0]);
         let sr = sample_rate.clamp(8_000, MAX_RATE) as f32;
         Self {
-            sr, geom, exhaust: None, rpm: 0., load: 0., slip: 0., on: false, rev_phase: -(geom.port_angle as f64 * geom.per_rev as f64 / 360.), slot: 0,
+            sr, geom, exhaust: None, rpm: 0., load: 0., on: false, rev_phase: -(geom.port_angle as f64 * geom.per_rev as f64 / 360.), slot: 0,
             ring: [vec![0.; RING], vec![0.; RING]], head: 0, pressure: [0.; 2], low: [0.; 2],
             dc: 0., smooth: 1. - (-1. / (sr * 0.028)).exp(),
             boost: 0., boost_phase: 0., air_lp: 0., starter: 0., starter_phase: 0.,
-            tone: 0., cue_level: 0., cue_phase: 0., shift: 0., tire_lp: 0., rng: 0x91ca5a31,
+            tone: 0., cue_level: 0., cue_phase: 0., shift: 0., tire: TireVoice::new(sr), rng: 0x91ca5a31,
             engine_mix: 0.84, aux_mix: 0.64,
             #[cfg(test)]
             firing_count: 0,
@@ -100,11 +103,11 @@ impl Audio {
     }
 
     /// The simulation supplies mechanical input at its own fixed tick rate.
-    /// Discrete events should be sent once, not repeated on subsequent ticks.
+    /// Slip is normalized, not a relative speed. Discrete events should be sent once, not repeated on subsequent ticks.
     pub fn update(&mut self, rpm: f32, load: f32, slip: f32, engine_on: bool, event: u32) {
         self.rpm = sane(rpm, 0., 18_000.);
         self.load = sane(load, 0., 1.);
-        self.slip = sane(slip.abs(), 0., 20.);
+        self.tire.update(sane(slip, 0., 1.));
         self.on = engine_on;
         match event {
             1 => { self.starter = 1.; self.shift = 0.20; }
@@ -233,8 +236,7 @@ impl Audio {
         self.cue_level = (self.cue_level - dt).max(0.);
         self.cue_phase = (self.cue_phase + dt * self.tone) % 1.;
         let cue = self.cue_level * (self.cue_phase * TAU).sin();
-        self.tire_lp += 0.21 * (noise - self.tire_lp);
-        let tire = self.slip / (self.slip + 2.) * 0.13 * (noise - self.tire_lp);
+        let tire = self.tire.sample();
         let out = (motor * 0.90 + turbo) * self.engine_mix + (starter + click + cue + tire) * self.aux_mix;
         out / (1. + out.abs())
     }
@@ -277,6 +279,43 @@ mod tests {
             assert_eq!((y,m),sample(kind,rpm,Some(1.3)));
             assert!(x.iter().all(|v| v.is_finite() && v.abs() < 1.));
         }
+    }
+    #[test]
+    fn dry_tire_squeals_only_on_slip_and_releases_cleanly() {
+        for sr in [8000, 44100, 48000, 192000] {
+            let mut a = Audio::new(sr, 4);
+            a.set_mix(0., 1.);
+            a.update(6000., 1., 0., true, 0);
+            assert!((0..256).all(|_| a.sample() == 0.));
+            a.update(6000., 1., 0.16, true, 0);
+            let segment: Vec<_> = (0..sr / 5).map(|_| a.sample()).collect();
+            assert!(segment.iter().all(|v| v.is_finite() && v.abs() < 0.4));
+            let energy: f32 = segment.iter().map(|v| v * v).sum();
+            let deltas: f32 = segment.windows(2).map(|p| (p[1] - p[0]).powi(2)).sum();
+            assert!(energy / segment.len() as f32 > 0.0001);
+            if sr >= 44100 {
+                // Broad high-pass noise has far more sample-to-sample energy.
+                assert!(deltas < 0.14 * energy);
+            }
+            a.update(6000., 0., 0., true, 0);
+            let peak = (0..sr / 500).map(|_| a.sample().abs()).fold(0., f32::max);
+            assert!(peak > 0.002, "release must not click off");
+            for _ in 0..sr / 3 { a.sample(); }
+            assert_eq!(a.sample(), 0.);
+            a.set_mix(0., 0.);
+            a.update(6000., 1., 0.16, true, 0);
+            assert!((0..512).all(|_| a.sample() == 0.));
+        }
+    }
+
+    #[test]
+    fn wheelspin_does_not_alter_the_engine_voice() {
+        let mut grip = Audio::new(48_000, 0);
+        let mut spin = Audio::new(48_000, 0);
+        for a in [&mut grip, &mut spin] { a.set_mix(0.84, 0.); }
+        grip.update(6200., 0.8, 0., true, 0);
+        spin.update(6200., 0.8, 0.2, true, 0);
+        assert!((0..24_000).all(|_| grip.sample() == spin.sample()));
     }
     #[test]
     fn idle_stationary_is_silent_until_simulation_commands_a_source() {

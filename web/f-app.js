@@ -848,7 +848,7 @@ function tick(now) {
     }
   }
   if (stepped && audio && now-lastSoundTick>=12) {
-    audio.port.postMessage({frame:[frame(2),frame(3),tractionSlip()*9,frame(10),0]});
+    audio.port.postMessage({frame:[frame(2),frame(3),tractionSlip(),frame(10),0]});
     lastSoundTick = now;
   }
   render();
