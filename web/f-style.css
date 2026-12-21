@@ -1148,3 +1148,63 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
   z-index:1;top:var(--divider);width:calc(var(--car-width)*1.31);height:calc(var(--car-width)*.112);
   transform:translate(-85.2%,-56%);overflow:visible;
 }
+
+/* Shutdown lane and trackside timing display. */
+#finish-board{
+  z-index:3;top:auto;bottom:calc(100% - var(--far-ground) + var(--car-width)*.39);
+  width:clamp(10.4rem,17vw,20rem);box-sizing:border-box;
+  color:#d7d9cb;background:#171d20;border:3px solid #5e696a;border-radius:.3rem;
+  box-shadow:0 4px 0 #070d11,0 12px 24px #050a11a6,inset 0 0 0 2px #090e12;
+  padding:.5rem .65rem;isolation:isolate
+}
+#finish-board::after{
+  content:'';position:absolute;z-index:-1;top:100%;left:12%;width:12%;height:clamp(2rem,5vh,4rem);
+  background:linear-gradient(90deg,#20262a,#535b5b 33%,#222b30 90%);box-shadow:clamp(7rem,12vw,14.4rem) 0 #323b3e
+}
+.finish-board-head{
+  display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:.24rem .3rem .35rem;
+  color:#ddd9bd;font:850 clamp(.57rem,1.05vw,1.1rem)/1 ui-monospace,monospace;letter-spacing:.1em
+}
+.finish-board-head span:last-child{color:#b9a77b;font-size:.62em}
+.finish-board-grid{
+  display:grid;grid-template-columns:auto 1.1fr 1fr;align-items:center;gap:.28rem .46rem;padding:.4rem .3rem .38rem;
+  border-top:1px solid #6b7060;background:#0d1417;text-align:center;
+  font:800 clamp(.45rem,.75vw,.71rem)/1.1 ui-monospace,monospace;letter-spacing:.065em
+}
+.finish-board-grid>span:nth-child(n+4):not(.finish-lane){display:flex;justify-content:center;gap:1px}
+.finish-board-grid svg{display:block;width:calc(var(--car-width)*.037);max-width:1.22rem;height:auto;min-width:0}
+.finish-board-grid svg.decimal{width:calc(var(--car-width)*.0111);max-width:.366rem}
+.finish-board-grid svg path{fill:#542724;opacity:.58}
+.finish-board-grid svg .lit{fill:#ff654d;opacity:1;filter:drop-shadow(0 0 2px #ff4d2f99)}
+.finish-board-grid .finish-lane{color:#c3c9c1;text-align:left}
+.finish-board-grid .player{color:#d5e5a7}
+
+/* The receipt reveals at full text scale; a moving curl is only the leading edge. */
+#slip-feed{width:min(100%,30rem);position:relative}
+#race-result #result-paper{width:100%;box-sizing:border-box;
+  clip-path:polygon(0 0,100% 0,var(--paper-edge,100% 100%,0 100%));
+  background:repeating-linear-gradient(0deg,#1a160008 0 1px,transparent 1px 4px),linear-gradient(120deg,#f2e7ca,#dfcea3)}
+#race-result #result-paper::after{display:none}
+.paper-curl{display:none}
+#race-result.finish-receipt:not(.with-draft){
+  inset:clamp(4.4rem,9vh,7rem) clamp(.8rem,3vw,3.25rem) auto auto;margin:0;
+  width:clamp(22rem,25vw,30rem);padding:.45rem .7rem 1rem;
+  filter:drop-shadow(0 .75rem 1.15rem #020609a6)
+}
+#race-result.finish-receipt::backdrop{background:linear-gradient(90deg,transparent 44%,#03081069 100%)}
+#race-result.finish-receipt #result-continue{justify-self:end}
+@media(prefers-reduced-motion:no-preference){
+  #race-result.finish-receipt[open] #slip-feed{animation:paper-feed 1.03s cubic-bezier(.2,.57,.32,1) both}
+  #race-result.finish-receipt[open] .paper-curl{display:block;position:absolute;z-index:2;
+    left:0;right:0;height:1.25rem;border-radius:0 0 45% 40% / 0 0 .28rem .22rem;
+    background:linear-gradient(#827457,#f1dfb3 35%,#d7c298 67%,#8f7c54);
+    box-shadow:0 .25rem .4rem #291c0f6b;transform:translateY(-85%);
+    animation:paper-curl 1.03s cubic-bezier(.2,.57,.32,1) both;pointer-events:none}
+  #race-result.finish-receipt[open] #result-continue{animation:finish-cta .24s .83s ease-out both}
+}
+@keyframes paper-feed{from{clip-path:inset(0 -2% 97% -2%)}to{clip-path:inset(-2% -3% -3% -3%)}}
+@keyframes paper-curl{0%{top:3%;opacity:1}83%{opacity:1}100%{top:100%;opacity:0}}
+@keyframes finish-cta{from{opacity:0}to{opacity:1}}
+@media(max-width:760px){
+  #race-result.finish-receipt:not(.with-draft){inset:auto .45rem .45rem auto;width:min(25rem,calc(100% - .9rem));max-height:55svh}
+}

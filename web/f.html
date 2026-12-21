@@ -85,6 +85,14 @@
 <div class="track-parallax"></div><div class="track-aggregate"></div><div class="track-world" id="track-grid"></div><div class="track-fence"></div><div class="track-barrier"></div>
 <div class="track-object" id="rubber-start"><i></i><i></i><i></i><i></i></div>
 <div class="track-object" id="track-finish"></div>
+<div class="track-object" id="finish-board" hidden>
+  <div class="finish-board-head"><span>DRAG ENGINE</span><span>¼ MILE</span></div>
+  <div class="finish-board-grid">
+    <span></span><span>E.T. / S</span><span id="finish-board-units">KM/H</span>
+    <span class="finish-lane rival">RIVAL</span><span id="finish-rival-et"></span><span id="finish-rival-trap"></span>
+    <span class="finish-lane player">VOUS</span><span id="finish-player-et"></span><span id="finish-player-trap"></span>
+  </div>
+</div>
 <div class="track-object" id="track-start"></div>
 <div id="tree-ground" class="track-object"></div>
 <svg id="tree-island" class="track-object" viewBox="0 0 660 66" preserveAspectRatio="none" aria-hidden="true">
@@ -291,14 +299,14 @@
 </dialog>
 <dialog id="race-result" aria-labelledby="result-title">
   <div class="race-result-layout">
-    <header id="result-paper" class="time-slip">
+    <div id="slip-feed"><header id="result-paper" class="time-slip">
       <p class="slip-kicker">DRAG ENGINE <span>402,336 M</span></p>
       <h3 id="result-title" tabindex="-1">Passe terminée</h3>
       <p class="slip-distance">Duel · 1/4 mille · 1 320 pi</p>
       <table class="slip-board"><thead><tr><th scope="col">MESURE</th><th scope="col">VOUS</th><th scope="col">RIVAL</th></tr></thead><tbody id="slip-rows"></tbody></table>
       <p class="slip-note">E.T. : du faisceau de départ à l’arrivée. Temps total : depuis le vert. Rival simulé.</p>
       <p id="result"></p>
-    </header>
+    </header><div class="paper-curl" aria-hidden="true"></div></div>
     <div id="reward-area" class="reward-area" hidden>
       <div class="reward-deck">
         <header class="reward-deck-head"><p class="eyebrow">VICTOIRE · RÉCOMPENSE DE COURSE</p><h4 id="draft-title">Choisis ta récompense</h4><span>Survole pour comparer · Clique pour prendre</span></header>

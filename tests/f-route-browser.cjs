@@ -60,7 +60,9 @@ const {chromium}=require('playwright');
           window.testAdvance(1);
         }
       });
-      await page.keyboard.up('w');await q('#race-result').waitFor();
+      await page.keyboard.up('w');
+      if(await q('[data-screen=race]').getAttribute('data-finish')==='braking')await page.keyboard.press('Escape');
+      await q('#race-result').waitFor();
       assert.match(await q('#result-title').innerText(),/Passe gagnée/i);
       await q('#result-continue').click();
       if(await q('#reward-area').isVisible())await q('.reward-pick').first().click();
