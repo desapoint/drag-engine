@@ -1,0 +1,31 @@
+name: Portable Rust
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo test --locked
+      - run: cargo run --locked -- check
+      - run: cargo build --locked --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.os }}
+          path: |
+            target/release/drag-engine
+            target/release/drag-engine.exe
+  android-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup target add aarch64-linux-android
+      - run: cargo check --locked --lib --target aarch64-linux-android

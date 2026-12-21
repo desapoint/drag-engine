@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101018">
+<title>Drag Engine · Night Ladder</title><link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script></head>
+<body><main>
+<header><div><span class="tag">DRAG ENGINE / CAREER BENCH</span><h1>Night Ladder</h1></div><button id="sound" type="button" aria-pressed="false" disabled>Sound off</button></header>
+<div class="stats"><div>District<strong id="district">Loading…</strong></div><div>Round<strong id="round">–</strong></div><div>Chips<strong id="chips">–</strong></div><div>Garage<strong id="perk">–</strong></div></div>
+<section class="strip" aria-label="Quarter-mile race">
+<div class="row"><div><span id="car-caption">Garage</span><strong id="car">–</strong></div><div class="rival">RIVAL<strong id="rival">–</strong></div></div>
+<label for="player-lane">Player</label><progress id="player-lane" value="0" max="402.336"></progress>
+<label for="rival-lane">Rival</label><progress id="rival-lane" class="enemy" value="0" max="402.336"></progress>
+<div class="signals" id="tree" aria-label="Starting tree"><i></i><i></i><i></i><i></i><i></i></div>
+<div class="telemetry"><div>GEAR<strong id="gear">N</strong></div><div>RPM<strong id="rpm">0</strong></div><div>MPH<strong id="speed">0</strong></div><div>SECONDS<strong id="clock">0.000</strong></div></div>
+<div class="tach" aria-hidden="true"><i id="window"></i><b id="needle"></b></div>
+<p id="hint" role="status">Loading the Rust engine…</p>
+<button type="button" class="primary" id="action" disabled>Stage race</button>
+<p class="keyhint">Tap the race button or press Space. Launch on green; shift in the highlighted band.</p>
+</section>
+<section id="decision" hidden><h2 id="decision-title"></h2><p id="decision-copy"></p><div id="choices" class="choices"></div></section>
+<details><summary>Garage and controls</summary><div class="tools">
+<label>Starting car<select id="starter" disabled></select></label>
+<label>Engine volume<input id="engine-volume" type="range" min="0" max="100" value="62"></label>
+<label>Effects volume<input id="fx-volume" type="range" min="0" max="100" value="58"></label>
+<button id="save-out" disabled>Export save</button><label class="file">Import save<input id="save-in" type="file" accept=".txt,text/plain" disabled></label>
+</div><p id="save-status">Progress is saved in this browser. A reload restarts an unfinished race; draft, fork, and career progress are preserved.</p></details>
+</main></body></html>

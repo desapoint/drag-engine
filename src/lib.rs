@@ -1,0 +1,24 @@
+//! Drag racing rules and audio DSP independent of operating system and UI.
+pub mod audio;
+pub mod progression;
+pub mod race;
+mod bridge;
+
+use race::CarSpec;
+
+pub const CARS: [CarSpec; 2] = [
+    CarSpec { id:"turbo-i4", name:"Kestrel 2.0T", redline:7100.0, drive:0.672, grip:0.06,
+        spread:0.86, shift_lag:0.024, power:0.0, launch:0.0, shift_window:0.0 },
+    CarSpec { id:"crossplane-v8", name:"Ironwood 5.0", redline:6500.0, drive:0.69, grip:-0.018,
+        spread:0.91, shift_lag:0.039, power:0.0, launch:0.0, shift_window:0.0 },
+];
+
+pub fn career_car(c: &progression::Campaign) -> CarSpec {
+    let mut car = CARS[c.car.min(1) as usize];
+    let tune = c.tuning();
+    car.power += tune[0];
+    car.grip += tune[1];
+    car.shift_window += tune[2];
+    car.launch += tune[3];
+    car
+}

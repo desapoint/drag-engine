@@ -1,0 +1,249 @@
+//! Host-independent mono PCM renderer. Routes combustion/port pulses through
+//! physical outlet paths. Lengths and losses are illustrative, not OEM data.
+
+use std::f32::consts::TAU;
+
+const MAX_RATE: u32 = 192_000;
+const RING: usize = 4096;
+const GEOMETRIES: [Geometry; 4] = [
+    Geometry { order: &[0, 2, 3, 1], banks: [0; 8], runner: [0.46,0.57,0.52,0.50,0.5,0.5,0.5,0.5],
+        collector: [0.36,0.36], per_rev: 2., turbo: true, liters: 2.0, port_angle: 0., front: 0.64 },
+    Geometry { order: &[0, 4, 3, 7, 5, 2, 6, 1], banks: [0,0,0,0,1,1,1,1],
+        runner: [0.62,0.79,0.66,0.78,0.51,0.73,0.60,0.84], collector: [0.43,0.61],
+        per_rev: 4., turbo: false, liters: 5.0, port_angle: 0., front: 0.79 },
+    Geometry { order: &[0, 1], banks: [0; 8], runner: [0.45,0.70,0.5,0.5,0.5,0.5,0.5,0.5],
+        collector: [0.50,0.50], per_rev: 2., turbo: false, liters: 1.3, port_angle: 195., front: 0.53 },
+    Geometry { order: &[0], banks: [0; 8], runner: [0.55; 8], collector: [0.54,0.54],
+        per_rev: 1., turbo: false, liters: 0.25, port_angle: 90., front: 0.67 },
+];
+
+#[derive(Clone, Copy)]
+struct Geometry {
+    order: &'static [usize],
+    banks: [usize; 8],
+    runner: [f32; 8],
+    collector: [f32; 2],
+    per_rev: f32,
+    turbo: bool,
+    liters: f32,
+    port_angle: f32,
+    front: f32,
+}
+
+fn sane(v: f32, min: f32, max: f32) -> f32 {
+    if v.is_finite() { v.clamp(min, max) } else { min }
+}
+
+// At the game-scale approximation of a 380–800 K exhaust, the speed of
+// sound varies enough for temperature/load to affect arrivals, not firing.
+fn wave_speed(load: f32) -> f32 { (1.34 * 287.0 * (380.0 + 420.0 * load)).sqrt() }
+
+pub struct Audio {
+    sr: f32,
+    geom: Geometry,
+    rpm: f32,
+    load: f32,
+    slip: f32,
+    on: bool,
+    rev_phase: f64,
+    slot: usize,
+    ring: [Vec<f32>; 2],
+    head: usize,
+    pressure: [f32; 2],
+    low: [f32; 2],
+    dc: f32,
+    smooth: f32,
+    boost: f32,
+    boost_phase: f32,
+    air_lp: f32,
+    starter: f32,
+    starter_phase: f32,
+    tone: f32,
+    cue_level: f32,
+    cue_phase: f32,
+    shift: f32,
+    tire_lp: f32,
+    rng: u32,
+    engine_mix: f32,
+    aux_mix: f32,
+    #[cfg(test)]
+    firing_count: usize,
+}
+
+impl Audio {
+    pub fn new(sample_rate: u32, kind: u32) -> Self {
+        let geom = GEOMETRIES.get(kind as usize).copied().unwrap_or(GEOMETRIES[0]);
+        let sr = sample_rate.clamp(8_000, MAX_RATE) as f32;
+        Self {
+            sr, geom, rpm: 0., load: 0., slip: 0., on: false, rev_phase: -(geom.port_angle as f64 * geom.per_rev as f64 / 360.), slot: 0,
+            ring: [vec![0.; RING], vec![0.; RING]], head: 0, pressure: [0.; 2], low: [0.; 2],
+            dc: 0., smooth: 1. - (-1. / (sr * 0.028)).exp(),
+            boost: 0., boost_phase: 0., air_lp: 0., starter: 0., starter_phase: 0.,
+            tone: 0., cue_level: 0., cue_phase: 0., shift: 0., tire_lp: 0., rng: 0x91ca5a31,
+            engine_mix: 0.84, aux_mix: 0.64,
+            #[cfg(test)]
+            firing_count: 0,
+        }
+    }
+
+    /// The simulation supplies mechanical input at its own fixed tick rate.
+    /// Discrete events should be sent once, not repeated on subsequent ticks.
+    pub fn update(&mut self, rpm: f32, load: f32, slip: f32, engine_on: bool, event: u32) {
+        self.rpm = sane(rpm, 0., 18_000.);
+        self.load = sane(load, 0., 1.);
+        self.slip = sane(slip.abs(), 0., 20.);
+        self.on = engine_on;
+        match event {
+            1 => { self.starter = 1.; self.shift = 0.20; }
+            2 => { self.tone = 910.; self.cue_level = 0.24; self.cue_phase = 0.; }
+            3 => { self.shift = 0.22; }
+            4 => { self.shift = 0.32; }
+            5 => { self.tone = 1230.; self.cue_level = 0.15; self.cue_phase = 0.; }
+            6 => { self.tone = 248.; self.cue_level = 0.25; self.cue_phase = 0.; }
+            _ => {}
+        }
+    }
+
+    pub fn set_mix(&mut self, engine: f32, aux: f32) {
+        self.engine_mix = sane(engine, 0., 1.);
+        self.aux_mix = sane(aux, 0., 1.);
+    }
+
+    /// Assign a primary length in metres by one-based physical cylinder ID
+    /// or rotor number, never by the position within the firing order.
+    pub fn set_runner(&mut self, id: u32, len: f32) -> bool {
+        if id == 0 || id as usize > self.geom.order.len() || !len.is_finite() || !(0.15..=2.5).contains(&len) {
+            return false;
+        }
+        self.geom.runner[id as usize - 1] = len;
+        true
+    }
+
+    fn inject(&mut self, bank: usize, delay: f32, value: f32) {
+        let n = delay as usize;
+        let frac = delay - n as f32;
+        let i = (self.head + n) & (RING - 1);
+        self.ring[bank][i] += value * (1. - frac);
+        self.ring[bank][(i + 1) & (RING - 1)] += value * frac;
+    }
+
+    fn release(&mut self, residual: f32) {
+        let id = self.geom.order[self.slot];
+        self.slot = (self.slot + 1) % self.geom.order.len();
+        #[cfg(test)]
+        { self.firing_count += 1; }
+        let bank = self.geom.banks[id];
+        let length = self.geom.runner[id] + self.geom.collector[bank];
+        let air = wave_speed(self.load);
+        // The port phase offsets the event; the delay line only represents gas transit.
+        let delay = ((length / air) * self.sr - residual).clamp(0., RING as f32 - 770.);
+        let opening = if self.geom.port_angle > 0. { 17. } else { 10. };
+        let rise = (opening / (6. * self.rpm.max(150.))).clamp(0.00015, 0.0038);
+        let size = (self.geom.liters / self.geom.order.len() as f32).sqrt();
+        let p = (0.19 + 0.70 * self.load) * size / (1. + 0.30 * length);
+        let front = self.geom.front + 0.08 * self.load;
+        self.inject(bank, delay, p * front);
+        self.inject(bank, delay + rise * self.sr, p * (1. - front));
+    }
+
+    pub fn sample(&mut self) -> f32 {
+        if self.on && self.rpm > 0. {
+            let inc = self.rpm as f64 * self.geom.per_rev as f64 / (60.0 * self.sr as f64);
+            self.rev_phase += inc;
+            if self.rev_phase >= 1.0 {
+                self.rev_phase -= 1.0;
+                self.release((self.rev_phase / inc) as f32);
+            }
+        }
+
+        let dt = 1. / self.sr;
+        let mut motor = 0.;
+        for bank in 0..2 {
+            let incoming = self.ring[bank][self.head];
+            self.ring[bank][self.head] = 0.;
+            let damping = if self.geom.turbo { 1200. } else { 1800. };
+            self.pressure[bank] += incoming - self.pressure[bank] * (TAU * 105. * dt);
+            self.low[bank] += (self.pressure[bank] - self.low[bank]) * (TAU * damping * dt).min(0.85);
+            let w = if bank == 0 { 1. } else { 0.82 };
+            motor += w * (0.7 * self.low[bank] + 0.3 * self.pressure[bank]);
+        }
+        self.head = (self.head + 1) & (RING - 1);
+        self.dc += (motor - self.dc) * (TAU * 19. * dt);
+        motor -= self.dc;
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        let noise = self.rng as f32 * (2. / u32::MAX as f32) - 1.;
+        self.air_lp += 0.13 * (noise - self.air_lp);
+        let demand = if self.on && self.geom.turbo {
+            self.load * ((self.rpm - 900.) / 4500.).clamp(0., 1.)
+        } else { 0. };
+        self.boost += self.smooth * (demand - self.boost);
+        self.boost_phase = (self.boost_phase + dt * (410. + self.boost * 1950.)) % 1.;
+        let turbo = self.boost * self.boost * (0.019 * (self.boost_phase * TAU).sin() + 0.049 * self.air_lp);
+
+        let starter_speed = if self.rpm > 0. { 95. + self.rpm.min(600.) * 0.28 } else { 120. };
+        self.starter_phase = (self.starter_phase + dt * starter_speed) % 1.;
+        self.starter = (self.starter - dt / 0.35).max(0.);
+        let starter = self.starter * (0.09 * (self.starter_phase * TAU).sin() + 0.031 * self.air_lp);
+        self.shift = (self.shift - 4.8 * dt).max(0.);
+        let click = self.shift * self.shift * 0.45 * (noise - self.air_lp);
+        self.cue_level = (self.cue_level - dt).max(0.);
+        self.cue_phase = (self.cue_phase + dt * self.tone) % 1.;
+        let cue = self.cue_level * (self.cue_phase * TAU).sin();
+        self.tire_lp += 0.21 * (noise - self.tire_lp);
+        let tire = self.slip / (self.slip + 2.) * 0.13 * (noise - self.tire_lp);
+        let out = (motor * 0.90 + turbo) * self.engine_mix + (starter + click + cue + tire) * self.aux_mix;
+        out / (1. + out.abs())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample(kind: u32, rpm: f32, length: Option<f32>) -> (Vec<f32>, usize) {
+        let mut a = Audio::new(24_000, kind);
+        if let Some(l) = length { assert!(a.set_runner(1, l)); }
+        a.update(rpm, 0.6, 0., true, 0);
+        let sound = (0..48_000).map(|_| a.sample()).collect();
+        (sound, a.firing_count)
+    }
+    fn magnitude(s: &[f32], hz: f32) -> f32 {
+        let (r, i) = s.iter().enumerate().fold((0.,0.), |(r,i),(ix,s)| {
+            let theta = TAU * hz * ix as f32 / 24_000.;
+            (r + s * theta.cos(), i + s * theta.sin())
+        });
+        (r*r+i*i).sqrt()
+    }
+    #[test]
+    fn equal_firing_rate_is_not_equal_sound() {
+        let (i4, i_n) = sample(0, 3000., None);
+        let (v8, v_n) = sample(1, 1500., None);
+        assert_eq!(i_n, v_n);
+        assert!((199..=201).contains(&i_n));
+        let x = &i4[24_000..]; let y = &v8[24_000..];
+        assert!(magnitude(x, 100.) > 1. && magnitude(y, 100.) > 1.);
+        assert!((magnitude(x, 37.5) / magnitude(x, 100.) - magnitude(y, 37.5) / magnitude(y, 100.)).abs() > 0.05);
+    }
+    #[test]
+    fn geometry_alters_waveform_but_not_timing_and_is_repeatable() {
+        for (kind, rpm) in [(0,3000.), (1,1500.), (2,3000.), (3,6000.)] {
+            let (x,n) = sample(kind,rpm,None);
+            let (y,m) = sample(kind,rpm,Some(1.3));
+            assert_eq!(n,m);
+            assert_ne!(x,y);
+            assert_eq!((y,m),sample(kind,rpm,Some(1.3)));
+            assert!(x.iter().all(|v| v.is_finite() && v.abs() < 1.));
+        }
+    }
+    #[test]
+    fn idle_stationary_is_silent_until_simulation_commands_a_source() {
+        let mut a = Audio::new(48_000, 0);
+        a.update(f32::NAN, f32::INFINITY, f32::NAN, false, 0);
+        assert!((0..4800).all(|_| a.sample() == 0.));
+        a.update(150., 0., 0., false, 1);
+        assert!((0..4800).map(|_| a.sample()).any(|x| x.abs() > 0.01));
+        a.set_mix(0.,0.);
+        assert!((0..4800).all(|_| a.sample() == 0.));
+    }
+}
