@@ -4,8 +4,8 @@
 use std::f32::consts::TAU;
 
 const MAX_RATE: u32 = 192_000;
-const RING: usize = 4096;
-const GEOMETRIES: [Geometry; 4] = [
+const RING: usize = 8192; // Covers the longest permitted reflected path at 192 kHz.
+const GEOMETRIES: [Geometry; 5] = [
     Geometry { order: &[0, 2, 3, 1], banks: [0; 8], runner: [0.46,0.57,0.52,0.50,0.5,0.5,0.5,0.5],
         collector: [0.36,0.36], per_rev: 2., turbo: true, liters: 2.0, port_angle: 0., front: 0.64 },
     Geometry { order: &[0, 4, 3, 7, 5, 2, 6, 1], banks: [0,0,0,0,1,1,1,1],
@@ -15,7 +15,19 @@ const GEOMETRIES: [Geometry; 4] = [
         collector: [0.50,0.50], per_rev: 2., turbo: false, liters: 1.3, port_angle: 195., front: 0.53 },
     Geometry { order: &[0], banks: [0; 8], runner: [0.55; 8], collector: [0.54,0.54],
         per_rev: 1., turbo: false, liters: 0.25, port_angle: 90., front: 0.67 },
+    // Naturally aspirated inline four for the EK fixture; dimensions are placeholders.
+    Geometry { order: &[0, 2, 3, 1], banks: [0; 8], runner: [0.44,0.42,0.47,0.45,0.5,0.5,0.5,0.5],
+        collector: [0.34,0.34], per_rev: 2., turbo: false, liters: 1.6, port_angle: 0., front: 0.65 },
 ];
+
+/// Game-scale downstream acoustic parameters, not a manufacturer's geometry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Exhaust {
+    pub length_m: f32,
+    pub reflection: f32,
+    pub attenuation_hz: f32,
+    pub transmission: f32,
+}
 
 #[derive(Clone, Copy)]
 struct Geometry {
@@ -41,6 +53,7 @@ fn wave_speed(load: f32) -> f32 { (1.34 * 287.0 * (380.0 + 420.0 * load)).sqrt()
 pub struct Audio {
     sr: f32,
     geom: Geometry,
+    exhaust: Option<Exhaust>,
     rpm: f32,
     load: f32,
     slip: f32,
@@ -75,7 +88,7 @@ impl Audio {
         let geom = GEOMETRIES.get(kind as usize).copied().unwrap_or(GEOMETRIES[0]);
         let sr = sample_rate.clamp(8_000, MAX_RATE) as f32;
         Self {
-            sr, geom, rpm: 0., load: 0., slip: 0., on: false, rev_phase: -(geom.port_angle as f64 * geom.per_rev as f64 / 360.), slot: 0,
+            sr, geom, exhaust: None, rpm: 0., load: 0., slip: 0., on: false, rev_phase: -(geom.port_angle as f64 * geom.per_rev as f64 / 360.), slot: 0,
             ring: [vec![0.; RING], vec![0.; RING]], head: 0, pressure: [0.; 2], low: [0.; 2],
             dc: 0., smooth: 1. - (-1. / (sr * 0.028)).exp(),
             boost: 0., boost_phase: 0., air_lp: 0., starter: 0., starter_phase: 0.,
@@ -119,6 +132,20 @@ impl Audio {
         true
     }
 
+    /// Install an exhaust before rendering. These parts change the acoustic
+    /// path only; combustion cadence and vehicle physics remain independent.
+    pub fn set_exhaust(&mut self, part: Exhaust) -> bool {
+        if !(0.2..=2.5).contains(&part.length_m)
+            || !(-0.65..=0.65).contains(&part.reflection)
+            || !(200.0..=6500.0).contains(&part.attenuation_hz)
+            || !(0.0..=1.0).contains(&part.transmission)
+        {
+            return false;
+        }
+        self.exhaust = Some(part);
+        true
+    }
+
     fn inject(&mut self, bank: usize, delay: f32, value: f32) {
         let n = delay as usize;
         let frac = delay - n as f32;
@@ -142,8 +169,19 @@ impl Audio {
         let size = (self.geom.liters / self.geom.order.len() as f32).sqrt();
         let p = (0.19 + 0.70 * self.load) * size / (1. + 0.30 * length);
         let front = self.geom.front + 0.08 * self.load;
-        self.inject(bank, delay, p * front);
-        self.inject(bank, delay + rise * self.sr, p * (1. - front));
+        if let Some(part) = self.exhaust {
+            let transit = part.length_m / air * self.sr;
+            let direct = delay + transit;
+            let reflected = direct + 2. * transit;
+            let p = p * part.transmission;
+            for (t, gain) in [(direct, 1.), (reflected, part.reflection)] {
+                self.inject(bank, t, p * gain * front);
+                self.inject(bank, t + rise * self.sr, p * gain * (1. - front));
+            }
+        } else {
+            self.inject(bank, delay, p * front);
+            self.inject(bank, delay + rise * self.sr, p * (1. - front));
+        }
     }
 
     pub fn sample(&mut self) -> f32 {
@@ -161,11 +199,15 @@ impl Audio {
         for bank in 0..2 {
             let incoming = self.ring[bank][self.head];
             self.ring[bank][self.head] = 0.;
-            let damping = if self.geom.turbo { 1200. } else { 1800. };
+            let damping = self.exhaust.map_or(
+                if self.geom.turbo { 1200. } else { 1800. },
+                |p| p.attenuation_hz,
+            );
             self.pressure[bank] += incoming - self.pressure[bank] * (TAU * 105. * dt);
             self.low[bank] += (self.pressure[bank] - self.low[bank]) * (TAU * damping * dt).min(0.85);
             let w = if bank == 0 { 1. } else { 0.82 };
-            motor += w * (0.7 * self.low[bank] + 0.3 * self.pressure[bank]);
+            motor += w * if self.exhaust.is_some() { self.low[bank] }
+                else { 0.7 * self.low[bank] + 0.3 * self.pressure[bank] };
         }
         self.head = (self.head + 1) & (RING - 1);
         self.dc += (motor - self.dc) * (TAU * 19. * dt);

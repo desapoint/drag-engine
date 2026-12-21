@@ -1,5 +1,6 @@
 //! Drag racing rules and audio DSP independent of operating system and UI.
 pub mod audio;
+pub mod civic;
 pub mod progression;
 pub mod race;
 mod bridge;

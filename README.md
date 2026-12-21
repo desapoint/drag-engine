@@ -39,3 +39,21 @@ The native build provides the Rust library and command-line checks/WAVs. The por
 - `src/audio.rs`: platform-independent procedural audio and tests.
 - `src/bridge.rs`: small number-based Wasm adapter; `web/` is only UI, I/O and rendering.
 - `tests/web-smoke.mjs`: tests the compiled Wasm ABI, including save recovery and actual PCM output.
+
+## Local Civic EK quarter-mile and exhaust A/B
+
+```sh
+cargo run --locked --release -- civic-ab ./civic-ab-output
+```
+
+This runs a repeatable, 120 Hz quarter-mile pass with a scripted reference driver and
+an EK-inspired naturally aspirated I4 fixture. The mass/drive approximation, engine
+dimensions, and exhaust dimensions are prototype values, not measurements of a
+particular real trim. The same RPM, load, gear, and event trace drives both 48 kHz
+renders. A is a more damped factory-style exhaust; B is a less damped setup.
+Only the exhaust's length, reflection, filtering, and transmission change. It is an
+isolated engine/exhaust comparison, not a full race mix or a power-gain claim.
+
+The output contains two separate WAV files, an A-then-B WAV (one-second separator),
+and the common telemetry CSV. This native test does not add a Civic to the browser
+career or implement a championship, vehicle art, rank thresholds, or final balance.

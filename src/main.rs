@@ -56,12 +56,18 @@ fn main(){
     match args.get(1).map(String::as_str) {
         Some("bench")=>bench(args.get(2).and_then(|s|s.parse::<u32>().ok()).unwrap_or(48).clamp(1,1000)),
         Some("wav") if args.len()==4=>wav(&args[3],args[2].parse().expect("engine 0 or 1")).expect("WAV export"),
+        Some("civic-ab") if args.len()==3 => {
+            let r = drag_engine::civic::export(std::path::Path::new(&args[2])).expect("Civic A/B export");
+            println!("Civic EK fixture: {:.3} s green to finish, {:.3} s after launch, reaction {:.3} s, trap {:.1} km/h, {} clean shifts",
+                r.et, r.et-r.reaction, r.reaction, r.trap * 3.6, r.clean_shifts);
+            println!("Both exhausts rendered on the same telemetry; A then B, separated by 1 s.");
+        }
         Some("check")=> {
             let c=Campaign::new(123,0);let r=timed_pass(123,&c,false);
             assert!(r.won);assert_eq!(timed_pass(123,&c,false),r);
             assert_eq!(timed_pass(123,&c,true).foul,1);
             println!("Deterministic opener: {:.3} s, {} clean shifts",r.et,r.clean_shifts);
         }
-        _=>println!("Drag Engine · native tools\n  drag-engine check\n  drag-engine bench [trials]\n  drag-engine wav <0:I4|1:V8> <output.wav>\nSee README for the browser cockpit."),
+        _=>println!("Drag Engine · native tools\n  drag-engine check\n  drag-engine bench [trials]\n  drag-engine civic-ab <output-directory>\n  drag-engine wav <0:I4|1:V8> <output.wav>\nSee README for the browser cockpit."),
     }
 }
