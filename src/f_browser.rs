@@ -41,7 +41,7 @@ struct Session {
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
     tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32,
-    revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32,
+    revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool,
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
     State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5 } }
@@ -73,7 +73,7 @@ impl Session {
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
-            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,
+            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,
         };
         s.rate(); s
     }
@@ -202,6 +202,18 @@ impl Session {
         self.standings=self.run.standings().unwrap_or_default();
         if state(self.run.state()) != 2 { self.garage.set_in_event(false); }
     }
+    fn recovery_job(&self)->bool {
+        if self.garage.can_start_pass() || (self.second && self.parked_health.iter().all(|&v|v>0)) {return false;}
+        let missing_cost:u32=PARTS.into_iter().filter(|&p|
+            self.garage.condition(p)==0 && self.garage.stock(p)==0 &&
+            !self.garage.orders().iter().any(|o|o.component==p))
+            .map(|p|self.garage.quote_order(p,false).0).sum();
+        self.garage.credits()<missing_cost
+    }
+    fn limited_job_available(&self)->bool {
+        self.active.is_none()&&self.draft.visible().is_none()&&self.run.state()==State::Free
+            &&(self.job_available||self.recovery_job())
+    }
     fn action(&mut self, op:u32,arg:u32)->bool {
         if self.active.is_some() { return false; }
         if matches!(op,8..=10) {
@@ -224,6 +236,14 @@ impl Session {
         let free=self.run.state()==State::Free;
         let ready=self.garage.can_start_pass();
         match op {
+            19 if self.kits>0 && (free||state(self.run.state())==2) && arg==0=>{
+                if !self.garage.emergency_restore(){return false;}
+                self.kits-=1;self.rate();true
+            },
+            20 if arg==0 && self.limited_job_available()=>{
+                if self.garage.shop_job().is_err(){return false;}
+                self.job_available=false;true
+            },
             18 if self.kits>0 && (free||state(self.run.state())==2) && arg<=4=>{
                 if !self.garage.emergency_repair(PARTS[arg as usize]){return false;}
                 self.kits-=1;self.rate();true
@@ -260,7 +280,11 @@ impl Session {
                 true
             },
             4 if free && arg<2 => {self.exhaust=arg;true},
-            5 if free => self.garage.shop_job().is_ok(),
+            // Kept for event-log replay; new actions are recorded as opcode 20.
+            5 if free => {
+                if self.garage.shop_job().is_err(){return false;}
+                self.job_available=false;true
+            },
             6 if free && (arg & !0x107)==0 => PARTS.get((arg&7) as usize).is_some_and(|&c|self.garage.place_order(c,arg&0x100!=0).is_ok()),
             7 if free => {
                 if !PARTS.get(arg as usize).is_some_and(|&c|self.garage.install(c).is_ok()) {return false;}
@@ -312,6 +336,7 @@ impl Session {
         let Some(slip)=self.race.step_controlled(input,throttle).result else {return;};
         let pass=PassTime::from_slip(slip).unwrap_or(PassTime::NoTime);
         self.active=None;
+        self.job_available=true;
         if self.reward_model==2{self.garage.record_pass_with(extra_wear(self.installed()));}
         else{self.garage.record_pass();}
         self.rate();
@@ -409,7 +434,7 @@ impl Session {
             65=>self.run.stage(j/4).get(j%4).map_or(0,|n|prize(n.reward_kind)),
             66=>self.run.linked(j/16,(j%16)/4,j%4).into(),
             67=>self.route_model,
-            68=>self.reward_model,69=>self.kits.into(),
+            68=>self.reward_model,69=>self.kits.into(),70=>self.limited_job_available().into(),
             _=>0,
         }
     }
@@ -470,4 +495,69 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 #[no_mangle] pub extern "C" fn de_f_vehicle_stat(card:u32,key:u32)->f32 {
     if card>u16::MAX as u32{return -1.;}
     HOST.with(|h|h.borrow().vehicle_stat(card as u16,key))
+}
+
+
+#[no_mangle] pub extern "C" fn de_f_dyno(key:u32,rpm:f32)->f32 {
+    if !rpm.is_finite() {return -1.;}
+    HOST.with(|h|{
+        let h=h.borrow();let car=h.build();
+        if key==0 {return car.redline;}
+        let Some(current)=h.garage.current_setup(car) else {return -1.;};
+        let (torque,reduction)=crate::race::dyno_third(current,rpm);
+        match key{1=>reduction,2=>torque,_=>-1.}
+    })
+}
+
+#[cfg(test)]
+mod garage_release_tests {
+    use super::*;
+
+    #[test]
+    fn full_kit_restores_all_without_spending_time_even_in_pits(){
+        let mut game=Session::new(2);
+        game.garage.record_pass();
+        let before=(game.garage.time(),game.garage.credits());
+        game.kits=2;
+        assert!(game.action(18,0)); // Old replay keeps single-part meaning.
+        assert!(game.garage.condition(Component::Tires)<100);
+        assert_eq!(game.kits,1);
+        assert!(game.action(2,1));
+        game.pit_ticks=1;
+        assert!(game.action(19,0));
+        assert!(PARTS.into_iter().all(|part|game.garage.condition(part)==100));
+        assert_eq!((game.garage.time(),game.garage.credits()),before);
+        assert_eq!((game.kits,game.pit_ticks),(0,1));
+    }
+
+    #[test]
+    fn contract_cannot_be_repeated_by_waiting_and_recovery_is_bounded(){
+        let mut game=Session::new(2);
+        assert!(game.action(20,0));assert!(!game.action(20,0));
+        for _ in 0..3 {assert!(game.action(11,0));}
+        assert!(!game.action(20,0));
+        for _ in 0..9 {game.garage.record_pass();}
+        assert!(!game.garage.can_start_pass());
+        for _ in 0..20 {if !game.action(20,0){break;}}
+        assert_eq!(game.garage.credits(),36); // Can now afford the failing clutch.
+        assert!(!game.action(20,0));
+        assert!(game.action(6,2));assert!(!game.action(20,0));
+        assert!(game.action(11,0));assert!(game.action(11,0));
+        assert!(game.action(7,2));assert!(game.garage.can_start_pass());
+    }
+
+    #[test]
+    fn dyno_reads_current_worn_build_and_actual_racing_torque_band(){
+        let mut game=Session::new(2);
+        let baseline=game.garage.current_setup(game.build()).unwrap();
+        let (peak,ratio)=crate::race::dyno_third(baseline,4500.);
+        let (limiter,_)=crate::race::dyno_third(baseline,6800.);
+        assert!(peak>limiter&&ratio>3.);
+        game.garage.record_pass();
+        let worn=game.garage.current_setup(game.build()).unwrap();
+        assert!(crate::race::dyno_third(worn,4500.).0<peak);
+        game.perks[0][0]=9;
+        let tuned=game.garage.current_setup(game.build()).unwrap();
+        assert!(crate::race::dyno_third(tuned,4500.).0>peak);
+    }
 }

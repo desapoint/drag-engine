@@ -1,0 +1,57 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url'),{resolve}=require('node:path');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+ try{
+  const page=await browser.newPage({viewport:{width:1920,height:1080},offline:true});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+   const Original=window.AudioWorkletNode, messages=[];
+   window.dynoTestMessages=messages;
+   window.AudioWorkletNode=class extends Original{
+    constructor(...args){super(...args);const post=this.port.postMessage.bind(this.port);this.port.postMessage=(msg,...opts)=>{if(msg?.frame||msg?.silence)messages.push(msg);return post(msg,...opts);};}
+   };
+  });
+  await page.goto(process.env.DRAG_TEST_URL||pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
+  const q=s=>page.locator(s),nav=name=>q('#primary-nav [data-view='+name+']').click();
+  const tab=name=>q('[data-garage-tab='+name+']').click();
+  const saved=()=>page.evaluate(()=>window.dragSaves.list()[0]);
+  await q('#open-create:enabled').click();
+  await q('#save-name').fill('Garage validation');await q('#create-start').click();
+  await q('#map-back').click();await nav('garage');
+  assert.equal(await q('#primary-nav').evaluate(el=>el.closest('header')?.id),'session-masthead');
+  assert.equal(await q('[data-garage-tab]').count(),5);
+  await q('#job').click();assert(await q('#job').isDisabled());
+  await q('#wait').click();assert(await q('#job').isDisabled(),'passing a day does not refresh the contract');
+  await tab('vehicles');assert(await q('#cars [aria-pressed=true]').isVisible());
+  await tab('paint');
+  await page.waitForFunction(()=>document.querySelector('#garage-paint-art').naturalWidth>0);
+  const original=await q('#garage-paint-art').getAttribute('src');
+  await q('[data-paint-panel="0"][data-paint-color="3"]').click();
+  assert.notEqual(await q('#garage-paint-art').getAttribute('src'),original);
+  assert.equal((await saved()).paint[0][0],3);
+  await tab('maintenance');assert.equal(await q('#parts tbody tr').count(),5);
+  await tab('dyno');
+  await page.waitForFunction(()=>window.dynoTestMessages.some(e=>e.frame?.[3]===1&&e.frame[0]>600&&e.frame[0]<1100));
+  const parked=await q('#dyno-car-art').evaluate(c=>c.toDataURL());
+  const preDyno=await saved();
+  await q('#dyno-pull').click();
+  await page.waitForFunction(()=>window.dynoTestMessages.some(e=>e.frame?.[0]>4500&&e.frame[5]>0));
+  assert.notEqual(await q('#dyno-car-art').evaluate(c=>c.toDataURL()),parked);
+  const dims=await page.evaluate(()=>[innerWidth,innerHeight,document.documentElement.scrollWidth,document.documentElement.scrollHeight]);
+  assert.deepEqual(dims,[1920,1080,1920,1080]);
+  if(process.env.DRAG_DYNO_PNG)await page.screenshot({path:process.env.DRAG_DYNO_PNG});
+  await q('#dyno-stop').click();
+  assert.match(await q('#dyno-state').textContent(),/ralenti/i);
+  await page.waitForFunction(()=>window.dynoTestMessages.slice(-20).some(e=>e.frame?.[0]>1100&&e.frame?.[5]>0));
+  await q('#dyno-pull:enabled').waitFor({timeout:25000});
+  assert.equal((await saved()).events.length,preDyno.events.length,'testing does not mutate the campaign');
+  assert.match(await q('#dyno-hp-out').textContent(),/hp/i);
+  await tab('overview');
+  await page.waitForFunction(()=>window.dynoTestMessages.at(-1)?.silence===true);
+  await page.reload();await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Garage validation/}).click();
+  await q('#map-back').click();await nav('garage');await tab('paint');
+  assert.equal(await q('[data-paint-panel="0"][data-paint-color="3"]').getAttribute('aria-pressed'),'true');
+  assert.deepEqual(errors,[]);
+  console.log('Garage 1080p: five tabs, save paint, capped contract, real engine frames and dyno coastdown verified.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1)});

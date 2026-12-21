@@ -52,9 +52,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   assert.equal(await q('#garage-stats tbody th[scope=row]').count(),15);
   await snap(process.env.DRAG_GARAGE_PNG);
   const before=await q('#budget').textContent();
-  await q('#garage-repair-kit select').selectOption('3');await q('#garage-repair-kit button').click();
+  await q('#garage-repair-kit button').click();
   assert.equal(await q('#budget').textContent(),before);
-  assert.match(await q('#parts tbody tr').nth(3).innerText(),/100 %/);
+  await q('[data-garage-tab=maintenance]').click();
+  assert.equal(await q('#parts tbody tr td:nth-child(2)').filter({hasText:'100 %'}).count(),5);
   assert(await q('#garage-repair-kit').isHidden());
   await page.reload();await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Deuxième souffle/}).click();
   assert(await q('#route-tree').isVisible(),'new reward choices and repair replay successfully');

@@ -97,8 +97,8 @@ In the F/E game, the live throttle can free-rev the engine in neutral. W and
 Up Arrow use full pedal; number keys or analog RT give partial throttle.
 The optional garage two-step holds a chosen RPM in neutral under sufficient
 throttle, then disengages as soon as first gear is selected. It never launches
-for the driver. The car accelerates before it crosses the beam; that crossing,
-not the gear command, starts the pass or trips a red light. Saved input logs
+for the driver. Actual powered movement before green trips a red light; stationary gear selection
+and neutral revving do not. The timing beam starts the measured pass after green. Saved input logs
 without a launch-model marker replay the original dynamics.
 
 After a pass, the paper timing slip shows beam-to-beam splits, measured player
@@ -135,12 +135,32 @@ launch; it doesn't display forecast race times or pretend the normalized
 couple/traction model is calibrated to OEM units. Brake values compare the
 available cold and standardized hot effort, not guaranteed stop distances.
 
-A seeded kit offer can be banked (up to two per run). It restores a selected
-component while off track or between championship heats, with no credit, pit
-window or calendar cost. Completed results are not rewound.
+A seeded kit offer can be banked (up to two per run). It restores all five condition categories to 100% off track or between championship
+heats, with no credit, pit-window or calendar cost. Completed results are not
+rewound. Older saved single-component uses keep their original effect when replayed.
 
 Existing saves replay their original reward model. A new run adopts the current
 reward model. The launch rule is recorded separately: a newly staged pass
 flags actual powered motion before green while permitting stationary revving
 and stationary gear selection. Previously logged passes replay under the
 original start rule.
+
+
+### Garage and dyno
+
+Overview shows the active car, workshop contract and condition. Vehicles switches
+between owned configurations, Paint changes three independently saved panels, and
+Maintenance holds installation, orders, and launch tuning. One workshop contract
+is available before or between completed passes. A stranded player can take recovery
+work only while short of the cost of missing replacement parts; waiting alone does
+not refresh the contract.
+
+Dyno uses the selected car and its current wear, tuning, gearing and exhaust.
+Its third-gear wheel torque is derived from the race model and scaled using the
+fixture mass and tire radius; the readings are game estimates, not OEM specs.
+The rollers, driven axle and chassis respond in a fixed-step bench simulation.
+The same engine/exhaust audio as the race plays from idle through the pull and
+coast-down. Testing does not spend money, advance days, or wear parts.
+
+Run `node tests/f-dyno-model.cjs` after building WASM for a deterministic bench
+check, and `node tests/f-garage-dyno-browser.cjs` for the actual offline game flow.

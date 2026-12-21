@@ -22,6 +22,7 @@ function setText(id, value) { const el=$(id), v=String(value); if(el.textContent
 let x, wasm, audio, context, masterGain, soundBusy = false, command = 0;
 const throttleKeys = new Set();
 let keyPedal=0, padPedal=0, padNeedsNeutral=true, padButtons=[false,false,false];
+let garageTab='overview';
 let screenName='title', slot=null, priorScreen='map', passLog=[], passShown=false, raceOrigin='map';
 const titleScreens=new Set(['title','create','slots']);
 const difficultyNames=['Accessible','Standard','Expert'];
@@ -60,7 +61,7 @@ function listSlots() {
 }
 function openSave(item) {
   passShown=Boolean(status(1)||status(23)||status(0)===5);raceOrigin=status(0)===2?'champ':'map';
-  slot=item;resetResult();passLog=[];seen='';queue=0;releaseAll();
+  slot=item;garageTab='overview';window.dragCivicPaint?.(slot.paint);selectGarageTab('overview');resetResult();passLog=[];seen='';queue=0;releaseAll();
   // Old laps use the old dynamics. A pending, not-yet-started pass can switch.
   if(slot.events.findLast(e=>e[0]==='m')?.[1]!==3)slot.events.push(['m',3]);
   x.de_f_launch_model(3);
@@ -83,6 +84,7 @@ function goView(view) {
   if (!document.querySelector('[data-screen="'+view+'"]')) return;
   const previous=screenName,wasMenu=titleScreens.has(previous);
   if(previous==='map'&&view!=='map')cancelRouteDrive();
+  if(previous==='garage'&&view!=='garage')window.dragDyno?.leave();
   if(titleScreens.has(view) && !wasMenu){
     priorScreen=screenName;releaseAll();queue=0;
     if(audio) audio.port.postMessage({silence:true});
@@ -100,6 +102,7 @@ function goView(view) {
     if (b.dataset.view === view) b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');
   }
+  if(view==='garage'){selectGarageTab(garageTab);refreshGaragePaint();}
   window.scrollTo(0,0);
   if(view==='create'||view==='slots') $(view+'-title').focus({preventScroll:true});
   if(view==='title'&&(previous==='create'||previous==='slots')) $(previous==='create'?'open-create':'open-slots').focus({preventScroll:true});
@@ -512,7 +515,7 @@ function continueResult(){
 }
 function screen() {
   const state = status(0), active = status(1), count = status(2);
-  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),status(68),status(69),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
+  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),status(68),status(69),status(70),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
     ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),
     ...Array.from({length:14},(_,i)=>status(35+i)), ...Array.from({length:4},(_,i)=>status(38,i)),
     ...Array.from({length:4},(_,i)=>[status(10,i),status(12,i),status(13,i),status(14,i)].join(':'))].join('|');
@@ -572,21 +575,79 @@ function screen() {
 }
 function repairKit(id,usable){
   const panel=$(id);
+  if(!panel)return;
   const kits=status(69);
   panel.hidden=!kits;
   panel.replaceChildren();
   if(!kits)return;
+  const summary=document.createElement('div');
   const title=document.createElement('b');title.textContent='Kits secours · '+kits;
-  const select=document.createElement('select');select.setAttribute('aria-label','Pièce à réparer');
-  parts.forEach((name,i)=>{
-    const hp=status(20,i);
-    if(hp>=100)return;
-    const opt=document.createElement('option');opt.value=String(i);opt.textContent=name+' · '+hp+' %';select.append(opt);
+  const detail=document.createElement('small');detail.textContent='Tout à 100 % · 0 crédit · 0 temps';
+  summary.append(title,detail);
+  const use=document.createElement('button');use.type='button';use.textContent='Restaurer';
+  use.disabled=!usable||parts.every((_,i)=>status(20,i)===100);
+  use.onclick=()=>choice(19,0);
+  panel.append(summary,use);
+}
+const defaultPaint=()=>[[0,0,0],[2,0,1]];
+const garageButtons=()=>[...document.querySelectorAll('[data-garage-tab]')];
+function selectGarageTab(name,event){
+  const buttons=garageButtons();
+  if(!buttons.some(b=>b.dataset.garageTab===name))return;
+  garageTab=name;
+  for(const b of buttons){
+    const selected=b.dataset.garageTab===name;
+    b.setAttribute('aria-selected',selected?'true':'false');
+    b.tabIndex=selected?0:-1;
+    const pane=$(b.getAttribute('aria-controls'));
+    if(pane)pane.hidden=!selected;
+  }
+  if(garageTab==='dyno'&&screenName==='garage'&&!document.hidden)window.dragDyno?.enter(event);
+  else window.dragDyno?.leave();
+  refreshGaragePaint();
+}
+let garageArtKey='';
+function refreshGaragePaint(){
+  if(!slot||!x||screenName!=='garage')return;
+  const paint=(slot.paint??defaultPaint())[status(41)];
+  for(const b of document.querySelectorAll('[data-paint-panel][data-paint-color]')){
+    b.setAttribute('aria-pressed',String(paint[Number(b.dataset.paintPanel)]===Number(b.dataset.paintColor)));
+    b.disabled=status(0)!==0||Boolean(status(1)||status(23));
+  }
+  const key=[slot.id,status(41),...paint].join(':');
+  if(key===garageArtKey)return;
+  const sprite=window.dragCivicRouteCar?.(status(41));
+  if(!sprite)return;
+  const images=['garage-vehicle-art','garage-paint-art'].map($).filter(Boolean);
+  if(images.length){const src=sprite.toDataURL();for(const img of images)img.src=src;}
+  garageArtKey=key;
+}
+function bindGarage(){
+  const buttons=garageButtons();
+  for(const [i,b] of buttons.entries()){
+    b.onclick=e=>selectGarageTab(b.dataset.garageTab,e);
+    b.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+      e.preventDefault();
+      const j=e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowLeft'?-1:1)+buttons.length)%buttons.length;
+      selectGarageTab(buttons[j].dataset.garageTab,e);buttons[j].focus();
+    };
+  }
+  for(const b of document.querySelectorAll('[data-paint-panel][data-paint-color]')){
+    b.onclick=()=>{
+      const select=$('car-color-'+b.dataset.paintPanel);
+      select.value=b.dataset.paintColor;select.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+  }
+  for(let i=0;i<3;i++)$('car-color-'+i).addEventListener('change',()=>{
+    if(!slot||!x)return;
+    if(!Array.isArray(slot.paint))slot.paint=defaultPaint();
+    slot.paint[status(41)][i]=Number($('car-color-'+i).value);
+    // Use the same layered sprite and save metadata in every garage preview.
+    window.dragCivicPaint?.(slot.paint);
+    saveCheckpoint();refreshGaragePaint();
   });
-  const use=document.createElement('button');use.type='button';use.textContent='Réparer';
-  select.disabled=use.disabled=!usable||!select.options.length;
-  use.onclick=()=>choice(18,Number(select.value));
-  panel.append(title,select,use);
+  selectGarageTab('overview');
 }
 function garage(free) {
   const make = (parent, label, op, arg, disabled = false) => {
@@ -599,10 +660,38 @@ function garage(free) {
   const label = status(41) ? 'Civic EK bricolée' : 'Civic EK d’origine';
   $('rating').textContent=label+' · Rang '+rewardRank(status(35));
   fullCarStats($('garage-stats'));
-  repairKit('garage-repair-kit',free||status(0)===2&&!status(1));
+  for(const id of ['garage-repair-kit','garage-maint-repair-kit'])
+    repairKit(id,free||status(0)===2&&!status(1)&&!status(23));
+  if($('garage-vehicle-rating'))setText('garage-vehicle-rating',label+' · Rang '+rewardRank(status(35)));
+  const health=$('garage-overview-health');
+  if(health){
+    health.replaceChildren();
+    for(const i of [0,2,3]){
+      const row=document.createElement('div');row.className='garage-health-row';
+      const name=document.createElement('span');name.textContent=parts[i];
+      const meter=document.createElement('meter');meter.min=0;meter.max=100;meter.value=status(20,i);meter.setAttribute('aria-label',parts[i]);
+      const value=document.createElement('span');value.textContent=status(20,i)+' %';
+      row.append(name,meter,value);health.append(row);
+    }
+  }
+  const summary=$('garage-quick-stats')?.tBodies[0];
+  if(summary){
+    summary.replaceChildren();
+    for(const [name,value] of [['Rang',rewardRank(status(35))],['Couple',number(stat(0,1),0)+' % réf.'],['Régime max.',number(status(58))+' tr/min'],['Patinage',stat(0,3)<0?'—':number(stat(0,3))+' %'],['Freins froids',number(stat(0,5),2)+' m/s²']]){
+      const tr=summary.insertRow(),th=document.createElement('th');th.scope='row';th.textContent=name;tr.append(th);tr.insertCell().textContent=value;
+    }
+  }
   const select = $('cars'); select.replaceChildren();
-  make(select,'Choisir la Civic d’origine',14,0,!free || !status(41));
-  if (status(40)) make(select,'Choisir la Civic bricolée',14,1,!free || Boolean(status(41)));
+  for(const [i,name] of ['D’origine','Bricolée'].entries()){
+    if(i===1&&!status(40))continue;
+    const selected=i===status(41),btn=document.createElement('button');
+    btn.type='button';btn.className='garage-car-option';btn.setAttribute('aria-pressed',String(selected));
+    btn.disabled=!free||selected;btn.onclick=()=>choice(14,i);
+    const title=document.createElement('strong');title.textContent='Civic EK · '+name;
+    const mark=document.createElement('small');mark.textContent=selected?'Voiture active':'Choisir cette voiture';
+    btn.append(title,mark);select.append(btn);
+  }
+  refreshGaragePaint();
   const shelf = $('shelf'); shelf.replaceChildren();
   for(let i=0;i<4;i++){
     const id=status(38,i), price=status(39,i);
@@ -612,8 +701,10 @@ function garage(free) {
   if (!shelf.childElementCount) shelf.textContent='Aucune annonce.';
   $('refresh').textContent='Changer une annonce ('+status(42)+' cr)';
   $('refresh').disabled=!free || credits<status(42);
-  $('job').textContent = 'Contrat (+' + status(32) + ' crédits, ' + status(31) + '/' + day + ' jour)';
-  $('job').disabled = $('wait').disabled = !free;
+  ($('job-label')||$('job')).textContent = 'Contrat · +' + status(32) + ' cr · ' + status(31) + '/' + day + ' j';
+  $('job').disabled = !free||!status(70);
+  $('wait').disabled = !free;
+  if($('job-hint'))setText('job-hint',status(70)?'Contrat disponible':'Nouveau contrat après une passe');
   const body = $('parts').tBodies[0]; body.replaceChildren();
   parts.forEach((part,i)=>{
     const tr=body.insertRow(), due=status(29,i), stock=status(21,i);
@@ -1063,7 +1154,8 @@ function tick(now) {
     }
   }
   const afterFinish=screenName==='race'&&finishView&&resultPhase!=='loss'&&!document.hidden;
-  if ((stepped||afterFinish) && audio && now-lastSoundTick>=12) {
+  if (screenName==='garage'&&!garageArtKey)refreshGaragePaint();
+  if ((stepped||afterFinish) && audio&&!window.dragDyno?.active && now-lastSoundTick>=12) {
     audio.port.postMessage({frame:afterFinish?[finishView.rpm,.10,0,1,0,finishView.player.v]:
       [frame(2),frame(3),tractionSlip(),frame(10),0,frame(4)]});
     lastSoundTick = now;
@@ -1177,7 +1269,7 @@ async function boot() {
         openSave(item);
       } catch {setText('create-error','Impossible d’enregistrer cette sauvegarde dans le navigateur.');}
     };
-    for (const b of document.querySelectorAll('[data-view]')) b.onclick=()=>goView(b.dataset.view);
+    for (const b of document.querySelectorAll('[data-view]')) b.onclick=e=>{goView(b.dataset.view);if(b.dataset.view==='garage'&&garageTab==='dyno')window.dragDyno?.enter(e);};
     $('stage-dialog').addEventListener('cancel',e=>{e.preventDefault();goView(raceOrigin);});
     $('loss-dialog').addEventListener('cancel',e=>e.preventDefault());
     $('race-result').addEventListener('cancel',e=>{e.preventDefault();if(blockMode&&!draftBusy)toggleBlock();});
@@ -1197,7 +1289,18 @@ async function boot() {
     $('enter-e').onclick=()=>choice(2,2);
     $('advance').onclick=()=>choice(16);
     $('heat').onclick=()=>choice(3);
-    $('job').onclick=()=>choice(5);
+    window.dragDyno.init({
+      getCar:()=>({
+        redline:x.de_f_dyno(0,0),reduction:x.de_f_dyno(1,0),wheelTorque:rpm=>x.de_f_dyno(2,rpm),
+        driveScale:stat(0,1)/100,spreadScale:stat(0,15)/100,modified:Boolean(status(41)),
+        operable:status(0)===0&&!status(1)&&!status(23)&&Boolean(status(27)),
+        engineOperable:!status(1)&&!status(23)&&status(20,0)>0,
+        paint:(slot?.paint??defaultPaint())[status(41)],
+      }),
+      startAudio,sendAudio:frame=>audio?.port.postMessage(frame?{frame}:{silence:true}),
+    });
+    bindGarage();
+    $('job').onclick=()=>choice(20);
     $('wait').onclick=()=>choice(11);
     $('refresh').onclick=()=>choice(12);
     $('two-step-enabled').onchange=e=>choice(17,e.target.checked?Number($('two-step-rpm').value):0);
@@ -1231,7 +1334,10 @@ async function boot() {
     });
     window.addEventListener('keyup',e=>throttleKeys.delete(e.code));
     window.addEventListener('blur',releaseAll);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseAll(); if(audio) audio.port.postMessage({silence:true});}});
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden){releaseAll();window.dragDyno?.leave();if(audio)audio.port.postMessage({silence:true});}
+      else if(screenName==='garage'&&garageTab==='dyno')window.dragDyno?.enter();
+    });
     $('load').textContent='Prototype prêt.';
     render(); requestAnimationFrame(tick);
   } catch(e) { $('load').textContent='La simulation n’a pas chargé. Lancez le dossier dist avec un serveur HTTP local.'; console.error(e); }

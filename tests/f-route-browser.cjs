@@ -31,8 +31,8 @@ const {chromium}=require('playwright');
       return map();
     }
     async function paintActiveCar(){
-      if(!await q('#car-color-0').isVisible())await q('.body-paint summary').click();
-      for(const [j,color] of [4,1,2].entries())await q('#car-color-'+j).selectOption(String(color));
+      await q('[data-garage-tab=paint]').click();
+      for(const [j,color] of [4,1,2].entries())await q('[data-paint-panel="'+j+'"][data-paint-color="'+color+'"]').click();
     }
     async function repaintStock(){
       await q('#map-back').click();await q('.primary [data-view=garage]').click();
@@ -169,11 +169,13 @@ const {chromium}=require('playwright');
     await page.emulateMedia({reducedMotion:'reduce'});
     await fresh(120);
     await q('#map-back').click();await q('.primary [data-view=garage]').click();
-    for(let i=0;i<6;i++)await q('#job').click();
+    // Import an earned budget from an older save; legacy job events remain replayable.
+    await page.evaluate(()=>{const old=window.dragSaves.list()[0];old.events.push(...Array.from({length:6},()=>['a',5,0]));window.dragSaves.save(old);});
+    await q('#open-menu').click();await q('#open-slots').click();await page.getByRole('button',{name:/^Route 120/}).click();await q('#map-back').click();
     await q('.primary [data-view=market]').click();
     await page.getByRole('button',{name:/Acheter Civic EK bricolée/}).click();
     await q('.primary [data-view=garage]').click();
-    await page.getByRole('button',{name:'Choisir la Civic bricolée'}).click();
+    await q('[data-garage-tab=vehicles]').click();await page.getByRole('button',{name:/Civic EK · Bricolée.*Choisir/}).click();
     await paintActiveCar();
     await q('.primary [data-view=map]').click();
     await page.emulateMedia({reducedMotion:'no-preference'});

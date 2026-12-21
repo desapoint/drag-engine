@@ -105,6 +105,12 @@ impl Garage {
         *condition=100;
         true
     }
+    /// One rescue kit restores all components without touching supplies or time.
+    pub fn emergency_restore(&mut self) -> bool {
+        if self.health.iter().all(|&v|v==100) {return false;}
+        self.health.fill(100);
+        true
+    }
     pub fn shop_job(&mut self) -> Result<(), Error> {
         self.ensure_free()?;
         self.award(self.policy.job_credits);

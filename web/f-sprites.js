@@ -55,23 +55,30 @@
     // 288px buffer. Composite at the artwork's native resolution.
     return host.appendChild(graphics());
   }
-  function draw(canvas, modified, angle, colors) {
+  function draw(canvas, modified, angle, colors, bench = null) {
     if(!canvas || !built) return;
     const ctx=canvas.getContext('2d');
     ctx.setTransform(canvas.width/m.width,0,0,canvas.height/m.height,0,0);
     ctx.clearRect(0,0,m.width,m.height);
-    ctx.drawImage(all.underlay,0,0,m.width,m.height);
+    const chassis = img => {
+      if(bench && (bench.pitch || bench.heave)){
+        ctx.save();ctx.translate(480,220+bench.heave);ctx.rotate(bench.pitch);ctx.translate(-480,-220);
+        ctx.drawImage(img,0,0,m.width,m.height);ctx.restore();
+      } else ctx.drawImage(img,0,0,m.width,m.height);
+    };
+    chassis(all.underlay);
     for(const [i,x] of m.axles.entries()){
       const y=m.axleY[i], r=m.radii[i];
       const layer=(asset,a)=>{
         ctx.save();ctx.translate(x,y);ctx.rotate(a);
         ctx.drawImage(asset,-r,-r,r*2,r*2);ctx.restore();
       };
-      layer(all.rotor,angle);
+      const wheelAngle=bench ? (i===1?angle:0) : angle;
+      layer(all.rotor,wheelAngle);
       layer(all.caliper,0);
-      layer(modified?all.modified:all.stock,angle);
+      layer(modified?all.modified:all.stock,wheelAngle);
     }
-    ctx.drawImage(shell(colors),0,0);
+    chassis(shell(colors));
   }
   function showTitleCar(){
     const host=$('title-car'), canvas=canvasAt(host);
@@ -115,6 +122,19 @@
       });
     }
   }
+  window.dragCivicPaint=(palettes)=>{
+    for(let i=0;i<paint.length;i++) for(let k=0;k<3;k++){
+      const v=palettes?.[i]?.[k];
+      paint[i][k]=Number.isInteger(v)&&v>=0&&v<colors.length?v:[[0,0,0],[2,0,1]][i][k];
+    }
+    for(let k=0;k<3;k++)if($('car-color-'+k))$('car-color-'+k).value=paint[configuration][k];
+    if(built)refreshPreview();
+  };
+  // Dyno shares the actual layers and paint mixer; only the driven front axle
+  // turns while the tie-downs let the sprung chassis move over fixed hubs.
+  window.dragCivicDyno=(canvas,{modified,frontAngle,pitch,heave})=>{
+    draw(canvas,modified,frontAngle,paint[Number(Boolean(modified))],{pitch,heave});
+  };
   // Draw a snapshot from the same layered sprite as the race car without
   // moving its wheel phase or borrowing the live track canvas.
   window.dragCivicRouteCar = mod => {
@@ -147,6 +167,7 @@
     built=true;bind();
     for(let k=0;k<3;k++) if($('car-color-'+k))$('car-color-'+k).value=paint[0][k];
     document.body.classList.add('civic-art-ready');
+    window.dispatchEvent(new Event('drag-civic-art-ready'));
     refreshPreview();
     showTitleCar();
     window.dragCivicRender(0,0,0);

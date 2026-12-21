@@ -1246,3 +1246,186 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
   .garage-work{min-width:0}
   .vehicle-sheet{border-left:1px solid #50606b;padding:.65rem 0 .65rem 1.35rem;margin:0}
 }
+
+/* Compact session chrome and one-screen garage. Panels, not the whole scene, can scroll. */
+#session-masthead{
+  width:100%;max-width:none;gap:clamp(.45rem,1.5vw,1.4rem);
+  min-height:clamp(3.5rem,8.3vh,5.65rem);padding:clamp(.42rem,1.5vh,1.1rem) clamp(.7rem,3.6vw,4.3rem);
+  border-bottom:1px solid #3b4c5b;background:#101a24;color:#e7eef3;
+}
+.session-wordmark{flex:0 0 auto}
+#session-masthead h1{
+  white-space:nowrap;font-size:clamp(1.35rem,2.5vw,2.65rem);
+  margin:.1rem 0 .02rem;line-height:1;letter-spacing:-.078em
+}
+#session-masthead :is(h1 em,.eyebrow){color:#d3e4aa}
+.session-links{display:flex;align-items:center;justify-content:flex-end;gap:clamp(.4rem,1vw,1rem);min-width:0}
+#primary-nav{display:flex;align-items:center;gap:.21rem;width:auto;padding:0;margin:0}
+#session-masthead :is(.primary button,.session-controls button){
+  display:flex;align-items:center;justify-content:center;gap:.42rem;
+  min-height:2.55rem;padding:.43rem .70rem;border:1px solid transparent;
+  border-radius:.2rem;background:none;color:#e7eef3;box-shadow:none;white-space:nowrap;
+  font-size:clamp(.7rem,1vw,.91rem);font-weight:730;letter-spacing:normal;
+}
+#session-masthead :is(.primary button,.session-controls button):hover{border-color:#657d70;background:#1a2932}
+#session-masthead button[aria-current]{background:#2b4037!important;color:#dbe9b7;border-color:#607d62!important}
+.session-icon{display:block;width:1.14rem;height:1.14rem;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+#session-masthead .session-controls{flex-wrap:nowrap;gap:.24rem;padding-left:clamp(.22rem,1vw,.8rem);border-left:1px solid #3b4c5b}
+#session-masthead .session-controls .setup-link{width:2.8rem;height:2.55rem;border-color:#4a606e}
+@media(max-width:760px){
+  #session-masthead .primary button .session-nav-label,#session-masthead #open-menu .session-nav-label{display:none}
+  #session-masthead :is(.primary button,.session-controls button){padding:.38rem .44rem;min-height:2.3rem}
+  #session-masthead .session-controls .setup-link{width:2.25rem;height:2.3rem}
+}
+@media(max-width:390px){
+  #session-masthead{gap:.42rem;padding-inline:.5rem}
+  #session-masthead .eyebrow{display:none}
+  #session-masthead h1{font-size:clamp(.92rem,4.8vw,1.32rem)}
+  #session-masthead .session-controls .setup-link{width:1.9rem}
+  #session-masthead .session-controls{padding-left:.13rem}
+  #session-masthead :is(.primary button,.session-controls button){padding-inline:.25rem}
+}
+
+body[data-ui=garage]{
+  --garage-ink:#e7eef3;--garage-sub:#a9bac5;--garage-line:#3b4c5b;--garage-lime:#d3e4aa;--garage-sky:#aee2f5;
+  display:flex;flex-direction:column;height:100svh;min-height:0;overflow:hidden;
+  background:radial-gradient(ellipse at 31% 48%,#253742,#15212d 60%,#101823);
+}
+body[data-ui=garage] > main{
+  width:100%;max-width:none;flex:1;min-height:0;margin:0;padding:0 clamp(.7rem,3.6vw,4.3rem)
+}
+.garage-a11y{
+  position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+  padding:0;border:0;white-space:nowrap
+}
+.garage-shell{
+  display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0;
+  padding:0;background:none;border:0;color:var(--garage-ink)
+}
+.garage-tabbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-width:0;border-bottom:1px solid var(--garage-line)}
+.garage-tabs{display:flex;align-items:stretch;min-width:0;overflow-x:auto;scrollbar-width:thin}
+.garage-tabs button{
+  flex:0 0 auto;white-space:nowrap;background:none;border:0;border-radius:0;border-bottom:2px solid transparent;
+  color:var(--garage-sub);font-size:clamp(.72rem,1.1vw,.93rem);font-weight:750;padding:.8rem clamp(.55rem,1vw,1rem);
+}
+.garage-tabs button:not(:disabled):hover{border-bottom-color:#6a8877}
+.garage-tabs button[aria-selected=true]{color:var(--garage-ink);border-bottom-color:var(--garage-lime)}
+.garage-tabs button:focus-visible{outline-offset:-3px}
+#budget.garage-budget{color:var(--garage-lime);font-size:.83rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.garage-workspace{min-height:0;padding-block:clamp(.75rem,3.25vh,2.35rem) clamp(.65rem,3.8vh,2.65rem)}
+.garage-pane{height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#657a88 transparent}
+.garage-bay,.garage-maintenance-layout,.garage-dyno-layout{display:grid;gap:clamp(.9rem,2.3vw,2.55rem);min-height:100%;min-width:0}
+.garage-bay,.garage-maintenance-layout{grid-template-columns:minmax(0,1.86fr) minmax(17rem,1fr)}
+.garage-dyno-layout{grid-template-columns:minmax(0,1.62fr) minmax(19rem,1fr);height:100%}
+.garage-hero{
+  position:relative;display:grid;grid-template-rows:auto minmax(10rem,1fr) auto;gap:.65rem;
+  min-width:0;min-height:0;padding-top:clamp(.2rem,2.1vh,1.55rem)
+}
+.garage-hero::before{
+  position:absolute;content:'';inset:0;pointer-events:none;
+  background:linear-gradient(142deg,transparent 45%,#bed3d208 46%,transparent 46.5%),
+    repeating-linear-gradient(0deg,#adc3cb07 0 1px,transparent 1px 55px);
+  mask-image:linear-gradient(90deg,#000 30%,transparent 93%)
+}
+.garage-hero>*{position:relative}
+.garage-shell .garage-kicker{
+  color:var(--garage-lime);font:800 clamp(.61rem,.8vw,.76rem)/1.4 ui-monospace,monospace;
+  margin:0;letter-spacing:.13em;text-transform:uppercase
+}
+.garage-headline{
+  font-size:clamp(2.6rem,5.7vw,6.05rem);font-weight:950;font-style:italic;line-height:1.04;letter-spacing:-.075em;
+  text-transform:none;margin:0;color:var(--garage-ink)
+}
+.garage-subhead{font-size:clamp(1.55rem,2.75vw,3rem);font-weight:870;letter-spacing:-.045em;line-height:1.08;margin:.38rem 0 0}
+.garage-shell .garage-subtitle,.garage-shell #rating{font-size:.95rem;color:var(--garage-sub);margin:.4rem 0 .15rem;font-weight:500}
+.garage-car-art,#civic-preview.garage-car-art{
+  min-width:0;min-height:0;display:grid;place-items:center;
+  margin:0;padding:0;background:none;border:0;border-radius:0
+}
+.garage-car-art :is(img,canvas),#civic-preview.garage-car-art canvas{
+  display:block;width:min(94%,62rem);height:auto;max-height:100%;max-width:100%;object-fit:contain;object-position:center;
+  filter:drop-shadow(0 1.1rem .9rem #03060999)
+}
+.garage-car-art img:not([src]){visibility:hidden}
+.garage-footer{
+  border-top:1px solid var(--garage-line);display:flex;align-items:center;justify-content:space-between;
+  gap:.7rem;flex-wrap:wrap;padding:clamp(.5rem,1.3vh,.94rem) 0 0
+}
+.garage-footer button{display:inline-flex;align-items:center;gap:.42rem}
+.garage-shell .garage-note{color:var(--garage-sub);font-size:.78rem;margin:0}
+.garage-note:empty{display:none}
+.garage-side{min-width:0;min-height:0;border-left:1px solid var(--garage-line);padding:.65rem 0 0 clamp(.9rem,1.7vw,1.7rem);display:flex;flex-direction:column;gap:.85rem}
+.garage-shell button.garage-primary:not(:disabled){background:var(--garage-lime);border-color:#d3e4aa;color:#17251e;font-weight:780}
+.garage-shell button:not(.garage-tabs button,.garage-swatch,.garage-primary){background:#172630;border-color:#516672;border-radius:.18rem}
+.garage-shell button:not(.garage-tabs button):not(:disabled):hover{border-color:var(--garage-lime)}
+#garage-quick-stats,#garage-stats{margin:0;font-variant-numeric:tabular-nums}
+#garage-quick-stats:not(:has(tr)){display:none}
+#garage-quick-stats :is(th,td){padding:.53rem .33rem}
+#garage-quick-stats td:last-child,#garage-stats td:last-child{text-align:right;font-weight:720}
+.garage-health:empty{display:none}
+.garage-health{display:grid;gap:.43rem;padding-top:.65rem;border-top:1px solid var(--garage-line)}
+.garage-health .meter{display:grid;grid-template-columns:7rem minmax(1rem,1fr) 2.75rem;align-items:center;gap:.55rem;font-size:.84rem}
+.garage-health i{height:.28rem;background:#2c3e4d;overflow:hidden}
+.garage-health b{display:block;height:100%;background:var(--garage-lime)}
+.garage-kit.repair-kit:not([hidden]){
+  margin:0;border:0;border-left:3px solid #a8b98e;background:#20342f;padding:.55rem .75rem;gap:.5rem
+}
+.garage-kit button{margin-left:auto}
+.garage-kit p{margin:0}
+.garage-full-stats{padding:.5rem 0 0;color:var(--garage-sub)}
+.garage-full-stats summary{cursor:pointer;width:fit-content;margin-bottom:.35rem}
+.garage-vehicle-choice{display:grid;gap:.6rem}
+.garage-vehicle-choice button{text-align:left;min-height:3rem;border-left:3px solid #637681!important}
+.garage-vehicle-choice button[aria-pressed=true]{background:#30443c!important;border-left-color:var(--garage-lime)!important}
+.garage-swatches{min-width:0;margin:0;padding:.5rem 0 .7rem;border:0;border-bottom:1px solid var(--garage-line)}
+.garage-swatches legend{font-size:.93rem;font-weight:650}
+.garage-swatch-row{display:flex;align-items:center;flex-wrap:wrap;gap:.62rem}
+.garage-swatch{
+  background:var(--paint);padding:0;width:clamp(1.75rem,3.2vw,2.5rem);height:clamp(1.75rem,3.2vw,2.5rem);
+  border:2px solid #71838e;border-radius:3px
+}
+.garage-swatch[aria-pressed=true]{outline:2px solid #e8efb7;outline-offset:2px}
+.garage-maintenance-layout #parts{margin-top:1.22rem}
+.garage-maintenance-layout #parts thead{background:#253644}
+.garage-maintenance-layout #parts :is(th,td){padding:.65rem .5rem}
+.garage-maintenance-layout .launch-tune{max-width:none;margin:0}
+.garage-dyno-stage{display:flex;flex-direction:column;gap:.9rem;min-width:0;min-height:0}
+.garage-dyno-stage .garage-headline{font-size:clamp(2.5rem,4vw,5rem)}
+.garage-dyno-stage .dyno-bench{display:block;width:100%;min-height:12rem;flex:1;border:1px solid #42505b;background:#1e2934}
+.garage-dyno-readouts{gap:clamp(.45rem,1.15vh,.86rem)}
+.garage-dyno-heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
+#dyno-state{text-align:right;color:var(--garage-sub)}
+#garage-dyno.is-pulling #dyno-state{color:var(--garage-lime)}
+.garage-dyno-gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem .9rem;font-variant-numeric:tabular-nums}
+.garage-dyno-gauges>div{border-top:1px solid #536a79;padding:.38rem .1rem}
+.garage-dyno-gauges span{font-size:clamp(.57rem,.8vw,.74rem);color:var(--garage-sub);text-transform:uppercase;letter-spacing:.09em}
+.garage-dyno-gauges strong{font-size:clamp(1.05rem,1.9vw,2.12rem);display:block;line-height:1.16}
+#dyno-hp-out{color:var(--garage-lime)}#dyno-tq-out{color:var(--garage-sky)}
+.garage-dyno-chart{min-height:11rem;flex:1;max-height:27.5rem;border:1px solid var(--garage-line);background:#101b25}
+.garage-dyno-chart svg{width:100%;height:100%;display:block}
+.garage-dyno-legend{display:flex;gap:1rem;align-items:center;font-size:.86rem}
+.garage-dyno-legend span::before{content:'';display:inline-block;width:1.2rem;height:3px;background:var(--garage-lime);margin-inline-end:.27rem;vertical-align:middle}
+.garage-dyno-legend span:nth-child(2)::before{background:var(--garage-sky)}
+.garage-dyno-gas{padding-top:.48rem;border-top:1px solid var(--garage-line);font-size:.86rem}
+#dyno-gas{display:block;width:100%;accent-color:var(--garage-lime)}
+@media(max-width:940px){
+  .garage-bay,.garage-maintenance-layout,.garage-dyno-layout{grid-template-columns:minmax(0,1fr);height:auto}
+  .garage-side{border-left:0;border-top:1px solid var(--garage-line);padding:1rem 0}
+  .garage-car-art,#civic-preview.garage-car-art{min-height:8rem;max-height:43svh}
+  .garage-dyno-stage .dyno-bench{height:auto;aspect-ratio:1100/650;min-height:0;flex:auto}
+  .garage-dyno-chart{flex:auto;aspect-ratio:2/1;min-height:0}
+}
+@media(max-width:620px){
+  .garage-tabbar{display:block}
+  #budget.garage-budget{margin:.2rem 0;font-size:.73rem}
+  .garage-tabs button{padding:.5rem .47rem}
+  .garage-maintenance-layout #parts :is(th,td){padding:.35rem .2rem;font-size:.72rem}
+  .garage-maintenance-layout #parts td button{font-size:.68rem}
+}
+.garage-health-row{display:grid;grid-template-columns:7rem minmax(1rem,1fr) 2.75rem;align-items:center;gap:.55rem;font-size:.84rem}
+.garage-health-row meter{width:100%;height:.54rem;appearance:none;background:none}
+.garage-health-row meter::-webkit-meter-bar{height:.28rem;border:0;border-radius:0;background:#2c3e4d}
+.garage-health-row meter::-webkit-meter-optimum-value{background:var(--garage-lime);border-radius:0}
+.garage-health-row meter::-moz-meter-bar{background:var(--garage-lime)}
+.garage-vehicle-choice small{color:var(--garage-sub);display:block;letter-spacing:normal;font-size:.79rem;font-weight:500}
+.garage-vehicle-choice button[aria-pressed=true]:disabled{opacity:1}

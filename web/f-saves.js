@@ -11,6 +11,7 @@
       uint(s.seed,4294967295) && uint(s.difficulty,2) && uint(s.assists,3) &&
       (s.routeModel===undefined||s.routeModel===1||s.routeModel===ROUTE_MODEL) &&
       (s.rewardModel===undefined||s.rewardModel===1||s.rewardModel===REWARD_MODEL) &&
+      (s.paint===undefined||Array.isArray(s.paint)&&s.paint.length===2&&s.paint.every(p=>Array.isArray(p)&&p.length===3&&p.every(c=>uint(c,4)))) &&
       uint(s.updated,Number.MAX_SAFE_INTEGER) && Array.isArray(s.events) && s.events.length<=40000;
   }
   function list() {
@@ -49,7 +50,7 @@
     for(const e of s.events){
       if(!Array.isArray(e))return false;
       if(e[0]==='m'&&e.length===2&&(e[1]===2||e[1]===3))continue;
-      if(e[0]==='a'&&e.length===3&&uint(e[1],18)&&uint(e[2],65535))continue;
+      if(e[0]==='a'&&e.length===3&&uint(e[1],20)&&uint(e[2],65535))continue;
       if(e[0]!=='t'||e.length!==4||!uint(e[1],12000)||e[1]<1||!uint(e[2],2)||!uint(e[3],100))return false;
       total+=e[1];if(total>1000000)return false;
     }

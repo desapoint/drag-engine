@@ -45,6 +45,23 @@ pub struct CarSpec {
     pub shift_window: f32,
 }
 
+// Shared settled drivetrain output. The dyno uses the same pull and RPM band
+// as the race, dimensionalized with the fixture mass and rolling tire radius.
+fn band_torque(ratio:f32)->f32 {
+    if ratio < 0.51 { 0.78 + ratio * 0.35 } else if ratio > 0.91 { 0.77 } else { 1. }
+}
+fn driven_pull(car:CarSpec, gear:usize)->f32 {
+    PULL[gear] * 0.78 * car.drive * (1. + car.power / (1. + car.power * 0.85))
+}
+pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){
+    const FIXTURE_MASS_KG:f32=1040.;
+    const TIRE_RADIUS_M:f32=0.285;
+    let cap=CAPS[3]*car.spread;
+    let reduction=car.redline*0.72*std::f32::consts::TAU/60.*TIRE_RADIUS_M/cap;
+    let normalized=((rpm/car.redline-0.28)/0.72).clamp(0.,1.);
+    (driven_pull(car,3)*band_torque(normalized)*FIXTURE_MASS_KG*TIRE_RADIUS_M,reduction)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action { None, Stage, Launch, Shift }
 
@@ -352,9 +369,9 @@ impl Race {
     fn advance_car(&mut self) {
         let limit = CAPS[self.gear] * self.car.spread;
         let ratio = self.speed / limit;
-        let torque = if ratio < 0.51 { 0.78 + ratio * 0.35 } else if ratio > 0.91 { 0.77 } else { 1. };
+        let torque = band_torque(ratio);
         let load = if self.cut > 0 { 0.12 } else if self.penalty > 0 { 0.71 } else { 1. };
-        let pull = PULL[self.gear] * 0.78 * self.car.drive * (1. + self.car.power / (1. + self.car.power * 0.85));
+        let pull = driven_pull(self.car,self.gear);
         let launch = if self.gear == 1 && self.speed < 10. { self.launch } else { 1. };
         let grip = if self.gear <= 2 { (self.grip + self.car.grip).clamp(0.20, 1.68) } else { 1. };
         // A game-scale normalized contact-slip signal (not a tire solver).

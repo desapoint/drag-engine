@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="./f-style.css">
 <script type="module" src="./f-sprite-kit.js"></script>
 <script type="module" src="./f-saves.js"></script>
+<script type="module" src="./f-dyno.js"></script>
 <script type="module" src="./f-app.js"></script>
 </head>
 <body data-ui="title" data-cockpit="civic">
@@ -13,15 +14,24 @@
   <symbol id="ui-arrow-back" viewBox="0 0 24 24">
     <path d="M2 12 11 3l3.2 3.2-3.55 3.55H22v4.5H10.65l3.55 3.55L11 21Z"/>
   </symbol>
+  <symbol id="ui-map" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zm6-2v14m6-12v14"/></symbol>
+  <symbol id="ui-cup" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8"/></symbol>
+  <symbol id="ui-garage" viewBox="0 0 24 24"><path d="M3 20V9l9-6 9 6v11m-15 0v-8h12v8m-11-3h10"/></symbol>
+  <symbol id="ui-shop" viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5m-17 0v11h16V9M3 9c0 4 4 4 4 0 0 4 5 4 5 0 0 4 4 4 4 0 0 4 4 4 4 0M9 20v-5h6v5"/></symbol>
+  <symbol id="ui-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="ui-gear" viewBox="0 0 24 24"><path d="M10 2h4l1 3 3 1 3-1 2 4-2 2v3l2 2-2 4-3-1-3 1-1 3h-4l-1-3-3-1-3 1-2-4 2-2v-3l-2-2 2-4 3 1 3-1zm2 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></symbol>
+  <symbol id="ui-clock" viewBox="0 0 24 24"><path d="M12 8v5l3 2m6-3a9 9 0 1 0-18 0 9 9 0 0 0 18 0z"/></symbol>
+  <symbol id="ui-wrench" viewBox="0 0 24 24"><path d="m14 5-4 4 5 5 4-4a5 5 0 0 1-6 6l-6 5-4-4 5-6a5 5 0 0 1 6-6z"/></symbol>
 </svg>
-<header class="masthead" id="session-masthead" hidden><div><span class="eyebrow">QUART DE MILLE / HORS LIGNE</span><h1>Drag Engine</h1></div>
-<div class="actions"><button type="button" data-view="title" id="open-menu" aria-label="Menu principal">Menu</button><button type="button" class="setup-link" data-view="setup" aria-label="Réglages">⚙</button></div></header>
-<nav id="primary-nav" hidden class="primary" aria-label="Navigation du jeu">
-<button type="button" data-view="map"><span aria-hidden="true">⌁</span>Carte</button>
-<button type="button" data-view="champ"><span aria-hidden="true">◇</span>Championnat</button>
-<button type="button" data-view="garage"><span aria-hidden="true">▤</span>Garage</button>
-<button type="button" data-view="market"><span aria-hidden="true">▦</span>Marché</button>
-</nav>
+<header class="masthead" id="session-masthead" hidden>
+<div class="session-wordmark"><span class="eyebrow">QUART DE MILLE / HORS LIGNE</span><h1>Drag <em>Engine</em></h1></div>
+<div class="session-links"><nav id="primary-nav" hidden class="primary" aria-label="Navigation du jeu">
+<button type="button" data-view="map" aria-label="Carte" ><svg class="session-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-map"/></svg><span class="session-nav-label">Carte</span></button>
+<button type="button" data-view="champ" aria-label="Championnat" ><svg class="session-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-cup"/></svg><span class="session-nav-label">Championnat</span></button>
+<button type="button" data-view="garage" aria-label="Garage" ><svg class="session-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-garage"/></svg><span class="session-nav-label">Garage</span></button>
+<button type="button" data-view="market" aria-label="Marché" ><svg class="session-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-shop"/></svg><span class="session-nav-label">Marché</span></button>
+</nav><div class="actions session-controls"><button type="button" data-view="title" aria-label="Menu" id="open-menu"><svg class="session-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-menu"/></svg><span class="session-nav-label">Menu</span></button><button type="button" class="setup-link" data-view="setup" aria-label="Réglages"><svg class="session-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-gear"/></svg></button></div>
+</div></header>
 <main>
 <div class="title-screen" id="front-end">
 <div class="title-cover">
@@ -366,24 +376,118 @@
 <div id="champ-repair-kit" class="repair-kit" hidden></div>
 <h3 id="edition" hidden></h3><table id="standings" hidden><caption>Classement du championnat</caption><thead><tr><th>Place</th><th>Pilote</th><th>Points</th><th>Meilleur temps</th><th>Résultat</th></tr></thead><tbody></tbody></table>
 </section>
-<section data-screen="garage" aria-labelledby="garage" hidden>
-<h2 id="garage">Garage d’essai</h2>
-<div class="garage-content"><div class="garage-work"><div id="civic-preview" role="img" aria-label="Aperçu de la Civic EK"></div>
-<details class="body-paint"><summary>Peinture par panneau</summary><div><label>Arrière<select id="car-color-0"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select></label><label>Porte<select id="car-color-1"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select></label><label>Avant<select id="car-color-2"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select></label></div></details>
-<p id="rating"></p><div id="cars" class="actions"></div><p id="budget"></p><div class="actions"><button id="job" type="button">Contrat</button><button id="wait" type="button">Attendre une journée</button></div>
-<div id="garage-repair-kit" class="repair-kit" hidden></div>
-<table id="parts"><caption>État et commandes</caption><thead><tr><th>Pièce</th><th>État</th><th>Stock</th><th>Atelier</th></tr></thead><tbody></tbody></table>
-
-<p>Les deux échappements changent le son, pas les performances du montage d’essai.</p>
-<fieldset class="launch-tune">
+<section data-screen="garage" aria-labelledby="garage" class="garage-shell" hidden>
+<h2 id="garage" class="garage-a11y">Garage</h2>
+<div class="garage-tabbar"><div class="garage-tabs" role="tablist" aria-label="Atelier"><button type="button" role="tab" id="garage-tab-overview" data-garage-tab="overview" aria-controls="garage-overview" aria-selected="true" >Aperçu</button><button type="button" role="tab" id="garage-tab-vehicles" data-garage-tab="vehicles" aria-controls="garage-vehicles" aria-selected="false" tabindex="-1">Véhicules</button><button type="button" role="tab" id="garage-tab-paint" data-garage-tab="paint" aria-controls="garage-paint" aria-selected="false" tabindex="-1">Peinture</button><button type="button" role="tab" id="garage-tab-dyno" data-garage-tab="dyno" aria-controls="garage-dyno" aria-selected="false" tabindex="-1">Dyno</button><button type="button" role="tab" id="garage-tab-maintenance" data-garage-tab="maintenance" aria-controls="garage-maintenance" aria-selected="false" tabindex="-1">Entretien</button></div><p id="budget" class="garage-budget"></p></div>
+<div class="garage-workspace">
+<div id="garage-overview" class="garage-pane" role="tabpanel" aria-labelledby="garage-tab-overview">
+  <div class="garage-bay">
+    <div class="garage-hero">
+      <div><p class="garage-kicker">Garage / Véhicule actif</p><h3 class="garage-headline">Civic EK</h3><p class="garage-subtitle" id="rating"></p></div>
+      <div id="civic-preview" class="garage-car-art" role="img" aria-label="Aperçu de la Civic EK"></div>
+      <div class="garage-footer"><div class="actions"><button id="job" class="garage-primary" type="button"><svg class="session-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-wrench"/></svg><span id="job-label">Contrat</span></button><button id="wait" type="button"><svg class="session-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-clock"/></svg><span>Attendre une journée</span></button></div><span id="job-hint" class="garage-note" aria-live="polite"></span></div>
+    </div>
+    <aside class="garage-side">
+      <div><p class="garage-kicker">Aperçu</p><h3 class="garage-subhead" id="vehicle-sheet-title">Fiche technique</h3></div>
+      <table id="garage-quick-stats" aria-label="Résumé des performances"><tbody></tbody></table>
+      <div id="garage-overview-health" class="garage-health"></div>
+      <div id="garage-repair-kit" class="repair-kit garage-kit" hidden></div>
+      <details class="garage-full-stats"><summary>Statistiques détaillées</summary><table id="garage-stats"><thead><tr><th scope="col">Statistique</th><th scope="col">Actuel</th></tr></thead><tbody></tbody></table></details>
+    </aside>
+  </div>
+</div>
+<div id="garage-vehicles" class="garage-pane" role="tabpanel" aria-labelledby="garage-tab-vehicles" hidden>
+  <div class="garage-bay">
+    <div class="garage-hero"><div><p class="garage-kicker">Garage / Véhicules</p><h3 class="garage-headline">Collection</h3><p id="garage-vehicle-rating" class="garage-subtitle"></p></div>
+    <div class="garage-car-art"><img id="garage-vehicle-art" alt="Véhicule sélectionné"></div>
+    <div class="garage-footer"><p class="garage-note">La voiture active est celle que tu présentes en course.</p></div></div>
+    <aside class="garage-side"><div><p class="garage-kicker">Véhicules disponibles</p><h3 class="garage-subhead">Sélection</h3></div><div id="cars" class="garage-vehicle-choice"></div></aside>
+  </div>
+</div>
+<div id="garage-paint" class="garage-pane" role="tabpanel" aria-labelledby="garage-tab-paint" hidden>
+  <div class="garage-bay">
+    <div class="garage-hero"><div><p class="garage-kicker">Garage / Peinture</p><h3 class="garage-headline">Peinture</h3><p class="garage-subtitle">Aperçu par panneau</p></div>
+    <div class="garage-car-art"><img id="garage-paint-art" alt="Aperçu de la peinture de la voiture active"></div>
+    <div class="garage-footer"><p class="garage-note">La peinture ne change pas le rang de la voiture.</p></div></div>
+    <aside class="garage-side"><div><p class="garage-kicker">Carrosserie</p><h3 class="garage-subhead">Panneaux</h3></div>
+      <fieldset class="garage-swatches"><legend>Arrière</legend>
+ <select hidden aria-label="Arrière" id="car-color-0"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select>
+ <div class="garage-swatch-row"><button type="button" class="garage-swatch" data-paint-panel="0" data-paint-color="0" style="--paint:#22b4b6" aria-pressed="true" aria-label="Sarcelle" title="Sarcelle"></button><button type="button" class="garage-swatch" data-paint-panel="0" data-paint-color="1" style="--paint:#e07543" aria-pressed="false" aria-label="Orange" title="Orange"></button><button type="button" class="garage-swatch" data-paint-panel="0" data-paint-color="2" style="--paint:#b3a26b" aria-pressed="false" aria-label="Sable" title="Sable"></button><button type="button" class="garage-swatch" data-paint-panel="0" data-paint-color="3" style="--paint:#a786dc" aria-pressed="false" aria-label="Mauve" title="Mauve"></button><button type="button" class="garage-swatch" data-paint-panel="0" data-paint-color="4" style="--paint:#d7e1ea" aria-pressed="false" aria-label="Argent" title="Argent"></button></div></fieldset><fieldset class="garage-swatches"><legend>Porte</legend>
+ <select hidden aria-label="Porte" id="car-color-1"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select>
+ <div class="garage-swatch-row"><button type="button" class="garage-swatch" data-paint-panel="1" data-paint-color="0" style="--paint:#22b4b6" aria-pressed="true" aria-label="Sarcelle" title="Sarcelle"></button><button type="button" class="garage-swatch" data-paint-panel="1" data-paint-color="1" style="--paint:#e07543" aria-pressed="false" aria-label="Orange" title="Orange"></button><button type="button" class="garage-swatch" data-paint-panel="1" data-paint-color="2" style="--paint:#b3a26b" aria-pressed="false" aria-label="Sable" title="Sable"></button><button type="button" class="garage-swatch" data-paint-panel="1" data-paint-color="3" style="--paint:#a786dc" aria-pressed="false" aria-label="Mauve" title="Mauve"></button><button type="button" class="garage-swatch" data-paint-panel="1" data-paint-color="4" style="--paint:#d7e1ea" aria-pressed="false" aria-label="Argent" title="Argent"></button></div></fieldset><fieldset class="garage-swatches"><legend>Avant</legend>
+ <select hidden aria-label="Avant" id="car-color-2"><option value="0">Sarcelle</option><option value="1">Orange</option><option value="2">Sable</option><option value="3">Mauve</option><option value="4">Argent</option></select>
+ <div class="garage-swatch-row"><button type="button" class="garage-swatch" data-paint-panel="2" data-paint-color="0" style="--paint:#22b4b6" aria-pressed="true" aria-label="Sarcelle" title="Sarcelle"></button><button type="button" class="garage-swatch" data-paint-panel="2" data-paint-color="1" style="--paint:#e07543" aria-pressed="false" aria-label="Orange" title="Orange"></button><button type="button" class="garage-swatch" data-paint-panel="2" data-paint-color="2" style="--paint:#b3a26b" aria-pressed="false" aria-label="Sable" title="Sable"></button><button type="button" class="garage-swatch" data-paint-panel="2" data-paint-color="3" style="--paint:#a786dc" aria-pressed="false" aria-label="Mauve" title="Mauve"></button><button type="button" class="garage-swatch" data-paint-panel="2" data-paint-color="4" style="--paint:#d7e1ea" aria-pressed="false" aria-label="Argent" title="Argent"></button></div></fieldset>
+    </aside>
+  </div>
+</div>
+<div id="garage-dyno" class="garage-pane" role="tabpanel" aria-labelledby="garage-tab-dyno" hidden>
+  <div class="garage-dyno-layout">
+    <div class="garage-dyno-stage"><div><p class="garage-kicker">Garage / Banc d’essai</p><h3 class="garage-headline">Dyno</h3><p id="dyno-name" class="garage-subtitle"></p></div>
+     <svg class="dyno-bench" viewBox="0 0 1100 650" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Voiture active sanglée sur le banc à rouleaux dans l’atelier">
+<defs>
+<pattern id="dyno-brick" width="172" height="70" patternUnits="userSpaceOnUse"><path d="M0 0H172M0 35H172M45 0V35M126 35V70" fill="none" stroke="#14232e" stroke-width="2" opacity=".55"/></pattern>
+<pattern id="dyno-deck" width="18" height="10" patternUnits="userSpaceOnUse"><path d="m2 8 6-3m4 0 5-3" stroke="#667887" stroke-width="1.2" opacity=".52"/></pattern>
+<pattern id="dyno-hazard" width="30" height="30" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="30" height="30" fill="#cdb260"/><rect width="14" height="30" fill="#2b3336"/></pattern>
+<linearGradient id="dyno-floor" x2="0" y2="1"><stop stop-color="#38434a"/><stop offset="1" stop-color="#1e2930"/></linearGradient></defs>
+<path fill="#30424e" d="M0 0H1100V388H0z"/><path fill="url(#dyno-brick)" d="M0 0H1100V398H0z"/>
+<path fill="#374d56" d="M0 290h1100v16H0z"/><path fill="#22313d" d="M0 307h1100v95H0z"/>
+<path fill="#1b2a34" d="M51 95h277v251H51z"/><path fill="#51616b" d="M65 107h249v238H65z"/>
+<path d="M77 134h225m-225 29h225m-225 29h225m-225 29h225m-225 29h225m-225 29h225m-225 29h225" stroke="#344650" stroke-width="4"/>
+<path fill="#151f25" d="M0 0h1100v25H0zM32 25h11v367H32zM1050 25h13v367h-13z"/><path fill="#44545e" d="M41 26h12v366H41zm1022 0h11v368h-11z"/>
+<path fill="#19252c" d="M367 59h287v20H367zm392 0h211v20H759z"/>
+<path fill="#b8cbd1" d="M381 66h259v7H381zm391 0h185v7H772z"/>
+<path fill="#52646e" opacity=".32" d="m381 73 259 0 218 311H188zm391 0h185l143 275v34H617z"/>
+<path stroke="#1c2a34" stroke-width="5" fill="none" d="M1001 25v212q0 17-18 17h-49"/>
+<rect x="894" y="231" width="54" height="66" rx="3" fill="#1c282f" stroke="#60717c" stroke-width="3"/><path d="M903 242h35v15h-35z" fill="#78928d"/><circle cx="911" cy="280" r="5" fill="#a5b97e"/><circle cx="929" cy="280" r="5" fill="#bd755c"/>
+<path d="M0 389H1100V650H0Z" fill="url(#dyno-floor)"/>
+<path d="M0 450h1100m-1100 112h1100M300 390 96 650m694-260 153 260" stroke="#233139" stroke-width="3" fill="none"/>
+<path d="M60 534h967l45 25H22z" fill="#152027" opacity=".68"/>
+<path d="m42 530 113-68h824l94 68z" fill="#566978" stroke="#111a21" stroke-width="5"/>
+<path d="m42 530 113-68h824l94 68z" fill="url(#dyno-deck)"/>
+<path d="M42 530h1031v21H42z" fill="#293a45" stroke="#121c23" stroke-width="4"/><path d="M52 529h1009v9H52z" fill="url(#dyno-hazard)"/>
+<ellipse cx="536" cy="500" rx="380" ry="16" fill="#121b21" opacity=".52"/>
+<!-- The rear wheel stands on the deck. Only the driven axle sits on rollers. -->
+<path d="M261 500h-22l-15 12h35zm44 4h25l17 11h-40z" fill="#242d32" stroke="#79878f" stroke-width="2"/>
+<path d="m747 485 123 0 49 38H728z" fill="#1a252c" stroke="#81939e" stroke-width="2"/>
+<path d="m751 492 15-4 101 0 11 8-120 1zm-8 22 15-8 132 0 15 12H742z" fill="#52616b" stroke="#111b21" stroke-width="2"/>
+<path d="m756 493 116-1m-118 19h142m-144 3h148" stroke="#8a9ba4" stroke-width="1" opacity=".8"/>
+<path d="M755 511h137" stroke="transparent" stroke-width="2" class="rotor-glint"/>
+<path d="M133 531h-24l-7-6 16-8h23l5 7zm866 0h-24l-7-6 13-8h24l8 7z" fill="#25323a" stroke="#87969f" stroke-width="2"/>
+<path d="M125 522 212 447m784 75-105-75" stroke="#1d2021" stroke-width="10" fill="none"/>
+<path d="M125 522 212 447m784 75-105-75" stroke="#af8d50" stroke-width="5" fill="none"/>
+<path d="M124 523 212 447m785 76-105-75" stroke="#d8b879" stroke-width="1" fill="none" opacity=".85"/>
+<path d="m134 517 9-7m842 7-10-8" stroke="#a9b3b8" stroke-width="6"/>
+<foreignObject x="124" y="198" width="844" height="313"><canvas id="dyno-car-art" width="963" height="357" style="display:block;width:100%;height:100%"></canvas></foreignObject>
+<path d="M145 556h844" stroke="#c2a360" stroke-width="3" opacity=".45"/>
+<path d="M58 603h136m712 0h136" stroke="#71838d" opacity=".3" stroke-width="2"/>
+</svg>
+    <div class="garage-footer"><p class="garage-kicker">Banc à rouleaux · Traction avant</p><div class="actions"><button id="dyno-pull" class="garage-primary" type="button">Lancer la passe</button><button id="dyno-stop" type="button" disabled>Arrêter</button></div></div>
+    </div>
+    <aside class="garage-side garage-dyno-readouts">
+      <div class="garage-dyno-heading"><h3 class="garage-subhead">Mesures</h3><p id="dyno-state" class="garage-kicker" role="status">En attente</p></div>
+      <div class="garage-dyno-gauges"><div><span>Régime</span><strong id="dyno-rpm-out">—</strong></div><div><span>Charge</span><strong id="dyno-load-out">—</strong></div><div><span>Puissance aux roues</span><strong id="dyno-hp-out">—</strong></div><div><span>Couple aux roues</span><strong id="dyno-tq-out">—</strong></div></div>
+      <div class="garage-dyno-chart"><svg id="dyno-chart" viewBox="0 0 1000 480" role="img" aria-label="Puissance et couple en fonction du régime"></svg></div>
+      <div class="garage-dyno-legend"><span>Puissance</span><span>Couple</span></div>
+      <label class="garage-dyno-gas">Accélérateur<input id="dyno-gas" type="range" min="20" max="100" value="100"></label>
+      <p id="dyno-audio-status" class="garage-note"></p>
+    </aside>
+  </div>
+</div>
+<div id="garage-maintenance" class="garage-pane" role="tabpanel" aria-labelledby="garage-tab-maintenance" hidden>
+  <div class="garage-maintenance-layout"><div><div><p class="garage-kicker">Garage / Atelier</p><h3 class="garage-headline">Entretien</h3><p class="garage-subtitle">Pièces, commandes et réparations</p></div>
+  <table id="parts"><caption class="garage-a11y">État et commandes</caption><thead><tr><th scope="col">Pièce</th><th scope="col">État</th><th scope="col">Stock</th><th scope="col">Atelier</th></tr></thead><tbody></tbody></table></div>
+  <aside class="garage-side"><div><p class="garage-kicker">Atelier</p><h3 class="garage-subhead">Récupération</h3></div>
+    <div id="garage-maint-repair-kit" class="repair-kit garage-kit" hidden></div>
+    <fieldset class="launch-tune">
 <legend>Réglage du départ</legend>
 <label><input id="two-step-enabled" type="checkbox"> Limiteur de départ (2-step)</label>
 <label for="two-step-rpm">Régime cible <output id="two-step-value" for="two-step-rpm">4 000 tr/min</output></label>
 <input id="two-step-rpm" type="range" min="1500" max="6800" step="100" value="4000" disabled>
 <p class="hint">Le limiteur tient le régime en N si tu accélères assez. Il se coupe en 1re et ne lance pas la voiture.</p>
-</fieldset>
-<div class="actions"><label>Échappement <select id="exhaust"><option value="0">A · Type origine</option><option value="1">B · Moins étouffé</option></select></label></div>
-</div><section class="vehicle-sheet" aria-labelledby="vehicle-sheet-title"><h3 id="vehicle-sheet-title">Fiche technique</h3><table id="garage-stats"><thead><tr><th scope="col">Statistique</th><th scope="col">Actuel</th></tr></thead><tbody></tbody></table></section></div>
+</fieldset><div class="garage-exhaust"><div class="actions"><label>Échappement <select id="exhaust"><option value="0">A · Type origine</option><option value="1">B · Moins étouffé</option></select></label></div><p class="garage-note">Les deux échappements changent le son, pas les performances du montage d’essai.</p></div>
+  </aside></div>
+</div>
+</div>
 </section>
 <section data-screen="market" aria-labelledby="market" hidden>
 <h2 id="market">Marché d’essai</h2>
