@@ -9,6 +9,11 @@
 <script type="module" src="./f-app.js"></script>
 </head>
 <body data-ui="title">
+<svg class="ui-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="ui-arrow-back" viewBox="0 0 24 24">
+    <path d="M2 12 11 3l3.2 3.2-3.55 3.55H22v4.5H10.65l3.55 3.55L11 21Z"/>
+  </symbol>
+</svg>
 <header class="masthead" id="session-masthead" hidden><div><span class="eyebrow">QUART DE MILLE / HORS LIGNE</span><h1>Drag Engine</h1></div>
 <div class="actions"><button type="button" data-view="title" id="open-menu" aria-label="Menu principal">Menu</button><button type="button" class="setup-link" data-view="setup" aria-label="Réglages">⚙</button></div></header>
 <nav id="primary-nav" hidden class="primary" aria-label="Navigation du jeu">
@@ -34,7 +39,7 @@
   </div>
 </section>
 <section data-screen="create" aria-labelledby="create-title" class="save-scene" hidden>
-<div class="save-crumb"><button type="button" class="save-back" data-view="title" aria-label="Retour au menu principal">←</button><span>Drag Engine / Carrière</span></div>
+<div class="save-crumb"><button type="button" class="back-button" data-view="title" aria-label="Retour au menu principal"><svg class="back-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-arrow-back"/></svg></button><span>Drag Engine / Carrière</span></div>
 <h2 tabindex="-1" id="create-title">Nouvelle sauvegarde</h2>
 <p>La difficulté et les aides restent fixes après la création.</p>
 <form id="create-save" class="save-form">
@@ -53,7 +58,7 @@
 <p id="create-error" role="alert"></p></form>
 </section>
 <section data-screen="slots" aria-labelledby="slots-title" class="save-scene" hidden>
-<div class="save-crumb"><button type="button" class="save-back" data-view="title" aria-label="Retour au menu principal">←</button><span>Drag Engine / Carrière</span></div>
+<div class="save-crumb"><button type="button" class="back-button" data-view="title" aria-label="Retour au menu principal"><svg class="back-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-arrow-back"/></svg></button><span>Drag Engine / Carrière</span></div>
 <h2 tabindex="-1" id="slots-title">Sauvegardes locales</h2>
 <p>Les sauvegardes restent dans ce navigateur, sans compte ni synchronisation.</p>
 <div id="slots-list"></div><p id="slots-error" role="alert"></p>
@@ -63,7 +68,7 @@
 <section data-screen="race" aria-labelledby="tracks" hidden>
 <div class="game-hud race-hud">
   <div class="hud-row">
-    <button id="race-back" class="hud-back" type="button" aria-label="Retour"><span aria-hidden="true">←</span></button>
+    <button id="race-back" class="back-button" type="button" aria-label="Retour"><svg class="back-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-arrow-back"/></svg></button>
     <h2 id="tracks">Piste <small>402,3 m</small></h2>
     <span id="launch-limit-hud" hidden></span>
     <output id="elapsed" aria-label="Temps depuis le vert">0,00 s</output>
@@ -189,7 +194,7 @@
 <section data-screen="map" aria-labelledby="route" hidden>
 <div class="game-hud map-hud">
   <div class="hud-row">
-  <button id="map-back" class="hud-back" data-view="hub" type="button"><span aria-hidden="true">←</span> Retour</button>
+  <button id="map-back" class="back-button" data-view="hub" type="button" aria-label="Retour à l’accueil de la run"><svg class="back-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-arrow-back"/></svg></button>
   <h2 id="route">Parcours</h2>
   <p id="progress"></p>
   </div>

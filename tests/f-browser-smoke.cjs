@@ -29,6 +29,13 @@ const {chromium}=require('playwright');
     await page.waitForFunction(()=>document.getElementById('load').textContent==='Prototype prêt.');
     const btn = sel=>page.locator(sel);
     const activeView=()=>page.locator('body').getAttribute('data-ui');
+    async function backIcon(selector){
+      const b=btn(selector);
+      assert(await b.isVisible());
+      assert(await b.evaluate(e=>Boolean(e.getAttribute('aria-label'))&&!e.textContent.trim()&&
+        e.querySelector('svg[aria-hidden=true] use')?.getAttribute('href')==='#ui-arrow-back'&&
+        e.querySelector('use').getBBox().width>=18&&e.offsetWidth>=44&&e.offsetHeight>=44));
+    }
     async function view(k){
       let current=await activeView();
       if(current===k)return;
@@ -75,7 +82,11 @@ const {chromium}=require('playwright');
     await page.screenshot({path:'../Drag-Engine-Title-Fullscreen.png'});
     assert.equal(await page.evaluate(()=>window.audioProbe.contexts),0);
     await btn('#open-create').click();
-    await btn('[data-screen=create] button[data-view=title]').click();
+    await backIcon('[data-screen=create] .back-button');
+    await btn('[data-screen=create] .back-button').click();
+    await btn('#open-slots').click();
+    await backIcon('[data-screen=slots] .back-button');
+    await btn('[data-screen=slots] .back-button').click();
     await page.setViewportSize({width:390,height:844});
     await btn('#open-create').click();
     await btn('#save-name').fill('Atelier test');
@@ -84,7 +95,7 @@ const {chromium}=require('playwright');
     assert(await btn('[data-screen=map]').isVisible());
     await fullWindow('map');
     assert(await btn('#primary-nav').isHidden());
-    assert(await btn('#map-back').isVisible());
+    await backIcon('#map-back');
     assert.equal(await btn('#route-tree [data-kind=start]').count(),1);
     assert.equal(await btn('#route-tree [data-kind=rival]').count(),1);
     assert.equal(await btn('#route-tree [data-race-id]').count(),1);
@@ -146,6 +157,7 @@ const {chromium}=require('playwright');
     await fullWindow('race');
     assert(await btn('.driver-dash #rpm').isVisible());
     assert.equal(await btn('#race-back').getAttribute('aria-label'),'Retour');
+    await backIcon('#race-back');
     assert(await btn('#stage-dialog').isVisible());
     assert.equal(await btn('#gas,#throttle').count(),0);
     assert(await btn('.primary').isHidden());
