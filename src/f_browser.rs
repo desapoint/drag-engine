@@ -57,22 +57,25 @@ impl Session {
         };
         s.rate(); s
     }
-    fn build(&self)->crate::race::CarSpec {
+    fn tuning_points(&self)->u16 { self.cards[usize::from(self.modified)] }
+    fn build_for_points(&self,points:u16)->crate::race::CarSpec {
         crate::race::CarSpec {
-            power: STOCK.power + 0.007 * f32::from(self.cards[usize::from(self.modified)]) + if self.modified {0.23}else{0.},
+            power: STOCK.power + 0.007 * f32::from(points) + if self.modified {0.23}else{0.},
             grip: STOCK.grip + if self.modified {0.024}else{0.},
             ..STOCK
         }
     }
-    fn rate(&mut self) {
-        let healthy=self.build();
+    fn build(&self)->crate::race::CarSpec { self.build_for_points(self.tuning_points()) }
+    fn rating_for(&self,healthy:crate::race::CarSpec)->Option<Rating> {
         let current=self.garage.current_setup(healthy);
         let test=Thresholds::new([16.15,14.5,13.5,12.5,11.5,10.5]).unwrap();
-        self.rating=vehicle_rank::estimate(healthy,current.unwrap_or(healthy),5,test);
+        let mut rating=vehicle_rank::estimate(healthy,current.unwrap_or(healthy),5,test);
         if current.is_none() {
-            if let Some(r)=self.rating.as_mut() {r.current_et_seconds=None;}
+            if let Some(r)=rating.as_mut() {r.current_et_seconds=None;}
         }
+        rating
     }
+    fn rate(&mut self) { self.rating=self.rating_for(self.build()); }
     fn rotate_market(&mut self) {
         let weak=(0..PARTS.len()).min_by_key(|&i|self.garage.condition(PARTS[i]))
             .filter(|&i|self.garage.condition(PARTS[i])<100);
@@ -276,6 +279,17 @@ impl Session {
             54=>self.run.completed_node(j).map_or(0,u32::from),55=>self.run.rival_won().into(),
             56=>self.run.linked(j/9,(j%9)/3,j%3).into(),
             57=>self.two_step[usize::from(self.modified)],58=>self.build().redline as u32,
+            60=>self.tuning_points().into(),
+            61|62|63=>{
+                if !(1..=8).contains(&i) || !cards.contains(&(i as u16)) {return 0;}
+                let next=self.tuning_points().saturating_add(i as u16).min(32);
+                let r=self.rating_for(self.build_for_points(next));
+                match k {
+                    61=>r.map_or(0,|v|(v.healthy_et_seconds*1000.).round() as u32),
+                    62=>r.map_or(0,|v|v.rank as u32+1),
+                    _=>r.and_then(|v|v.current_et_seconds).map_or(0,|v|(v*1000.).round() as u32),
+                }
+            },
             _=>0,
         }
     }
@@ -305,4 +319,8 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
         5=>f.distance,6=>f.rival_distance,7=>f.elapsed,9=>f.gear as f32,10=>u32::from(f.engine_on) as f32,
         11=>f.shift_low,12=>f.shift_high,13=>f.result.map_or(0.,|s|s.foul as f32),14=>f.result.map_or(0.,|s|s.rival_et),15=>h.race.start_ambers() as f32,16=>h.race.rollout_metres(),_=>0.
     }})
+}
+
+#[no_mangle] pub extern "C" fn de_f_slip(key:u32,lane:u32)->f32 {
+    HOST.with(|h|h.borrow().race.timing_value(key,lane!=0))
 }

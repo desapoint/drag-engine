@@ -2,6 +2,7 @@
 //! SI inputs and outputs, other than indicated RPM and tick count.
 pub const TICK_HZ: u32 = 120;
 pub const QUARTER_MILE: f32 = 402.336;
+const TIMING_METRES: [f32; 6] = [18.288,100.584,201.168,304.8,181.0512,382.2192];
 const DT: f32 = 1.0 / TICK_HZ as f32;
 const STAGING_BEAM_M: f32 = 0.25;
 const CAPS: [f32; 7] = [0., 15., 24., 35., 47., 62., 79.];
@@ -98,6 +99,7 @@ pub struct Race {
     event: u32,
     shift_grade: i32,
     result: Option<ResultSlip>,
+    timing: [f32;6],
 }
 
 impl Race {
@@ -122,7 +124,7 @@ impl Race {
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
             cut: 0, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
-            shift_grade: 0, result: None }
+            shift_grade: 0, result: None, timing:[0.;6] }
     }
 
     /// The browser selects the new control physics. Old input logs can still
@@ -325,6 +327,14 @@ impl Race {
     fn integrate(&mut self) {
         self.advance_car();
         let step_distance = self.speed * DT;
+        if step_distance>0. {
+            let tick_start=self.tick.saturating_sub(self.launch_tick).saturating_sub(1) as f32;
+            for (i,metres) in TIMING_METRES.iter().copied().enumerate() {
+                if self.distance<metres && self.distance+step_distance>=metres {
+                    self.timing[i]=(tick_start+(metres-self.distance)/step_distance)*DT;
+                }
+            }
+        }
         if self.distance + step_distance >= QUARTER_MILE {
             let partial = (QUARTER_MILE - self.distance) / step_distance;
             let race_ticks = self.tick.saturating_sub(self.launch_tick);
@@ -337,6 +347,24 @@ impl Race {
         } else { self.distance += step_distance; }
         self.cut = self.cut.saturating_sub(1);
         self.penalty = self.penalty.saturating_sub(1);
+    }
+
+    /// Timing readouts from crossed beams. Player times are relative to the
+    /// staging beam, unlike the green-to-finish time used by the game rules.
+    pub fn timing_value(&self, key: u32, rival: bool) -> f32 {
+        let Some(result)=self.result else {return -1.};
+        let rt=if rival {self.rival_reaction}else{result.reaction};
+        if !rival && result.foul!=0 {return -1.;}
+        if key==0 {return rt;}
+        let total=if rival {result.rival_et}else{result.et};
+        let et=total-rt;
+        let checkpoint=|i:usize| {
+            if rival {et*(TIMING_METRES[i]/QUARTER_MILE).powf(2./3.)}
+            else {self.timing[i]}
+        };
+        let trap=|end:f32,start:f32| if start>0. && end>start {20.1168/(end-start)}else{-1.};
+        match key {1..=4=>checkpoint((key-1) as usize),5=>et,
+            6=>trap(checkpoint(2),checkpoint(4)),7=>trap(et,checkpoint(5)),8=>total,_=>-1.}
     }
 
     pub fn frame(&self) -> Frame {
@@ -398,6 +426,16 @@ mod tests {
         let mut b = Race::new(7, CAR, 15., 1.);
         for (action, expected) in inputs.into_iter().zip(trace) { assert_eq!(b.step(action), expected); }
         assert_eq!(b.frame().distance, QUARTER_MILE);
+        for rival in [false,true] {
+            let times:Vec<_>=(1..=5).map(|key| b.timing_value(key,rival)).collect();
+            assert!(times[0] > 0. && times.windows(2).all(|w|w[0]<w[1]));
+            assert!((b.timing_value(0,rival)+times[4]-b.timing_value(8,rival)).abs()<0.00001);
+            assert!(b.timing_value(6,rival)>0.);
+            assert!(b.timing_value(7,rival)>b.timing_value(6,rival));
+        }
+        assert!((b.timing_value(8,false)-slip.et).abs()<0.00001);
+        assert_eq!(Race::new(7,CAR,15.,1.).timing_value(1,false),-1.);
+
     }
     #[test]
     fn timing_and_build_improve_or_penalize_the_pass() {

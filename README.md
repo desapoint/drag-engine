@@ -99,3 +99,11 @@ throttle, then disengages as soon as first gear is selected. It never launches
 for the driver. The car accelerates before it crosses the beam; that crossing,
 not the gear command, starts the pass or trips a red light. Saved input logs
 without a launch-model marker replay the original dynamics.
+
+After a pass, the paper timing slip shows beam-to-beam splits, measured player
+speed traps, and a separate green-to-finish time. Rival readouts are from the
+existing rival model. Continue opens the fixed 2:3 reward cards when available;
+highlight to compare real tuning effects and select the card to take it.
+Block mode removes the selected card from the current offer and later offers
+this run without replacing it in the current offer. The test deck retains its
+existing draw odds and the camera and race dynamics are unchanged.

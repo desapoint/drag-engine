@@ -32,7 +32,14 @@ const {chromium}=require('playwright');
     async function view(k){
       let current=await activeView();
       if(current===k)return;
-      if(current==='race'){if(await btn('#stage-dialog').isVisible())await page.keyboard.press('Escape');else await btn('#race-back').click();current=await activeView();if(current===k)return;}
+      if(current==='race'){
+        if(await btn('#stage-dialog').isVisible())await page.keyboard.press('Escape');
+        else if(await btn('#race-result').isVisible()){
+          if(await btn('#result-continue').isVisible())await btn('#result-continue').click();
+          if(await btn('.reward-pick').first().isVisible())await btn('.reward-pick').first().click();
+        } else await btn('#race-back').click();
+        current=await activeView();if(current===k)return;
+      }
       if(current==='map'){await btn('#map-back').click();if(k==='hub')return;}
       await btn(k==='setup'?'.setup-link':'.primary [data-view="'+k+'"]').click();
     }
@@ -245,12 +252,42 @@ const {chromium}=require('playwright');
     await page.screenshot({path:'../Drag-Engine-Map-Fullscreen.png'});
     await page.setViewportSize({width:390,height:844});
     await btn('[data-race-id="3"]').click();await pass();
-    await view('map'); assert.equal(await page.getByRole('button',{name:/Prendre carte/}).count(),3);
-    await page.getByRole('button',{name:/Bloquer carte/}).first().click();
-    assert.equal(await page.getByRole('button',{name:/Prendre carte/}).count(),2);
-    await page.getByRole('button',{name:/Relancer/}).click();
-    assert.equal(await page.getByRole('button',{name:/Prendre carte/}).count(),3);
-    await page.getByRole('button',{name:/Prendre carte/}).first().click();
+    await btn('#race-result').waitFor();
+    assert(await btn('#result-paper').isVisible());
+    assert(await btn('#reward-area').isHidden());
+    assert.match(await btn('#slip-rows tr').nth(1).innerText(),/60 pi\s+[0-9]/);
+    await btn('#result-continue').click();
+    assert.equal(await btn('#race-result .reward-pick').count(),3);
+    assert.equal(await activeView(),'race');
+    assert(await btn('#result-paper').isHidden());
+    await page.keyboard.press('Escape');
+    assert(await btn('#race-result').isVisible());
+    const draft=await btn('.reward-pick').evaluateAll(ns=>ns.map(n=>n.dataset.rewardId));
+    await page.reload();await btn('#open-slots').click();
+    await page.getByRole('button',{name:/Atelier test/}).click();
+    assert(await btn('#result-paper').isVisible());
+    await btn('#result-continue').click();
+    assert.deepEqual(await btn('.reward-pick').evaluateAll(ns=>ns.map(n=>n.dataset.rewardId)),draft);
+    for(const width of [390,1280,1440]){
+      await page.setViewportSize({width,height:900});
+      assert(await btn('.reward-pick').first().evaluate(e=>Math.abs(e.offsetWidth/e.offsetHeight-2/3)<.015),
+        'reward card must keep a 2:3 aspect ratio');
+    }
+    await btn('.reward-pick').nth(1).hover();
+    assert.equal(await btn('.reward-pick[aria-pressed=true]').getAttribute('data-reward-id'),draft[1]);
+    assert.match(await btn('#preview-stats tbody tr.changed').allTextContents().then(a=>a.join(' ')),new RegExp(draft[1]+' pts'));
+    assert.equal(await btn('#preview-stats tbody th[colspan]').count(),5);
+    assert.match(await btn('#redline-value').innerText(),/6\s*900/);
+    await page.screenshot({path:'../Drag-Engine-Actual-Draft.png'});
+    await btn('#draft-block').click();
+    await btn('.reward-pick').first().click();
+    await page.waitForFunction(()=>document.querySelectorAll('.reward-pick').length===2&&!document.getElementById('draft-reroll').disabled&&document.getElementById('draft-block').getAttribute('aria-pressed')==='false',null,{polling:20});
+    await btn('#draft-reroll').click();
+    assert.equal(await btn('.reward-pick').count(),3);
+    assert.equal(await btn('.reward-pick[data-reward-id="'+draft[0]+'"]').count(),0);
+    await page.setViewportSize({width:390,height:844});
+    await btn('.reward-pick').first().click();
+    assert(await btn('#race-result').isHidden());
     assert.equal(await btn('#route-tree [data-node-id="2"]').getAttribute('data-state'),'skipped');
     assert.deepEqual(await btn('#route-tree [data-race-id]').evaluateAll(ns=>ns.map(n=>Number(n.dataset.raceId))),[4,102]);
     await view('garage');
