@@ -24,6 +24,18 @@
     }
     return points.at(-1)[1];
   }
+  // Shared hand-lit body finish for title, garage, dyno, map and track.
+  // Broad light/shadow steps read as inked shapes; a little of the master
+  // value is retained to preserve metallic character and curved bodywork.
+  const bodyValues=[30,52,76,105,139,174,205,234];
+  const celLuma=Array.from({length:256},(_,value)=>{
+    if(value<=bodyValues[0]||value>=bodyValues.at(-1))return value;
+    const hi=bodyValues.findIndex(t=>t>value);
+    const a=bodyValues[hi-1],b=bodyValues[hi];
+    const u=Math.max(0,Math.min(1,((value-a)/(b-a)-.37)/.26));
+    const band=a+(b-a)*u*u*(3-2*u);
+    return value*.24+band*.76;
+  });
   function shell(palette) {
     const key=palette.join(',');
     if(composites.has(key)) return composites.get(key);
@@ -38,10 +50,19 @@
       if(v[k+3]===0 || g-r<24 || b-r<18 || g<b*0.80 || b<g*0.66) continue;
       const x=(k/4)%m.width, y=Math.floor(k/4/m.width);
       const panel=y<55 ? 0 : x<edge(m.paint.rearCurve,y) ? 0 : x<edge(m.paint.frontCurve,y) ? 1 : 2;
-      const steps=tints[panel];
-      if(palette[panel]===0) continue;
-      const shade=(0.2*r+0.65*g+0.15*b)/142;
-      for(let c=0;c<3;c++) v[k+c]=Math.min(255,steps[c]*shade);
+      const luminance=.2*r+.65*g+.15*b;
+      const banded=celLuma[Math.round(luminance)];
+      // Soften only the transition into linework and anti-aliased fringes.
+      const saturation=Math.max(0,Math.min(1,(Math.min(g-r,b-r)-18)/24));
+      const coverage=Math.min(1,v[k+3]/230)*saturation;
+      const lit=luminance+(banded-luminance)*coverage;
+      if(palette[panel]===0){
+        const factor=lit/Math.max(1,luminance);
+        for(let c=0;c<3;c++)v[k+c]=Math.min(255,v[k+c]*factor);
+      }else{
+        const pigment=tints[panel],shade=lit/142;
+        for(let c=0;c<3;c++) v[k+c]=Math.min(255,pigment[c]*shade);
+      }
     }
     ctx.putImageData(data,0,0);
     if(composites.size>=16) composites.delete(composites.keys().next().value);
