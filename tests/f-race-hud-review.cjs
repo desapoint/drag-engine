@@ -64,6 +64,10 @@ assert(await page.evaluate(()=>{
        slab.bottom>tree.getBoundingClientRect().bottom&&
        island.style.getPropertyValue('--world')===tree.style.getPropertyValue('--world')))return false;
   const cabinetShadow=getComputedStyle(anchor,'::after'), mastShadow=getComputedStyle(anchor,'::before');
+  const deckCast=document.getElementById('island-deck-cast');
+  if(!(anchor.nextElementSibling===island&&getComputedStyle(anchor).zIndex===getComputedStyle(island).zIndex&&
+       deckCast?.parentElement.getAttribute('clip-path')==='url(#island-deck-clip)'&&
+       deckCast.getAttribute('filter')==='url(#island-cast-soft)'))return false;
   const cast=new DOMMatrixReadOnly(cabinetShadow.transform);
   const angle=Math.atan2(cast.b,cast.a)*180/Math.PI;
   return getComputedStyle(head).transform==='none'&&pos.width>=104&&pos.width<=112&&

@@ -86,12 +86,19 @@
 <div class="track-object" id="rubber-start"><i></i><i></i><i></i><i></i></div>
 <div class="track-object" id="track-finish"></div>
 <div class="track-object" id="track-start"></div>
+<div id="tree-ground" class="track-object"></div>
 <svg id="tree-island" class="track-object" viewBox="0 0 660 66" preserveAspectRatio="none" aria-hidden="true">
   <defs>
     <path id="island-deck" d="M4 34 27 22Q34 18 47 18L603 15Q624 15 637 22L656 34Q658 38 649 42L623 48 41 50Q25 49 14 44L4 38Z"/>
     <clipPath id="island-deck-clip"><use href="#island-deck"/></clipPath>
     <linearGradient id="island-cement" x2="0" y2="1">
       <stop stop-color="#93958c"/><stop offset=".42" stop-color="#7e827b"/><stop offset="1" stop-color="#70766e"/>
+    </linearGradient>
+    <filter id="island-cast-soft" x="-25%" width="150%" y="-75%" height="250%">
+      <feGaussianBlur stdDeviation="1.35"/>
+    </filter>
+    <linearGradient id="island-cast-falloff" gradientUnits="userSpaceOnUse" x1="558" y1="36" x2="628" y2="11">
+      <stop stop-color="#151a17" stop-opacity=".48"/><stop offset="1" stop-color="#151a17" stop-opacity=".33"/>
     </linearGradient>
     <filter id="island-grain">
       <feTurbulence type="fractalNoise" baseFrequency=".66" numOctaves="2" seed="18" stitchTiles="stitch"/>
@@ -107,11 +114,12 @@
     <path d="M153 17l-4 34m143-34-4 34m141-35-4 34m142-34-4 33" fill="none" stroke="#515952" stroke-width="1.2" opacity=".7"/>
     <path d="M155 17l-4 34m143-34-4 34m141-35-4 34m142-34-4 33" fill="none" stroke="#b3b4a6" stroke-width=".75" opacity=".38"/>
     <path d="M23 44l15 3 32 0m130-1 89-1m46-22 37-1m105 23 57-1m75-18 21 5" fill="none" stroke="#535a55" opacity=".53"/>
-    <path d="M528 31l69-1 13 6-16 7-62 1-12-6Z" fill="#535b55" opacity=".38"/>
+    <path id="island-deck-cast" d="M558 36 628 11" fill="none" stroke="url(#island-cast-falloff)" stroke-width="5.2"
+      stroke-linecap="round" filter="url(#island-cast-soft)"/>
   </g>
   <path d="M16 45 40 51 622 49 647 44" fill="none" stroke="#9c9e90" opacity=".8"/>
 </svg>
-<div id="tree-ground" class="track-object"></div><div class="track-object" id="start-tree" data-amber="0" data-signal="idle">
+<div class="track-object" id="start-tree" data-amber="0" data-signal="idle">
 <div class="tree-head">
 <div class="tree-plates"><span>PRE-STAGE</span><span>STAGE</span></div>
 <div class="tree-bank tree-bank-rival">

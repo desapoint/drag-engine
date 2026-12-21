@@ -1049,7 +1049,7 @@ body[data-cockpit=civic] .dash-center{align-self:start;margin-top:calc(var(--whe
     radial-gradient(ellipse,#171a19ba 34%,#171a195e 59%,transparent 75%) center/100% 100% no-repeat;
 }
 #tree-ground{
-  z-index:2;top:var(--divider);width:clamp(1.7rem,4.8vw,5.6rem);height:clamp(.52rem,1.05vw,1.16rem);
+  z-index:1;top:var(--divider);width:clamp(1.7rem,4.8vw,5.6rem);height:clamp(.52rem,1.05vw,1.16rem);
   transform:translate(-49%,-52%);
   background:radial-gradient(ellipse,#101710b8 14%,#151b176a 46%,transparent 71%);
 }
@@ -1143,7 +1143,7 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
   #start-tree .tree-plates{inset:4px 4px auto}
 }
 
-/* A low, raised concrete timing island between the two tire paths. */
+/* The island draws over the road cast; its deck receives a separate, clipped shadow. */
 #tree-island{
   z-index:1;top:var(--divider);width:calc(var(--car-width)*1.31);height:calc(var(--car-width)*.112);
   transform:translate(-85.2%,-56%);overflow:visible;
