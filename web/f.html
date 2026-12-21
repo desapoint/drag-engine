@@ -69,25 +69,26 @@
 <div class="game-hud race-hud">
   <div class="hud-row">
     <button id="race-back" class="back-button" type="button" aria-label="Retour"><svg class="back-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-arrow-back"/></svg></button>
-    <h2 id="tracks">Piste <small>402,3 m</small></h2>
+    <h2 id="tracks">Piste <small id="track-length">402,3 m</small></h2>
     <span id="launch-limit-hud" hidden></span>
     <output id="elapsed" aria-label="Temps depuis le vert">0,00 s</output>
     <output id="lights" aria-live="polite">En attente</output>
   </div>
 <div class="race-progress" aria-label="Progression au quart de mille">
-<div class="progress-caption"><span>0 m</span><span id="distance-label">VOUS 0 m · RIVAL 0 m</span><span>402 m</span></div>
-<div class="progress-lanes" aria-hidden="true"><div><i id="progress-player"></i></div><div><i id="progress-rival"></i></div></div>
+<div class="progress-caption"><output id="distance-label" aria-label="Écart avec le rival au même point de la piste" aria-live="off">—</output></div>
+<div class="progress-lanes" aria-hidden="true"><div><i id="progress-rival"></i></div><div><i id="progress-player"></i></div></div>
 </div>
 </div>
 <div class="race-stage"><div id="lanes" aria-hidden="true">
-<div class="lane lane-player"><span class="lane-name">VOUS</span><span id="player" class="car"></span></div>
-<div class="lane lane-rival"><span class="lane-name">RIVAL</span><span id="rival" class="car"></span></div>
-<div class="track-parallax"></div><div class="track-world" id="track-grid"></div>
+<div class="lane lane-player"><span class="car-ground" id="player-ground"></span><canvas id="tire-smoke" aria-hidden="true"></canvas><span id="player" class="car"></span></div>
+<div class="lane lane-rival"><span class="car-ground" id="rival-ground"></span><span id="rival" class="car"></span></div>
+<div class="track-parallax"></div><div class="track-aggregate"></div><div class="track-world" id="track-grid"></div><div class="track-fence"></div><div class="track-barrier"></div>
 <div class="track-object" id="rubber-start"><i></i><i></i><i></i><i></i></div>
 <div class="track-object" id="track-finish"></div>
 <div class="track-object" id="track-start"></div>
-<div class="track-object" id="start-tree" data-amber="0" data-signal="idle">
+<div id="tree-ground" class="track-object"></div><div class="track-object" id="start-tree" data-amber="0" data-signal="idle">
 <div class="tree-head">
+<div class="tree-plates"><span>PRE-STAGE</span><span>STAGE</span></div>
 <div class="tree-bank tree-bank-rival">
 <span class="tree-staging"><i class="pre"></i><i class="staged"></i></span>
 <i class="tree-lamp a1"></i><i class="tree-lamp a2"></i><i class="tree-lamp a3"></i>
@@ -146,8 +147,8 @@
     <path d="M0 126Q136 129 234 105C323 83 374 30 483 20Q600 8 717 20C826 30 877 83 966 105Q1064 129 1200 126" fill="none" stroke="#8a9ba5" stroke-opacity=".29" stroke-width="1.1"/>
     <path d="M0 221Q176 212 321 227M879 227q145-15 321-6" fill="none" stroke="#060d14" stroke-opacity=".78" stroke-width="3"/>
     <path d="M0 223Q176 214 321 229M879 229q145-15 321-6" fill="none" stroke="#7f8e98" stroke-opacity=".34" stroke-width="1"/>
-    <use class="civic-vent" href="#civic-side-vent" x="112" y="151"/>
-    <use class="civic-vent" href="#civic-side-vent" transform="translate(1088 151) scale(-1 1)"/>
+    <use class="civic-vent" href="#civic-side-vent" transform="translate(68 141) scale(1.19 1.10)"/>
+    <use class="civic-vent" href="#civic-side-vent" transform="translate(1132 141) scale(-1.19 1.10)"/>
   </svg>
   <svg class="civic-rim" aria-hidden="true" viewBox="0 -15 800 270" preserveAspectRatio="xMidYMax meet">
     <defs>
@@ -217,7 +218,7 @@
 <path id="needle-speed" class="dial-needle" d="M 78.5 89 L 79.2 27 L 80 23 L 81 28 L 82 89 Z" transform="rotate(-128 80 77)"/>
 <circle class="dial-pivot" cx="80" cy="77" r="4.5"/><circle class="dial-depth dial-pivot-cap" cx="80" cy="77" r="2.55"/>
 </svg>
-<div class="dial-readout"><span>Vitesse</span><output id="speed">0</output><small>km/h</small></div>
+<div class="dial-readout"><span>Vitesse</span><output id="speed">0</output><small id="speed-unit">km/h</small></div>
 </div>
     <div class="dash-center">
       <div class="shift-lights" id="shift-lights" data-layout="none" aria-label="Emplacement des témoins de changement de rapport"><i></i><i></i><i></i></div>
@@ -350,7 +351,11 @@
 <fieldset class="cockpit-settings"><legend>Affichage en course</legend>
 <label for="cockpit-layout">Tableau de bord</label>
 <select id="cockpit-layout"><option value="civic">Classique · Cadrans dans le volant</option><option value="compact">Compact · Cadrans au-dessus du volant</option></select>
-<p class="hint">Ce réglage ne modifie ni la voiture ni la difficulté de la sauvegarde.</p>
+<label for="distance-units">Distance de piste</label>
+<select id="distance-units"><option value="metric">Mètres</option><option value="miles">Milles (¼, ½…)</option><option value="feet">Pieds</option></select>
+<label for="speed-units">Vitesse</label>
+<select id="speed-units"><option value="kmh">km/h</option><option value="mph">mph</option></select>
+<p class="hint">Ces réglages ne modifient ni la distance de course ni la difficulté de la sauvegarde.</p>
 </fieldset>
 <fieldset class="sound-settings"><legend>Son</legend>
 <label class="sound-enable"><input id="audio-enabled" type="checkbox" checked> Activer le son</label>

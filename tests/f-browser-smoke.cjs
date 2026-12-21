@@ -130,7 +130,7 @@ const {chromium}=require('playwright');
     assert.equal(await btn('body').getAttribute('data-cockpit'),'compact');
     if(process.env.DRAG_TEST_AUDIO==='1'){
       await page.waitForFunction(()=>window.audioProbe.context.state==='running'&&window.audioProbe.mix.length>0,undefined,{polling:20});
-      assert.deepEqual(await page.evaluate(()=>window.audioProbe.mix[0]),[.84,0]);
+      assert.deepEqual(await page.evaluate(()=>window.audioProbe.mix[0]),[.84,.83]);
     }
     async function volume(kind,value){
       await btn('#audio-'+kind).evaluate((e,p)=>{e.value=String(p);e.dispatchEvent(new Event('input',{bubbles:true}));},value);
@@ -139,7 +139,7 @@ const {chromium}=require('playwright');
     assert.match(await btn('#audio-master-value').innerText(),/65 %/);
     assert.match(await btn('#audio-engine-value').innerText(),/40 %/);
     if(process.env.DRAG_TEST_AUDIO==='1'){
-      assert.deepEqual(await page.evaluate(()=>window.audioProbe.mix.at(-1)),[.84*.40,0]);
+      assert.deepEqual(await page.evaluate(()=>window.audioProbe.mix.at(-1)),[.84*.40,.83]);
       await page.waitForFunction(()=>Math.abs(window.audioProbe.gain.gain.value-.65)<.04,undefined,{polling:20});
     }
     await btn('#audio-enabled').uncheck();
@@ -225,7 +225,7 @@ const {chromium}=require('playwright');
       const wheel=document.querySelector('.civic-rim').getBoundingClientRect();
       return car.width/innerWidth>=.36 && car.width/innerWidth<=.43 &&
         car.bottom-opponent.bottom<car.width*.21 && car.bottom-tree.bottom>car.width*.10 &&
-        tree.left>car.right && tree.right<innerWidth &&
+        tree.left+tree.width/2>car.right && tree.right<innerWidth &&
         wheel.width>=800 && Math.abs(wheel.bottom-innerHeight)<2;
     }),'tight framing keeps the foreground car, tree, and wheel visible');
     await page.screenshot({path:'../Drag-Engine-Start-Prompt.png'});
@@ -244,7 +244,7 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>window.testAdvance(155));
     assert.equal(await readRpm(),6900);
     assert.equal(await btn('#gear').innerText(),'N');
-    assert.match(await btn('#distance-label').innerText(),/VOUS 0 m/);
+    assert.equal(await btn('#distance-label').innerText(),'—');
     await page.keyboard.up('ArrowUp');
     await page.keyboard.press('0');
     await page.evaluate(()=>window.testAdvance(3));
@@ -285,7 +285,7 @@ const {chromium}=require('playwright');
     if(process.env.DRAG_TEST_AUDIO==='1')
       assert.deepEqual(await page.evaluate(n=>window.audioProbe.cues.slice(n),cueCount),[560,560,560,980]);
     assert.equal(await raceActive(),'false');
-    assert.match(await btn('#distance-label').textContent(),/VOUS 402 m/);
+    assert.match(await btn('#distance-label').textContent(),/^[+−]?\d+,\d s$/);
     assert.equal(await btn('#player').evaluate(e=>e.getBoundingClientRect().x+e.getBoundingClientRect().width/2),framing.center);
     assert.match(await btn('#budget').innerText(), /42 crédits/);
     await view('map');

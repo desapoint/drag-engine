@@ -54,8 +54,8 @@ function listSlots() {
   } catch {setText('slots-error','Ce navigateur ne permet pas l’accès aux sauvegardes locales.');}
 }
 function openSave(item) {
-  passShown=Boolean(status(1)||status(23)||status(0)===5);raceOrigin=status(0)===2?'champ':'map';resetResult();
-  slot=item;passLog=[];seen='';queue=0;releaseAll();
+  passShown=Boolean(status(1)||status(23)||status(0)===5);raceOrigin=status(0)===2?'champ':'map';
+  slot=item;resetResult();passLog=[];seen='';queue=0;releaseAll();
   // Old laps use the old dynamics. A pending, not-yet-started pass can switch.
   if(!slot.events.some(e=>e[0]==='m'))slot.events.push(['m',2]);
   x.de_f_launch_model(2);
@@ -305,11 +305,13 @@ function raceMap(count) {
   }));
 }
 function resetResult(){
+  resetRaceGap();
+  dressTireMarks();
   draftFocus=0;resultPhase='slip';blockMode=false;draftBusy=false;draftNotice='';
 }
 function timingRows(){
   const rows=[['Réaction','s'],['60 pi','s'],['330 pi','s'],['660 pi','s'],['1 000 pi','s'],
-    ['1 320 pi · E.T.','s'],['Trappe · 660 pi','km/h'],['Trappe · 1 320 pi','km/h'],['Total depuis le vert','s']];
+    ['1 320 pi · E.T.','s'],['Trappe · 660 pi',speedUnits()],['Trappe · 1 320 pi',speedUnits()],['Total depuis le vert','s']];
   const tbody=$('slip-rows');tbody.replaceChildren();
   rows.forEach(([label,unit],i)=>{
     const tr=tbody.insertRow();
@@ -317,7 +319,7 @@ function timingRows(){
     const th=document.createElement('th');th.scope='row';th.textContent=label;tr.append(th);
     for(let lane=0;lane<2;lane++){
       const value=status(8)?x.de_f_slip(i,lane):-1;
-      tr.insertCell().textContent=value<0?'—':number(unit==='s'?value:value*3.6,unit==='s'?3:1)+' '+unit;
+      tr.insertCell().textContent=value<0?'—':number(unit==='s'?value:speedValue(value),unit==='s'?3:1)+' '+unit;
     }
   });
 }
@@ -606,6 +608,135 @@ function updateAuxInstrument(mask,read){
   setText('aux-name',option.label);setText('aux-value',number(value,option.channel===0?1:0)+' '+option.unit);
 }
 const stripEnd=402.336;
+// Compare crossing times at the latest metre reached by both cars.
+const gapTraces=[0,1].map(()=>({time:new Float64Array(Math.floor(stripEnd)+1),metres:0,position:0,elapsed:0}));
+function resetRaceGap(){
+  for(const trace of gapTraces){trace.metres=0;trace.position=0;trace.elapsed=0;}
+}
+function recordGap(){
+  if(!frame(1))return;
+  const elapsed=frame(7);
+  [frame(5),frame(6)].forEach((position,i)=>{
+    const trace=gapTraces[i],jump=position-trace.position;
+    if(jump>0){
+      for(let m=trace.metres+1,last=Math.min(trace.time.length-1,Math.floor(position));m<=last;m++){
+        trace.time[m]=trace.elapsed+(elapsed-trace.elapsed)*(m-trace.position)/jump;
+        trace.metres=m;
+      }
+    }
+    trace.position=position;trace.elapsed=elapsed;
+  });
+}
+function gapText(){
+  if(frame(13))return '—';
+  const [player,rival]=gapTraces,m=Math.min(player.metres,rival.metres);
+  let delta=m?player.time[m]-rival.time[m]:null;
+  if(!status(1)&&[1,2,4].includes(status(8))){
+    const a=x.de_f_slip(8,0),b=x.de_f_slip(8,1);
+    if(a>=0&&b>=0)delta=a-b;
+  }
+  if(delta===null)return '—';
+  const rounded=Math.round(Math.abs(delta)*10)/10;
+  return (rounded?(delta<0?'−':'+'):'')+number(rounded,1)+' s';
+}
+const unitKey='drag-engine/race-units-v1';
+let raceUnits={distance:'metric',speed:'kmh'};
+try{
+  const stored=JSON.parse(localStorage.getItem(unitKey));
+  if(['metric','miles','feet'].includes(stored?.distance))raceUnits.distance=stored.distance;
+  if(['kmh','mph'].includes(stored?.speed))raceUnits.speed=stored.speed;
+}catch{}
+const speedUnits=()=>raceUnits.speed==='mph'?'mph':'km/h';
+const speedValue=ms=>ms*(raceUnits.speed==='mph'?3600/1609.344:3.6);
+function distanceValue(meters,finish=false){
+  if(raceUnits.distance==='miles'){
+    const mi=meters/1609.344;
+    const fraction=finish&&[[.125,'⅛'],[.25,'¼'],[.5,'½'],[.75,'¾'],[1,'1']].find(([n])=>Math.abs(mi-n)<.00001);
+    return (fraction?fraction[1]:meters===0?'0':number(mi,3))+' mi';
+  }
+  return raceUnits.distance==='feet'?number(meters/.3048)+' pi':number(meters,finish?1:0)+' m';
+}
+function syncRaceUnits(){
+  $('distance-units').value=raceUnits.distance;
+  $('speed-units').value=raceUnits.speed;
+  setText('track-length',distanceValue(stripEnd,true));
+  setText('speed-unit',speedUnits());
+  document.querySelectorAll('.dial-speed svg text').forEach((e,i)=>e.textContent=i*(raceUnits.speed==='mph'?25:40));
+}
+const smoke=$('tire-smoke'), smokeCtx=smoke.getContext('2d');
+const vapor=document.createElement('canvas');vapor.width=vapor.height=48;
+const vaporCtx=vapor.getContext('2d'), plume=vaporCtx.createRadialGradient(24,24,2,24,24,24);
+plume.addColorStop(0,'#d0d8d9c4');plume.addColorStop(.45,'#d5dcdf65');plume.addColorStop(1,'#bcc8d000');
+vaporCtx.fillStyle=plume;vaporCtx.fillRect(0,0,48,48);
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
+let puffs=[],puffClock=0,seatLoad=0,previousSpeed=null,lastCam=0,worldMoved=0;
+function tractionSlip(){
+  return frame(9)>0&&status(1)?Math.min(1,frame(17)*Math.min(1,pedal()*1.5)):0;
+}
+function raceFeedback(dt){
+  const current=frame(4), running=screenName==='race'&&status(1)&&!document.hidden;
+  const shift=Math.min(.05,Math.max(0,dt));
+  const target=running&&previousSpeed!==null?Math.max(0,Math.min(1,(current-previousSpeed)/Math.max(shift,.008)/9)):0;
+  previousSpeed=running?current:null;
+  seatLoad=running?(seatLoad+(target-seatLoad)*Math.min(1,shift*10)):0;
+  if(!motion.matches)$('telemetry').style.setProperty('--seat-load',seatLoad.toFixed(3));
+  const slip=running&&!motion.matches?tractionSlip():0;
+  if(!running||motion.matches){puffs=[];puffClock=0;}
+  if(!slip&&!puffs.length){
+    if(smoke.dataset.active==='true'){smokeCtx.clearRect(0,0,smoke.width,smoke.height);smoke.dataset.active='false';}
+    worldMoved=0;return;
+  }
+  const lane=$('lanes').getBoundingClientRect(),car=$('player').getBoundingClientRect();
+  const w=Math.ceil(lane.width/2),h=Math.ceil(lane.height/2);
+  if(!w||!h)return;
+  if(smoke.width!==w||smoke.height!==h){smoke.width=w;smoke.height=h;puffs=[];}
+  smoke.dataset.active='true';
+  puffClock+=shift*slip*70;
+  while(puffClock>=1&&puffs.length<65){
+    puffClock--;
+    puffs.push({x:(car.x-lane.x+car.width*.16)/2,y:(car.bottom-lane.y-4)/2,
+      age:0,life:.38+Math.random()*.42,size:3+car.width*.014,
+      dx:-6-Math.random()*13,dy:-6-Math.random()*12,alpha:.22+slip*.38});
+  }
+  puffClock=Math.min(1,puffClock);
+  smokeCtx.clearRect(0,0,w,h);
+  puffs=puffs.filter(p=>p.age<p.life);
+  for(const p of puffs){
+    p.age+=shift;p.x+=p.dx*shift-worldMoved/2;p.y+=p.dy*shift;
+    const ease=p.age/p.life,r=p.size*(1+ease*2);
+    smokeCtx.globalAlpha=p.alpha*Math.max(0,1-ease);
+    smokeCtx.drawImage(vapor,p.x-r,p.y-r,r*2,r*2);
+  }
+  smokeCtx.globalAlpha=1;worldMoved=0;
+}
+
+// Visual dressing only: the same save and race entry reproduce this rubber pattern.
+function dressTireMarks(){
+  const entries=(slot?.events??[]).filter(e=>e[0]==='a'&&(e[1]===1||e[1]===3));
+  let seed=((slot?.seed??0)^Math.imul(entries.length+1,0x9e3779b1)^Math.imul(entries.at(-1)?.[2]??0,0x45d9f3b))>>>0;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  $('rubber-start').querySelectorAll('i').forEach((e,i)=>{
+    e.style.setProperty('--mark-span',(1.1+random()*(i>1?2.8:2.4)).toFixed(3));
+    e.style.setProperty('--mark-start',(random()*.34).toFixed(3));
+    e.style.setProperty('--mark-strength',(.36+random()*.31).toFixed(3));
+    e.style.setProperty('--mark-angle',(-.7+random()*1.4).toFixed(2)+'deg');
+    e.style.setProperty('--mark-break',(33+random()*50).toFixed(1)+'%');
+  });
+}
+const asphaltAggregate=(()=> {
+  let seed=42447;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const w=320,h=192,colors=['#191f23','#929a90','#b0b3a9','#263238'], stones=Array.from({length:4},()=>[]);
+  for(let i=0;i<8400;i++){
+    const x=Math.floor(rand()*w),y=Math.floor(rand()*h);
+    const n=rand(),dx=n>.92?2:n>.55?1.3:.72,dy=.42+rand()*.82;
+    const row=stones[Math.floor(rand()*4)];
+    row.push('M'+x+' '+y+'l'+dx+' -.15 '+(-dx*.15).toFixed(2)+' '+dy.toFixed(2)+' '+(-dx*.85).toFixed(2)+' .1Z');
+  }
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="320" height="192">'+stones.map((p,i)=>'<path fill="'+colors[i]+'" opacity="'+[.55,.37,.32,.42][i]+'" d="'+p.join('')+'"/>').join('')+'</svg>';
+  return 'url("data:image/svg+xml;base64,'+btoa(svg)+'")';
+})();
+$('lanes').style.setProperty('--asphalt-aggregate',asphaltAggregate);
+const rivalLaneScale=.88;
 let stripWidth=320;
 const stripResize=new ResizeObserver(entries=>{
   const width=entries[0]?.contentRect.width;
@@ -616,22 +747,34 @@ function drawTrack(player,rival,signal,ambers,phase,rollout){
   const ppm=Math.max(23,Math.min(124,stripWidth*.103));
   const lane=$('lanes'), camera=player+rollout;
   lane.style.setProperty('--road-scroll', (-camera*ppm)+'px');
-  lane.style.setProperty('--stands-scroll',(-camera*ppm*.37)+'px');
-  lane.style.setProperty('--horizon-scroll',(-camera*ppm*.13)+'px');
+  lane.style.setProperty('--stands-scroll',(-camera*ppm*.56)+'px');
+  lane.style.setProperty('--horizon-scroll',(-camera*ppm*.095)+'px');
+  lane.style.setProperty('--barrier-scroll',(-camera*ppm*.83)+'px');
   lane.style.setProperty('--car-width', (ppm*4.35)+'px');
-  lane.style.setProperty('--rubber-width', (ppm*11)+'px');
+  lane.style.setProperty('--strip-ppm', ppm+'px');
+  lane.style.setProperty('--rival-scale', rivalLaneScale);
   const position=(id,m)=>$(id).style.setProperty('--world', (m*ppm)+'px');
-  position('player',0);position('rival',rival-camera);
-  position('track-start',3.25-camera);position('start-tree',3.55-camera);position('rubber-start',-5.25-camera);
+  const frontAxle=(774/963-.5)*4.35;
+  // Place the beam one measured rollout ahead of the near front axle.
+  // The near car moves that same 0.25 m in the existing Rust launch model.
+  const beam=frontAxle+.25;
+  // Project the far lane at the same scale for sprite width, shadow and horizontal travel.
+  const rivalOffset=(rival-camera)*rivalLaneScale+frontAxle*(1-rivalLaneScale)+.14;
+  const treeOffset=beam+.95-camera;
+  position('player',0);position('player-ground',0);
+  position('rival',rivalOffset);position('rival-ground',rivalOffset);
+  position('track-start',beam-camera);position('start-tree',treeOffset);position('tree-ground',treeOffset);
+  position('rubber-start',(156/963-.5)*4.35-camera);
+  worldMoved=(camera-lastCam)*ppm;lastCam=camera;
   position('track-finish',stripEnd-player);
   const tree=$('start-tree');
   tree.dataset.amber=String(ambers);
   tree.dataset.signal=signal;
   tree.dataset.staged=String(phase===1);
   const percent=m=>Math.max(0,Math.min(100,m/stripEnd*100))+'%';
-  $('progress-player').style.left=percent(player);
-  $('progress-rival').style.left=percent(rival);
-  setText('distance-label','VOUS '+number(player)+' m · RIVAL '+number(rival)+' m');
+  $('progress-player').style.width=percent(player);
+  $('progress-rival').style.width=percent(rival);
+  setText('distance-label',gapText());
 }
 let lastDialRedline;
 function render() {
@@ -644,7 +787,7 @@ function render() {
     $('lights').dataset.phase = light[0]; document.querySelector('.race-stage').dataset.phase=light[0];
     $('lights').textContent = lastPhase = light[1];
   }
-  const assists=status(53), speed=frame(4)*3.6, rpm=frame(2);
+  const assists=status(53), speed=speedValue(frame(4)), rpm=frame(2);
   stagePrompt(active,phase);
   pulseResult();
   pulseLoss();
@@ -652,7 +795,7 @@ function render() {
   raceScreen.dataset.active=String(active);
   raceScreen.dataset.shiftLocked=String(!active||(phase===1&&Boolean(assists&1))||(phase===2&&Boolean(assists&2)));
   const setNeedle=(id,value,max)=>$(id).setAttribute('transform','rotate('+(-128+256*Math.min(1,Math.max(0,value/max))).toFixed(1)+' 80 77)');
-  setNeedle('needle-speed',speed,240);
+  setNeedle('needle-speed',speed,raceUnits.speed==='mph'?150:240);
   const redline=status(58)||6900;
   const rpmScale=7000;
   setNeedle('needle-rpm',rpm,rpmScale);
@@ -684,7 +827,8 @@ function render() {
 function tick(now) {
   pollController();
   if (!stamp) stamp = now;
-  if(screenName==='race'&&(!$('stage-dialog').open||command===1))queue += Math.min(60,now-stamp);
+  const visualDt=Math.min(60,now-stamp)/1000;
+  if(screenName==='race'&&(!$('stage-dialog').open||command===1))queue += visualDt*1000;
   stamp = now;
   let stepped = false;
   while(queue >= 1000/120) {
@@ -692,6 +836,7 @@ function tick(now) {
     if (slot && status(1)) {
       const amber=frame(15), green=frame(1);
       x.de_f_tick(command,rememberTick(command,pedal())); command=0;stepped=true;
+      if(screenName==='race')recordGap();
       if(screenName==='race'&&status(1)&&!frame(13)){
         if(!green&&frame(1))playTreeCue(true);
         else if(!frame(1)&&frame(15)>amber)playTreeCue(false);
@@ -703,10 +848,11 @@ function tick(now) {
     }
   }
   if (stepped && audio && now-lastSoundTick>=12) {
-    audio.port.postMessage({frame:[frame(2),frame(3),0,frame(10),0]});
+    audio.port.postMessage({frame:[frame(2),frame(3),tractionSlip()*9,frame(10),0]});
     lastSoundTick = now;
   }
   render();
+  raceFeedback(visualDt);
   requestAnimationFrame(tick);
 }
 const audioKey='drag-engine/audio-v1';
@@ -716,7 +862,7 @@ try {
   if(typeof saved?.enabled==='boolean')audioPrefs.enabled=saved.enabled;
   for(const key of ['master','engine'])if(Number.isInteger(saved?.[key])&&saved[key]>=0&&saved[key]<=100)audioPrefs[key]=saved[key];
 } catch { /* use defaults if storage is unavailable */ }
-const audioMix=()=>[.84*audioPrefs.engine/100,0];
+const audioMix=()=>[.84*audioPrefs.engine/100,.83];
 function playTreeCue(green){
   if(!audioPrefs.enabled||!masterGain||context.state!=='running'||document.hidden)return;
   const tone=context.createOscillator(), envelope=context.createGain();
@@ -814,7 +960,12 @@ async function boot() {
     $('result-continue').onclick=continueResult;
     $('draft-reroll').onclick=rerollReward;
     $('draft-block').onclick=toggleBlock;
-    syncAudio();
+    syncAudio();syncRaceUnits();
+    for(const key of ['distance','speed'])$(key+'-units').onchange=e=>{
+      raceUnits[key]=e.target.value;
+      try{localStorage.setItem(unitKey,JSON.stringify(raceUnits));}catch{}
+      syncRaceUnits();render();
+    };
     $('audio-enabled').onchange=e=>{audioPrefs.enabled=e.target.checked;syncAudio(true);startAudio(e);};
     for(const key of ['master','engine'])$('audio-'+key).oninput=e=>{audioPrefs[key]=Number(e.target.value);syncAudio(true);};
     for(const type of ['click','keydown'])window.addEventListener(type,startAudio);

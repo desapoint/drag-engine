@@ -861,3 +861,280 @@ body[data-cockpit=civic] .dial-speed .dial-readout output{
   #stage-dialog.route-arrival[open]::backdrop{animation:route-stage-in 185ms ease-out both}
 }
 @keyframes route-stage-in{from{opacity:0}to{opacity:1}}
+
+
+/* Race HUD review: keep the camera and the existing cockpit artwork. */
+.race-hud #race-back{align-self:center}
+.race-hud .hud-row{box-sizing:border-box;padding-top:9px}
+.race-hud #lights{position:absolute;width:1px;height:1px;margin:-1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.race-hud .progress-lanes{gap:3px}
+.race-hud .progress-lanes>div{height:4px}
+.race-hud .progress-lanes i{height:6px}
+[data-screen=race] #track-start{bottom:calc(100% - var(--near-ground) - 3px);transform-origin:center bottom;background:#dbdedcb8}
+[data-screen=race] #start-tree{
+  --lens:clamp(7px,1.15vw,23px);width:calc(var(--lens)*4.05);
+  filter:drop-shadow(3px 4px 3px #06080bb0)
+}
+#start-tree .tree-head{
+  gap:5px;padding:5px 7px 7px;
+  border:1px solid #889599;border-radius:5px 5px 3px 3px;
+  background:linear-gradient(90deg,#657379,#323c43 7%,#46535a 49%,#22292e 52%,#38464b 91%,#737d80);
+  box-shadow:inset 0 2px #adbac03d,inset 0 -3px #10171c,0 2px 2px #0b1015c0;
+}
+#start-tree .tree-head::before,#start-tree .tree-head::after{
+  content:'';position:absolute;top:2px;bottom:3px;width:3px;pointer-events:none;
+  background:radial-gradient(circle,#c4cdd0 18%,#75848b 29%,#242d32 61%,transparent 67%) center top/3px 3px no-repeat,
+    radial-gradient(circle,#c4cdd0 18%,#75848b 29%,#242d32 61%,transparent 67%) center bottom/3px 3px no-repeat
+}
+#start-tree .tree-head::before{left:2px}
+#start-tree .tree-head::after{right:2px}
+#start-tree .tree-bank{gap:clamp(3px,.36vw,7px);padding:3px 0 4px}
+#start-tree .tree-lamp{
+  outline:1px solid #101419;border:2px solid #090e14;
+  box-shadow:inset 0 2px 3px #05090dd0,0 1px #a6b6bf48;
+}
+#start-tree .tree-staging{gap:2px;height:calc(var(--lens)*.76);margin-bottom:4px}
+#start-tree .tree-mast{width:clamp(5px,.7vw,12px);height:clamp(22px,3.75vw,64px)}
+#start-tree .tree-foot{width:69%;height:clamp(5px,.5vw,9px)}
+#rubber-start i{height:clamp(2px,.45vw,7px);filter:blur(.65px)}
+#rubber-start i:nth-child(1){top:calc(var(--far-ground) - var(--car-width)*.044);opacity:.69}
+#rubber-start i:nth-child(2){top:calc(var(--far-ground) - 4px)}
+#rubber-start i:nth-child(3){top:calc(var(--near-ground) - var(--car-width)*.052);opacity:.72}
+#rubber-start i:nth-child(4){top:calc(var(--near-ground) - 4px)}
+#tire-smoke{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+body[data-cockpit=civic] .dash-cluster{width:calc(var(--wheel-w)*.49);grid-template-columns:minmax(0,1fr) minmax(0,.46fr) minmax(0,1fr)}
+body[data-cockpit=civic] .dash-center{align-self:start;margin-top:calc(var(--wheel-w)*.025)}
+@media(prefers-reduced-motion:no-preference){
+  [data-screen=race] #telemetry.driver-dash{transform-origin:center bottom;transform:scaleY(calc(1 - var(--seat-load,0)*.016))}
+}
+@media(max-width:640px){
+  .race-hud .hud-row h2 small{display:inline}
+  #start-tree .tree-head{padding:3px 4px 4px;gap:2px}
+  #start-tree .tree-lamp{border-width:1px}
+}
+
+
+/* Ground-mounted sportsman tree with independent, projecting lamp heads. */
+.race-hud .hud-row{position:relative}
+.race-hud #elapsed{
+  position:absolute;left:50%;translate:-50% 0;margin:0;
+  font:800 clamp(.88rem,1.25vw,1.26rem) ui-monospace,monospace;
+  color:#f0f5f9;font-variant-numeric:tabular-nums;letter-spacing:.03em;white-space:nowrap;
+}
+.race-hud #launch-limit-hud{margin-left:auto}
+.race-hud .progress-caption{display:grid;grid-template-columns:1fr;justify-items:center;justify-content:stretch}
+.race-hud #distance-label{font-variant-numeric:tabular-nums;min-height:.75rem;font-size:.64rem}
+[data-screen=race] #start-tree{--lens:clamp(7px,1.05vw,20px);width:calc(var(--lens)*3.65);filter:none}
+#start-tree .tree-head{
+  position:relative;z-index:1;padding:0 0 2px;gap:calc(var(--lens)*.67);
+  border:0;border-radius:0;background:none;box-shadow:none;
+  transform:perspective(470px) rotateY(-26deg);
+}
+#start-tree .tree-head::before{
+  top:0;bottom:-7px;left:50%;width:calc(var(--lens)*.38);
+  translate:-50% 0;border:1px solid #30383b;border-radius:1px;
+  background:linear-gradient(90deg,#8f9b9c,#637174 26%,#4a5659 62%,#212b2e);
+}
+#start-tree .tree-head::after{content:none}
+#start-tree .tree-bank{
+  position:relative;gap:calc(var(--lens)*.28);padding:0 0 2px;
+  background:none;align-content:start;z-index:1;
+}
+#start-tree .tree-plates{
+  position:absolute;top:0;left:0;right:0;height:calc(var(--lens)*2.26);
+  display:grid;align-content:start;grid-template-rows:repeat(2,calc(var(--lens)*1.13));justify-items:stretch;
+  z-index:2;pointer-events:none
+}
+#start-tree .tree-plates span{
+  align-self:start;text-align:center;background:linear-gradient(#3a4142,#151a1c 61%);
+  border-block:1px solid #707774;line-height:1.08;padding:.05em .13em;color:#d6d4c4;
+  font:800 clamp(3px,.40vw,7px) ui-monospace,monospace;letter-spacing:.07em;
+}
+#start-tree .tree-staging{
+  position:relative;display:grid;justify-items:center;align-items:center;
+  grid-template-rows:repeat(2,calc(var(--lens)*1.13));width:100%;height:auto;
+  gap:0;margin:0 0 1px;padding:0;
+}
+#start-tree .tree-staging i{
+  width:calc(var(--lens)*.48);height:calc(var(--lens)*.52);
+  border-radius:48%;border:1px solid #34220e;translate:0 calc(var(--lens)*.32);
+  background:radial-gradient(at 35% 32%,#77521e,#372516 65%,#241b15);
+  box-shadow:2px 1px 0 #151b1c,inset 1px 0 #9b7c4042;
+}
+#start-tree[data-staged=true] .tree-staging i{
+  background:radial-gradient(at 35% 34%,#fff1a2,#ffc14a 48%,#ab6c18 86%);
+  box-shadow:2px 1px 0 #21190f,0 0 6px #e8ae4c99;
+}
+#start-tree .tree-lamp{
+  position:relative;border:1px solid #080e12;width:calc(var(--lens)*1.05);height:calc(var(--lens)*1.05);
+  outline:1px solid #687377;outline-offset:-2px;
+  box-shadow:3px 1px 0 2px #1a2225,inset 2px 1px 3px #0b0e11,0 3px 3px #0b10165c;
+}
+#start-tree .tree-lamp::before{
+  content:'';position:absolute;z-index:-1;top:38%;height:24%;left:74%;width:calc(var(--lens)*.65);
+  background:linear-gradient(#7a8589,#222b2d);border-radius:2px;
+}
+#start-tree .tree-bank-player .tree-lamp::before{right:74%;left:auto}
+#start-tree .tree-lamp::after{
+  content:'';position:absolute;inset:18%;border-radius:50%;
+  background:radial-gradient(circle,#ffedbd98 14%,transparent 54%) 0 0/3px 3px;opacity:.2;
+}
+#start-tree[data-amber="1"] .a1,#start-tree[data-amber="2"] .a2,#start-tree[data-amber="3"] .a3,
+#start-tree[data-signal=green] .green,#start-tree[data-signal=red] .tree-bank-player .red{
+  box-shadow:3px 1px 0 2px #21292b,inset 0 1px 2px #fff4c397,0 0 9px var(--lit)
+}
+#start-tree .tree-mast{width:calc(var(--lens)*.44);height:clamp(28px,3.3vw,56px);position:relative}
+#start-tree .tree-foot{
+  isolation:isolate;position:relative;width:78%;height:clamp(6px,.70vw,14px);border-radius:25% 25% 33% 33%;
+  border:1px solid #535653;border-top-color:#888b80;
+  background:radial-gradient(circle at 15% 50%,#acada0 0 1px,#333d3d 2px,transparent 3px),
+    radial-gradient(circle at 85% 50%,#acada0 0 1px,#333d3d 2px,transparent 3px),
+    linear-gradient(#676d69,#414849 65%,#232b2c);
+  box-shadow:inset 0 1px #c8c2a42b,0 1px 1px #090d0d,0 3px 3px #090d0d85;
+}
+#start-tree .tree-foot::after{
+  content:'';position:absolute;z-index:-1;inset:22% -23% -85%;
+  background:radial-gradient(ellipse,#0c10129c 8%,#0b111455 40%,transparent 70%);
+}
+
+
+/* Closer strip edge, independent scenery planes, and contact shadows. */
+[data-screen=race] #lanes{--road-edge:46%}
+[data-screen=race] .track-parallax{
+  height:calc(var(--road-edge) - 1.6%);background-position-y:bottom,top;
+  background-size:clamp(780px,91vw,1400px) 100%,clamp(690px,93vw,1420px) 75%;
+}
+[data-screen=race] #lanes::before{
+  inset:var(--road-edge) 0 0;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='144'%3E%3Cfilter id='stone' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.39 .65' numOctaves='3' seed='29' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='gamma' amplitude='1.44' exponent='2.6' offset='.23'/%3E%3CfeFuncG type='gamma' amplitude='1.44' exponent='2.6' offset='.23'/%3E%3CfeFuncB type='gamma' amplitude='1.44' exponent='2.6' offset='.23'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cpath d='M0 0h224v144H0z' filter='url(%23stone)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='168'%3E%3Cfilter id='road' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.024 .079' numOctaves='4' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath d='M0 0h480v168H0z' filter='url(%23road)'/%3E%3C/svg%3E");
+  background-size:224px 144px,480px 168px;opacity:.67;
+  background-blend-mode:soft-light;
+}
+[data-screen=race] #lanes::after{inset:var(--road-edge) 0 0}
+[data-screen=race] .track-world{
+  background:
+    repeating-linear-gradient(to right,#e1e0cfab 0 96px,transparent 96px 177px) var(--road-scroll) var(--divider)/354px 4px repeat-x,
+    linear-gradient(90deg,#070d1529,transparent 23%,transparent 76%,#080d1436) 0 bottom/100% calc(100% - var(--road-edge)) no-repeat;
+}
+.track-fence,.track-barrier{position:absolute;left:0;right:0;pointer-events:none;z-index:0}
+.track-fence{
+  top:calc(var(--road-edge) - clamp(2.55rem,7.9svh,5.25rem));height:clamp(1.85rem,5.3svh,3.6rem);
+  border-block:2px solid #8b9ba388;
+  background:
+    repeating-linear-gradient(90deg,#232c32cc 0 2px,#9ca7a88c 2px 4px,transparent 4px 130px) var(--barrier-scroll) 0/130px 100%,
+    repeating-linear-gradient(47deg,transparent 0 6px,#9fa8a53d 6px 7px,transparent 7px 10px) var(--barrier-scroll) 0/130px 100%,
+    repeating-linear-gradient(-47deg,transparent 0 6px,#9fa8a53d 6px 7px,transparent 7px 10px) var(--barrier-scroll) 0/130px 100%;
+}
+.track-barrier{
+  top:calc(var(--road-edge) - clamp(.82rem,2.65svh,1.78rem));height:clamp(.82rem,2.65svh,1.78rem);
+  border-bottom:2px solid #212a2b;
+  background:
+    repeating-linear-gradient(90deg,#30393a 0 2px,#a9aaa181 2px 3px,transparent 3px 104px) var(--barrier-scroll) 0/104px 100%,
+    linear-gradient(#a5aaa2 0 13%,#747b76 13% 24%,#81847c 24% 57%,#666e69 57% 76%,#4e5551 76%);
+  box-shadow:0 3px 3px #131a1a80;
+}
+[data-screen=race] #track-start,[data-screen=race] #track-finish{top:calc(var(--road-edge) + 1%)}
+#lanes .lane-rival{--scale:var(--rival-scale,.88)}
+.civic-art-ready #lanes #player{filter:none}
+.civic-art-ready #lanes #rival{filter:brightness(.82) saturate(.76)}
+.car-ground{
+  display:block;position:absolute;left:calc(var(--anchor) + var(--world,0px));top:var(--ground);
+  width:calc(var(--car-width)*var(--scale)*.97);height:calc(var(--car-width)*var(--scale)*.073);
+  transform:translate(-50%,-58%);pointer-events:none;
+  background:
+    radial-gradient(ellipse closest-side,#141716d9,transparent 100%) 11% 64%/16% 71% no-repeat,
+    radial-gradient(ellipse closest-side,#111614d9,transparent 100%) 87% 64%/16% 71% no-repeat,
+    radial-gradient(ellipse,#171a19ba 34%,#171a195e 59%,transparent 75%) center/100% 100% no-repeat;
+}
+#tree-ground{
+  z-index:2;top:var(--divider);width:clamp(1.7rem,4.8vw,5.6rem);height:clamp(.52rem,1.05vw,1.16rem);
+  transform:translate(-49%,-52%);
+  background:radial-gradient(ellipse,#101710b8 14%,#151b176a 46%,transparent 71%);
+}
+#start-tree .tree-foot{
+  height:clamp(5px,.68vw,12px);width:65%;border:0;
+  border-radius:1px;clip-path:polygon(16% 0,84% 0,100% 55%,100% 86%,0 86%,0 55%);
+  background:radial-gradient(circle at 26% 51%,#b5bab3 0 1px,#3b4645 1px 2px,transparent 3px),
+    radial-gradient(circle at 74% 51%,#b5bab3 0 1px,#3b4645 1px 2px,transparent 3px),
+    linear-gradient(#868b80 0 50%,#555f57 50% 75%,#303a35 75%);
+  box-shadow:none;
+}
+#start-tree .tree-foot::after{content:none}
+#start-tree .tree-lamp{
+  border:1px solid #151b1c;outline:none;
+  background:linear-gradient(147deg,#626e6f 0 19%,var(--unlit) 20% 77%,#28302f 78%);
+  box-shadow:2px 1px 0 #252d2d;
+}
+#start-tree .tree-lamp::after{
+  inset:16%;opacity:.8;
+  background:linear-gradient(147deg,#b1aaa350 0 22%,transparent 23% 83%,#151b1a50 84%);
+}
+#start-tree[data-amber="1"] .a1,#start-tree[data-amber="2"] .a2,#start-tree[data-amber="3"] .a3,
+#start-tree[data-signal=green] .green,#start-tree[data-signal=red] .tree-bank-player .red{
+  background:linear-gradient(147deg,var(--core) 0 24%,var(--lit) 25% 80%,var(--unlit) 81%);
+  box-shadow:2px 1px 0 #252d2d,0 0 5px var(--lit);
+}
+#rubber-start{width:1px}
+#rubber-start i{
+  left:auto;right:calc(var(--strip-ppm,80px)*var(--mark-start,.1));
+  width:calc(var(--strip-ppm,80px)*var(--mark-span,2.3));
+  opacity:var(--mark-strength,.5);transform:rotate(var(--mark-angle,0deg));transform-origin:right center;
+  border-radius:45% 13% 24% 41%/50%;
+  background:linear-gradient(90deg,transparent,#15171987 15%,#17191abf 63%,#111516d6 91%,#161a1b12);
+  mask-image:linear-gradient(90deg,transparent,black 15%,#0009 var(--mark-break,52%),black 90%,transparent);
+}
+#rubber-start i:nth-child(-n+4){opacity:var(--mark-strength,.5)}
+.race-hud .progress-lanes i{position:absolute;left:0;top:0;height:100%;width:0;transform:none}
+body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:calc(var(--wheel-w)*.017)}
+@media(max-height:600px){
+  body[data-cockpit=civic] .dash-center output{font-size:clamp(1.05rem,3.8svh,1.7rem)}
+}
+
+
+/* Approved A1: straight-on steel cabinet and a single projected shadow. */
+.track-aggregate{
+  position:absolute;inset:var(--road-edge,46%) 0 0;z-index:-1;pointer-events:none;
+  background:var(--asphalt-aggregate,none) var(--road-scroll,0px) 0 / 320px 192px repeat;
+}
+[data-screen=race] #start-tree{--lens:clamp(7px,1.16vw,22px);grid-template-columns:minmax(0,1fr)}
+#start-tree .tree-head{
+  transform:none;box-sizing:border-box;width:calc(var(--lens)*4.85);padding:7px 11px 9px;
+  border:2px solid #1b2428;border-radius:4px;gap:calc(var(--lens)*.58);
+  background:linear-gradient(90deg,#627077 0 5%,#353e43 5% 9%,#20282d 9% 91%,#3b474c 91% 96%,#727c81 96% 100%);
+  box-shadow:inset 0 2px #8994967d,inset 0 -2px #101619,2px 2px #12191c;
+}
+#start-tree .tree-plates{inset:7px 10px auto}
+#start-tree .tree-head::before{top:6px;bottom:7px;background:#323d41;border-color:#19252a}
+#start-tree .tree-head::after{
+  display:block;content:"";position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+  background:radial-gradient(circle at 5% 3%,#9da8a7 0 1px,#222a2b 1.6px,transparent 2.2px),
+    radial-gradient(circle at 95% 3%,#9da8a7 0 1px,#222a2b 1.6px,transparent 2.2px),
+    radial-gradient(circle at 5% 97%,#9da8a7 0 1px,#222a2b 1.6px,transparent 2.2px),
+    radial-gradient(circle at 95% 97%,#9da8a7 0 1px,#222a2b 1.6px,transparent 2.2px);
+}
+#start-tree .tree-foot{width:95%}
+#tree-ground{
+  --cast-reach:clamp(30px,5.0vw,96px);--cast-cabinet:clamp(28px,4.55vw,87px);
+  background:none;
+}
+#tree-ground::before,#tree-ground::after{
+  content:"";position:absolute;left:49%;top:52%;
+  transform-origin:left center;pointer-events:none;filter:blur(.65px);
+}
+#tree-ground::before{
+  width:calc(var(--cast-reach) + 3px);height:clamp(3px,.39vw,7px);
+  transform:translateY(-50%) rotate(-45deg);
+  background:linear-gradient(90deg,#101611a1,#11171179);
+}
+#tree-ground::after{
+  width:var(--cast-cabinet);height:clamp(15px,3.25vw,60px);
+  transform:translateY(-50%) rotate(-45deg) translateX(var(--cast-reach));
+  background:linear-gradient(90deg,#1117118c,#11171165);
+  clip-path:polygon(0 5%,100% 0,100% 100%,0 95%);
+}
+@media(max-width:640px){
+  #start-tree .tree-head{padding:4px 4px 5px}
+  #start-tree .tree-plates{inset:4px 4px auto}
+}
