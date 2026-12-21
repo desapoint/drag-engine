@@ -1121,18 +1121,21 @@ body[data-cockpit=civic] .dash-center{align-self:end;margin-top:0;margin-bottom:
 }
 #tree-ground::before,#tree-ground::after{
   content:"";position:absolute;left:49%;top:52%;
-  transform-origin:left center;pointer-events:none;filter:blur(.65px);
+  transform-origin:left center;pointer-events:none;
 }
 #tree-ground::before{
   width:calc(var(--cast-reach) + 3px);height:clamp(3px,.39vw,7px);
   transform:translateY(-50%) rotate(-45deg);
-  background:linear-gradient(90deg,#101611a1,#11171179);
+  filter:blur(clamp(.75px,.095vw,1.8px));
+  background:linear-gradient(90deg,#1016118c,#10161154 62%,#1016113d);
 }
 #tree-ground::after{
   width:var(--cast-cabinet);height:clamp(15px,3.25vw,60px);
   transform:translateY(-50%) rotate(-45deg) translateX(var(--cast-reach));
-  background:linear-gradient(90deg,#1117118c,#11171165);
-  clip-path:polygon(0 5%,100% 0,100% 100%,0 95%);
+  /* Penumbra widens at the cabinet, farther from the ground than the foot. */
+  border-radius:12% 16% 19% 14%;
+  filter:blur(clamp(2.2px,.36vw,7px));
+  background:linear-gradient(90deg,#11171163 0%,#11171158 42%,#11171136 81%,#11171115 100%);
 }
 @media(max-width:640px){
   #start-tree .tree-head{padding:4px 4px 5px}

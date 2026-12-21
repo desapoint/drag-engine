@@ -59,11 +59,13 @@ assert(stage.marks.some(x=>x[1]>25),'at least one of these marks should start on
 assert(await page.evaluate(()=>{
   const tree=document.getElementById('start-tree'),head=tree.querySelector('.tree-head'),anchor=document.getElementById('tree-ground');
   const pos=head.getBoundingClientRect();
-  const cast=new DOMMatrixReadOnly(getComputedStyle(anchor,'::after').transform);
+  const cabinetShadow=getComputedStyle(anchor,'::after'), mastShadow=getComputedStyle(anchor,'::before');
+  const cast=new DOMMatrixReadOnly(cabinetShadow.transform);
   const angle=Math.atan2(cast.b,cast.a)*180/Math.PI;
   return getComputedStyle(head).transform==='none'&&pos.width>=104&&pos.width<=112&&
     Math.abs(angle+45)<.05&&cast.e>40&&cast.f<-40&&
-    getComputedStyle(anchor).backgroundImage==='none'&&
+    getComputedStyle(anchor).backgroundImage==='none'&&cabinetShadow.clipPath==='none'&&
+    parseFloat(cabinetShadow.filter.slice(5))>parseFloat(mastShadow.filter.slice(5))+3&&
     getComputedStyle(document.querySelector('.track-aggregate')).backgroundImage.startsWith('url(');
 }),'A1 uses an enlarged straight cabinet and an anchored 45-degree cast shadow without an oval below');
 assert.equal(await q('.tree-bank .tree-staging i').count(),4);
