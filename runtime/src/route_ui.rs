@@ -129,8 +129,7 @@ impl Runtime{
             txt(p,l,x+12.,y+69.,17.,if n.reward==4{"Sans course · Récompense aléatoire"}else{"¼ de mille · Récompense annoncée"},DIM,false);
         }
         if let Some(i)=self.map_modal{
-            nav_ui::overlay(ctx);
-            let n=&route.nodes[i];p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(177));p.rect_filled(l.rect(610.,375.,700.,330.),8.,DARK);
+            let n=&route.nodes[i];ui_style::modal(ctx,p,l,l.rect(610.,375.,700.,330.),color(n),177);
             txt(p,l,660.,410.,58.,&n.title,color(n),true);txt(p,l,660.,490.,27.,reward(n),DIM,false);
             if n.reward==4{
                 if small(ui,p,l,l.rect(660.,610.,280.,55.),"mystery","Révéler la récompense",true,true){
@@ -142,10 +141,13 @@ impl Runtime{
             if small(ui,p,l,l.rect(990.,610.,265.,55.),"map-close","Retour",true,false){self.map_modal=None;}
         }
         if self.mystery_reveal{
-            nav_ui::overlay(ctx);
-            p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(177));p.rect_filled(l.rect(610.,375.,700.,330.),8.,DARK);
-            txt(p,l,660.,410.,45.,"RÉCOMPENSE MYSTÈRE",Color32::from_rgb(192,143,222),true);
-            txt(p,l,660.,500.,35.,&self.message,WHITE,false);
+            ui_style::modal(ctx,p,l,l.rect(610.,375.,700.,330.),Color32::from_rgb(192,143,222),177);
+            let accent=Color32::from_rgb(192,143,222);
+            p.text(l.pos(960.,416.),Align2::CENTER_CENTER,"RÉCOMPENSE MYSTÈRE",ui_type::font(l,18.,ui_type::Role::Mono),accent);
+            let c=l.pos(960.,474.);let r=Rect::from_center_size(c,vec2(48.,34.)*l.scale);p.rect_stroke(r,3.*l.scale,Stroke::new(2.*l.scale,accent),StrokeKind::Inside);
+            p.line_segment([c-vec2(12.,0.)*l.scale,c+vec2(12.,0.)*l.scale],Stroke::new(2.*l.scale,accent));p.line_segment([c-vec2(0.,12.)*l.scale,c+vec2(0.,12.)*l.scale],Stroke::new(2.*l.scale,accent));
+            if self.message.contains("Kit"){p.text(l.pos(960.,515.),Align2::CENTER_CENTER,"JACKPOT",ui_type::font(l,15.,ui_type::Role::Mono),accent);}
+            p.text(l.pos(960.,555.),Align2::CENTER_CENTER,&self.message,ui_type::font(l,27.,ui_type::Role::Strong),WHITE);
             if small(ui,p,l,l.rect(660.,610.,595.,55.),"reveal-close","Continuer",true,true){self.mystery_reveal=false;self.message.clear();}
         }
     }

@@ -1,6 +1,91 @@
 //! Shared visual controls. Coordinates are local to a normalized icon tile;
 //! all drawing goes through the same Rust painter on native and WASM.
 use super::*;
+/// All authored controls share hit clipping, focus, disabled state and action
+/// delivery. Render role is distinct from the persistent selected value.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum ButtonRole{Primary,Secondary,Segment,Navigation,Tab,Rail,Danger}
+#[derive(Clone,Copy,Debug)]
+pub(super) struct ControlSpec{pub role:ButtonRole,pub enabled:bool,pub selected:bool}
+impl ControlSpec{
+    pub fn new(role:ButtonRole)->Self{Self{role,enabled:true,selected:false}}
+    pub fn enabled(mut self,v:bool)->Self{self.enabled=v;self}
+    pub fn selected(mut self,v:bool)->Self{self.selected=v;self}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) struct ControlState{pub enabled:bool,pub hot:bool,pub pressed:bool,pub selected:bool}
+pub(super) struct Control{pub hit:nav_ui::Hit,pub state:ControlState}
+impl Control{pub fn clicked(&self)->bool{self.state.enabled&&self.hit.clicked()}}
+pub(super) fn control(ui:&mut Ui,p:&Painter,r:Rect,id:Id,spec:ControlSpec)->Option<Control>{
+    let visible=ui_layout::visible(r,p.clip_rect())?;
+    let hit=nav_ui::interact(ui,visible,id,if spec.enabled{Sense::click()}else{Sense::hover()});
+    let state=ControlState{enabled:spec.enabled,hot:spec.enabled&&(hit.hovered()||hit.has_focus()),pressed:spec.enabled&&hit.is_pointer_button_down_on(),selected:spec.selected};
+    Some(Control{hit,state})
+}
+const DISABLED:Color32=Color32::from_rgb(95,110,122);
+pub(super) fn button_frame(p:&Painter,l:Layout,r:Rect,spec:ControlSpec,state:ControlState)->Color32{
+    let hot=state.hot||state.pressed;let selected=state.selected;
+    let (fill,border,fg)=match spec.role{
+        ButtonRole::Navigation=>(if hot{Color32::from_rgb(53,69,60)}else if selected{Color32::from_rgb(45,61,48)}else{Color32::TRANSPARENT},if hot{GREEN}else{Color32::from_rgb(81,105,78)},if selected||hot{GREEN}else{DIM}),
+        ButtonRole::Tab=>(Color32::TRANSPARENT,Color32::TRANSPARENT,if selected{WHITE}else if hot{GREEN}else{DIM}),
+        ButtonRole::Rail=>(if hot||selected{Color32::from_rgb(56,74,58)}else{Color32::TRANSPARENT},Color32::TRANSPARENT,if hot||selected{GREEN}else{DIM}),
+        ButtonRole::Primary=>(if hot{mix(GREEN,WHITE,0.14)}else{GREEN},GREEN,DARK),
+        ButtonRole::Danger=>(if hot{Color32::from_rgb(153,69,66)}else{Color32::from_rgb(112,51,51)},Color32::from_rgb(212,142,130),WHITE),
+        ButtonRole::Segment=>(if selected{Color32::from_rgb(53,69,60)}else if hot{Color32::from_rgb(54,76,73)}else{Color32::from_rgb(21,35,45)},if selected||hot{GREEN}else{Color32::from_rgb(67,88,100)},if selected{GREEN}else{WHITE}),
+        ButtonRole::Secondary=>(if hot{Color32::from_rgb(54,76,73)}else{Color32::from_rgb(21,35,45)},Color32::from_rgb(67,88,100),WHITE),
+    };
+    let fg=if state.enabled{fg}else{DISABLED};let fill=if !state.enabled&&matches!(spec.role,ButtonRole::Primary|ButtonRole::Danger){Color32::from_rgb(28,40,49)}else if state.pressed&&fill!=Color32::TRANSPARENT{mix(fill,DARK,0.16)}else{fill};
+    if fill!=Color32::TRANSPARENT{
+        if spec.role==ButtonRole::Rail{gradient(p,r,fill,Color32::from_rgb(22,40,44),false);p.rect_filled(Rect::from_min_size(r.min,vec2(3.*l.scale,r.height())),0.,GREEN);}
+        else{p.rect_filled(r,3.*l.scale,fill);if border!=Color32::TRANSPARENT{p.rect_stroke(r,3.*l.scale,Stroke::new(l.scale,border),StrokeKind::Inside);}}
+    }
+    if spec.role==ButtonRole::Tab&&selected{p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(3.*l.scale,GREEN));}
+    fg
+}
+/// Measure text, then fit it to the authored rectangle (never overflow into
+/// the adjacent control). A caller can use ButtonSize::measure for auto width.
+pub(super) fn control_text(p:&Painter,l:Layout,r:Rect,label:&str,size:f32,role:ui_type::Role,fg:Color32){
+    let mut size=size;let max=(r.width()-16.*l.scale).max(1.);
+    let g=p.layout_no_wrap(label.to_owned(),ui_type::font(l,size,role),fg);
+    if g.size().x>max{size*=max/g.size().x;}
+    p.text(r.center(),Align2::CENTER_CENTER,label,ui_type::font(l,size,role),fg);
+}
+pub(super) fn button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,label:&str,spec:ControlSpec)->bool{
+    let Some(c)=control(ui,p,r,Id::new(id),spec)else{return false};
+    let fg=button_frame(p,l,r,spec,c.state);
+    let role=if matches!(spec.role,ButtonRole::Primary|ButtonRole::Danger){ui_type::Role::Strong}else{ui_type::Role::Body};
+    control_text(p,l,r,label,20.,role,fg);c.clicked()
+}
+pub(super) fn slider(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,value:f32,enabled:bool,step:f32,commit_on_release:bool)->Option<f32>{
+    let visible=ui_layout::visible(r.expand(5.*l.scale),p.clip_rect())?;
+    let hit=nav_ui::adjust(ui,visible,id,if enabled{Sense::click_and_drag()}else{Sense::hover()});
+    let mut v=value.clamp(0.,1.);
+    let pointer_change=if commit_on_release{hit.clicked()||hit.drag_stopped()}else{hit.dragged()||hit.clicked()};
+    if enabled&&pointer_change&&hit.interact_pointer_pos().is_some(){v=((hit.interact_pointer_pos().unwrap().x-r.left())/r.width()).clamp(0.,1.);}
+    if enabled&&hit.navigated(){let d=match nav_ui::direction(ui.ctx()){input::Direction::Left=>-step,input::Direction::Right=>step,_=>0.};v=(v+d).clamp(0.,1.);}
+    let rail=Rect::from_center_size(r.center(),vec2(r.width(),8.*l.scale));
+    p.rect_filled(rail,3.*l.scale,Color32::from_rgb(53,72,82));let end=rail.left()+rail.width()*v;
+    p.rect_filled(Rect::from_min_max(rail.min,pos2(end,rail.bottom())),3.*l.scale,if enabled{GREEN}else{DIM});
+    p.rect_filled(Rect::from_center_size(pos2(end,rail.center().y),vec2(16.,26.)*l.scale),3.*l.scale,if enabled{GREEN}else{DIM});
+    (enabled&&(v-value).abs()>1e-6).then_some(v)
+}
+pub(super) fn toggle(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,value:bool,radio:bool)->bool{
+    let spec=ControlSpec::new(ButtonRole::Segment).selected(value);
+    let Some(c)=control(ui,p,r,id,spec)else{return false};
+    let center=r.left_center()+vec2(17.*l.scale,0.);let edge=if c.state.hot{GREEN}else{DIM};
+    if radio{p.circle_filled(center,15.*l.scale,DARK);p.circle_stroke(center,15.*l.scale,Stroke::new(2.*l.scale,edge));if value{p.circle_filled(center,8.*l.scale,GREEN);}}
+    else{let q=Rect::from_center_size(center,Vec2::splat(29.*l.scale));p.rect_filled(q,2.*l.scale,if value{GREEN}else{DARK});p.rect_stroke(q,2.*l.scale,Stroke::new(2.*l.scale,edge),StrokeKind::Inside);if value{p.line_segment([q.left_center()+vec2(5.,0.)*l.scale,q.center()+vec2(-1.,6.)*l.scale],Stroke::new(3.*l.scale,DARK));p.line_segment([q.center()+vec2(-1.,6.)*l.scale,q.right_top()+vec2(-5.,7.)*l.scale],Stroke::new(3.*l.scale,DARK));}}
+    p.text(r.left_center()+vec2(56.*l.scale,0.),Align2::LEFT_CENTER,label,ui_type::font(l,if radio{26.}else{24.},ui_type::Role::Body),WHITE);c.clicked()
+}
+pub(super) fn stat_row(p:&Painter,l:Layout,x:f32,right:f32,y:f32,label:&str,value:&str,size:f32,col:Color32){
+    p.text(l.pos(x,y),Align2::LEFT_CENTER,label,ui_type::font(l,size,ui_type::Role::Body),WHITE);
+    p.text(l.pos(right,y),Align2::RIGHT_CENTER,value,ui_type::font(l,size,ui_type::Role::Body),col);
+    ui_layout::divider(p,l,x,right+3.,y+19.,Color32::from_rgb(49,67,80));
+}
+/// Modal frame enforces focus isolation through the same nav layer.
+pub(super) fn modal(ctx:&Context,p:&Painter,l:Layout,r:Rect,accent:Color32,scrim:u8){
+    nav_ui::overlay(ctx);p.rect_filled(l.full(),0.,Color32::from_black_alpha(scrim));dialog_panel(p,l,r,accent);
+}
 #[derive(Clone,Copy)]pub(super) enum Icon{Trash,Chevron,Map,Cup,Garage,Shop,Menu,Settings,Clock}
 pub(super) fn icon(p:&Painter,r:Rect,kind:Icon,c:Color32){
     let u=r.width().min(r.height())/24.;let o=r.center()-Vec2::splat(12.*u);
@@ -22,6 +107,10 @@ pub(super) fn icon(p:&Painter,r:Rect,kind:Icon,c:Color32){
     }
 }
 #[derive(Clone,Copy)]pub(super) enum Sweep{Gloss,Momentum,Launch,Delete,Dialog}
+impl Sweep{pub fn advance(self,m:&mut Motion,hot:bool,dt:f32){let (on,off,shine)=match self{
+    Self::Momentum|Self::Delete=>(0.255,0.205,0.425),_=>(0.315,0.235,0.555)};
+    m.timed(hot,dt,on,off,shine);
+}}
 /// Layered fill, soft leading edge, and independent highlight after the
 /// selected fill finishes. All states use existing focus, never OS outlines.
 pub(super) fn sweep(p:&Painter,r:Rect,l:Layout,m:&Motion,kind:Sweep){
@@ -55,24 +144,21 @@ pub(super) fn sweep(p:&Painter,r:Rect,l:Layout,m:&Motion,kind:Sweep){
 /// Navigation and tab buttons use a restrained dark-selected treatment;
 /// primary transactional actions retain their brighter semantic style.
 pub(super) fn nav_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,label:&str,enabled:bool,active:bool,glyph:Option<Icon>)->bool{
-    let hit=nav_ui::interact(ui,r,Id::new(id),if enabled{Sense::click()}else{Sense::hover()});
-    let hot=enabled&&(hit.hovered()||hit.has_focus());
-    let fg=if !enabled{Color32::from_rgb(95,110,122)}else if active||hot{GREEN}else{DIM};
-    let fill=if hot{Color32::from_rgb(53,69,60)}else if active{Color32::from_rgb(45,61,48)}else{Color32::TRANSPARENT};
-    if fill!=Color32::TRANSPARENT{p.rect_filled(r,3.*l.scale,fill);p.rect_stroke(r,3.*l.scale,Stroke::new(l.scale,if hot{GREEN}else{Color32::from_rgb(81,105,78)}),StrokeKind::Inside);}
+    let spec=ControlSpec::new(ButtonRole::Navigation).enabled(enabled).selected(active);
+    let Some(c)=control(ui,p,r,Id::new(id),spec)else{return false};
+    let fg=button_frame(p,l,r,spec,c.state);
     if let Some(glyph)=glyph{
         if label.is_empty(){icon(p,Rect::from_center_size(r.center(),Vec2::splat(25.*l.scale)),glyph,fg);}
-        else{icon(p,Rect::from_center_size(r.left_center()+vec2(17.*l.scale,0.),Vec2::splat(21.*l.scale)),glyph,fg);p.text(r.left_center()+vec2(33.*l.scale,0.),Align2::LEFT_CENTER,label,l.font(17.,false),fg);}
-    }else{p.text(r.center(),Align2::CENTER_CENTER,label,l.font(19.,false),fg);}
-    enabled&&hit.clicked()
+        else{icon(p,Rect::from_center_size(r.left_center()+vec2(17.*l.scale,0.),Vec2::splat(21.*l.scale)),glyph,fg);
+            let content=Rect::from_min_max(r.min+vec2(30.*l.scale,0.),r.max);
+            control_text(p,l,content,label,17.,ui_type::Role::Strong,fg);}
+    }else{control_text(p,l,r,label,19.,ui_type::Role::Body,fg);}
+    c.clicked()
 }
 
 /// Session tabs use the same typography, focus treatment and underline.
 pub(super) fn session_tab(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,label:&str,selected:bool)->bool{
-    let hit=nav_ui::interact(ui,r,Id::new(id),Sense::click());
-    p.text(r.center(),Align2::CENTER_CENTER,label,l.font(20.,false),if selected{WHITE}else if hit.hovered()||hit.has_focus(){GREEN}else{DIM});
-    if selected{p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(3.*l.scale,GREEN));}
-    hit.clicked()
+    button(ui,p,l,r,id,label,ControlSpec::new(ButtonRole::Tab).selected(selected))
 }
 pub(super) fn tab_rule(p:&Painter,l:Layout){p.line_segment([l.pos(68.,152.),l.pos(1852.,152.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));}
 impl Runtime{
@@ -80,13 +166,12 @@ impl Runtime{
     /// remain intact, including the race resume gate and modal focus block.
     pub(super) fn session_header(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,back:Option<Scene>)->bool{
         p.rect_filled(l.rect(0.,0.,1920.,98.),0.,Color32::from_rgb(16,26,36));
-        let x=if back.is_some(){126.}else{68.};
-        if let Some(dest)=back{if Self::back_at(ui,p,l,l.rect(40.,18.,64.,52.),true){
-            if self.scene==Scene::Market&&dest==Scene::Garage{self.garage_tab=6;self.parts.reset(parts_ui::View::Inventory);}
-            self.change(dest);return true
+        let x=if back.is_some(){126.}else{ui_layout::GUTTER};
+        if let Some(dest)=back{if Self::back_at(ui,p,l,l.rect(ui_layout::HUD_GUTTER,18.,64.,52.),true){
+            self.session_back(dest);return true
         }}
         txt(p,l,x,21.,16.,"QUART DE MILLE / HORS LIGNE",GREEN,true);
-        txt(p,l,x,40.,49.,"DRAG",WHITE,true);txt(p,l,x+104.,40.,49.,"ENGINE",GREEN,true);
+        let at=l.pos(x,40.);let w=ui_type::title(p,l,at,"DRAG",39.,WHITE).x;ui_type::title(p,l,at+vec2(w+4.*l.scale,0.),"ENGINE",39.,GREEN);
         let nav=[(Scene::Map,"Carte",1210.,88.,Icon::Map),(Scene::Champ,"Championnat",1305.,151.,Icon::Cup),(Scene::Garage,"Garage",1465.,105.,Icon::Garage),(Scene::Market,"Marché",1581.,101.,Icon::Shop),(Scene::Title,"Menu",1707.,96.,Icon::Menu)];
         for (i,(dest,label,x,w,glyph)) in nav.into_iter().enumerate(){
             let selected=self.scene==dest;
@@ -104,6 +189,10 @@ impl Runtime{
         p.line_segment([l.pos(0.,98.),l.pos(1920.,98.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));
         false
     }
+    pub(super) fn session_back(&mut self,dest:Scene){
+        if self.scene==Scene::Market&&dest==Scene::Garage{self.garage_tab=6;self.parts.reset(parts_ui::View::Inventory);}
+        self.change(dest);
+    }
     pub(super) fn session_budget(&self,p:&Painter,l:Layout,y:f32){
         let day=garage_ui::status(30).max(1);let time=garage_ui::status(19);
         p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} crédits · Jour {} · {}/{}",garage_ui::status(18),1+time/day,time%day,day),l.font(17.,false),GREEN);
@@ -117,4 +206,31 @@ pub(super) fn dialog_panel(p:&Painter,l:Layout,r:Rect,accent:Color32){
     gradient(p,r.shrink(1.*l.scale),Color32::from_rgb(35,48,59),Color32::from_rgb(16,24,34),false);
     p.rect_stroke(r,4.*l.scale,Stroke::new(l.scale,Color32::from_rgb(86,104,123)),StrokeKind::Inside);
     p.line_segment([r.left_top()+vec2(2.,1.)*l.scale,r.right_top()+vec2(-2.,1.)*l.scale],Stroke::new(2.*l.scale,accent));
+}
+
+/// Fixture-only component catalogue. Uses the same painter and specifications
+/// as game screens, so authoring a new control does not require copying code.
+pub(super) fn kit(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
+    txt(p,l,ui_layout::GUTTER,40.,18.,"DRAG ENGINE / UI KIT",GREEN,true);
+    txt(p,l,ui_layout::GUTTER,70.,64.,"Interface components",WHITE,true);
+    txt(p,l,ui_layout::GUTTER,165.,22.,"Same logical geometry · same bundled typography · native and Web",DIM,false);
+    let roles=[(ButtonRole::Primary,"Primary"),(ButtonRole::Secondary,"Secondary"),(ButtonRole::Danger,"Danger"),(ButtonRole::Segment,"Segment"),(ButtonRole::Navigation,"Navigation"),(ButtonRole::Tab,"Tab"),(ButtonRole::Rail,"List / rail")];
+    for (i,(role,label)) in roles.into_iter().enumerate(){
+        let y=250.+i as f32*80.;
+        txt(p,l,68.,y+10.,20.,label,WHITE,false);
+        for (j,(enabled,hot,pressed,selected)) in [(true,false,false,false),(true,true,false,false),(true,true,true,false),(true,false,false,true),(false,false,false,false)].into_iter().enumerate(){
+            let r=l.row(315.,y,245.,52.,25.,j);let spec=ControlSpec::new(role).enabled(enabled).selected(selected);
+            let fg=button_frame(p,l,r,spec,ControlState{enabled,hot,pressed,selected});
+            control_text(p,l,r,label,20.,ui_type::Role::Strong,fg);
+        }
+    }
+    for (j,label) in ["Neutral","Hover / focus","Pressed","Selected","Disabled"].into_iter().enumerate(){p.text(l.row(315.,207.,245.,30.,25.,j).center(),Align2::CENTER_CENTER,label,ui_type::font(l,18.,ui_type::Role::Mono),DIM);}
+    let r=l.centered(960.,920.,470.,52.);let measured=ui_layout::ButtonSize::NORMAL.measure(l,p,"Automatic width",ui_type::font(l,20.,ui_type::Role::Strong));
+    let _=button(ui,p,l,l.rect(68.,865.,measured.x,measured.y),"kit-auto","Automatic width",ControlSpec::new(ButtonRole::Primary));
+    let _=toggle(ui,p,l,l.rect(448.,865.,240.,43.),Id::new("kit-radio"),"Radio",true,true);
+    let _=toggle(ui,p,l,l.rect(448.,922.,240.,43.),Id::new("kit-check"),"Checkbox",true,false);
+    let _=slider(ui,p,l,r,Id::new("kit-slider"),0.65,true,0.01,false);
+    let _=Runtime::back_at(ui,p,l,l.rect(1400.,865.,64.,52.),true);
+    p.text(l.pos(1480.,890.),Align2::LEFT_CENTER,"Back icon",ui_type::font(l,20.,ui_type::Role::Body),DIM);
+    let _=ctx;
 }

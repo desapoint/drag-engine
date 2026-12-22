@@ -131,7 +131,7 @@ impl Runtime{
         txt(p,l,68.,1003.,19.,"Banc à rouleaux · Traction avant",DIM,true);
         if small(ui,p,l,l.rect(762.,998.,235.,42.),"dyno-pull","Lancer la passe",view.car.operable&&view.bench.phase==Phase::Idle,true){view.bench.start();view.hover=None;}
         if small(ui,p,l,l.rect(1009.,998.,159.,42.),"dyno-stop","Arrêter",view.bench.phase==Phase::Pull,false){view.bench.coast(false);}
-        txt(p,l,1270.,198.,48.,"Mesures",WHITE,true);
+        ui_type::subhead(p,l,l.pos(1270.,198.),"Mesures",48.,WHITE);
         let state=if !view.car.operable{"VÉHICULE INDISPONIBLE"}else{match view.bench.phase{Phase::Pull=>"PASSE EN COURS",Phase::Coast=>"RETOUR AU RALENTI",Phase::Idle if view.bench.outcome.is_empty()=>"AU RALENTI",Phase::Idle=>view.bench.outcome}};
         txt(p,l,1270.,258.,17.,state,GREEN,true);
         let value=|hp:bool|{if view.bench.phase==Phase::Pull{if hp{view.bench.hp}else{view.bench.nm}}else{view.bench.samples.iter().map(|s|if hp{s.hp}else{s.nm}).fold(0.,f64::max)}};

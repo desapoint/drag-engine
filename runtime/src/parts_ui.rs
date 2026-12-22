@@ -11,7 +11,7 @@ const CLUTCH_ENG:[&str;4]=["","Progressif","Plus ferme","Brusque"];
 const ROLL:[&str;9]=["","Pneus route","Pneus drag tendres","Pneus endurance","Pneus · jante incompatible","Freins origine","Freins sprint","Freins endurance","Freins · fixation incompatible"];
 const ROLL_SPEC:[&str;9]=["","Gomme route · jeu complet","Gomme tendre · départs","Gomme durable · jeu complet","Diamètre incompatible","Disques / plaquettes route","Mordant élevé · circuit court","Résistance thermique","Fixation incompatible"];
 fn st(k:u32,i:u32)->u32{de_f_status(k,i)}
-fn day_text(t:u32)->String{let d=status(30).max(1);if t%d==0{format!("{} j",t/d)}else{format!("{} j {}/{}",t/d,t%d,d)}}
+fn day_text(t:u32)->String{display_prefs::day_text(t,status(30))}
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]pub enum View{Inventory,Market,Orders}
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]enum Where{Installed,Spare,Stock,Order,Delivery}
 #[derive(Clone,PartialEq,Eq,Debug)]struct Part{key:String,cat:u32,kind:u32,id:u32,slot:u32,at:Where,health:Option<u32>,price:u32,express:u32,due:u32,legacy:bool,spec:String,name:String}
@@ -79,10 +79,11 @@ impl Art{
     fn icon(&self,p:&Painter,r:Rect,cat:u32,tint:Color32){let i=if cat==99{5}else{cat.min(7) as usize};p.image(self.1[i].id(),r,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),tint);}
 }
 fn rail_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,title:&str,enabled:bool,selected:bool,cat:u32,art:&Art)->bool{
-    let hit=nav_ui::interact(ui,r,Id::new(id),if enabled{Sense::click()}else{Sense::hover()});let hot=enabled&&(hit.hovered()||hit.has_focus());
-    let fg=if selected||hot{GREEN}else{DIM};if selected||hot{gradient(p,r,Color32::from_rgb(56,74,58),Color32::from_rgb(22,40,44),false);p.rect_filled(Rect::from_min_size(r.min,vec2(3.*l.scale,r.height())),0.,GREEN);}
+    let spec=ui_style::ControlSpec::new(ui_style::ButtonRole::Rail).enabled(enabled).selected(selected);
+    let Some(c)=ui_style::control(ui,p,r,Id::new(id),spec)else{return false};
+    let fg=ui_style::button_frame(p,l,r,spec,c.state);
     art.icon(p,Rect::from_center_size(r.left_center()+vec2(22.*l.scale,0.),Vec2::splat(26.*l.scale)),cat,fg);
-    p.text(r.left_center()+vec2(44.*l.scale,0.),Align2::LEFT_CENTER,title,l.font(19.,false),fg);enabled&&hit.clicked()
+    p.text(r.left_center()+vec2(44.*l.scale,0.),Align2::LEFT_CENTER,title,ui_type::font(l,19.,ui_type::Role::Body),fg);c.clicked()
 }
 #[derive(Clone)]struct Pending{part:Part,action:Action,view:View}
 pub(super) struct PartsUi{pub view:View,category:u32,filter:u8,selected:Option<String>,list_scroll:f32,info_scroll:f32,art:Option<Art>,pending:Option<Pending>}
@@ -101,7 +102,7 @@ impl Runtime{
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);gradient(p,l.rect(0.,153.,1240.,927.),Color32::from_rgb(26,43,55),Color32::from_rgb(19,31,43),true);
         if self.session_header(ctx,ui,p,l,Some(Scene::Garage)){return}
         self.session_budget(p,l,125.);
-        for (i,(v,name))in [(View::Market,"Offres"),(View::Orders,"Livraisons")].into_iter().enumerate(){if ui_style::session_tab(ui,p,l,l.rect(68.+i as f32*150.,99.,150.,52.),("market-tab",i),name,self.parts.view==v){self.parts.reset(v);}}
+        for (i,(v,name))in [(View::Market,"Offres"),(View::Orders,"Livraisons")].into_iter().enumerate(){if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,150.,52.,0.,i),("market-tab",i),name,self.parts.view==v){self.parts.reset(v);}}
         ui_style::tab_rule(p,l);self.parts_screen(ctx,frame,ui,p,l);
     }
     pub(super) fn parts_screen(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
@@ -118,14 +119,14 @@ impl Runtime{
         let title=match v{View::Inventory=>"Pièces",View::Market=>"Marché",View::Orders=>"Livraisons"};txt(p,l,365.,186.,18.,if v==View::Inventory{"GARAGE / ATELIER"}else{"MARCHÉ / PIÈCES"},GREEN,true);txt(p,l,365.,213.,64.,title,WHITE,true);
         txt(p,l,365.,294.,19.,match v{View::Inventory=>"Montage actuel et pièces de rechange",View::Market=>"Stock neuf et usagé · compatibilité",View::Orders=>"Pièces en attente de réception"},DIM,false);
         let filters:&[&str]=match v{View::Inventory=>&["Toutes","Installées","En réserve"],View::Market=>&["Toutes","Compatibles","Neuves","Usagées"],View::Orders=>&["En cours"]};
-        for(i,name)in filters.iter().enumerate(){if ui_style::nav_button(ui,p,l,l.rect(365.+i as f32*170.,335.,155.,40.),("part-filter",i),name,!modal,self.parts.filter==i as u8,None){self.parts.filter=i as u8;self.parts.selected=None;self.parts.list_scroll=0.;}}
+        for(i,name)in filters.iter().enumerate(){if ui_style::nav_button(ui,p,l,l.row(365.,335.,155.,40.,15.,i),("part-filter",i),name,!modal,self.parts.filter==i as u8,None){self.parts.filter=i as u8;self.parts.selected=None;self.parts.list_scroll=0.;}}
         let list=l.rect(365.,415.,870.,562.);let max=(data.len()as f32*67.-562.).max(0.);
-        if !modal&&ui.rect_contains_pointer(list){self.parts.list_scroll=(self.parts.list_scroll-ctx.input(|i|i.smooth_scroll_delta.y)/l.scale).clamp(0.,max);}else{self.parts.list_scroll=self.parts.list_scroll.min(max);}
+        ui_layout::scroll(ctx,ui,l,list,&mut self.parts.list_scroll,data.len()as f32*67.,!modal);
         for(i,label)in ["PIÈCE","STATUT","ÉTAT",if v==View::Market{"PRIX"}else if v==View::Orders{"ARRIVÉE"}else{"LIEU"}].iter().enumerate(){txt(p,l,[377.,814.,1000.,1120.][i],390.,15.,*label,DIM,true);}
         if !modal{if let Some(r)=nav_ui::focused_rect(ctx).filter(|r|r.intersects(list)){let d=nav_ui::direction(ctx);if d==input::Direction::Down&&r.bottom()>list.bottom()-90.*l.scale{self.parts.list_scroll=(self.parts.list_scroll+67.).min(max);}else if d==input::Direction::Up&&r.top()<list.top()+90.*l.scale{self.parts.list_scroll=(self.parts.list_scroll-67.).max(0.);}}}
         let listp=p.with_clip_rect(list);
         for (i,item) in data.iter().enumerate(){let y=415.+i as f32*67.-self.parts.list_scroll;let r=l.rect(365.,y,870.,63.);if !r.intersects(list){continue}let hit=nav_ui::interact(ui,r.intersect(list),Id::new(("part-row",&item.key)),if modal{Sense::hover()}else{Sense::click()});let chosen=Some(&item.key)==self.parts.selected.as_ref();listp.rect_filled(r,3.,if chosen{Color32::from_rgb(52,69,66)}else if hit.hovered(){Color32::from_rgb(38,55,63)}else{Color32::from_rgb(24,38,49)});
-            self.parts.art.as_ref().unwrap().icon(&listp,l.rect(380.,y+10.,42.,42.),item.cat,if chosen{GREEN}else{DIM});txt(&listp,l,438.,y+8.,24.,&item.name,WHITE,true);let subtitle=if v==View::Market&&item.kind>0{format!("{} · {}",item.spec,if item.compatible(){"Montage direct"}else{"Incompatible"})}else{item.spec.clone()};let subp=listp.with_clip_rect(l.rect(438.,y+30.,370.,30.));txt(&subp,l,438.,y+37.,15.,subtitle,DIM,false);
+            self.parts.art.as_ref().unwrap().icon(&listp,l.rect(380.,y+10.,42.,42.),item.cat,if chosen{GREEN}else{DIM});ui_type::draw(&listp,l,l.pos(438.,y+8.),&item.name,20.,ui_type::Role::Strong,0.,WHITE);let subtitle=if v==View::Market&&item.kind>0{format!("{} · {}",item.spec,if item.compatible(){"Montage direct"}else{"Incompatible"})}else{item.spec.clone()};let subp=listp.with_clip_rect(l.rect(438.,y+30.,370.,30.));txt(&subp,l,438.,y+37.,15.,subtitle,DIM,false);
             txt(&listp,l,814.,y+20.,17.,match item.at{Where::Installed=>"Installée",Where::Spare=>"En réserve",Where::Stock=>"En stock",Where::Order=>"Sur commande",Where::Delivery=>"En livraison"},DIM,false);
             txt(&listp,l,1000.,y+20.,17.,item.health_text(),if item.health.is_some_and(|h|h<50){Color32::from_rgb(229,165,105)}else{WHITE},false);
             txt(&listp,l,1120.,y+20.,17.,if v==View::Market{format!("{} cr",item.price)}else if v==View::Orders{day_text(item.due)}else{item.loc().into()},WHITE,false);
@@ -134,12 +135,12 @@ impl Runtime{
         if v==View::Market&&small(ui,p,l,l.rect(925.,994.,308.,43.),"market-refresh",&format!("Changer une annonce · {} cr",status(42)),!modal&&status(73)!=0&&status(18)>=status(42),false){self.run_action(frame,12,0);}
         if let Some(item)=selected{
             txt(p,l,1283.,192.,17.,format!("FICHE / {}",CATEGORIES.iter().find(|(id,_)|*id==item.cat).map_or("Pièce",|(_,n)|*n).to_uppercase()),GREEN,true);
-            txt(p,l,1283.,221.,33.,&item.name,WHITE,true);txt(p,l,1283.,266.,20.,&item.spec,DIM,false);txt(p,l,1283.,299.,18.,if item.kind>0{format!("{} · {}",item.health_text(),if item.compatible(){"Montage direct"}else{"Incompatible"})}else{item.health_text()},if item.compatible(){GREEN}else{Color32::from_rgb(235,174,112)},false);
+            ui_type::subhead(p,l,l.pos(1283.,221.),&item.name,33.,WHITE);txt(p,l,1283.,266.,20.,&item.spec,DIM,false);txt(p,l,1283.,299.,18.,if item.kind>0{format!("{} · {}",item.health_text(),if item.compatible(){"Montage direct"}else{"Incompatible"})}else{item.health_text()},if item.compatible(){GREEN}else{Color32::from_rgb(235,174,112)},false);
             let area=l.rect(1283.,337.,578.,250.);
             if let Some(t)=self.parts.art.as_ref().and_then(|a|a.0[item.cat.min(6)as usize].as_ref()){let size=t.size_vec2();let k=(area.width()/size.x).min(area.height()/size.y);p.image(t.id(),Rect::from_center_size(area.center(),size*k),Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);}else if item.cat==5{let car=Rect::from_center_size(area.center(),vec2(area.width(),area.width()*357./963.));let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[1],|s|s.paint[1]);self.art.preview_vehicle(ctx,p,car,palette,true,WHITE);}
             let info=l.rect(1283.,606.,578.,436.);let ip=p.with_clip_rect(info);let specs=spec(&item,self.units);let acts=actions(&item,v);let total=9.+32.+if item.kind>0{28.}else{0.};let total=total+specs.len()as f32*41.+41.+acts.len()as f32*52.+43.+12.;
             if !modal{if let Some(r)=nav_ui::focused_rect(ctx).filter(|r|r.intersects(info)){let d=nav_ui::direction(ctx);if d==input::Direction::Down&&r.bottom()>info.bottom()-80.*l.scale{self.parts.info_scroll=(self.parts.info_scroll+52.).min((total-436.).max(0.));}else if d==input::Direction::Up&&r.top()<info.top()+80.*l.scale{self.parts.info_scroll=(self.parts.info_scroll-52.).max(0.);}}}
-            if !modal&&ui.rect_contains_pointer(info){self.parts.info_scroll=(self.parts.info_scroll-ctx.input(|i|i.smooth_scroll_delta.y)/l.scale).clamp(0.,(total-436.).max(0.));}
+            ui_layout::scroll(ctx,ui,l,info,&mut self.parts.info_scroll,total,!modal);
             let mut y=615.-self.parts.info_scroll;txt(&ip,l,1283.,y,18.,"CARACTÉRISTIQUES",DIM,true);y+=32.;
             if item.kind>0{txt(&ip,l,1510.,y,15.,"INSTALLÉE",DIM,true);txt(&ip,l,1700.,y,15.,"SÉLECTION",DIM,true);y+=28.;}
             for (label,a,b) in specs{txt(&ip,l,1283.,y,17.,label,WHITE,false);let ac=ip.with_clip_rect(l.rect(1508.,y,186.,32.));let bc=ip.with_clip_rect(l.rect(if item.kind>0{1700.}else{1510.},y,if item.kind>0{159.}else{345.},32.));if item.kind>0{txt(&ac,l,1510.,y,17.,&a,DIM,false);}txt(&bc,l,if item.kind>0{1700.}else{1510.},y,17.,&b,if item.cat==2&&item.kind>0&&a!=b{Color32::from_rgb(174,226,245)}else{WHITE},false);ip.line_segment([l.pos(1283.,y+32.),l.pos(1850.,y+32.)],Stroke::new(l.scale,Color32::from_rgb(50,68,80)));y+=41.;}
@@ -150,7 +151,7 @@ impl Runtime{
             else if v==View::Inventory&&item.kind==0{let r=l.rect(1283.,y,555.,43.);if r.intersects(info)&&small(ui,&ip,l,r,"part-maint-nav","Ouvrir l’entretien",!modal,false){self.garage_tab=5;self.details=false;return}}
         }else{txt(p,l,1283.,219.,31.,"Aucune pièce",WHITE,true);}
         txt(p,l,365.,999.,17.,&self.message,DIM,false);
-        if let Some(tx)=self.parts.pending.clone(){nav_ui::overlay(ctx);p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(165));p.rect_filled(l.rect(570.,300.,780.,465.),5.,DARK);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28);
+        if let Some(tx)=self.parts.pending.clone(){ui_style::modal(ctx,p,l,l.rect(570.,300.,780.,465.),GREEN,165);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28);
             txt(p,l,615.,340.,20.,"ATELIER / CONFIRMATION",GREEN,true);txt(p,l,615.,380.,47.,if install{"Remplacer la pièce"}else if sell{"Revendre la pièce"}else if order{"Commander la pièce"}else if a.op==31{"Contrôler les freins"}else{"Acheter la pièce"},WHITE,true);
             txt(p,l,615.,453.,28.,&tx.part.name,WHITE,true);txt(p,l,615.,492.,20.,tx.part.health_text(),DIM,false);
             let note=if install{format!("Coût : 0 cr · Temps : {} / {} j · Pièce déposée conservée.",status(93),status(30))}else if sell{format!("Revente : {} cr · Solde : {} cr.",a.price,status(18)+a.price)}else if a.op==31{format!("Temps de contrôle : {} / {} j.",status(124),status(30))}else{format!("Prix : {} cr · Solde après achat : {} cr.",a.price,status(18).saturating_sub(a.price))};txt(p,l,615.,535.,20.,note,DIM,false);

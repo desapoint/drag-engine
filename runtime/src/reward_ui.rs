@@ -5,7 +5,7 @@ use garage_ui::{small,status,rank};
 use sprite::{svg,texture};
 const NAMES:[&str;19]=["","Mise au point légère","Réglage fin","Optimisation moteur","Cartographie sport","Mise au point piste","Cartographie compétition","Préparation de pointe","Préparation maximale","Carto agressive","Haut régime","Rapports courts","Pneus départ","Pneus route","Gomme tendre","Plaquettes endurance","Plaquettes sprint","Disques ventilés","Kit secours"];
 const AMBER:Color32=Color32::from_rgb(225,160,100);
-fn number(v:f32,n:usize)->String{if v<0.||!v.is_finite(){"—".into()}else{format!("{v:.n$}").replace(".",",")}}
+use display_prefs::number;
 fn rarity(id:u32)->(&'static str,Color32){if matches!(id,7|8|9|14){("Épique · III",Color32::from_rgb(182,144,221))}else if matches!(id,1|2|13){("Commune · I",DIM)}else if id==3{("Commune · II",DIM)}else if id==6{("Rare · III",Color32::from_rgb(126,190,229))}else{("Rare · II",Color32::from_rgb(126,190,229))}}
 fn runoff(units:display_prefs::Display)->String{let flags=status(126);let mut s=String::new();if status(133)==0{return s}if flags&8!=0{s=format!("Gravier : {} {}. Pneus −{} pts · châssis −{} pts.",number(units.speed(status(129)as f32/10.),0),units.speed_unit(),status(127),status(128));}else if flags&1!=0{s="Repère dépassé. Aucun dégât de sortie.".into();}if flags&4!=0{s.push_str(" Pédale spongieuse.");}else if flags&2!=0{s.push_str(" Freinage affaibli à chaud.");}s}
 pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge:usize,units:display_prefs::Display)->bool{
@@ -31,16 +31,18 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     let label=|xx,yy,size,s:&str|clip.text(l.pos(x+xx,y+yy),Align2::LEFT_TOP,s,FontId::monospace(size*l.scale),ink);
     label(20.,17.,13.,"DRAG ENGINE");clip.text(l.pos(x+w-20.,y+17.),Align2::RIGHT_TOP,"402,336 M",FontId::monospace(12.*l.scale),ink);
     let title=["PASSE TERMINÉE","PASSE GAGNÉE","PASSE PERDUE","PASSE INVALIDE","RIVAL BATTU"].get(status(8)as usize).copied().unwrap_or("RÉSULTAT");
-    label(20.,47.,34.,title);label(20.6,47.,34.,title);
+    ui_type::TypeStyle::RECEIPT_TITLE.paint(&clip,l,l.pos(x+20.,y+47.),title,ink);
     label(20.,98.,12.,"Duel · 1/4 mille · 1 320 pi");
     let row=|yy:f32|clip.line_segment([l.pos(x+20.,y+yy),l.pos(x+w-20.,y+yy)],Stroke::new(l.scale,ink.gamma_multiply(0.65)));
     row(120.);label(20.,127.,13.,"MESURE");label(228.,127.,13.,"VOUS");label(335.,127.,13.,"RIVAL");row(151.);
-    for(i,name)in ["Réaction","60 pi","330 pi","660 pi","1 000 pi","1 320 pi · E.T.","Trappe · 660 pi","Trappe · 1 320 pi","Total depuis le vert"].iter().enumerate(){let yy=157.+i as f32*29.;label(20.,yy,13.,name);for lane in 0..2{let v=de_f_slip(i as u32,lane);let s=if v<0.{"—".into()}else if i==6||i==7{format!("{} {}",number(units.speed(v),1),units.speed_unit())}else{format!("{} s",number(v,3))};clip.text(l.pos(x+302.+lane as f32*106.,y+yy),Align2::RIGHT_TOP,s,FontId::monospace(13.*l.scale),ink);}row(yy+24.);}
+    for(i,name)in ["Réaction","60 pi","330 pi","660 pi","1 000 pi","1 320 pi · E.T.","Trappe · 660 pi","Trappe · 1 320 pi","Total depuis le vert"].iter().enumerate(){let yy=157.+i as f32*29.;label(20.,yy,13.92,name);for lane in 0..2{let v=de_f_slip(i as u32,lane);let s=if v<0.{"—".into()}else if i==6||i==7{format!("{} {}",number(units.speed(v),1),units.speed_unit())}else{format!("{} s",number(v,3))};clip.text(l.pos(x+302.+lane as f32*106.,y+yy),Align2::RIGHT_TOP,s,FontId::monospace(13.92*l.scale),ink);}row(yy+24.);}
     label(20.,426.,10.,"E.T. : du faisceau de départ à l’arrivée.");
     label(20.,441.,10.,"Temps total : depuis le vert. Rival simulé.");
     let note=runoff(units);let result=match status(8){1=>"Passe gagnée.",2=>"Passe perdue.",4=>"Rival battu.",_=>""};
     if !note.is_empty(){let message=clip.with_clip_rect(l.rect(x+20.,y+452.,w-40.,34.));let galley=message.layout(note,FontId::monospace(10.*l.scale),ink,(w-40.)*l.scale);message.galley(l.pos(x+20.,y+454.),galley,ink);}else if !result.is_empty(){label(20.,457.,10.,result);}
-    if age>=0.83{small(ui,p,l,l.rect(1711.,y+h+15.,145.,43.),"result-continue",if status(8)==4{"Arbre suivant"}else{"Continuer"},true,true)}else{false}
+    if age>=0.83{let title=if status(8)==4{"Arbre suivant"}else{"Continuer"};
+        let size=ui_layout::ButtonSize{min_width:145.,height:43.,..ui_layout::ButtonSize::NORMAL}.measure(l,p,title,ui_type::font(l,20.,ui_type::Role::Strong));
+        small(ui,p,l,l.rect(1856.-size.x,y+h+15.,size.x,size.y),"result-continue",title,true,true)}else{false}
 }
 const PATHS:[&str;4]=["M8 31a16 16 0 1 1 32 0H8z M15 27l-3-1 M18 18l-2-3 M24 16v-4 M30 26l7-8 M14 36h20","M24 6a18 18 0 1 0 0 36 18 18 0 0 0 0-36Zm0 10a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z","M24 7a17 17 0 1 0 0 34 17 17 0 0 0 0-34Zm0 11a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM13 18h3m16-3h3m-3 20h3m-21-4h3","M6 16h36v23H6z M17 16v-6h14v6 M24 21v13m-6-6h12"];
 pub(super) struct RewardArt([TextureHandle;4],TextureHandle);
@@ -62,7 +64,7 @@ fn index(id:u32)->usize{if id==18{3}else if id>=15{2}else if id>=12{1}else{0}}
 fn quad(p:&Painter,pts:[Pos2;4],colors:[Color32;4],tex:Option<TextureId>){let mut m=tex.map_or_else(Mesh::default,Mesh::with_texture);for(i,(pos,color))in pts.into_iter().zip(colors).enumerate(){if tex.is_some(){m.vertices.push(eframe::egui::epaint::Vertex{pos,color,uv:[pos2(0.,0.),pos2(1.,0.),pos2(1.,1.),pos2(0.,1.)][i]})}else{m.colored_vertex(pos,color)}}m.add_triangle(0,1,2);m.add_triangle(0,2,3);p.add(Shape::mesh(m));}
 fn card(p:&Painter,l:Layout,art:&RewardArt,id:u32,center:Pos2,angle:f32,scale:f32,opacity:f32,selected:bool,blocking:bool){
     let (_,col)=rarity(id);let alpha=|c:Color32|c.gamma_multiply(opacity);let sc=l.scale*scale;
-    let tr=|x:f32,y:f32|center+vec2(x*angle.cos()-y*angle.sin(),x*angle.sin()+y*angle.cos())*sc;
+    let transform=ui_layout::TransformedRect{center,half:vec2(104.,156.),angle,scale:sc,corner:9.};let tr=|x:f32,y:f32|transform.to_screen(vec2(x,y));
     let points=|x,y,w,h|[tr(x,y),tr(x+w,y),tr(x+w,y+h),tr(x,y+h)];
     let w=208.;let h=312.;let radius=9.;
     let hi=mix(Color32::from_rgb(37,55,67),col,0.14);let lo=Color32::from_rgb(17,31,42);
@@ -93,7 +95,7 @@ fn stats(p:&Painter,l:Layout,id:u32){
     let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,true);y+=26.;for &(name,k,dir) in rows{let a=value(0,k);let b=value(id,k);let aa=format_value(a,k);let bb=format_value(b,k);let c=if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,false);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,false),WHITE);p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,bb,l.font(15.,false),c);p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
     txt(p,l,1298.,y+18.,12.,"Piste sèche · départ de référence",DIM,false);
 }
-#[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,navigating:bool,tool_focus:Option<u8>,last_mouse:Option<Pos2>,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
+#[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,navigating:bool,tool_focus:Option<u8>,last_mouse:Option<Pos2>,pointer_down_card:Option<u32>,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
 pub(super) enum Choice{None,Take(u32),Block(u32),Reroll}
 impl Draft{
     pub fn fixture()->Self{let ids:Vec<u32>=(0..status(23)).map(|i|de_f_status(24,i)).collect();let selected=ids.first().copied();let scales=ids.iter().map(|&id|(id,if Some(id)==selected{1.095}else{1.})).collect();Self{selected,scales,..Self::default()}}
@@ -122,14 +124,26 @@ impl Draft{
                 let next=(index as i32+tab).rem_euclid(n as i32)as usize;
                 if next<ids.len(){self.selected=Some(ids[next]);self.tool_focus=None;}else{self.tool_focus=Some(tools[next-ids.len()]);}}
         }
-        let mut action=None;let width=208.;let spread=(212_f32).min(1070./ids.len()as f32);let mut drawings=Vec::new();
+        let mut action=None;let spread=(212_f32).min(1070./ids.len()as f32);let mut drawings=Vec::new();
         for(i,&id)in ids.iter().enumerate(){let fan=i as f32-(ids.len()-1)as f32/2.;let target=633.+fan*spread;let xx=self.positions.entry(id).or_insert(target);*xx+= (target-*xx)*(dt*16.).min(1.);let x=*xx;let y=560.+fan.abs()*15.;
-            let hit=ui.interact(l.rect(x-width/2.,y-156.,width,312.),Id::new(("reward-card",id)),if busy{Sense::hover()}else{Sense::click()});
-            if !busy&&!self.navigating&&key==0&&(hit.hovered()||hit.has_focus())&&!pad.a{self.selected=Some(id);}if !busy&&hit.clicked_by(PointerButton::Primary){self.navigating=false;action=Some(id);}
             let sel=self.selected==Some(id);let s=self.scales.entry(id).or_insert(1.);*s+=((if sel{1.095}else{1.})-*s)*(dt*18.).min(1.);
             let (dy,rot,opacity)=if let Some((_,age))=self.discard.filter(|(a,_)|*a==id){let k=(age/0.335).clamp(0.,1.);(-1200.*k*k,-18.*k,1.-k)}else{(0.,0.,1.)};let lift=((*s-1.)/0.095).clamp(0.,1.);drawings.push((sel,id,l.pos(x,y+dy-15.*lift), (fan*7.*(1.-0.54*lift)+rot).to_radians(),*s,opacity));
         }
-        drawings.sort_by_key(|x|x.0);for(sel,id,c,a,s,o)in drawings{card(p,l,art,id,c,a,s,o,sel,self.block);}
+        drawings.sort_by_key(|x|x.0);
+        // Draw order is also the picking order. The selected card is on top;
+        // invert the actual rotation, lift and scale rather than testing a
+        // stale axis-aligned layout rectangle. A click must start and end on
+        // the same visible card. No clicks while the discard is animating.
+        let hovered=mouse.and_then(|m|drawings.iter().rev().find(|(_,_,center,angle,scale,_)|{
+            ui_layout::TransformedRect{center:*center,half:vec2(104.,156.),angle:*angle,scale:l.scale**scale,corner:9.}.contains(m)
+        }).map(|v|v.1));
+        if busy {self.pointer_down_card=None;}else{
+            if !self.navigating&&key==0&&!pad.a{if let Some(id)=hovered{self.selected=Some(id);}}
+            let (pressed,released)=ctx.input(|i|(i.pointer.button_pressed(PointerButton::Primary),i.pointer.button_released(PointerButton::Primary)));
+            if pressed{self.pointer_down_card=hovered;if let Some(id)=hovered{self.navigating=false;self.tool_focus=None;self.selected=Some(id);}}
+            if released{let start=self.pointer_down_card.take();if start.is_some()&&start==hovered{action=start;}}
+        }
+        for(sel,id,c,a,s,o)in drawings{card(p,l,art,id,c,a,s,o,sel,self.block);}
         stats(p,l,self.selected.unwrap_or(prev));
         if !busy&&(pad.a||ctx.input(|i|i.key_pressed(Key::Enter)||i.key_pressed(Key::Space))){
             match self.tool_focus{Some(0) if reroll_ready=>{self.tool_focus=None;return Choice::Reroll},Some(1) if block_ready=>{self.block=!self.block;self.tool_focus=None;},_=>action=self.selected}

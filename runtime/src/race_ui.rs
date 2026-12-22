@@ -121,11 +121,20 @@ fn tile_road(p:&Painter,l:Layout,t:&TextureHandle,offset:f32){
     p.add(Shape::mesh(mesh));
 }
 fn lane_progress(p:&Painter,l:Layout,y:f32,dist:f32,col:Color32){p.rect_filled(l.rect(45.,y,1830.,4.),0.,Color32::from_rgb(53,75,89));p.rect_filled(l.rect(45.,y,1830.*(dist/END).clamp(0.,1.),4.),0.,col);}
+/// Presentation-only configurable gauge arc; car layouts supply sizes and
+/// sensor ranges. A fitted auxiliary gauge can use another arc without changing
+/// the simulation or the stored value.
+#[derive(Clone,Copy)]
+struct GaugeArc{start:f32,sweep:f32,min:f32,max:f32}
+impl GaugeArc{fn angle(self,value:f32)->f32{
+    let fraction=if self.max>self.min&&value.is_finite(){((value-self.min)/(self.max-self.min)).clamp(0.,1.)}else{0.};
+    (self.start+self.sweep*fraction).to_radians()
+}}
 fn gauge(p:&Painter,l:Layout,c:Pos2,diam:f32,max:f32,value:f32,n:usize,label:&str,redline:Option<f32>,face:Option<&TextureHandle>){
     let s=l.scale;let r=diam*0.5*s;let u=s*diam/150.;
     if let Some(t)=face{draw_texture(p,t,Rect::from_center_size(c,Vec2::splat(2.*r)),255);}
     else{p.circle_filled(c,r,Color32::from_rgb(16,24,33));p.circle_stroke(c,r,Stroke::new(2.6*u,Color32::from_rgb(75,91,105)));p.circle_stroke(c,r-4.*u,Stroke::new(u,DIM));}
-    let angle=|v:f32|(142.+256.*v.clamp(0.,1.)).to_radians();
+    let arc=GaugeArc{start:142.,sweep:256.,min:0.,max};let angle=|v:f32|arc.angle(v*max);
     let arc=(0..=48).map(|i|{let a=angle(i as f32/48.);c+vec2(a.cos(),a.sin())*(r-5.*u)}).collect();
     p.add(Shape::line(arc,Stroke::new(1.15*u,Color32::from_rgb(106,128,143))));
     for i in 0..=n*4{
@@ -336,17 +345,15 @@ impl Runtime{
         if Self::back_at(ui,p,l,l.rect(40.,10.,44.,44.),!self.race.result_visible){
             if finish{self.race.restored=true;}else{self.leave_race_ui(frame);return}
         }
-        txt(p,l,109.,13.,34.,"PISTE",WHITE,true);txt(p,l,191.,24.,15.,self.units.distance(END),DIM,false);
+        let at=l.pos(109.,13.);let w=ui_type::TypeStyle::HUD_TITLE.paint(p,l,at,"PISTE",WHITE).x;let dist=l.pos(109.+w/l.scale+12.,24.);p.text(dist,Align2::LEFT_TOP,self.units.distance(END),ui_type::font(l,14.,ui_type::Role::Mono),DIM);
         p.text(l.pos(960.,30.),Align2::CENTER_CENTER,format!("{:.2} s",f(7)).replace(".",","),FontId::monospace(20.*l.scale),WHITE);
         let delta=if foul{None}else if !active&&[1,2,4].contains(&status(8)){let a=de_f_slip(8,0);let b=de_f_slip(8,1);(a>=0.&&b>=0.).then_some((a-b)as f64)}else{self.race.gap.delta()};
         p.text(l.pos(960.,56.),Align2::CENTER_CENTER,Gap::format(delta),l.font(15.,true),DIM);
         if active&&f(9)==0.&&status(57)>0{p.text(l.pos(1868.,30.),Align2::RIGHT_CENTER,format!("2-STEP · {} tr/min",status(57)),l.font(17.,true),GREEN);}
         lane_progress(p,l,69.,rival,Color32::from_rgb(173,145,205));lane_progress(p,l,77.,player,GREEN);
         if active&&phase==0{
-            nav_ui::overlay(ctx);
-            p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(151));
-            ui_style::dialog_panel(p,l,l.rect(744.,410.,432.,260.),GREEN);
-            txt(p,l,775.,439.,14.,"ZONE DE DÉPART",DIM,true);txt(p,l,775.,465.,35.,"PRÊT À TE PLACER ?",WHITE,true);
+            ui_style::modal(ctx,p,l,l.rect(744.,410.,432.,260.),GREEN,151);
+            txt(p,l,775.,439.,14.,"ZONE DE DÉPART",DIM,true);txt(p,l,775.,465.,29.,"PRÊT À TE PLACER ?",WHITE,true);
             let stage_click=small(ui,p,l,l.rect(775.,515.,370.,45.),"stage","Engager / Lancer",true,true);
             for (i,line) in ["W / ↑ : plein gaz · 0–9 : dosage","E / Espace : départ et rapports","Manette : A pour se placer · RT pour accélérer","RB pour passer un rapport"].iter().enumerate(){
                 p.text(l.pos(775.,573.+i as f32*17.),Align2::LEFT_TOP,*line,FontId::monospace(12.5*l.scale),DIM);
@@ -358,11 +365,10 @@ impl Runtime{
     fn race_results(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         nav_ui::overlay(ctx);
         if status(0)==5&&(f(13)>0.||self.race.loss){self.sound.silence();
-            p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(165));
-            ui_style::dialog_panel(p,l,l.rect(570.,340.,780.,380.),Color32::from_rgb(219,134,125));txt(p,l,625.,375.,21.,"BILAN DE LA RUN",DIM,true);
-            txt(p,l,625.,411.,70.,"Run terminée",WHITE,true);txt(p,l,625.,513.,24.,if f(13)>0.{"Départ / passe invalide"}else{"Le rival a gagné la passe."},DIM,false);
+            ui_style::modal(ctx,p,l,l.rect(570.,340.,780.,380.),Color32::from_rgb(219,134,125),165);txt(p,l,625.,375.,21.,"BILAN DE LA RUN",DIM,true);
+            txt(p,l,625.,411.,54.,"RUN TERMINÉE",WHITE,true);txt(p,l,625.,513.,24.,if f(13)>0.{"Départ / passe invalide"}else{"Le rival a gagné la passe."},DIM,false);
             txt(p,l,625.,553.,19.,format!("Arbre #{} · {} / {} étapes terminées",status(135),status(5),status(48)),DIM,false);
-            if small(ui,p,l,l.rect(625.,620.,330.,58.),"retry","Recommencer la run",true,true)||self.pad_frame.a{
+            if small(ui,p,l,l.rect(625.,620.,330.,58.),"retry","Recommencer la run",true,true){
                 if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){s.events.clear();assert!(s.restore());}self.store(frame);self.garage_tab=0;self.change(Scene::Garage);
             }
             if small(ui,p,l,l.rect(974.,620.,320.,58.),"loss-menu","Menu principal",true,false){self.change(Scene::Title);}
@@ -380,10 +386,12 @@ impl Runtime{
         }else{
             self.race.receipt_age+=dt;
             let edge=self.current.and_then(|i|self.saves.get(i)).map_or(0,|s|(s.seed^((s.events.len()as u32+1)).wrapping_mul(0x9e3779b1))as usize%4);
-            if reward_ui::receipt(ui,p,l,&self.race_art.as_ref().unwrap().rewards,self.race.receipt_age,edge,self.units)||(self.race.receipt_age>=0.83&&(self.pad_frame.a||self.pad_frame.b&&count==0)){
+            if reward_ui::receipt(ui,p,l,&self.race_art.as_ref().unwrap().rewards,self.race.receipt_age,edge,self.units)||(self.race.receipt_age>=0.83&&(self.pad_frame.b&&count==0)){
                 if status(0)==5{self.race.loss=true;}else if count>0{self.race.draft=true;}else{self.return_from_race();}
             }
         }
         ctx.request_repaint();
     }
 }
+
+#[cfg(test)] mod gauge_tests{use super::*;#[test]fn gauge_arc_clamps_sensor_values(){let a=GaugeArc{start:10.,sweep:180.,min:-5.,max:15.};assert!((a.angle(5.).to_degrees()-100.).abs()<0.001);assert!((a.angle(-40.).to_degrees()-10.).abs()<0.001);assert!((a.angle(30.).to_degrees()-190.).abs()<0.001);}}
