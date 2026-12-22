@@ -757,6 +757,7 @@
       <div class="garage-dyno-chart"><svg id="dyno-chart" viewBox="0 0 1000 480" role="img" aria-label="Puissance et couple en fonction du régime"></svg></div>
       <div class="garage-dyno-legend"><span>Puissance</span><span>Couple</span></div>
       <p id="dyno-audio-status" class="garage-note"></p>
+      <button type="button" id="dyno-upgrade-curve" hidden>Adopter la courbe moteur révisée</button>
     </aside>
   </div>
 </div>
@@ -799,6 +800,11 @@
 <div class="garage-workspace"><div id="market-layout" class="parts-layout"></div></div>
 </section>
 <dialog id="parts-confirm" class="parts-confirm"><div id="parts-confirm-content"></div><div class="actions"><button type="button" id="parts-cancel">Annuler</button><button type="button" class="parts-primary" id="parts-accept">Confirmer</button></div></dialog>
+<dialog id="dyno-curve-dialog" aria-labelledby="dyno-curve-title" class="parts-confirm">
+  <p class="garage-kicker">Version des règles</p><h2 id="dyno-curve-title">Courbe moteur révisée</h2>
+  <p>La mise à jour s’appliquera à tes prochaines passes et aux essais dyno. Les courses déjà effectuées et leur résultat restent intacts. Le classement speedrun devra distinguer cette tentative mixte.</p>
+  <div class="actions"><button type="button" id="dyno-curve-cancel">Conserver l’ancienne</button><button type="button" id="dyno-curve-accept" class="parts-primary">Adopter la courbe</button></div>
+</dialog>
 <section data-screen="setup" aria-labelledby="session" hidden>
 <h2 id="session">Réglages</h2>
 <fieldset class="cockpit-settings"><legend>Affichage et unités</legend>

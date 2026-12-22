@@ -144,7 +144,7 @@
   const fmt = v => nf.format(v);
   const ids={dyno:'garage-dyno','dyno-car-art':'dyno-car-art','dyno-state':'dyno-state','dyno-chart':'dyno-chart',
     'rpm-out':'dyno-rpm-out','gas-out':'dyno-load-out','hp-out':'dyno-hp-out','tq-out':'dyno-tq-out',
-    pull:'dyno-pull',stop:'dyno-stop'};
+    pull:'dyno-pull',stop:'dyno-stop',upgrade:'dyno-upgrade-curve',curveDialog:'dyno-curve-dialog',curveAccept:'dyno-curve-accept',curveCancel:'dyno-curve-cancel'};
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   let inputs, dom, currentCar, state, present=false, raf=0, previous=0, carry=0, lastChart=0,hoverRpm=null,plot=null,lastSweep=null;
   const n=v=>Number(v.toFixed(2));
@@ -232,16 +232,26 @@
       const rpm=firstSample+(redline-firstSample)*i/40,nm=Math.max(0,pick(wheelTorque(rpm),0));
       return [nm/reduction,nm*rpm*RPM/reduction/WATTS_PER_HP];
     });
-    const maximum=(i,step,min)=>Math.max(min,Math.ceil(Math.max(...estimates.map(e=>e[i]))*1.06/step)*step);
-    return {redline,idle,reduction,wheelTorque,operable,rig,firstSample,engineOperable:a.engineOperable!==false,
+    const car={redline,idle,reduction,wheelTorque,operable,rig,firstSample,engineOperable:a.engineOperable!==false,
       signature:JSON.stringify([a.key,redline,reduction,a.modified,a.torqueModel,operable,a.geometry?.drivenAxles,estimates]),
-      modified:Boolean(a.modified),torqueModel:a.torqueModel??1,maxNm:maximum(0,20,40),maxHp:maximum(1,20,40),
+      modified:Boolean(a.modified),torqueModel:a.torqueModel??1,
       plotStart:Math.floor(Math.max(0,firstSample-80)/500)*500,
       plotEnd:Math.ceil((redline+80)/500)*500};
+    // Forecast this exact fixed-step pull on an isolated state. The measured
+    // graph never changes scale at the result, even with different upgrades.
+    // If a sweep cannot finish, use the conservative theoretical envelope.
+    const forecast=newState(car);forecast.phase='pull';
+    if(operable)for(let i=0;i<7200&&forecast.phase==='pull';i++)stepBench(forecast,car,1);
+    const complete=operable&&forecast.outcome==='PASSE TERMINÉE'&&forecast.samples.length>=2;
+    const maximum=(key,index,min)=>chartMaximum(Math.max(min,...(complete?forecast.samples.map(p=>p[key]):estimates.map(e=>e[index]))));
+    car.maxNm=maximum('nm',0,40);car.maxHp=maximum('hp',1,40);
+    return car;
   }
   function setPhase(){
     dom.pull.disabled=!currentCar.operable||state.phase!=='idle';
     dom.stop.disabled=state.phase!=='pull';
+    dom.upgrade.hidden=currentCar.torqueModel!==1;
+    dom.upgrade.disabled=state.phase!=='idle'||!inputs.canUpgradeCurve?.();
     dom.dyno.classList.toggle('is-pulling',state.phase!=='idle');
     text(dom['dyno-state'],!currentCar.operable?'VÉHICULE INDISPONIBLE':state.phase==='pull'?'PASSE EN COURS':state.phase==='coast'?'RETOUR AU RALENTI':state.outcome||'AU RALENTI');
   }
@@ -257,16 +267,15 @@
     const peak=key=>samples.reduce((m,p)=>Math.max(m,p[key]),0);
     text(dom['hp-out'],running?fmt(hp*u.power.scale)+' '+u.power.label:has?fmt(peak('hp')*u.power.scale)+' '+u.power.label:'—');
     text(dom['tq-out'],running?fmt(engineEqNm*u.torque.scale)+' '+u.torque.label:has?fmt(peak('nm')*u.torque.scale)+' '+u.torque.label:'—');
-    const topNm=chartMaximum((running||!has?maxNm:peak('nm'))*u.torque.scale);
-    const topHp=chartMaximum((running||!has?maxHp:peak('hp'))*u.power.scale);
+    const topNm=maxNm,topHp=maxHp;
     const plotX=r=>80+846*(r-plotStart)/(plotEnd-plotStart);
     const plotY=(v,max)=>417-370*v/max;
-    const torqueY=nm=>plotY(nm*u.torque.scale,topNm),powerY=hp=>plotY(hp*u.power.scale,topHp);
+    const torqueY=nm=>plotY(nm,topNm),powerY=hp=>plotY(hp,topHp);
     plot={plotStart,plotEnd,plotX,torqueY,powerY,u};
     let grid='';
     for(let i=0;i<=5;i++){
       const y=plotY(i,5);
-      grid+='<path d="M80 '+y+'H926" stroke="#304653"/><text x="66" y="'+(y+5)+'" text-anchor="end">'+fmt(topNm*i/5)+'</text><text x="940" y="'+(y+5)+'">'+fmt(topHp*i/5)+'</text>';
+      grid+='<path d="M80 '+y+'H926" stroke="#304653"/><text x="66" y="'+(y+5)+'" text-anchor="end">'+fmt(topNm*u.torque.scale*i/5)+'</text><text x="940" y="'+(y+5)+'">'+fmt(topHp*u.power.scale*i/5)+'</text>';
     }
     const xTick=plotEnd-plotStart>9000?2000:1000;
     for(let r=Math.ceil(plotStart/xTick)*xTick;r<=plotEnd;r+=xTick){
@@ -279,6 +288,7 @@
     dom['dyno-chart'].innerHTML='<g fill="#acbec8" font-family="monospace" font-weight="600" font-size="19">'+grid+
       '<text x="46" y="28" fill="#aee2f5">'+u.torque.label+'</text><text x="940" y="28" fill="#d3e4aa">'+u.power.label+'</text><text x="504" y="474" text-anchor="middle">tr/min</text></g><g fill="none"><path d="'+line('nm',torqueY)+'" stroke="#aee2f5" stroke-width="4"/><path d="'+line('hp',powerY)+'" stroke="#d3e4aa" stroke-width="4"/>'+marker+'</g><g id="dyno-hover" pointer-events="none"></g>';
     dom['dyno-chart'].dataset.inspectable=String(!running&&samples.length>=2);
+    dom['dyno-chart'].dataset.scale=[topNm,topHp,plotStart,plotEnd].join(',');
     drawHover();
   }
   function drawHover(){
@@ -347,12 +357,13 @@
     text(qs('dyno-layout-label'),!axle?'Banc à rouleaux':axle.every(a=>a.drums)?'Banc synchronisé · Intégrale':axle[0].drums?'Banc à rouleaux · Propulsion':'Banc à rouleaux · Traction avant');
     text(qs('dyno-name'),(currentCar.modified?'Civic EK bricolée':'Civic EK d’origine')+' · 3e rapport');
     const note=qs('dyno-audio-status');
-    text(note,'Puissance aux roues · couple rapporté au régime moteur · modèle du jeu'+(currentCar.torqueModel===1?' · ancienne courbe (nouvelle run pour la courbe révisée)':''));
+    text(note,'Puissance aux roues · couple rapporté au régime moteur · modèle du jeu'+(currentCar.torqueModel===1?' · ancienne courbe (mise à jour facultative)':''));
     drawCar();setPhase();chart();unlock(event);
     raf=requestAnimationFrame(tick);
   }
   function leave(){
     if(!present)return;
+    if(dom.curveDialog.open)dom.curveDialog.close();
     if(state?.samples.length&&state.outcome==='PASSE TERMINÉE')lastSweep={signature:currentCar.signature,samples:state.samples.map(p=>({...p})),outcome:state.outcome};
     else lastSweep=null;
     present=false;hoverRpm=null;plot=null;cancelAnimationFrame(raf);raf=0;inputs.sendAudio?.(null);
@@ -367,6 +378,13 @@
     svg.addEventListener('pointerleave',()=>{hoverRpm=null;if(present)drawHover();});
     svg.addEventListener('keydown',stepHover);
     svg.addEventListener('blur',()=>{hoverRpm=null;if(present)drawHover();});
+    dom.upgrade.addEventListener('click',()=>{
+      if(present&&currentCar.torqueModel===1&&state.phase==='idle'&&inputs.canUpgradeCurve?.()){dom.curveDialog.showModal();dom.curveCancel.focus();}
+    });
+    dom.curveCancel.addEventListener('click',()=>dom.curveDialog.close());
+    dom.curveAccept.addEventListener('click',()=>{
+      if(present&&currentCar.torqueModel===1&&state.phase==='idle'&&inputs.canUpgradeCurve?.()&&inputs.upgradeCurve?.()){dom.curveDialog.close();leave();lastSweep=null;enter();}
+    });
     dom.pull.addEventListener('click',e=>{
       if(!present||state.phase!=='idle'||!currentCar.operable)return;
       hoverRpm=null;lastSweep=null;state.phase='pull';state.time=0;state.samples=[];state.outcome='';

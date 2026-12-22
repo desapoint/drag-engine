@@ -1436,6 +1436,7 @@ async function boot() {
     $('heat').onclick=()=>choice(3);
     window.dragDyno.init({
       getUnits:()=>raceUnits,
+      canUpgradeCurve:()=>Boolean(status(73)),upgradeCurve:()=>choice(26,2),
       getCar:()=>({
         torqueModel:status(96),key:slot?.id,
         redline:x.de_f_dyno(0,0),reduction:x.de_f_dyno(1,0),wheelTorque:rpm=>x.de_f_dyno(2,rpm),

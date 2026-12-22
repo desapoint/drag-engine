@@ -273,6 +273,11 @@ impl Session {
         let ready=self.garage.can_start_pass();
         match op {
             21 if free => self.inspect(arg as usize),
+            // Explicit opt-in for an old, already-started run. Replays before
+            // this event retain the original curve and all scored results.
+            26 if free && arg==2 && self.torque_model==1=>{
+                self.torque_model=2;self.rate();true
+            },
             22 if free => {
                 let Some(l)=self.market.listing(arg as usize) else{return false;};
                 if l.id!=3{return false;}

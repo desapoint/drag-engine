@@ -79,7 +79,7 @@
     for(const e of s.events){
       if(!Array.isArray(e))return false;
       if(e[0]==='m'&&e.length===2&&(e[1]===2||e[1]===3))continue;
-      if(e[0]==='a'&&e.length===3&&uint(e[1],25)&&uint(e[2],65535))continue;
+      if(e[0]==='a'&&e.length===3&&uint(e[1],26)&&uint(e[2],65535))continue;
       if(e[0]!=='t'||e.length!==4||!uint(e[1],12000)||e[1]<1||!uint(e[2],2)||!uint(e[3],100))return false;
       total+=e[1];if(total>1000000)return false;
     }

@@ -1533,7 +1533,7 @@ body[data-ui=market]{--garage-ink:#e7eef3;--garage-sub:#a9bac5;--garage-line:#3b
 body[data-ui=market]>main{width:100%;max-width:none;flex:1;min-height:0;margin:0;padding:0 clamp(.7rem,3.6vw,4.3rem)}
 #market-budget{color:var(--garage-lime);font-size:.83rem;white-space:nowrap;font-variant-numeric:tabular-nums}
 .parts-market .garage-workspace{overflow:hidden}
-.parts-layout .parts-primary,#parts-confirm .parts-primary{background:var(--garage-lime,#d3e4aa)!important;color:#17251e!important;border-color:#d3e4aa!important;font-weight:780}
+.parts-layout .parts-primary,#parts-confirm .parts-primary,#dyno-curve-dialog .parts-primary{background:var(--garage-lime,#d3e4aa)!important;color:#17251e!important;border-color:#d3e4aa!important;font-weight:780}
 .parts-layout .parts-primary:disabled{opacity:.42}
 .parts-layout .parts-detail .parts-art>svg{max-height:100%;max-width:100%}
 .parts-layout .parts-detail .parts-art>svg:has(use[href^="#pi-"]){width:110px;height:110px;fill:none;stroke:#a9bdc9;stroke-width:2}
@@ -1544,11 +1544,11 @@ body[data-ui=market]>main{width:100%;max-width:none;flex:1;min-height:0;margin:0
 .parts-layout .parts-rail .sub button{font-size:.83rem}
 .parts-layout .parts-chips{flex-wrap:wrap}
 .parts-layout .parts-different{color:#aee2f5}
-#parts-confirm{width:min(850px,92vw);max-height:90svh;overflow:auto;padding:35px 43px;border:1px solid #617680;border-top:4px solid #d3e4aa;background:linear-gradient(145deg,#293d47,#17242f 56%);color:#e7eef3;box-shadow:0 24px 90px #0009;--garage-line:#3b4c5b;--garage-sub:#a9bac5;border-radius:.15rem}
-#parts-confirm::backdrop{background:#050b12d9}
-#parts-confirm h2{font-size:clamp(2rem,3.5vw,3rem);font-style:italic;letter-spacing:-.06em;margin:.4rem 0 1.2rem}
-#parts-confirm .actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem}
-#parts-confirm .actions button{min-height:3rem;flex:0 1 220px}
+#parts-confirm,#dyno-curve-dialog{width:min(850px,92vw);max-height:90svh;overflow:auto;padding:35px 43px;border:1px solid #617680;border-top:4px solid #d3e4aa;background:linear-gradient(145deg,#293d47,#17242f 56%);color:#e7eef3;box-shadow:0 24px 90px #0009;--garage-line:#3b4c5b;--garage-sub:#a9bac5;border-radius:.15rem}
+#parts-confirm::backdrop,#dyno-curve-dialog::backdrop{background:#050b12d9}
+#parts-confirm h2,#dyno-curve-dialog h2{font-size:clamp(2rem,3.5vw,3rem);font-style:italic;letter-spacing:-.06em;margin:.4rem 0 1.2rem}
+#parts-confirm .actions,#dyno-curve-dialog .actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem}
+#parts-confirm .actions button,#dyno-curve-dialog .actions button{min-height:3rem;flex:0 1 220px}
 @media(max-width:900px){.parts-market .garage-workspace{overflow:auto}.parts-layout{display:grid;grid-template-columns:minmax(0,1fr);height:auto;gap:12px}.parts-layout .parts-rail{grid-row:auto;display:block;border-right:0;padding-right:0;overflow:visible}.parts-layout .parts-rail .parts-vehicle{margin:8px 0;padding:0;border:0}.parts-layout .parts-rail .parts-vehicle p{display:inline;margin-left:9px}.parts-layout .parts-rail h4,.parts-layout .parts-rail .sub{display:none}.parts-layout .parts-categories{display:flex;overflow:auto;scrollbar-width:thin;gap:.2rem}.parts-layout .parts-categories button{flex:none;width:auto;padding:8px 12px}.parts-layout .parts-categories svg{width:18px;height:18px}.parts-layout .parts-detail{grid-column:auto;padding:12px 0}.parts-layout .parts-list{overflow:visible;min-height:0}.parts-layout .parts-filter{overflow:auto;margin-top:12px}.parts-layout .parts-table-head,.parts-layout .parts-row{grid-template-columns:minmax(0,1fr) 76px 68px 60px;gap:4px}.parts-layout .parts-row{font-size:12px;padding:12px 4px;min-height:65px}.parts-layout .parts-row strong{font-size:13px}.parts-layout .parts-row small{font-size:11px}.parts-layout .parts-art{max-height:160px}.parts-layout .garage-headline{font-size:42px}.parts-layout .parts-footer{align-items:start;flex-wrap:wrap}.parts-layout .parts-detail .parts-actions{margin-top:6px}#parts-confirm{padding:18px}#parts-confirm .parts-swap{grid-template-columns:1fr 30px 1fr}#parts-confirm .parts-swap .parts-art{height:75px;min-height:75px}#parts-confirm .parts-quote{gap:5px}}
 
 .parts-vehicle-art img{display:block;width:auto;height:auto;max-width:min(100%,26rem);max-height:100%;object-fit:contain;filter:drop-shadow(0 10px 12px #0b1119)}
