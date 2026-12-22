@@ -36,7 +36,7 @@ impl Runtime{
         let free=status(73)!=0;let kit_usable=free||(status(0)==2&&status(1)==0&&status(23)==0);
         let head=match self.garage_tab{0=>"Civic EK",1=>"Collection",2=>"Peinture",4=>"Diagnostic",5=>"Entretien",_=>"Civic EK"};
         txt(p,l,68.,207.,12.16,format!("GARAGE / {}",match self.garage_tab{0=>"VÉHICULE ACTIF",1=>"VÉHICULES",2=>"PEINTURE",4=>"DIAGNOSTIC",5=>"ENTRETIEN",_=>"APERÇU"}),GREEN,TextRole::Kicker);
-        ui_type::draw(p,l,l.pos(68.,225.),head,96.8,ui_type::Role::Display,-0.075,WHITE);
+        ui_type::draw(p,l,l.pos(68.,207.),head,96.8,ui_type::Role::Display,-0.075,WHITE);
         if self.garage_tab<=2{
             label(p,l,68.,340.,&format!("Civic EK {} · Rang {}",if trim==0{"d’origine"}else{"bricolée"},rank(status(35))));
             if self.garage_tab==0{label(p,l,68.,365.,&format!("Arbre {} #{} · {} / {} étapes · {} rép.",rank(status(44)),status(135),status(5),status(48),status(17)));}
@@ -54,12 +54,12 @@ impl Runtime{
         match self.garage_tab{
             0=>{
                 txt(&right,l,1270.,197.,12.16,"APERÇU",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Fiche technique",48.,WHITE);
-                let summary=[("Rang",rank(status(35)).into()),("Couple",fmt(stat(1),0,"% réf.")),("Régime max.",format!("{} tr/min",status(58))),("Patinage",fmt(stat(3),0,"%")),("Température des freins",match status(130){2=>"Très chauds",1=>"Chauds",_=>"Refroidis"}.into()),("Freins froids",if status(117)!=0{fmt(stat(5),2,"m/s²")}else{"Non mesuré".into()})];
+                let summary=[("Rang",rank(status(35)).into()),("Couple",fmt(stat(1),0,"% réf.")),("Régime max.",format!("{} tr/min",ui_type::grouped_integer(status(58)))),("Patinage",fmt(stat(3),0,"%")),("Température des freins",match status(130){2=>"Très chauds",1=>"Chauds",_=>"Refroidis"}.into()),("Freins froids",if status(117)!=0{fmt(stat(5),2,"m/s²")}else{"Non mesuré".into()})];
                 for(i,(name,value))in summary.iter().enumerate(){row(&right,l,305.+i as f32*39.,name,value);}
                 for(i,k)in [0u32,2,3,6].into_iter().enumerate(){let known=if k==6{status(117)!=0}else{de_f_status(74,k)!=0};let v=if k==6{de_f_status(106,1)}else{de_f_status(20,k)};
                     let y=553.+i as f32*28.;label(&right,l,1275.,y,if k==6{"Freins"}else{PARTS[k as usize]});
                     if known{let rr=l.rect(1550.,y+6.,170.,9.);right.rect_filled(rr,2.,DARK);right.rect_filled(Rect::from_min_size(rr.min,vec2(rr.width()*v.min(100)as f32/100.,rr.height())),2.,GREEN);}
-                    right.text(l.pos(1830.,y+10.),Align2::RIGHT_CENTER,if known{format!("{v} %")}else{"Non mesuré".into()},l.font(18.,TextRole::Body),DIM);
+                    right.text(l.pos(1830.,y+10.),Align2::RIGHT_CENTER,if known{format!("{v} %")}else{"Non mesuré".into()},l.font(13.,TextRole::Body),DIM);
                 }
                 txt(&right,l,1270.,672.,20.,symptom(),DIM,TextRole::Body);
                 if small(ui,&right,l,l.rect(1270.,705.,220.,42.),"diag-open","Ouvrir le diagnostic",true,false){self.garage_tab=4;}

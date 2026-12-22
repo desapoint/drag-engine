@@ -311,8 +311,8 @@ impl Runtime {
             Scene::Create=>{
                 if self.back(ui,&p,l){self.change(Scene::Title);return}
                 txt(&p,l,190.,80.,11.2,"DRAG ENGINE / CARRIÈRE",DIM,TextRole::Kicker);
-                txt(&p,l,125.,125.,81.6,"NOUVELLE",WHITE,TextRole::Display);txt(&p,l,125.,190.,81.6,"SAUVEGARDE",WHITE,TextRole::Display);
-                txt(&p,l,125.,285.,16.,"Nom de la sauvegarde",WHITE,TextRole::Strong);
+                txt(&p,l,125.,119.,81.6,"NOUVELLE",WHITE,TextRole::Display);txt(&p,l,125.,196.,81.6,"SAUVEGARDE",WHITE,TextRole::Display);
+                txt(&p,l,125.,294.,16.,"Nom de la sauvegarde",WHITE,TextRole::Strong);
                 Self::field(ui,&p,l,l.rect(125.,315.,520.,50.),&mut self.name,32,"save-name");
                 txt(&p,l,125.,405.,16.,"Difficulté des rivaux",WHITE,TextRole::Strong);
                 for (i,label) in ["Facile","Moyen","Difficile"].iter().enumerate(){

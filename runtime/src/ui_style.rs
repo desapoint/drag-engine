@@ -8,7 +8,7 @@ pub(super) enum ButtonRole{Primary,Secondary,Segment,Navigation,Tab,Rail,Danger}
 impl ButtonRole{
     /// Actions are momentary, while these roles represent a persistent choice.
     pub(super) fn selectable(self)->bool{matches!(self,Self::Segment|Self::Navigation|Self::Tab|Self::Rail)}
-    fn label_role(self)->ui_type::Role{if matches!(self,Self::Primary|Self::Danger|Self::Navigation|Self::Tab){TextRole::Heavy}else if matches!(self,Self::Rail){TextRole::Medium}else{TextRole::Body}}
+    fn label_role(self)->ui_type::Role{if matches!(self,Self::Primary|Self::Danger|Self::Navigation|Self::Tab){TextRole::Strong}else if matches!(self,Self::Rail){TextRole::Medium}else{TextRole::Body}}
 }
 #[derive(Clone,Copy,Debug)]
 pub(super) struct ControlSpec{pub role:ButtonRole,pub enabled:bool,pub selected:bool}
@@ -95,7 +95,7 @@ pub(super) fn toggle(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,valu
     p.text(r.left_center()+vec2(56.*l.scale,0.),Align2::LEFT_CENTER,label,ui_type::font(l,14.4,TextRole::Body),WHITE);c.clicked()
 }
 pub(super) fn stat_row(p:&Painter,l:Layout,x:f32,right:f32,y:f32,label:&str,value:&str,size:f32,col:Color32){
-    p.text(l.pos(x,y),Align2::LEFT_CENTER,label,ui_type::font(l,size,ui_type::Role::Body),WHITE);
+    p.text(l.pos(x,y),Align2::LEFT_CENTER,label,ui_type::font(l,size,TextRole::Strong),WHITE);
     p.text(l.pos(right,y),Align2::RIGHT_CENTER,value,ui_type::font(l,size,TextRole::Strong),col);
     ui_layout::divider(p,l,x,right+3.,y+19.,Color32::from_rgb(49,67,80));
 }
@@ -168,7 +168,7 @@ pub(super) fn nav_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash
         if label.is_empty(){icon(p,Rect::from_center_size(r.center(),Vec2::splat(25.*l.scale)),glyph,fg);}
         else{icon(p,Rect::from_center_size(r.left_center()+vec2(17.*l.scale,0.),Vec2::splat(21.*l.scale)),glyph,fg);
             let content=Rect::from_min_max(r.min+vec2(30.*l.scale,0.),r.max);
-            control_text(p,l,content,label,14.88,TextRole::Heavy,fg);}
+            control_text(p,l,content,label,14.88,TextRole::Strong,fg);}
     }else{control_text(p,l,r,label,15.2,TextRole::Body,fg);}
     c.clicked()
 }

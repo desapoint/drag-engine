@@ -108,8 +108,8 @@ impl Dyno{
         let (torque_scale,torque_unit)=units.torque();let (power_scale,power_unit)=units.power();let blue=Color32::from_rgb(174,226,245);let green=GREEN;let plot=l.rect(1320.,475.,485.,330.);
         let xr=|rpm:f64|plot.left()+plot.width()*((rpm-self.start)/(self.end-self.start))as f32;
         let yr=|value:f64,max:f64|plot.bottom()-plot.height()*(value/max)as f32;
-        for i in 0..=5{let v=i as f64/5.;let y=yr(v,1.);p.line_segment([pos2(plot.left(),y),pos2(plot.right(),y)],Stroke::new(l.scale,Color32::from_rgb(48,70,83)));p.text(pos2(plot.left()-8.*l.scale,y),Align2::RIGHT_CENTER,format!("{:.0}",self.max_nm*v*torque_scale),l.font(14.,TextRole::Body),blue);p.text(pos2(plot.right()+8.*l.scale,y),Align2::LEFT_CENTER,format!("{:.0}",self.max_hp*v*power_scale),l.font(14.,TextRole::Body),green);}
-        let mut r=(self.start/1000.).ceil()*1000.;while r<=self.end{let x=xr(r);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,Color32::from_rgb(41,61,74)));p.text(pos2(x,plot.bottom()+8.*l.scale),Align2::CENTER_TOP,format!("{r:.0}"),l.font(14.,TextRole::Body),DIM);r+=1000.;}
+        for i in 0..=5{let v=i as f64/5.;let y=yr(v,1.);p.line_segment([pos2(plot.left(),y),pos2(plot.right(),y)],Stroke::new(l.scale,Color32::from_rgb(48,70,83)));p.text(pos2(plot.left()-8.*l.scale,y),Align2::RIGHT_CENTER,format!("{:.0}",self.max_nm*v*torque_scale),l.font(12.,TextRole::Mono),blue);p.text(pos2(plot.right()+8.*l.scale,y),Align2::LEFT_CENTER,format!("{:.0}",self.max_hp*v*power_scale),l.font(12.,TextRole::Mono),green);}
+        let mut r=(self.start/1000.).ceil()*1000.;while r<=self.end{let x=xr(r);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,Color32::from_rgb(41,61,74)));p.text(pos2(x,plot.bottom()+8.*l.scale),Align2::CENTER_TOP,ui_type::grouped_integer(r.round() as u32),l.font(12.,TextRole::Mono),DIM);r+=1000.;}
         txt(p,l,1290.,448.,15.,torque_unit,blue,TextRole::Mono);p.text(l.pos(1850.,448.),Align2::RIGHT_TOP,power_unit,l.font(15.,TextRole::Mono),green);
         if self.bench.samples.len()>1{let points=|hp:bool|self.bench.samples.iter().map(|s|pos2(xr(s.rpm),if hp{yr(s.hp,self.max_hp)}else{yr(s.nm,self.max_nm)})).collect::<Vec<_>>();p.add(Shape::line(points(false),Stroke::new(3.*l.scale,blue)));p.add(Shape::line(points(true),Stroke::new(3.*l.scale,green)));}
         let hit=nav_ui::adjust(ui,plot,Id::new("dyno-chart"),Sense::click());
@@ -126,17 +126,17 @@ impl Runtime{
         if self.dyno.as_ref().map_or(true,|v|!v.present&&v.signature!=Dyno::signature(Car::read())){self.dyno=Some(Dyno::new(ctx));}
         let view=self.dyno.as_mut().unwrap();view.present=true;
         let dt=dt as f64;view.advance(dt);
-        txt(p,l,68.,188.,18.,"GARAGE / BANC D’ESSAI",GREEN,TextRole::Kicker);txt(p,l,68.,211.,76.8,"Dyno",WHITE,TextRole::Display);txt(p,l,68.,300.,22.,if status(41)==1{"Civic EK bricolée · 3e rapport"}else{"Civic EK d’origine · 3e rapport"},DIM,TextRole::Body);
+        txt(p,l,68.,188.,12.16,"GARAGE / BANC D’ESSAI",GREEN,TextRole::Kicker);txt(p,l,68.,190.,76.8,"Dyno",WHITE,TextRole::Display);txt(p,l,68.,289.,15.2,if status(41)==1{"Civic EK bricolée · 3e rapport"}else{"Civic EK d’origine · 3e rapport"},DIM,TextRole::Body);
         view.rig(p,l,l.rect(68.,342.,1100.,650.),&self.art,status(41)==1);
-        txt(p,l,68.,1003.,19.,"Banc à rouleaux · Traction avant",DIM,TextRole::Kicker);
+        txt(p,l,68.,1003.,12.16,"BANC À ROULEAUX · TRACTION AVANT",DIM,TextRole::Kicker);
         if small(ui,p,l,l.rect(762.,998.,235.,42.),"dyno-pull","Lancer la passe",view.car.operable&&view.bench.phase==Phase::Idle,true){view.bench.start();view.hover=None;}
         if small(ui,p,l,l.rect(1009.,998.,159.,42.),"dyno-stop","Arrêter",view.bench.phase==Phase::Pull,false){view.bench.coast(false);}
         ui_type::subhead(p,l,l.pos(1270.,198.),"Mesures",48.,WHITE);
         let state=if !view.car.operable{"VÉHICULE INDISPONIBLE"}else{match view.bench.phase{Phase::Pull=>"PASSE EN COURS",Phase::Coast=>"RETOUR AU RALENTI",Phase::Idle if view.bench.outcome.is_empty()=>"AU RALENTI",Phase::Idle=>view.bench.outcome}};
-        txt(p,l,1270.,258.,17.,state,GREEN,TextRole::Kicker);
+        txt(p,l,1270.,258.,12.16,state,GREEN,TextRole::Kicker);
         let value=|hp:bool|{if view.bench.phase==Phase::Pull{if hp{view.bench.hp}else{view.bench.nm}}else{view.bench.samples.iter().map(|s|if hp{s.hp}else{s.nm}).fold(0.,f64::max)}};
         let (torque_scale,torque_unit)=self.units.torque();let (power_scale,power_unit)=self.units.power();let rows=[("Régime",if view.car.engine{format!("{:.0} tr/min",view.bench.rpm)}else{"—".into()}),("Charge",if view.car.engine{format!("{:.0} %",view.bench.load*100.)}else{"—".into()}),("Puissance aux roues",if view.bench.samples.is_empty()&&view.bench.phase==Phase::Idle{"—".into()}else{format!("{:.0} {}",value(true)*power_scale,power_unit)}),("Couple équiv. moteur",if view.bench.samples.is_empty()&&view.bench.phase==Phase::Idle{"—".into()}else{format!("{:.0} {}",value(false)*torque_scale,torque_unit)})];
-        for(i,(name,v))in rows.iter().enumerate(){let x=1270.+(i%2)as f32*302.;let y=303.+(i/2)as f32*68.;txt(p,l,x,y,11.84,*name,DIM,TextRole::TableHead);txt(p,l,x,y+24.,33.92,v,WHITE,TextRole::Heavy);}
+        for(i,(name,v))in rows.iter().enumerate(){let x=1270.+(i%2)as f32*302.;let y=303.+(i/2)as f32*68.;txt(p,l,x,y,11.84,name.to_uppercase(),DIM,TextRole::TableHead);txt(p,l,x,y+24.,33.92,v,WHITE,TextRole::Strong);}
         view.chart(ctx,ui,p,l,self.units);txt(p,l,1270.,843.,17.,"Puissance aux roues · couple rapporté au régime moteur",DIM,TextRole::Body);txt(p,l,1270.,871.,17.,"Modèle du jeu · aucun changement à la sauvegarde",DIM,TextRole::Body);
         view.audio_age+=dt;if view.car.engine&&ctx.input(|i|i.focused)&&view.audio_age>=if view.bench.phase==Phase::Idle{0.25}else{0.06}{view.audio_age=0.;self.sound.update(audio_output::Frame{rpm:view.bench.rpm as f32,load:view.bench.load as f32,slip:0.,on:true,speed:(view.bench.rollers*ROLLER)as f32});}
         if !view.car.engine{self.sound.silence();}
