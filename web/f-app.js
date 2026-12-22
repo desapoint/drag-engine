@@ -24,7 +24,7 @@ let x, wasm, audio, context, masterGain, soundBusy = false, command = 0;
 const throttleKeys = new Set();
 let keyPedal=0, padPedal=0, padNeedsNeutral=true, padButtons=[false,false,false];
 let garageTab='overview',titleSelection=null,saveSelection=null,createSelection=null,titleStick=0,saveStick=0,createStick=0,mapStick=0;
-let screenName='title', slot=null, priorScreen='map', passLog=[], passShown=false, raceOrigin='map';
+let screenName='title', slot=null, priorScreen='garage', passLog=[], passShown=false, raceOrigin='map';
 const titleScreens=new Set(['title','create','slots']);
 const difficultyNames=['Facile','Moyen','Difficile'];
 const assistSummary=bits=>[bits&1?'départ automatique':null,bits&2?'vitesses automatiques':null].filter(Boolean).join(' et ')||'aucune';
@@ -137,7 +137,7 @@ function openSave(item) {
   $('seed').value=String(item.seed);
   setText('locked-settings',item.name+' · '+difficultyNames[item.difficulty]+' · Aides : '+assistSummary(item.assists)+' (verrouillées)');
   if(audio)audio.port.postMessage({civicExhaust:status(15),silence:true});
-  goView(passShown?'race':'map');render();
+  goView(passShown?'race':'garage');render();
 }
 function chrome() {
   const menu=titleScreens.has(screenName), racing=Boolean(slot&&status(1));
@@ -172,7 +172,7 @@ function goView(view) {
     if (b.dataset.view === view) b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');
   }
-  if(view==='garage'){selectGarageTab(garageTab);refreshGaragePaint();}
+  if(view==='garage'){if(previous==='map')garageTab='overview';selectGarageTab(garageTab);refreshGaragePaint();}
   if(view==='market'&&previous!=='market'){partUi.marketView='market';partUi.category='all';partUi.filter='all';partUi.selected=null;partUi.key='';}
   if(view==='market'||view==='garage')refreshPartsScreen();
   window.scrollTo(0,0);
@@ -223,7 +223,7 @@ function pollController(){
     const h=pad?.axes?.[0]||0,v=pad?.axes?.[1]||0;
     const direction=pad?.buttons[12]?.pressed||v<-.55?-1:pad?.buttons[13]?.pressed||v>.55?1:pad?.buttons[14]?.pressed||h<-.55?-2:pad?.buttons[15]?.pressed||h>.55?2:0;
     if($('mystery-dialog').open){if(edge(0)||edge(2))$('mystery-dialog').close();}
-    else if(edge(2))goView('hub');
+    else if(edge(2))goView('garage');
     else if(direction&&direction!==mapStick)stepMapSelection(direction);
     else if(edge(0)){
       const el=document.activeElement;
@@ -737,7 +737,7 @@ function screen() {
   raceMap(count);
   const tier=status(44)===2?'E':'F', edition=status(45)===2?'E':'F', medals=status(46);
   const p='Arbre '+tier+' #'+status(135)+' · '+status(5)+' / '+status(48)+' étapes · '+status(17)+' rép.';
-  setText('progress','Rang '+tier);setText('hub-progress',p);
+  setText('progress','Rang '+tier);setText('run-progress',p);
   const rankPicker=$('map-rank'),highest=status(137),pref=status(138);
   const rankBusy=state!==0||Boolean(active)||Boolean(status(23));
   for(const button of rankPicker.querySelectorAll('[data-rank-pref]')){
@@ -1637,7 +1637,7 @@ function restartRun(seed) {
   saveCheckpoint();releaseAll();seen='';queue=0;
   $('seed').value=String(slot.seed);
   if(audio)audio.port.postMessage({civicExhaust:0,silence:true});
-  goView('map');render();
+  garageTab='overview';goView('garage');render();
 }
 // Pointer and navigation modes share stable hitboxes, not a default hover.
 function bindTitleSelection(){
@@ -1866,7 +1866,7 @@ async function boot() {
       if(e.code==='Escape'&&(screenName==='create'||screenName==='slots')){e.preventDefault();goView('title');return;}
       if(e.code==='Escape'&&!titleScreens.has(screenName)){
         e.preventDefault();
-        if(screenName==='race')leaveTrack();else goView(screenName==='map'?'hub':'title');return;
+        if(screenName==='race')leaveTrack();else goView(screenName==='map'?'garage':'title');return;
       }
       if(screenName==='map'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
         e.preventDefault();stepMapSelection({ArrowUp:-1,ArrowDown:1,ArrowLeft:-2,ArrowRight:2}[e.code]);return;

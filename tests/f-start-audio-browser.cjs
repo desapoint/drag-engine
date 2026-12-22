@@ -45,6 +45,7 @@ const {chromium} = require('playwright');
       document.getElementById('save-name').value='Start Tree Audio';
       document.getElementById('create-seed').value='123';
       document.getElementById('create-save').requestSubmit();
+      document.querySelector('#primary-nav [data-view=map]').click();
       document.querySelector('#route-tree [data-race-id]:enabled').click();
     });
     await page.locator('#stage-dialog').waitFor({state:'visible'});

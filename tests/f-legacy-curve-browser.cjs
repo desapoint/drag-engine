@@ -17,13 +17,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  for(const row of await q('.slot-obsolete').all())assert.match(await row.innerText(),/Ancienne version · incompatible/);
  await q('[data-screen=slots] .back-button').click();await q('#open-create').click();await q('#save-name').fill('Fresh alpha');
  await q('#create-start').click();
- assert(await q('[data-screen=map]').isVisible());
+ assert(await q('[data-screen=garage]').isVisible());
  assert.equal((await p.evaluate(()=>window.dragSaves.list()[0])).version,9);
- await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();await q('[data-garage-tab=dyno]').click();
+ await q('[data-screen=garage]').waitFor();await q('[data-garage-tab=dyno]').click();
  assert.equal(await q('#dyno-upgrade-curve,#dyno-curve-dialog').count(),0);
  assert.doesNotMatch(await q('#dyno-audio-status').innerText(),/ancienne/);
  await p.reload();await q('#open-slots:enabled').click();
  assert.equal(await q('.slot-entry').count(),1);
- await p.getByRole('button',{name:/Fresh alpha/}).click();assert(await q('[data-screen=map]').isVisible());
+ await p.getByRole('button',{name:/Fresh alpha/}).click();assert(await q('[data-screen=garage]').isVisible());
  assert.deepEqual(errors,[]);console.log('Alpha save reset: every v1 through v8 save is rejected; fresh v9 save loads; no legacy upgrade UI remains.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})

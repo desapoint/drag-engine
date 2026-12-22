@@ -21,7 +21,7 @@ function fixture(){
  p.on('pageerror',e=>errors.push(e.message));const {expected,save}=fixture();
  await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);await q('#open-create:enabled').waitFor();
  await p.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v9/'+save.id,JSON.stringify(save)),save);
- async function load(){await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Branch difficulty/}).click();await q('#route-tree').waitFor();}
+ async function load(){await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Branch difficulty/}).click();await q('#primary-nav [data-view=map]').click();await q('#route-tree').waitFor();}
  await load();
  const levels=['','Facile','Normal','Difficile','Extrême'];
  const read=()=>q('#route-tree [data-node-id]:not([data-kind=rival])').evaluateAll(nodes=>Object.fromEntries(nodes.map(n=>[n.dataset.nodeId,[+n.dataset.routeLevel,n.querySelector('.route-level').textContent]])));

@@ -371,19 +371,10 @@
 <p class="hint">Même sauvegarde et même seed. Tu repars à la première course.</p>
 </dialog>
 </section>
-<section data-screen="hub" aria-labelledby="hub-title" hidden>
-<div class="hub-intro">
-<p class="eyebrow">QUART DE MILLE / SOLO</p>
-<h2 id="hub-title">Paddock</h2>
-<p id="hub-progress"></p>
-<p>Choisis ton prochain parcours, prépare ta voiture ou inscris-toi à un championnat.</p>
-<button data-view="map" type="button" class="hub-cta">Ouvrir le parcours <span aria-hidden="true">→</span></button>
-</div>
-</section>
 <section data-screen="map" aria-labelledby="route" hidden>
 <div class="game-hud map-hud">
   <div class="hud-row">
-  <button id="map-back" class="back-button" data-view="hub" type="button" aria-label="Retour à l’accueil de la run"><svg class="back-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-arrow-back"/></svg></button>
+  <button id="map-back" class="back-button" data-view="garage" type="button" aria-label="Retour au garage"><svg class="back-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-arrow-back"/></svg></button>
   <h2 id="route">Parcours</h2>
   <p id="progress"></p>
   <div id="map-rank" class="map-rank-picker" role="group" aria-label="Choix du rang"><button type="button" class="map-rank-button" data-rank-pref="1" aria-label="Rang F" aria-pressed="false" disabled><span>F</span></button><button type="button" class="map-rank-button" data-rank-pref="2" aria-label="Rang E" aria-pressed="false" disabled><span>E</span></button><button type="button" class="map-rank-button" data-rank-pref="3" aria-label="Rang D" aria-pressed="false" disabled><span>D</span></button><button type="button" class="map-rank-button" data-rank-pref="4" aria-label="Rang C" aria-pressed="false" disabled><span>C</span></button><button type="button" class="map-rank-button" data-rank-pref="5" aria-label="Rang B" aria-pressed="false" disabled><span>B</span></button><button type="button" class="map-rank-button" data-rank-pref="6" aria-label="Rang A" aria-pressed="false" disabled><span>A</span></button><button type="button" class="map-rank-button" data-rank-pref="7" aria-label="Rang S" aria-pressed="false" disabled><span>S</span></button><button type="button" class="map-rank-button map-rank-auto" data-rank-pref="0" aria-pressed="true"><span>Auto</span></button></div>
@@ -423,7 +414,7 @@
 <div id="garage-overview" class="garage-pane" role="tabpanel" aria-labelledby="garage-tab-overview">
   <div class="garage-bay">
     <div class="garage-hero">
-      <div><p class="garage-kicker">Garage / Véhicule actif</p><h3 class="garage-headline">Civic EK</h3><p class="garage-subtitle" id="rating"></p></div>
+      <div><p class="garage-kicker">Garage / Véhicule actif</p><h3 class="garage-headline">Civic EK</h3><p class="garage-subtitle" id="rating"></p><p id="run-progress" class="garage-note"></p></div>
       <div id="civic-preview" class="garage-car-art" role="img" aria-label="Aperçu de la Civic EK"></div>
       <div class="garage-footer"><div class="actions"><button id="job" class="garage-primary" type="button"><svg class="session-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-wrench"/></svg><span id="job-label">Contrat</span></button><button id="wait" type="button"><svg class="session-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-clock"/></svg><span>Attendre une journée</span></button></div><span id="job-hint" class="garage-note" aria-live="polite"></span></div>
     </div>

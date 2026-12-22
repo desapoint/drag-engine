@@ -3,7 +3,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  const p=await b.newPage({viewport:{width:1920,height:1080},offline:true,reducedMotion:'reduce'}),q=s=>p.locator(s),errors=[];
  p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(()=>{window.testPad=null;Object.defineProperty(navigator,'getGamepads',{value:()=>window.testPad?[window.testPad]:[]});});
  await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);await q('#open-create:enabled').click();
- await q('#create-seed').fill('6');await q('#create-start').click();await q('#route-tree').waitFor();await p.mouse.move(1900,10);await p.waitForTimeout(350);
+ await q('#create-seed').fill('6');await q('#create-start').click();await q('#primary-nav [data-view=map]').click();await q('#route-tree').waitFor();await p.mouse.move(1900,10);await p.waitForTimeout(350);
  assert.equal(await q('#progress').innerText(),'RANG F');assert.equal(await q('.map-key').count(),0);
  assert.equal(await q('#challenge .route-reward').innerText(),'Fin du parcours');assert((await q('#map-back').boundingBox()).y>=9);
  const crossing=()=>p.evaluate(()=>{

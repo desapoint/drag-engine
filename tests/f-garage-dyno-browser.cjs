@@ -17,7 +17,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   const saved=()=>page.evaluate(()=>window.dragSaves.list()[0]);
   await q('#open-create:enabled').click();
   await q('#save-name').fill('Garage validation');await q('#create-start').click();
-  await q('#map-back').click();await nav('garage');
+  await q('[data-screen=garage]').waitFor();
   assert.equal(await q('#primary-nav').evaluate(el=>el.closest('header')?.id),'session-masthead');
   assert.equal(await q('[data-garage-tab]').count(),7);
   await q('#job').click();assert(await q('#job').isDisabled());
@@ -45,7 +45,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   assert.deepEqual(painted.panelPaint,{version:1,colors:[[3,0,0,0,0,0,0,4],[2,2,0,0,1,1,1,2]]});
   assert.deepEqual(painted.events,beforePaint.events,'paint does not change race input history');
   assert.deepEqual(painted.paint,[[3,0,0],[2,0,1]],'legacy triplet remains valid');
-  await tab('maintenance');assert.equal(await q('#parts tbody tr').count(),5);
+  await tab('maintenance');assert.equal(await q('#parts tbody tr').count(),6);assert.match(await q('#parts tbody tr').last().innerText(),/Freins/i);
   await tab('dyno');
   await page.waitForFunction(()=>window.dynoTestMessages.some(e=>e.frame?.[3]===1&&e.frame[0]>600&&e.frame[0]<1100));
   assert.equal(await q('#garage-dyno input[type=range]').count(),0);
@@ -66,7 +66,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   await tab('overview');
   await page.waitForFunction(()=>window.dynoTestMessages.at(-1)?.silence===true);
   await page.reload();await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Garage validation/}).click();
-  await q('#map-back').click();await nav('garage');await tab('paint');
+  await q('[data-screen=garage]').waitFor();await tab('paint');
   assert.equal(await q('[data-paint-panel="0"][data-paint-color="3"]').getAttribute('aria-pressed'),'true');
   assert.equal(await q('[data-paint-panel="7"][data-paint-color="4"]').getAttribute('aria-pressed'),'true');
   // Exercise the loaded game renderer with alternative axle metadata.
@@ -96,7 +96,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   });
   await page.reload();await q('#open-slots:enabled').click();
   await page.getByRole('button',{name:/Peinture ancienne/}).click();
-  await q('#map-back').click();await nav('garage');await tab('paint');
+  await q('[data-screen=garage]').waitFor();await tab('paint');
   for(const [panel,color] of [4,4,1,1,2,2,2,4].entries()){
     assert.equal(await q('[data-paint-panel="'+panel+'"][data-paint-color="'+color+'"]').getAttribute('aria-pressed'),'true');
   }

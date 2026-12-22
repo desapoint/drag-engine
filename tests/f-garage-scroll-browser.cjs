@@ -6,7 +6,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
   await q('#open-create:enabled').click();await q('#save-name').fill('Garage scroll');await q('#create-start').click();
-  await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();
+  await q('[data-screen=garage]').waitFor();
   const side=q('#garage-overview .garage-side'),summary=q('.garage-full-stats summary');
   const measure=()=>page.evaluate(()=>{
    const $=s=>document.querySelector(s),bounds=s=>{const r=$(s).getBoundingClientRect();return [r.x,r.y,r.width,r.height];};

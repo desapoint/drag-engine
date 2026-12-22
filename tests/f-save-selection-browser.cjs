@@ -22,7 +22,7 @@ for(const reduced of [false,true]){
  const press=async n=>{await p.evaluate(n=>window.testPad.buttons[n].pressed=true,n);await p.waitForTimeout(60);await p.evaluate(n=>window.testPad.buttons[n].pressed=false,n);await p.waitForTimeout(60)};
  await press(13);assert.equal(await rowIndex(),0);await press(15);assert.equal(await selected(),'slot-delete');await press(0);assert(await q('#delete-save-dialog').isVisible());assert.equal(await q('#delete-save-cancel').evaluate(el=>el===document.activeElement),true);
  await press(1);assert(!await q('#delete-save-dialog').isVisible());assert.equal(await q('.slot-row').count(),2);
- await press(14);assert.equal(await selected(),'slot-entry');await press(0);assert(await q('#route-tree').isVisible());
+ await press(14);assert.equal(await selected(),'slot-entry');await press(0);assert(await q('[data-screen=garage]').isVisible());
  assert.deepEqual(errors,[]);await p.close();
 }
 console.log('Momentum save selection: empty and existing, pointer neutral, keyboard arrows, controller D-pad, safe delete cancel, fixed bounds, reduced motion, actual save load verified.');

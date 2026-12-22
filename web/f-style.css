@@ -339,7 +339,6 @@ button.back-button:focus-visible{filter:brightness(1.2)}
   100%{transform:translateX(360%) skewX(-9deg);opacity:0}
 }
 .title-screen #load{min-height:1.5em;padding:0;margin:.65rem 0 0;font:650 .64rem ui-monospace,monospace;color:#9aa8af}
-.hub-intro .hub-cta{margin-top:.75rem;border-left:3px solid #b9ce8a}
 [data-screen=map]{display:flex;flex-direction:column;min-height:100svh;background:radial-gradient(ellipse at 50% 55%,#273847 0%,#131d29 56%,#0b131d 100%)}
 .map-hud .hud-row{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;padding-block:9px 10px}
 .map-rank-picker{--rank-cut:.55rem;display:flex;align-items:center;justify-self:end;justify-content:flex-end;white-space:nowrap;min-width:0}

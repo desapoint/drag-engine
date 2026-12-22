@@ -13,7 +13,7 @@ function replay(save){
  await page.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
  const nav=name=>q('#primary-nav [data-view='+name+']').click(),tab=name=>q('[data-garage-tab='+name+']').click(),save=()=>page.evaluate(()=>window.dragSaves.list()[0]);
  await q('#open-create:enabled').click();await q('#save-name').fill('Rolling fixture');await q('#create-seed').fill('95');await q('[name=difficulty][value="0"]').check();await q('#create-start').click();
- await q('#map-back').click();await nav('garage');await q('#job').click();await tab('parts');
+ await q('[data-screen=garage]').waitFor();await q('#job').click();await tab('parts');
  for(const [cat,art] of [[3,'tire-art'],[6,'brake-art']]){
    await q('#inventory-layout [data-part-key="installed-'+cat+'"]').click();
    assert.equal(await q('#inventory-layout .parts-detail [data-part-art]').getAttribute('data-part-art'),art);
@@ -63,7 +63,7 @@ function replay(save){
  x=replay(await save());assert.equal(x.de_f_status(104,1),pad);
  assert.equal(x.de_f_status(106,1),64);assert.equal(x.de_f_status(105,1),6);
  await page.reload();await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Rolling fixture/}).click();
- await q('#map-back').click();await nav('garage');await tab('parts');
+ await q('[data-screen=garage]').waitFor();await tab('parts');
  await q('#inventory-layout [data-part-key="installed-6"]').click();
  assert.match(await q('#inventory-layout .parts-detail').innerText(),/64 %/);
  assert.deepEqual(errors,[]);console.log('Running parts: offline UI artwork, independent brake inspection, cancel, order, debit, delivery, fit, and resale verified.');

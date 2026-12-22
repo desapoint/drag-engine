@@ -17,7 +17,7 @@ for(const reduced of [false,true]){
  await press(13);assert.equal(await q('#open-create').getAttribute('data-selected'),'true');await press(0);
  assert(await q('#create-title').isVisible());assert.equal(await cta.getAttribute('data-selected'),'true');assert.equal(await p.evaluate(()=>window.dragSaves.list().length),0,'confirm edge does not submit on new screen');
  await press(12);assert.equal(await q('#copy-create-seed').getAttribute('data-nav-selected'),'true');await press(0);await p.waitForFunction(()=>document.querySelector('#copy-create-seed').dataset.copied==='true');assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),await q('#create-seed').inputValue());
- await press(13);assert.equal(await cta.getAttribute('data-selected'),'true');await press(0);await q('#route-tree').waitFor();assert.equal(await p.evaluate(()=>window.dragSaves.list().length),1);
+ await press(13);assert.equal(await cta.getAttribute('data-selected'),'true');await press(0);await q('[data-screen=garage]').waitFor();assert.equal(await p.evaluate(()=>window.dragSaves.list().length),1);
  assert.deepEqual(errors,[]);await p.close();
 }
 console.log('Quick Launch E: muted green idle, 155ms fill, delayed twin shine, pointer neutral, keyboard Tab focus, controller selection and copy, separate confirmation edge, actual save creation and reduced motion verified.');

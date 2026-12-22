@@ -31,7 +31,7 @@ function replay(save){
  const {save,node,old}=fixture(),p=await b.newPage({viewport:{width:1920,height:1080},offline:true,reducedMotion:'reduce'}),q=s=>p.locator(s),errors=[];
  p.on('pageerror',e=>errors.push(e.message));await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
  await q('#open-create:enabled').waitFor();await p.evaluate(s=>localStorage.setItem('drag-engine/f-e-save-v9/'+s.id,JSON.stringify(s)),save);
- const load=async()=>{await q('#open-slots').click();await p.getByRole('button',{name:/Mystery jackpot/}).click();await q('#route-tree').waitFor();};
+ const load=async()=>{await q('#open-slots').click();await p.getByRole('button',{name:/Mystery jackpot/}).click();await q('#primary-nav [data-view=map]').click();await q('#route-tree').waitFor();};
  await load();const tile=q('[data-mystery-id="'+node.id+'"]');
  assert(await tile.isEnabled());assert.equal(await tile.locator('.route-level').count(),0);
  await tile.hover();assert.match(await q('#map-node-detail').innerText(),/Récompense aléatoire/);assert.match(await q('#map-node-detail').innerText(),/SANS COURSE/);assert.doesNotMatch(await q('#map-node-detail').innerText(),/Kit secours/);

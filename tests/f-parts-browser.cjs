@@ -30,7 +30,7 @@ function addPasses(save,count){
  const nav=name=>q('#primary-nav [data-view='+name+']').click(),tab=name=>q('[data-garage-tab='+name+']').click();
  const save=()=>p.evaluate(()=>window.dragSaves.list()[0]);
  await q('#open-create:enabled').click();await q('#save-name').fill('Fitting fixture');await q('#create-seed').fill('1179');await q('[name=difficulty][value="0"]').check();await q('#create-start').click();
- await q('#map-back').click();await nav('garage');await q('#job').click();await nav('market');
+ await q('[data-screen=garage]').waitFor();await q('#job').click();await nav('market');
  await q('#market-layout [data-part-key="offer-0"]').click();
  assert.match(await q('#market-layout .parts-detail').innerText(),/Embrayage renforcé/);
  assert.match(await q('#market-layout .parts-detail').innerText(),/86 %/);
@@ -43,7 +43,7 @@ function addPasses(save,count){
  assert.equal(x.de_f_action(22,0),0,'purchased listing cannot be bought twice');
  const worn=addPasses(await save(),4);
  await p.evaluate(s=>window.dragSaves.save(s),worn);await p.reload();
- async function enter(){await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Fitting fixture/}).click();await q('#map-back').click();await nav('garage');}
+ async function enter(){await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Fitting fixture/}).click();await q('[data-screen=garage]').waitFor();}
  await enter();await tab('parts');
  assert.match(await q('#inventory-layout [data-part-key="fitted"]').innerText(),/Non mesuré/);
  await tab('diagnostic');await q('[data-test="2"]').click();await tab('parts');

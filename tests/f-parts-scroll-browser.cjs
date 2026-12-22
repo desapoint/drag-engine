@@ -4,7 +4,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   const p=await b.newPage({viewport:{width:1280,height:720},offline:true,reducedMotion:'reduce'}),q=s=>p.locator(s),errors=[];
   p.on('pageerror',e=>errors.push(e.message));await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
   await q('#open-create:enabled').click();await q('#save-name').fill('Parts scroll');await q('#create-start').click();
-  await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();await q('[data-garage-tab=parts]').click();
+  await q('[data-screen=garage]').waitFor();await q('[data-garage-tab=parts]').click();
   function sizes(root){return q(root+' .parts-detail').evaluate(el=>{
    const b=selector=>{const r=el.querySelector(selector).getBoundingClientRect();return [r.x,r.y,r.width,r.height];},scroll=el.querySelector('.parts-detail-scroll');
    return {header:b('.garage-subhead'),art:b('.parts-art'),image:b('.parts-art img'),outer:el.scrollTop,inner:scroll.scrollTop,innerHeight:scroll.clientHeight,innerContent:scroll.scrollHeight};

@@ -10,7 +10,7 @@ const dir=require('path').resolve(__dirname,'..');
   const base=await p.evaluate(()=>window.dragCivicRouteCar(0).toDataURL());
   const title=await read('#title-car canvas');
   await q('#open-create:enabled').click();await q('#save-name').fill(name);
-  await q('#create-start').click();await q('#map-back').click();await q('.primary [data-view=garage]').click();
+  await q('#create-start').click();await q('[data-screen=garage]').waitFor();
   a.equal(await read('#civic-preview canvas'),base);
   if(process.env.DRAG_CEL_CAPTURE)await p.screenshot({path:'/tmp/'+name+'-Garage-1080p.png'});
   await tab('dyno');

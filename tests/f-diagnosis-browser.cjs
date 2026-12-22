@@ -32,7 +32,7 @@ const fixture=()=>{
  await p.evaluate(s=>localStorage.setItem('drag-engine/f-e-save-v9/'+s.id,JSON.stringify(s)),save);
  async function garage(){
    await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Atelier diagnostic/}).click();
-   await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();
+   await q('[data-screen=garage]').waitFor();
  }
  const tab=name=>q('[data-garage-tab='+name+']').click();
  const record=()=>p.evaluate(()=>window.dragSaves.list()[0]);

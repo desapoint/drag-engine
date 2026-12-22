@@ -37,7 +37,7 @@ try{
  });
  const q=s=>p.locator(s);
  await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
- await q('#open-create:enabled').click();await q('#save-name').fill('Driven smoke');await q('#create-seed').fill('6');await q('#create-start').click();
+ await q('#open-create:enabled').click();await q('#save-name').fill('Driven smoke');await q('#create-seed').fill('6');await q('#create-start').click();await q('#primary-nav [data-view=map]').click();
  await q('[data-race-id="1"]').click();await q('#stage-dialog').waitFor();await q('body.civic-art-ready').waitFor();await q('#shift').click();
  await p.keyboard.down('w');await p.evaluate(()=>{for(let i=0;i<600&&document.getElementById('start-tree').dataset.signal!=='green';i++)step(1)});
  assert.equal(await q('#start-tree').getAttribute('data-signal'),'green');

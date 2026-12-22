@@ -11,7 +11,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   await page.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
   const q=s=>page.locator(s);
   await q('#open-create:enabled').click();await q('#save-name').fill('Deuxième souffle');
-  await q('#create-seed').fill('2');await q('#create-start').click();
+  await q('#create-seed').fill('2');await q('#create-start').click();await q('#primary-nav [data-view=map]').click();
   async function drive(id){
    await q('[data-race-id="'+id+'"]').click();
    await q('#stage-dialog').waitFor();await q('#shift').click();await page.keyboard.down('w');
@@ -58,7 +58,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   assert.equal(await q('#parts tbody tr td:nth-child(2)').filter({hasText:'100 %'}).count(),5);
   assert(await q('#garage-repair-kit').isHidden());
   await page.reload();await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Deuxième souffle/}).click();
-  assert(await q('#route-tree').isVisible(),'new reward choices and repair replay successfully');
+  assert(await q('[data-screen=garage]').isVisible(),'new reward choices and repair replay successfully');
   assert.deepEqual(errors,[]);
   console.log('Compact cards, before/after, kit, replay, and garage 1080p verified.');
  }finally{await browser.close()}

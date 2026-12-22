@@ -8,11 +8,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  await seed.fill('4294967296');assert.equal(await seed.evaluate(e=>e.checkValidity()),false);
  await q('#create-start').click();assert(await q('#create-title').isVisible());assert.equal(await p.evaluate(()=>window.dragSaves.list().length),0);
  await seed.fill('4294967295');await q('#copy-create-seed').click();await p.waitForFunction(()=>document.querySelector('#copy-create-seed').dataset.copied==='true');assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),'4294967295');
- await q('#create-start').click();await q('#route-tree').waitFor();const one=await p.evaluate(()=>window.dragSaves.list()[0]);assert.equal(one.seed,4294967295);
- await q('#map-back').click();await q('#open-menu').click();await q('#open-create').click();assert.equal(await seed.inputValue(),'2147483649','new seed on each entry');
+ await q('#create-start').click();await q('[data-screen=garage]').waitFor();const one=await p.evaluate(()=>window.dragSaves.list()[0]);assert.equal(one.seed,4294967295);
+ await q('#open-menu').click();await q('#open-create').click();assert.equal(await seed.inputValue(),'2147483649','new seed on each entry');
  await p.evaluate(()=>{navigator.clipboard.writeText=()=>Promise.reject(Error('clipboard not available'));window.copyFallbackValue=null;document.execCommand=cmd=>{if(cmd!=='copy')return false;const a=document.activeElement;window.copyFallbackValue=a.value.slice(a.selectionStart,a.selectionEnd);return true;}});
  await seed.fill('42');await q('#copy-create-seed').click();await p.waitForFunction(()=>document.querySelector('#copy-create-seed').dataset.copied==='true');assert.equal(await p.evaluate(()=>window.copyFallbackValue),'42');
- await seed.fill('4294967295');await q('#create-start').click();await q('#route-tree').waitFor();const saves=await p.evaluate(()=>window.dragSaves.list());assert.equal(saves.length,2);assert(saves.every(s=>s.seed===4294967295),'pasted seed equals saved numeric seed');
+ await seed.fill('4294967295');await q('#create-start').click();await q('[data-screen=garage]').waitFor();const saves=await p.evaluate(()=>window.dragSaves.list());assert.equal(saves.length,2);assert(saves.every(s=>s.seed===4294967295),'pasted seed equals saved numeric seed');
  assert.deepEqual(errors,[]);await p.close();
  console.log('Seed visible, randomized on entry, actual browser clipboard copy, offline fallback, uint32 validation, same shared seed persisted without reroll.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})

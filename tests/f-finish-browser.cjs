@@ -15,7 +15,7 @@ try{
  const q=s=>page.locator(s),url=process.env.DRAG_FINISH_URL??pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href;
  async function run(seed,lateSteps=0){
   await page.goto(url);await q('#open-create:enabled').click();await q('#save-name').fill('Finish lane '+seed);
-  await q('#create-seed').fill(String(seed));await q('#create-start').click();
+  await q('#create-seed').fill(String(seed));await q('#create-start').click();await q('#primary-nav [data-view=map]').click();
   await q('[data-race-id="1"]').click();await q('#stage-dialog').waitFor();await q('body.civic-art-ready').waitFor();
   await q('#shift').click();await page.keyboard.down('w');
   await page.evaluate(delay=>{
@@ -95,7 +95,7 @@ try{
   const hot=await snapshot();assert(hot.count>90&&hot.x>195&&hot.x<201&&hot.v===0&&hot.chassis===100);
   await page.reload();await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Finish lane 6/}).click();
   assert.deepEqual(await snapshot(),hot,'reopening reconstructs identical runoff once');
-  await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();
+  await q('[data-screen=garage]').waitFor();
   await q('#wait').click();await q('[data-garage-tab=diagnostic]').click();
   assert.equal(await diagnostic.getAttribute('data-brake-thermal'),'0','skip day cools brakes');
   const cooled=await snapshot();assert.deepEqual(cooled,{...hot,heat:0});

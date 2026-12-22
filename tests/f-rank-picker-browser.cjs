@@ -18,16 +18,16 @@ function fixture(){
   p.on('pageerror',e=>errors.push(e.message));await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
   await q('#open-create:enabled').waitFor();
   await p.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v9/'+save.id,JSON.stringify(save)),fixture());
-  async function open(){await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Rank picker/}).click();await q('#route-tree').waitFor();}
+  async function open(){await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Rank picker/}).click();await q('#primary-nav [data-view=map]').click();await q('#route-tree').waitFor();}
   const graph=()=>q('#route-tree').evaluate(el=>[...el.querySelectorAll('[data-node-id]')].map(n=>[n.dataset.nodeId,n.dataset.kind,n.dataset.state]));
   const btn=rank=>q('#map-rank [data-rank-pref="'+rank+'"]');
   const selected=()=>q('#map-rank [aria-pressed=true]').getAttribute('data-rank-pref');
-  await open();assert.equal(await selected(),'0');assert.match(await q('#hub-progress').textContent(),/Arbre E/);
+  await open();assert.equal(await selected(),'0');assert.match(await q('#run-progress').textContent(),/Arbre E/);
   assert.deepEqual(await q('#map-rank button').allTextContents(),['F','E','D','C','B','A','S','Auto']);
   for(let rank=1;rank<=7;rank++){assert(await btn(rank).isVisible());assert.equal(await btn(rank).isDisabled(),rank>=2);}
   assert(await btn(0).isEnabled());
   const e=await graph();
-  await btn(1).click();assert.match(await q('#hub-progress').textContent(),/Arbre F.*1 \/ 5/);
+  await btn(1).click();assert.match(await q('#run-progress').textContent(),/Arbre F.*1 \/ 5/);
   const f=await graph();assert.notDeepEqual(f,e);
   assert.equal(await selected(),'1');
   await btn(2).evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true})));
@@ -50,7 +50,7 @@ function fixture(){
     assert(bounds.buttons.every(b=>Math.abs(b.y-bounds.buttons[0].y)<1),'one aligned row');
     assert(bounds.shape.startsWith('polygon(')&&bounds.autoShape.includes('100% 100%'),'slanted shapes with straight Auto ending');
   }
-  await q('#map-back').click();await q('#open-menu').click();await q('#open-create').click();await q('#save-name').fill('Starting rank');await q('#create-start').click();
+  await q('#map-back').click();await q('#open-menu').click();await q('#open-create').click();await q('#save-name').fill('Starting rank');await q('#create-start').click();await q('#primary-nav [data-view=map]').click();
   assert.equal(await selected(),'0');
   for(let rank=1;rank<=7;rank++)assert(await btn(rank).isDisabled(),'all manual ranks disabled initially');
   assert.deepEqual(errors,[]);console.log('Rank buttons: visible F–S, lower rank allowed, highest/locked disabled, Auto never rerolls; right alignment at four resolutions.');

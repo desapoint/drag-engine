@@ -52,7 +52,7 @@ const {chromium}=require('playwright');
         } else await btn('#race-back').click();
         current=await activeView();if(current===k)return;
       }
-      if(current==='map'){await btn('#map-back').click();if(k==='hub')return;}
+      if(current==='map'){await btn('#map-back').click();if(k==='garage')return;}
       await btn(k==='setup'?'.setup-link':'.primary [data-view="'+k+'"]').click();
     }
     async function fullWindow(screen){
@@ -107,6 +107,7 @@ const {chromium}=require('playwright');
     });
     await btn('#create-seed').fill('123');
     await btn('#create-start').click();
+    assert(await btn('[data-screen=garage]').isVisible());await view('map');
     assert(await btn('[data-screen=map]').isVisible());
     await fullWindow('map');
     assert(await btn('#primary-nav').isHidden());
@@ -356,13 +357,13 @@ const {chromium}=require('playwright');
     assert.match(await btn('#result').innerText(),/Championnat F validé/);
     const budgetAfterF=await btn('#budget').innerText();
     await view('champ');await btn('#advance').click();
-    assert.match(await btn('#hub-progress').textContent(),/Arbre E #1 · 0 \/ 5/);
+    assert.match(await btn('#run-progress').textContent(),/Arbre E #1 · 0 \/ 5/);
     assert.equal(await btn('#budget').innerText(),budgetAfterF);
     assert.equal(await btn('[data-race-id="1"]').count(),0);
     const opening=await btn('[data-race-id]').first().getAttribute('data-race-id');
     assert(Number(opening)>20);
     await btn('[data-race-id]').first().click();await pass();
-    await view('map'); assert.match(await btn('#hub-progress').textContent(),/Arbre E #1 · 1 \/ 5/);
+    await view('map'); assert.match(await btn('#run-progress').textContent(),/Arbre E #1 · 1 \/ 5/);
     await view('setup');await btn('#seed').fill('121');
     await btn('#reset').click();
     const modified=page.getByRole('button',{name:/Acheter Civic EK bricolée/});
@@ -435,7 +436,7 @@ const {chromium}=require('playwright');
     if(await activeView()==='map')await btn('#map-back').click();
     await btn('#open-menu').click();await btn('#open-create').click();
     await btn('#save-name').fill('Test du faux départ');await btn('#create-start').click();
-    await btn('[data-race-id="1"]').click();
+    await view('map');await btn('[data-race-id="1"]').click();
     await page.keyboard.press('e');await page.evaluate(()=>window.testAdvance(4));
     await page.keyboard.down('w');await page.keyboard.press('e');await page.evaluate(()=>window.testAdvance(120));await page.keyboard.up('w');
     assert(await btn('#loss-dialog').isVisible());
@@ -458,7 +459,7 @@ const {chromium}=require('playwright');
     assert(await btn('#lanes').isVisible());
     await btn('#retry-run').click();
     assert(!(await btn('#loss-dialog').isVisible()));
-    assert(await btn('[data-screen=map]').isVisible());
+    assert(await btn('[data-screen=garage]').isVisible());await view('map');
     assert(await btn('[data-race-id="1"]').isEnabled());
     assert(await btn('[data-screen=race]').isHidden());
     await view('garage');
