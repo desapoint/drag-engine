@@ -106,3 +106,13 @@ Review actual race/HUD, result slip and draft against legacy; finish
 the functional edge-case matrix; validate real Windows rendering/audio
 and portable builds. Do not mark full migration finished from static
 pixel comparisons.
+
+### M6c: original inventory and market category/row icons
+
+The existing approved vector symbols are extracted into standalone embedded
+SVG assets, shared across native and WASM. The rail and list now show the
+actual part-category icon; dark selected and hover treatments distinguish
+categories and filters without changing hit areas, data, scrolling or
+transactions. Both actual 1080p parts/market native Linux/WASM fixtures
+match within one channel level (mean <0.000005/255). Further header,
+detail-sheet and delivery review remains open.
