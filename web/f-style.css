@@ -1430,6 +1430,14 @@ body[data-ui=garage] > main{
 .garage-vehicle-choice button[aria-pressed=true]:disabled{opacity:1}
 
 /* True body-part paint. Compact swatches keep all eight panels accessible. */
+/* Keep the desktop vehicle bay anchored when detailed stats are expanded.
+   Narrow/short layouts retain the existing accessible page scroll. */
+@media(min-width:941px) and (min-height:480px){
+  #garage-overview{overflow:hidden}
+  #garage-overview>.garage-bay{height:100%;min-height:0;grid-template-rows:minmax(0,1fr)}
+  #garage-overview .garage-side{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#657a88 transparent;scrollbar-gutter:stable;padding-right:.5rem}
+  #garage-overview .garage-side>*{flex-shrink:0}
+}
 .garage-paint-side{container-type:inline-size;container-name:paint-controls}
 .garage-paint-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem .6rem}
 .garage-paint-panels .garage-swatches{display:grid;gap:.5rem;padding:.55rem .6rem .66rem;border:1px solid var(--garage-line);border-radius:.2rem;transition:background .17s,border-color .17s}
