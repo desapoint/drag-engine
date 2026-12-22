@@ -36,6 +36,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   await p.waitForTimeout(220);assert.equal(await selected(),'open-slots','edge hover stays selected');
   await p.mouse.move(10,10);await p.waitForTimeout(220);assert.equal(await selected(),null,'leaving menu clears selection');assert.deepEqual(await styles(),neutral);
   await p.keyboard.press('ArrowDown');assert.equal(await selected(),'open-create','keyboard selects default');
+  assert.equal(await q('#open-create').evaluate(el=>getComputedStyle(el).outlineStyle),'none','no browser focus outline on title selection');
+  assert.equal(await q('#game-title').evaluate(el=>getComputedStyle(el).userSelect),'none','game text is not selectable');
+  await p.evaluate(()=>getSelection().removeAllRanges());
+  const heading=await q('#game-title').boundingBox();
+  await p.mouse.move(heading.x+10,heading.y+10);await p.mouse.down();await p.mouse.move(heading.x+heading.width/2,heading.y+heading.height/2,{steps:8});await p.mouse.up();
+  assert.equal(await p.evaluate(()=>getSelection().toString()),'','drag over title does not select text');
+  await p.keyboard.press('ArrowDown');assert.equal(await selected(),'open-create');
   await p.keyboard.press('ArrowDown');assert.equal(await selected(),'open-slots','keyboard moves selection');
   await p.keyboard.press('ArrowUp');assert.equal(await selected(),'open-create');
   await p.mouse.move(11,11);assert.equal(await selected(),null,'mouse restores neutral state');
@@ -50,9 +57,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   await p.keyboard.press('Escape');await p.waitForFunction(()=>document.querySelector('#open-slots').dataset.selected==='true');
   await p.mouse.move(12,12);assert.equal(await selected(),null);
   await p.waitForTimeout(340);
+  await q('#open-create').click();const input=q('#save-name');await input.fill('Editable name');
+  assert.equal(await input.evaluate(el=>getComputedStyle(el).userSelect),'text','input text remains selectable');
+  await input.focus();await p.keyboard.press('Control+a');assert.equal(await input.evaluate(el=>el.selectionEnd-el.selectionStart),13);
+  await p.keyboard.press('Escape');await p.mouse.move(13,13);await p.waitForTimeout(350);
   assert.deepEqual(await bounds(),initial);
   if(width===1920&&process.env.TITLE_PNG){await p.evaluate(()=>document.activeElement.blur());await p.mouse.move(10,10);await p.screenshot({path:process.env.TITLE_PNG});}
   assert.deepEqual(errors,[]);await p.close();
  }
- console.log('Title labels removed, fixed hitboxes, 340ms synchronized green fill and leading shine, pointer-neutral, keyboard, controller and reduced motion verified.');
+ console.log('Title labels removed, fixed hitboxes, 340ms synchronized green fill and leading shine, pointer-neutral, keyboard, controller, reduced motion, no web selection and editable inputs verified.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
