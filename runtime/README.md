@@ -1,13 +1,13 @@
-# Drag Engine: shared Rust runtime, milestone 1
+# Drag Engine: shared Rust runtime (F/E alpha migration)
 
-This branch is the migration, not a full playable replacement. Main and the current GitHub Pages game remain intact.
+This branch migrates the existing playable F/E alpha into one Rust runtime. Main and the current GitHub Pages game remain intact until the final acceptance checks and user approval.
 
 ## Architecture
 The Rust application owns layout, rendering commands, navigation, save metadata, animation, and connection to the existing Rust simulation. wgpu/winit provide GPU/window backends via eframe; egui is used for GPU paint batching, font rendering, text entry, and input plumbing only. The visual design uses custom Rust scene geometry and timelines, not HTML/CSS widgets. Browser builds compile the same code to WebAssembly; a single canvas and generated wasm-bindgen glue are the only web shell. Native builds are directly executable, without Electron, WebView, browser, or installed Rust. WebGL2 is enabled as a fallback to WebGPU.
 
-The title scene reuses the original car assets (authored panel mask, separate rotating rim/rotor and stationary caliper, no logos), gradient background, fixed hitboxes, eased sweep and entrance. The reference aspect ratio is 1920×1080; the same layout fits other resolutions uniformly. New/load save views support temporary preview slots, seed copy, default name, independent assists, difficulty and explicit deletion. Creating/loading starts the existing Rust core with the selected seed and configuration and displays actual initial garage values.
+The title scene reuses the original car assets (authored panel mask, separate rotating rim/rotor and stationary caliper, no logos), gradient background, fixed hitboxes, eased sweep and entrance. The reference aspect ratio is 1920×1080; the same layout fits other resolutions uniformly. New/load save views support persistent slots, seed copy, default name, independent assists, difficulty and explicit deletion. Creating/loading starts the existing Rust core with the selected seed and configuration or replays the slot’s original event journal. Compatible alpha v9 saves can be imported on Web; incompatible prior rules cannot launch.
 
-**Not yet migrated:** full garage/workshop, map, racing, dyno, audio, controller navigation, and run persistence/event history. Preview saves are separate from legacy game saves; they persist initial settings only. No progress claims or gameplay changes. Continue to play the legacy Pages build until parity is complete.
+**Current scope:** title and save flow, full existing garage/paint/diagnostic/maintenance, map and seeded progression, actual race and cards, dyno, parts/market/deliveries, championship F/E, settings, shared audio, keyboard and controller navigation, and persistent action/tick journals. The original simulation is unchanged. Full F→S release, online services and future GDD-only systems are not part of this migration. The final cross-platform regression and visual review are still required; Windows physical audio and controller behavior require hardware validation. The live Pages game is still the legacy alpha. See PARITY.md for evidence and remaining gaps.
 
 ## Build
 - Windows/Linux: `cargo run --manifest-path runtime/Cargo.toml --locked --release`.
@@ -58,7 +58,7 @@ deterministic core parity checks, and keep main/Pages playable.
   visualization and route animation. The preview event journal persists
   successful actions and separate paint state; old preview metadata remains
   readable. The map uses core links and rules, including mystery tiles and
-  rank restriction. Race entry is not yet enabled in this milestone.
+  rank restriction. Race entry was added in M3.
 - M3: actual track entry, controls, fixed-rate core tick, existing race HUD,
   cockpit, timing lights, sound adapter, result sheet and rewards, repeatable
   route/championship loop. No replacement of the race simulation.

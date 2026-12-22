@@ -102,10 +102,16 @@ impl CarArt{
     pub fn set_paint(&mut self,ctx:&egui::Context,palette:[u8;8]){
         if self.active==palette{return}
         self.active=palette;
-        if palette==[0;8]{self.active_texture=self.body.clone();return}
-        if let Some(i)=self.cache.iter().position(|(c,_)|*c==palette){let item=self.cache.remove(i).unwrap();self.active_texture=item.1.clone();self.cache.push_back(item);return}
-        let t=texture(ctx,"painted-body",self.material.body(palette,false));self.active_texture=t.clone();self.cache.push_back((palette,t));
-        if self.cache.len()>16{self.cache.pop_front();}
+        self.active_texture=self.cached_body(ctx,palette);
+    }
+    fn cached_body(&mut self,ctx:&egui::Context,palette:[u8;8])->TextureHandle{
+        if palette==[0;8]{return self.body.clone()}
+        if let Some(i)=self.cache.iter().position(|(c,_)|*c==palette){let item=self.cache.remove(i).unwrap();let t=item.1.clone();self.cache.push_back(item);return t}
+        let t=texture(ctx,"painted-body",self.material.body(palette,false));self.cache.push_back((palette,t.clone()));
+        if self.cache.len()>16{self.cache.pop_front();}t
+    }
+    pub fn preview_vehicle(&mut self,ctx:&egui::Context,p:&egui::Painter,rect:Rect,palette:[u8;8],modified:bool,tint:Color32){
+        let body=self.cached_body(ctx,palette);self.draw(p,rect,&body,modified,[0.;2],0.,0.,0.,tint);
     }
     pub fn shadow(&self,p:&egui::Painter,rect:Rect){
         p.image(self.shadow.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::WHITE);

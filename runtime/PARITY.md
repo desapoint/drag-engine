@@ -6,20 +6,20 @@ Source of truth: existing playable F/E alpha on main (5bd33e3b); Game Design Doc
 
 | Feature | Status in Rust preview | Remaining acceptance |
 |---|---|---|
-| Title / new / load | Implemented | Native/WASM 1080p and keyboard/controller parity; confirm title arrival, selected gradient E/Momentum, deletion confirmation, default names, seed copy and assists. |
+| Title / new / load | Implemented; M6a restored approved styling | Native/WASM 1080p, menu animation, directional input, save creation/deletion and default seed/name covered; physical Windows input remains. |
 | Save / replay | Existing seed+action/tick restore, paint journal | Rules version 9 and incompatible deletion ported; compatible v9 browser slots replay, obsolete ones cannot launch (browser tested). Run restart/resume verified; historical run index is not present in the original alpha. |
-| Garage overview, vehicles, paint | Implemented | All health/stats including diagnosis-restricted values; actual 8 masks and two Civic configurations; style/layout audit. |
+| Garage overview, vehicles, paint | Implemented and visually reviewed | Known-only health, actual eight paint masks and two Civic configurations; shared masthead, detail clipping and non-16:9 viewport checked. |
 | Diagnostic and maintenance | Implemented M5 | Observed symptoms, test method and results, known-only conclusions and maintenance link; brake temperature/readout, stock/due, inventory links, free kit conditions, limiter and exhaust controls. Broader GDD systems (OBD, expert tools) are not present in original alpha. |
 | Seeded map | Implemented | Rank restriction, mystery rewards, 1–4 branches, uncrossed lines, seven steps and chosen car animation; audit hover info, all node types, transitions, next tree and rank generation. |
-| Race start, input, fixed-step | Implemented keyboard/manual/assist core | Controller standard Gamepad API/XInput, quantized analog gas, keyboard/pad navigation and neutral gate ported; browser synthetic controller validated. Physical Windows controller, shift light and all edge cases remain to review. |
-| Race visuals | Implemented baseline M3b/M3c | Approved A1 light materials, road/gravel, camera, tire marks/contact smoke, true two-lane car/suspension, scoreboard, HUD, exact dash/compact alternative, boost and selectable units. Preserve details in global pass. |
+| Race start, input, fixed-step | Implemented keyboard/manual/assist core | Controller standard Gamepad API/XInput, quantized analog gas, keyboard/pad navigation and neutral gate ported; browser synthetic controller validated. Physical Windows controller remains to check; shift cues, early launch, analog throttle and interruption tested in current alpha. |
+| Race visuals | Implemented baseline M3b/M3c | Approved A1 light materials, road/gravel, camera, tire marks/contact smoke, true two-lane car/suspension, scoreboard, HUD, exact dash/compact alternative, boost and selectable units. Classic and compact restored in M7; changed capture fixtures pass. |
 | Audio | Native Windows device adapter + WebAudio worklet; shared original Rust DSP | Actual Windows playback/device handling; dyno idle/pull/coast, source/mixer behavior, sound enabled and both sliders persisted. Compare fixed frame PCM, not perceptual guesses. |
-| Race results and rewards | Implemented canonical slip/draft/block/choose | Correct result messages, championship return and rival/tree completion, all reroll/block/selection paths and quotas, reward art, stats on hover, paper animations and valid loss/retry. |
-| Championships F/E | Implemented M4a | Actual F qualification journal replay and E rank unlock; entry/heat and advance smoke tested. Full F→E canonical journal replay and actual final E heat + qualification/continuation through real UI verified in M5. Verify tie/failed qualification, other pit actions and global style. |
+| Race results and rewards | Implemented canonical slip/draft/block/choose | M7 result/card visuals and keyboard/pad/block/reroll/loss/reset tests pass; full fresh UI run is an additional witness. |
+| Championships F/E | Implemented M4a | Actual F qualification journal replay and E rank unlock; entry/heat and advance smoke tested. Full F→E canonical journal replay and actual final E heat + qualification/continuation through real UI verified in M5. Failed qualification/re-entry and pit kit/fluids tested; exact tie resolution is an unchanged core test (no artificial tie in UI). |
 | Dyno | Implemented M4b | Original 240 Hz fixed-step sweep, real FWD Civic bench and generic synthetic axle fit tests; actual idle/pull/coast, graph hover, retained result and no save mutation tested. Global visual rig/material pass and actual RWD/AWD vehicles remain future scope. |
-| Fitted parts/inventory/market | Implemented M4c | Original category IDs and artwork, installed/stock/offers/orders, compatibility, condition, specs, checked buy/install/sell/order confirmation, separate list and details scroll. Tested used brake purchase and fitting, old brake retained, reload and resale. Verify other offers, delivery, used clutch, incompatible fit and UI details. |
-| Settings | Audio sliders, compact/civic option, independently persisted speed/distance/torque/power/boost units | Locked rules/assists summary and run reset now ported; return to race, uniform formatting and compare both cockpit layouts globally. Optional boost preference is ready, alpha core offers no live fitted sensor. |
-| Final validation | Pending | Real end-to-end F/E run, offline save/reload; complete controller/keyboard; Windows EXE / portable ZIP / self-contained WASM; native/Web 1080p pixels and frame traces. Native offscreen WGPU capture works on Linux/SwiftShader; Windows CI now attempts window capture then native software Vulkan fallback. Actual Windows app/device test remains. |
+| Fitted parts/inventory/market | Implemented M4c | Original category IDs and artwork, installed/stock/offers/orders, compatibility, condition, specs, checked buy/install/sell/order confirmation, separate list and details scroll. Tested used brake purchase and fitting, old brake retained, reload and resale. M8 delivery, used clutch, and nominal comparisons covered; incompatible mounting is a separate UI smoke. |
+| Settings | Audio sliders, compact/civic option, independently persisted speed/distance/torque/power/boost units | Locked rules/assists summary and run reset now ported; return to race and both cockpit layouts checked; units persisted. Optional boost preference is ready, alpha core offers no live fitted sensor. |
+| Final validation | In progress | Earlier M6a 16 actual Windows window framebuffers matched Web; current expanded CI has 25 fixtures. Windows EXE and portable ZIP compiled, self-contained WASM tested. Exact F/E replay plus actual final heat passed; full fresh UI witness in progress. Physical Windows audio/controller, final regression and user visual review remain. |
 
 ## Global UI pass (after feature coverage)
 
@@ -165,3 +165,38 @@ capture succeeded, but earlier browser smoke steps missed a map or
 championship click on some runs. Test input now includes a 90 ms
 physical-style press and the same journal assertions. Latest native
 Windows parity and the full regression pipeline remain required.
+
+### M8: parts sheet, delivery and viewport checks
+
+Restored exact installed-engine redline/wear, gearbox wear and generic
+workshop duration rows; tire compound/quantity, nominal rolling and clutch
+comparison, and standard/express delivery arrival times from existing
+status data. The order sheet returns to the workshop overview. Artwork
+and header stay fixed while only the lower specification/action pane
+scrolls; the independent list scroll stays bounded as well. Vehicle offer
+art uses the correct trim's paint through the same bounded texture cache,
+without changing the currently selected car. No part prices, inventories,
+physics or availability are recalculated in the UI.
+
+28 native runtime tests and 70 unchanged core tests pass. Three revised
+actual Linux native/offline WASM 1080p pairs (parts/market/deliveries)
+pass the same strict gate: max mean 0.0000055/255, no pixel >20/255.
+Real UI witnesses: seed 123 standard brake order, 2 calendar days,
+receipt and installation; seed 9 used 76%-health clutch purchased at
+17 credits, fitted, old clutch retained and exact journal after reload.
+A combined file:// test once encountered an unexpected reset on reload;
+the isolated repeat with a one-time fixture retained the exact journal
+both immediately after reload and after the car/inventory view loaded.
+Tests use fresh browser contexts per scenario and do not reseed on reload.
+
+The real failed-qualification journal (three no-throttle heats) restores
+four ranked drivers, no medal, disabled E entry, and permits a new F entry.
+Real browser clicks at 1366×768, 1280×1024 and 2560×1080 correctly follow
+the scaled 16:9 viewport, no scrollbar or session mutation. Non-16:9
+letterbox is intentional, not a CSS reflow. The underlying core diff is
+limited to exposing existing constants/read-only methods; values unchanged.
+A real seed-2, 51%-health incompatible brake offer is purchasable for
+21 credits, but its installation control is disabled; clicking it
+changes neither the fitted part nor the event journal. Isolated final
+offline delivery/clutch/incompatible browser tests passed; the layout
+smoke also passed. M10 fresh UI F/E journey is being validated separately.
