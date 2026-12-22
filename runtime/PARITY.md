@@ -1,0 +1,29 @@
+# Native Rust conversion: parity ledger
+
+Source of truth: existing playable F/E alpha on main (5bd33e3b); Game Design Document. The new branch is not a replacement release until functional coverage and visual parity are reviewed. User decision 2026-12-22: finish implementation and then perform a **global UI standardization and visual parity pass**. Do not silently discard features or change existing gameplay. Optimization is confined to UI/rendering with measured equivalence; do not optimize or alter simulation, physics, DSP, progression, economy or balancing.
+
+## Functional landmarks
+
+| Feature | Status in Rust preview | Remaining acceptance |
+|---|---|---|
+| Title / new / load | Implemented | Native/WASM 1080p and keyboard/controller parity; confirm title arrival, selected gradient E/Momentum, deletion confirmation, default names, seed copy and assists. |
+| Save / replay | Existing seed+action/tick restore, paint journal | Rules incompatibility and separate profile behavior, versioning, run restart/history parity; verify interrupted race reload with unchanged core results. |
+| Garage overview, vehicles, paint | Implemented | All health/stats including diagnosis-restricted values; actual 8 masks and two Civic configurations; style/layout audit. |
+| Diagnostic and maintenance | Partial | Full symptom/test labels, tools, repair kit, work/time and ordering costs, free kit conditions; limiter and exhaust controls. |
+| Seeded map | Implemented | Rank restriction, mystery rewards, 1–4 branches, uncrossed lines, seven steps and chosen car animation; audit hover info, all node types, transitions, next tree and rank generation. |
+| Race start, input, fixed-step | Implemented keyboard/manual/assist core | Controller analog/buttons, focus/leave/resume, race origin, 2-step/shift light, all existing assists and controls. |
+| Race visuals | Implemented baseline M3b/M3c | Approved A1 light materials, road/gravel, camera, tire marks/contact smoke, true two-lane car/suspension, scoreboard, HUD, exact dash/compact alternative, boost and selectable units. Preserve details in global pass. |
+| Audio | Native Windows device adapter + WebAudio worklet; shared original Rust DSP | Actual Windows playback/device handling; dyno idle/pull/coast, source/mixer behavior, sound enabled and both sliders persisted. Compare fixed frame PCM, not perceptual guesses. |
+| Race results and rewards | Implemented canonical slip/draft/block/choose | Correct result messages, championship return and rival/tree completion, all reroll/block/selection paths and quotas, reward art, stats on hover, paper animations and valid loss/retry. |
+| Championships F/E | Pending | Entry based on core rank/admissibility, three passes/four pilots, points and actual tie-break, heat continuation and return to championship, recovery/repair kit, next tree and rank unlock. |
+| Dyno | Pending | Real bench visual with actual wheel anchors, rollers and chocks, idle/pull/coast, sound, suspension/rotors, unchanged dyno curve API, fixed-size graph and hover tooltip, units. |
+| Fitted parts/inventory/market | Pending | Shared original category IDs, art, installed/stock/offers/orders distinctions, compatibility, actual condition and stats, confirm buy/install/sell/scrap/repair, finite inventory and time, scroll only details after fixed art. |
+| Settings | Audio enabled + master and motor sliders | Compact/civic, speed/distance/torque/power/boost units independently, locked rules/assists and run reset, return to race. |
+| Final validation | Pending | Real end-to-end F/E run, offline save/reload; complete controller/keyboard; Windows EXE / portable ZIP / self-contained WASM; native/Web 1080p pixels and frame traces. Native CI GPU capture currently blocked; actual Windows app must be tested. |
+
+## Global UI pass (after feature coverage)
+
+- Single reusable Rust component set: headers and fat vector back button, title animation variants E and Momentum, accessible keyboard/controller focus without browser outlines, buttons, disabled styles, checkbox/radio, sliders, dialogs, tabs, scrollable detail panes, stat rows, cards, warning/rarity colors and icons.
+- Standard 1920x1080 layout baseline, adaptive aspect fit and constraints, no unintended scrollbars or browser text selection; embed font and asset licenses. Review screenshot pairs one interface at a time with Jason.
+- Reconcile visual details against approved production screens rather than adding generic web-like panels. Restore realistic cel-shaded track, dash, wheel, dyno, part art; preserve exact layer anchors. Prefer render-only caching, shared meshes/textures, batching and atlas opportunities where images are proven equivalent. Record before/after frame timing, GPU memory and pixel comparisons rather than assuming performance gains.
+- Complete feature matrix before production replacement; document absent original alpha features vs future GDD roadmap (do not imply D–S/online/etc are already implemented).

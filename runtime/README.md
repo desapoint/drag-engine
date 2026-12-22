@@ -123,3 +123,21 @@ The start light/art, controls and settings, sound output adapter, track
 gravel treatment, other game scenes and native framebuffer verification
 still need completion. No changes to engine physics, sound generation,
 simulation, or gameplay optimization.
+
+
+### M3c: sound-output transport and remaining race presentation
+
+The original Rust engine/exhaust/tire DSP is unchanged. Web uses the existing
+AudioWorklet device adapter with separate compiled core module embedded in
+the offline HTML; Rust owns setup, master gain, mix, start cues and live
+telemetry. Windows uses CPAL output with the same Rust Audio renderer, stock
+or freer-flow constants (public visibility only), same 560/980 Hz tree cue
+envelopes and 12 ms gain time constant. The adapter has bit-exact PCM tests
+against the original DSP for a fixed telemetry stream. Browser test confirmed
+one running worklet, three amber cues + green, nonzero real audio samples,
+persisted independent volume sliders, and no processor errors. Windows
+target type-check passes; physical playback is not yet verified. Added
+canonical shutdown/gravel presentation, seeded rubber marks, fitted lamps
+and two-step display, and A1 light visual refinements. No gameplay or DSP
+optimization. See PARITY.md for the functional ledger and the user-requested
+global visual standardization pass after all features are ported.

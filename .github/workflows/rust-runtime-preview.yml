@@ -31,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked --release --target wasm32-unknown-unknown --lib
       - run: cargo build --manifest-path runtime/Cargo.toml --locked --release --target wasm32-unknown-unknown --lib
       - name: Install locked wasm-bindgen CLI
         run: |
@@ -41,6 +42,7 @@ jobs:
       - run: |
           mkdir -p out
           wasm-bindgen --target no-modules --out-dir out runtime/target/wasm32-unknown-unknown/release/drag_runtime.wasm
+          cp target/wasm32-unknown-unknown/release/drag_engine.wasm out/audio_core.wasm
           cp runtime/web/index.html out
           cp runtime/assets/OFL.txt out/FONT-LICENSE.txt
           python3 runtime/web/bundle.py out
@@ -87,6 +89,7 @@ jobs:
       - run: node runtime/tests/m2-smoke.cjs bundle/Drag-Engine-Rust-Offline.html garage-map-smoke
       - run: node runtime/tests/m3-smoke.cjs bundle/Drag-Engine-Rust-Offline.html race-smoke
       - run: node runtime/tests/m3-rewards.cjs bundle/Drag-Engine-Rust-Offline.html reward-smoke
+      - run: node runtime/tests/m3-audio.cjs bundle/Drag-Engine-Rust-Offline.html
       - uses: actions/upload-artifact@v4
         with:
           name: Drag-Engine-Web-Parity

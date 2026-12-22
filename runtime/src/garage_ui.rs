@@ -39,6 +39,7 @@ impl Runtime{
                 match i{0=>{if status(1)!=0||status(23)!=0||status(0)==5{self.enter_race(ctx);}else{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));self.change(Scene::Map);}return},4=>{self.change(Scene::Title);return},_=>{}}
             }
         }
+        if small(ui,p,l,l.rect(1814.,30.,64.,42.),"settings","⚙",true,false){self.open_settings();return}
         let day=status(30).max(1);let time=status(19);
         p.text(l.pos(1851.,125.),Align2::RIGHT_CENTER,format!("{} crédits · Jour {} · {}/{}",status(18),1+time/day,time%day,day),l.font(17.,false),GREEN);
         for(i,label)in TABS.iter().enumerate(){

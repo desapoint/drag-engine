@@ -20,13 +20,13 @@ pub(crate) const STOCK: CarSpec = CarSpec {
     launch: 0.,
     shift_window: 0.,
 };
-pub(crate) const FACTORY_STYLE: Exhaust = Exhaust {
+pub const FACTORY_STYLE: Exhaust = Exhaust {
     length_m: 2.35,
     reflection: -0.44,
     attenuation_hz: 670.,
     transmission: 0.61,
 };
-pub(crate) const FREER_FLOW: Exhaust = Exhaust {
+pub const FREER_FLOW: Exhaust = Exhaust {
     length_m: 2.15,
     reflection: -0.25,
     attenuation_hz: 2_050.,

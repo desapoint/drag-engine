@@ -4,5 +4,5 @@
 <body><canvas id="game" aria-label="Drag Engine"></canvas><div id="boot">Chargement du moteur Rust…</div>
 <script src="drag_runtime.js"></script>
 <script>
-(async()=>{try {await wasm_bindgen();await wasm_bindgen.start(document.getElementById("game"),new URLSearchParams(location.search).get("parity")||undefined);document.getElementById("boot").remove();}catch(e){document.getElementById("boot").textContent="Impossible de démarrer le moteur graphique : "+e;console.error(e);}})();
+(async()=>{try {await wasm_bindgen();const audioModule=await WebAssembly.compileStreaming(fetch("audio_core.wasm"));await wasm_bindgen.start(document.getElementById("game"),new URLSearchParams(location.search).get("parity")||undefined,audioModule);document.getElementById("boot").remove();}catch(e){document.getElementById("boot").textContent="Impossible de démarrer le moteur graphique : "+e;console.error(e);}})();
 </script></body></html>
