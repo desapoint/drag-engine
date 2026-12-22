@@ -36,5 +36,5 @@ pub fn career_car(c: &progression::Campaign) -> CarSpec {
 /// Existing alpha session entry points, shared by the legacy bridge and native client.
 pub mod session {
     pub use crate::f_browser::{de_f_configure_route, de_f_launch_model, de_f_reward_model,
-        de_f_status, de_f_action, de_f_tick, de_f_frame};
+        de_f_status, de_f_action, de_f_tick, de_f_frame, de_f_vehicle_stat, de_f_dyno, de_f_slip, de_f_rival_timing, de_f_runoff};
 }

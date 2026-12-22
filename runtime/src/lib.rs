@@ -1,7 +1,10 @@
 mod sprite;
+mod profile;
+mod garage_ui;
+mod route_ui;
 use drag_engine::session::*;
 use eframe::egui::*;
-use serde::{Serialize, Deserialize};
+use profile::Save;
 use sprite::CarArt;
 
 const WHITE:Color32=Color32::from_rgb(239,246,250);
@@ -10,18 +13,13 @@ const DIM:Color32=Color32::from_rgb(163,183,190);
 const DARK:Color32=Color32::from_rgb(12,22,29);
 const SAVE_KEY:&str="drag-runtime-preview-v1";
 const DESIGN:Vec2=Vec2::new(1920.,1080.);
-#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
-struct Save { name:String, seed:u32, difficulty:u32, assists:u32 }
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
 }
 fn random_seed()->u32 {let mut b=[0u8;4];getrandom::fill(&mut b).expect("OS or browser entropy");u32::from_le_bytes(b)}
-fn start_save(s:&Save)->bool {
-    if de_f_configure_route(s.seed,s.difficulty,s.assists,2)==0 {return false}
-    de_f_launch_model(3)==1 && de_f_reward_model(2)==1
-}
-#[derive(Copy,Clone,PartialEq,Eq)] enum Scene { Title, Slots, Create, Garage }
+fn start_save(s:&Save)->bool {s.restore()}
+#[derive(Copy,Clone,PartialEq,Eq)] enum Scene { Title, Slots, Create, Garage, Map }
 #[derive(Copy,Clone)]
 struct Layout { origin:Pos2, scale:f32 }
 impl Layout {
@@ -57,7 +55,7 @@ impl Motion{
 }
 pub struct Runtime {
     art:CarArt, scene:Scene, saves:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,
-    nav:Option<usize>, motion:Vec<Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize, last_time:Option<f64>, fixture:bool, #[cfg(not(target_arch="wasm32"))] capture:Option<(std::path::PathBuf,u8)>,
+    nav:Option<usize>, motion:Vec<Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize, last_time:Option<f64>, fixture:bool, garage_tab:usize, details:bool, detail_scroll:f32, route:Option<std::sync::Arc<route_ui::Route>>, drive:Option<route_ui::Drive>, map_modal:Option<usize>, mystery_reveal:bool, #[cfg(not(target_arch="wasm32"))] capture:Option<(std::path::PathBuf,u8)>,
 }
 impl Runtime {
     pub fn new(cc:&eframe::CreationContext<'_>)->Self {
@@ -66,12 +64,13 @@ impl Runtime {
         fonts.families.insert(FontFamily::Name("title".into()),vec!["title".to_owned()]);
         cc.egui_ctx.set_fonts(fonts);cc.egui_ctx.set_visuals(Visuals::dark());
         let saves=cc.storage.and_then(|s|s.get_string(SAVE_KEY)).and_then(|s|serde_json::from_str(&s).ok()).unwrap_or_default();
-        Self {art:CarArt::new(&cc.egui_ctx),scene:Scene::Title,saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,nav:None,motion:(0..80).map(|_| Motion::default()).collect(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,#[cfg(not(target_arch="wasm32"))] capture:None}
+        Self {art:CarArt::new(&cc.egui_ctx),scene:Scene::Title,saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,nav:None,motion:(0..80).map(|_| Motion::default()).collect(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,garage_tab:0,details:false,detail_scroll:0.,route:None,drive:None,map_modal:None,mystery_reveal:false,#[cfg(not(target_arch="wasm32"))] capture:None}
     }
     pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
         let mut app=Self::new(cc);
         app.fixture=true;app.saves.clear();app.current=None;app.nav=None;
-        app.scene=if name=="create"{Scene::Create}else{Scene::Title};
+        app.scene=match name{"create"=>Scene::Create,"garage"=>Scene::Garage,"map"=>Scene::Map,_=>Scene::Title};
+        if matches!(app.scene,Scene::Garage|Scene::Map){let s=Save::new("Sauvegarde 1".into(),450,1,0);assert!(s.restore());app.saves.push(s);app.current=Some(0);app.route=Some(std::sync::Arc::new(route_ui::Route::read()));}
         app.name="Sauvegarde 1".into();app.seed="450".into();app.difficulty=1;app.assists=0;
         app.time=2.;app.scene_time=1.;
         cc.egui_ctx.set_pixels_per_point(1.);
@@ -82,17 +81,23 @@ impl Runtime {
         let mut app=Self::fixture(cc,name);app.capture=Some((path,0));app
     }
     fn change(&mut self,scene:Scene){
-        self.scene=scene;self.scene_time=0.;self.nav=None;self.message.clear();self.delete=None;self.slot_page=0;for m in &mut self.motion {*m=Motion::default();}
+        self.scene=scene;self.scene_time=0.;self.nav=None;self.drive=None;self.map_modal=None;self.mystery_reveal=false;self.message.clear();self.delete=None;self.slot_page=0;for m in &mut self.motion {*m=Motion::default();}
         if scene==Scene::Create{self.name=default_name(&self.saves);self.seed=random_seed().to_string();self.difficulty=1;self.assists=0;}
     }
-    fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.current=Some(index);self.change(Scene::Garage);}else{self.message="Paramètres invalides".into();}}}
+    fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.current=Some(index);self.garage_tab=0;self.change(Scene::Garage);}else{self.message="Paramètres invalides".into();}}}
+    fn run_action(&mut self,frame:&mut eframe::Frame,op:u32,arg:u32)->bool{
+        if self.fixture{return false}
+        if self.current.and_then(|i|self.saves.get_mut(i)).is_some_and(|s|s.action(op,arg)){
+            self.store(frame);self.message.clear();true
+        }else{self.message="Action non disponible.".into();false}
+    }
     fn store(&self,frame:&mut eframe::Frame){if self.fixture{return}if let Some(s)=frame.storage_mut(){s.set_string(SAVE_KEY,serde_json::to_string(&self.saves).unwrap());s.flush();}}
     fn create(&mut self,frame:&mut eframe::Frame) {
         let Ok(seed)=self.seed.parse::<u32>() else{self.message="Seed invalide (0–4294967295)".into();return};
         let name=self.name.trim();if name.is_empty() || name.chars().count()>32 {self.message="Nom requis (32 caractères maximum)".into();return}
-        let s=Save{name:name.into(),seed,difficulty:self.difficulty,assists:self.assists};
+        let s=Save::new(name.into(),seed,self.difficulty,self.assists);
         if !start_save(&s){self.message="Impossible de créer la sauvegarde".into();return}
-        self.saves.push(s);self.current=Some(self.saves.len()-1);self.store(frame);self.change(Scene::Garage);
+        self.saves.push(s);self.current=Some(self.saves.len()-1);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);
     }
     fn button(&mut self,ui:&mut Ui,p:&Painter,l:Layout,id:usize,r:Rect,label:&str,dt:f32,keyboard:bool)->bool {
         let response=ui.interact(r,Id::new(("game-button",id)),Sense::click());
@@ -113,9 +118,9 @@ impl Runtime {
         if launch {let q=r.right_center()-vec2(30.*l.scale,0.);let s=l.scale;p.line_segment([q+vec2(-22.,0.)*s,q+vec2(7.,0.)*s],Stroke::new(3.*s,col));p.line_segment([q+vec2(-4.,-11.)*s,q+vec2(7.,0.)*s],Stroke::new(3.*s,col));p.line_segment([q+vec2(7.,0.)*s,q+vec2(-4.,11.)*s],Stroke::new(3.*s,col));}
         response.clicked()||(keyboard&&self.nav==Some(id))
     }
-    fn back(&mut self,ui:&mut Ui,p:&Painter,l:Layout)->bool{
-        let r=l.rect(95.,58.,73.,60.);
-        let b=ui.interact(r,Id::new("back"),Sense::click());
+    fn back(&mut self,ui:&mut Ui,p:&Painter,l:Layout)->bool{Self::back_at(ui,p,l,l.rect(95.,58.,73.,60.),true)}
+    fn back_at(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,enabled:bool)->bool{
+        let b=ui.interact(r,Id::new("back"),if enabled{Sense::click()}else{Sense::hover()});
         let s=l.scale;
         // Preserve the approved legacy button's dark graduated face, inset
         // lower bevel, and precise 24-unit chevron-and-shaft vector.
@@ -133,10 +138,10 @@ impl Runtime {
         let q=r.center();
         let coords=[(2.,12.),(11.,3.),(14.2,6.2),(10.65,9.75),(22.,9.75),(22.,14.25),(10.65,14.25),(14.2,17.8),(11.,21.)];
         let mut mesh=Mesh::default();
-        for (x,y) in coords {mesh.colored_vertex(q+vec2(x-12.,y-12.)*(1.6*s),WHITE);}
+        for (x,y) in coords {mesh.colored_vertex(q+vec2(x-12.,y-12.)*(1.6*r.height()/60.),WHITE);}
         for [a,b,c] in [[0,1,2],[0,2,3],[0,3,6],[0,6,7],[0,7,8],[3,4,5],[3,5,6]] {mesh.add_triangle(a,b,c);}
         p.add(Shape::mesh(mesh));
-        b.clicked()
+        enabled&&b.clicked()
     }
     fn field(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,value:&mut String,limit:usize,id:&'static str){
         // The Rust text editor allocates the exact outer rectangle: its
@@ -166,16 +171,21 @@ impl Runtime {
         let t=ctx.input(|i|i.time);let dt=self.last_time.map_or(0.,|previous|(t-previous).max(0.) as f32);self.last_time=Some(t);self.time+=dt;self.scene_time+=dt;self.copied=(self.copied-dt).max(0.);
         let (mouse,up,down,enter,esc)=ctx.input(|i|(i.pointer.hover_pos(),i.key_pressed(Key::ArrowUp),i.key_pressed(Key::ArrowDown),i.key_pressed(Key::Enter),i.key_pressed(Key::Escape)));
         if mouse!=self.last_mouse && mouse.is_some(){self.nav=None;} self.last_mouse=mouse;
-        let keys=match self.scene{Scene::Title=>vec![0,1],Scene::Slots=>(0..self.saves.len().saturating_sub(self.slot_page*8).min(8)+1).collect(),Scene::Create=>vec![0,1,2,3,4,5],Scene::Garage=>vec![0]};
+        let keys=match self.scene{Scene::Title=>vec![0,1],Scene::Slots=>(0..self.saves.len().saturating_sub(self.slot_page*8).min(8)+1).collect(),Scene::Create=>vec![0,1,2,3,4,5],Scene::Garage|Scene::Map=>vec![0]};
         if (up||down)&&!ctx.wants_keyboard_input() {
             let index=self.nav.and_then(|n|keys.iter().position(|k|*k==n));
             self.nav=Some(keys[match index{None=>0,Some(i) if up=>(i+keys.len()-1)%keys.len(),Some(i)=>(i+1)%keys.len()}]);
         }
         let enter=enter&&!ctx.wants_keyboard_input();
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
-        background(&p,l);
-        if self.scene!=Scene::Garage {self.car(&p,l);}
-        if esc&&self.scene!=Scene::Title{self.change(Scene::Title);return}
+        if matches!(self.scene,Scene::Title|Scene::Slots|Scene::Create) {background(&p,l);self.car(&p,l);}
+        if esc&&self.scene!=Scene::Title{
+            if self.scene==Scene::Map{
+                if self.mystery_reveal{self.mystery_reveal=false;self.message.clear();}
+                else if self.map_modal.is_some(){self.map_modal=None;}
+                else{self.change(Scene::Garage);}
+            }else{self.change(Scene::Title);}return;
+        }
         let scene_p=p.clone();
         match self.scene{
             Scene::Title=>{
@@ -245,16 +255,8 @@ impl Runtime {
                     if self.button(ui,&p,l,51,l.rect(970.,560.,290.,64.),"SUPPRIMER",dt,false){self.saves.remove(i);self.slot_page=self.slot_page.min(self.saves.len().saturating_sub(1)/8);self.store(frame);self.delete=None;self.nav=None;}
                 }
             }
-            Scene::Garage=>{
-                if self.back(ui,&p,l)||enter&&self.nav==Some(0){self.change(Scene::Title);return}
-                txt(&p,l,190.,66.,53.,"GARAGE",WHITE,true);
-                let s=self.current.and_then(|i|self.saves.get(i));
-                if let Some(s)=s{txt(&p,l,125.,190.,40.,&s.name,WHITE,true);txt(&p,l,125.,252.,25.,format!("Seed  {}  /  {}",s.seed,["Facile","Moyen","Difficile"][s.difficulty as usize]),DIM,false);}
-                self.art.paint(&p,l.rect(130.,420.,1030.,1030.*357./963.),false,0.,WHITE);
-                txt(&p,l,1250.,200.,52.,"VÉHICULE",GREEN,true);
-                for (i,(k,v)) in [("Rang",["–","F","E","D","C","B","A","S"].get(de_f_status(35,0) as usize).unwrap_or(&"–").to_string()),("Crédits",de_f_status(18,0).to_string()),("Réputation",de_f_status(17,0).to_string()),("Blocages",de_f_status(25,0).to_string()),("Relances",de_f_status(26,0).to_string())].iter().enumerate(){txt(&p,l,1250.,285.+i as f32*72.,29.,k,DIM,false);txt(&p,l,1600.,285.+i as f32*72.,29.,v,WHITE,true);}
-                txt(&p,l,125.,900.,27.,"APERÇU RUNTIME RUST — COURSES ET ATELIER À MIGRER",DIM,true);
-            }
+            Scene::Garage=>self.garage(ctx,frame,ui,&p,l),
+            Scene::Map=>self.map(ctx,frame,ui,&p,l,dt),
         }
         // Fade-in scene content, not a DOM transition. A consistent GPU overlay
         // eases away at every navigation and never changes the hitboxes.
@@ -299,15 +301,15 @@ pub async fn start(canvas:web_sys::HtmlCanvasElement, fixture:Option<String>)->R
             memory_hints:eframe::wgpu::MemoryHints::default(),
         });
     }
-    runner.start(canvas,options,Box::new(move |cc|Ok(Box::new(match fixture.as_deref(){Some("title")=>Runtime::fixture(cc,"title"),Some("create")=>Runtime::fixture(cc,"create"),_=>Runtime::new(cc)})))).await?;
+    runner.start(canvas,options,Box::new(move |cc|Ok(Box::new(match fixture.as_deref(){Some("title")=>Runtime::fixture(cc,"title"),Some("create")=>Runtime::fixture(cc,"create"),Some("garage")=>Runtime::fixture(cc,"garage"),Some("map")=>Runtime::fixture(cc,"map"),_=>Runtime::new(cc)})))).await?;
     // The browser owns the long-lived event loop for this single game canvas.
     std::mem::forget(runner);Ok(())
 }
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]fn default_names_skip_collision(){let s=Save{name:"Sauvegarde 2".into(),seed:450,difficulty:1,assists:0};assert_eq!(default_name(&[s]),"Sauvegarde 3");}
-    #[test]fn start_core_is_deterministic(){let s=Save{name:"Test".into(),seed:450,difficulty:1,assists:0};assert!(start_save(&s));let a=(de_f_status(18,0),de_f_status(3,0),de_f_status(35,0));assert!(start_save(&s));assert_eq!(a,(de_f_status(18,0),de_f_status(3,0),de_f_status(35,0)));}
+    #[test]fn default_names_skip_collision(){let s=Save::new("Sauvegarde 2".into(),450,1,0);assert_eq!(default_name(&[s]),"Sauvegarde 3");}
+    #[test]fn start_core_is_deterministic(){let s=Save::new("Test".into(),450,1,0);assert!(start_save(&s));let a=(de_f_status(18,0),de_f_status(3,0),de_f_status(35,0));assert!(start_save(&s));assert_eq!(a,(de_f_status(18,0),de_f_status(3,0),de_f_status(35,0)));}
     #[test]fn aspect_fit(){let l=Layout::new(Rect::from_min_size(Pos2::ZERO,vec2(1280.,720.)));assert!((l.scale-2./3.).abs()<1e-6);assert_eq!(l.origin,Pos2::ZERO);}
     #[test]fn reversible_animation(){let mut m=Motion::default();m.step(true,0.315);assert_eq!(m.value,1.);m.step(false,0.235);assert_eq!(m.value,0.);}
 }

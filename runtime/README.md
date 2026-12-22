@@ -44,3 +44,38 @@ minor GPU antialiasing only. No claim of platform parity until both real
 captures and comparison succeed. Extend this to every migrated screen and
 deterministic input/gameplay traces; game logic and seeded results must match
 exactly.
+
+## Migration landmarks (continuing until the existing Alpha scope is complete)
+
+Do not change or optimize physics, simulation, audio DSP, gameplay rules,
+ranking, economy, or balancing during this migration. Only the UI/rendering
+implementation may be optimized. Port the same existing behavior, rerun
+deterministic core parity checks, and keep main/Pages playable.
+
+- M1: title, new/load save, exact input alignment and shared asset embedding.
+- M2: garage hub, vehicle selection, real eight-panel paint, inspection and
+  maintenance actions, fixed right-hand detail scrolling, seeded map
+  visualization and route animation. The preview event journal persists
+  successful actions and separate paint state; old preview metadata remains
+  readable. The map uses core links and rules, including mystery tiles and
+  rank restriction. Race entry is not yet enabled in this milestone.
+- M3: actual track entry, controls, fixed-rate core tick, existing race HUD,
+  cockpit, timing lights, sound adapter, result sheet and rewards, repeatable
+  route/championship loop. No replacement of the race simulation.
+- M4: remaining garage tabs (dyno, parts), market, championship, settings,
+  all existing inventory/maintenance/repair/shift/launch controls and save
+  parity. Preserve the approved UI screens as visual reference.
+- M5: complete actual F/E loop across native and WASM, gamepad and keyboard
+  navigation, versioned build artifacts, 1080p and resize capture tests,
+  deterministic state/save/elapsed traces and audio behavior. Only then
+  seek user validation for replacing the old frontend.
+
+Rendering-only optimization at M2: decode the body and material mask once
+rather than twice at startup, precompute per-pixel light and panel index,
+reuse the same material for all eight-panel paints, no texture upload if
+the selected palette is unchanged, bound the LRU cache to 16 body textures,
+reuse existing rotor/caliper/rim textures, and omit an occluded background
+pass on opaque Garage/Map scenes. The prior title/stock pixel algorithm is
+compared byte-for-byte in tests. Route snapshots are reused (Arc) until an
+authoritative state change. Bench actual timing before claiming speedup;
+this is a reduction in work and uploads, not a measured FPS claim.

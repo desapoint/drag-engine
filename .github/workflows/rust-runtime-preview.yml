@@ -62,11 +62,11 @@ jobs:
           New-Item -ItemType Directory -Path native
           $exe = (Get-ChildItem bundle -Recurse -Filter Drag-Engine-Rust.exe | Select-Object -First 1).FullName
           if (!$exe) { throw "Native executable not in artifact" }
-          foreach ($scene in @("title", "create")) {
+          foreach ($scene in @("title", "create", "garage", "map")) {
             $out = Join-Path $PWD "native/$scene.png"
             $p = Start-Process -FilePath $exe -ArgumentList @("--capture-parity", $scene, "`"$out`"") -PassThru
             if (!$p.WaitForExit(60000)) { $p.Kill(); throw "Native capture timed out: $scene" }
-            if ($p.ExitCode -ne 0 -or !(Test-Path $out)) { throw "Native capture failed: $scene exit $($p.ExitCode)" }
+            if ($p.ExitCode -ne 0 -or !(Test-Path $out)) { if (Test-Path "$out.error.txt") { Get-Content "$out.error.txt" }; throw "Native capture failed: $scene exit $($p.ExitCode)" }
           }
       - uses: actions/upload-artifact@v4
         with:
@@ -74,7 +74,7 @@ jobs:
           path: native
   web-parity:
     needs: web
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
@@ -84,6 +84,7 @@ jobs:
       - run: npm install --no-save playwright@1.52.0
       - run: npx playwright install --with-deps chromium
       - run: node runtime/tests/capture-web.cjs bundle/Drag-Engine-Rust-Offline.html web-parity
+      - run: node runtime/tests/m2-smoke.cjs bundle/Drag-Engine-Rust-Offline.html garage-map-smoke
       - uses: actions/upload-artifact@v4
         with:
           name: Drag-Engine-Web-Parity

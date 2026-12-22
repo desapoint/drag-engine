@@ -1,71 +1,151 @@
+//! Presentation assets. Decode and classify the original artwork once, then
+//! cache only the palette-dependent body texture. The wheel/rotor/caliper
+//! remain independently layered, and the source artwork is never downscaled.
 use eframe::egui::{self, Color32, ColorImage, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
 use image::RgbaImage;
 use resvg::{tiny_skia, usvg};
-const W: u32 = 963;
-const H: u32 = 357;
-fn svg(data: &[u8], width: u32, height: u32) -> RgbaImage {
-    let tree = usvg::Tree::from_data(data, &usvg::Options::default()).expect("authored SVG");
-    let mut pix = tiny_skia::Pixmap::new(width,height).unwrap();
-    let t = tiny_skia::Transform::from_scale(width as f32/tree.size().width(),height as f32/tree.size().height());
+use std::collections::VecDeque;
+const W:u32=963;const H:u32=357;
+const COLORS:[[f32;3];5]=[[34.,180.,182.],[224.,117.,67.],[179.,162.,107.],[167.,134.,220.],[215.,225.,234.]];
+pub const TITLE_PAINT:[u8;8]=[3,3,0,3,3,3,3,3];
+pub const PANEL_NAMES:[&str;8]=["Pare-chocs arrière","Carrosserie","Porte","Bas de caisse","Aile avant","Capot","Pare-chocs avant","Aileron"];
+fn svg(data:&[u8],width:u32,height:u32)->RgbaImage{
+    let tree=usvg::Tree::from_data(data,&usvg::Options::default()).expect("authored SVG");
+    let mut pix=tiny_skia::Pixmap::new(width,height).unwrap();
+    let t=tiny_skia::Transform::from_scale(width as f32/tree.size().width(),height as f32/tree.size().height());
     resvg::render(&tree,t,&mut pix.as_mut());
-    // tiny-skia stores premultiplied channels; image/egui expect straight alpha.
-    let mut data = pix.take();
-    for p in data.chunks_exact_mut(4) { if p[3] > 0 { for i in 0..3 { p[i]=((p[i] as u32*255+p[3] as u32/2)/p[3] as u32).min(255) as u8; } } }
+    let mut data=pix.take();
+    for p in data.chunks_exact_mut(4){if p[3]>0{for i in 0..3{p[i]=((p[i]as u32*255+p[3]as u32/2)/p[3]as u32).min(255)as u8;}}}
     RgbaImage::from_raw(width,height,data).unwrap()
 }
-fn png(data: &[u8]) -> RgbaImage { image::load_from_memory(data).unwrap().into_rgba8() }
-fn tint(title: bool) -> RgbaImage {
-    let mut body=png(include_bytes!("../../web/civic-sprite/body.png"));
-    let mask=png(include_bytes!("../../web/civic-sprite/paint-mask.png"));
-    let manifest:serde_json::Value=serde_json::from_str(include_str!("../../web/civic-sprite/manifest.json")).unwrap();
-    let path=manifest["paintPanels"][2]["path"].as_str().unwrap();
-    let door=svg(format!("<svg xmlns='http://www.w3.org/2000/svg' width='{W}' height='{H}'><path d='{path}' fill='white'/></svg>").as_bytes(),W,H);
-    let bands=[30.,52.,76.,105.,139.,174.,205.,234.];
-    for (x,y,p) in body.enumerate_pixels_mut() {
-        let (r,g,b)=(p[0] as f32,p[1] as f32,p[2] as f32);
-        let material=mask.get_pixel(x,y)[3] as f32/255.;
-        if p[3]==0 || material==0. || g-r<24. || b-r<18. || g<b*0.8 || b<g*0.66 {continue;}
-        let l=0.2*r+0.65*g+0.15*b; let mut band=l;
-        if let Some(pair)=bands.windows(2).find(|p|l>p[0] && l<p[1]) {
-            let u=(((l-pair[0])/(pair[1]-pair[0])-0.37)/0.26).clamp(0.,1.);
-            band=l*0.24+(pair[0]+(pair[1]-pair[0])*u*u*(3.-2.*u))*0.76;
+fn png(data:&[u8])->RgbaImage{image::load_from_memory(data).unwrap().into_rgba8()}
+struct Material{base:RgbaImage,coverage:Vec<u8>,panel:Vec<u8>,door:Vec<bool>,light:Vec<f32>}
+impl Material{
+    fn new()->Self{
+        let base=png(include_bytes!("../../web/civic-sprite/body.png"));
+        let mask=png(include_bytes!("../../web/civic-sprite/paint-mask.png"));
+        let manifest:serde_json::Value=serde_json::from_str(include_str!("../../web/civic-sprite/manifest.json")).unwrap();
+        let n=(W*H)as usize;
+        let mut panel=vec![1;n];let mut door=vec![false;n];
+        for (i,p) in manifest["paintPanels"].as_array().unwrap().iter().enumerate(){
+            let Some(path)=p["path"].as_str()else{continue};
+            let shape=svg(format!("<svg xmlns='http://www.w3.org/2000/svg' width='{W}' height='{H}'><path d='{path}' fill='white'/></svg>").as_bytes(),W,H);
+            for (j,px) in shape.pixels().enumerate(){if px[3]>=128{panel[j]=i as u8;if i==2{door[j]=true}}}
         }
-        let lit=l+(band-l)*(p[3] as f32/230.).min(1.)*(((g-r).min(b-r)-18.)/24.).clamp(0.,1.);
-        if title && door.get_pixel(x,y)[3]<128 {
-            for i in 0..3 {p[i]=(p[i] as f32+(([167.,134.,220.][i]*lit/142.).min(255.)-p[i] as f32)*(material*1.02).min(1.)).round() as u8;}
-        } else { for i in 0..3 {p[i]=(p[i] as f32*lit/l.max(1.)).min(255.).round() as u8;} }
+        let mut coverage=vec![0;n];let mut light=vec![0.;n];let bands=[30.,52.,76.,105.,139.,174.,205.,234.];
+        for (j,p) in base.pixels().enumerate(){
+            let (r,g,b)=(p[0]as f32,p[1]as f32,p[2]as f32);
+            let m=mask.as_raw()[j*4+3];
+            if p[3]==0||m==0||g-r<24.||b-r<18.||g<b*0.8||b<g*0.66{continue}
+            coverage[j]=m;
+            let l=0.2*r+0.65*g+0.15*b;let mut band=l;
+            if let Some(pair)=bands.windows(2).find(|p|l>p[0]&&l<p[1]){
+                let u=(((l-pair[0])/(pair[1]-pair[0])-0.37)/0.26).clamp(0.,1.);
+                band=l*0.24+(pair[0]+(pair[1]-pair[0])*u*u*(3.-2.*u))*0.76;
+            }
+            light[j]=l+(band-l)*(p[3]as f32/230.).min(1.)*(((g-r).min(b-r)-18.)/24.).clamp(0.,1.);
+        }
+        Self{base,coverage,panel,door,light}
     }
-    body
+    fn body(&self,palette:[u8;8],title:bool)->RgbaImage{
+        let mut body=self.base.clone();
+        for(j,p)in body.pixels_mut().enumerate(){
+            let m=self.coverage[j];if m==0{continue}
+            let lit=self.light[j];let c=if title{if self.door[j]{0}else{3}}else{palette[self.panel[j]as usize].min(4)};
+            if c==0{
+                let l=0.2*p[0]as f32+0.65*p[1]as f32+0.15*p[2]as f32;
+                for i in 0..3{p[i]=(p[i]as f32*lit/l.max(1.)).min(255.).round()as u8;}
+            }else{
+                for i in 0..3{p[i]=(p[i]as f32+((COLORS[c as usize][i]*lit/142.).min(255.)-p[i]as f32)*(m as f32/255.*1.02).min(1.)).round()as u8;}
+            }
+        }
+        body
+    }
 }
-fn texture(ctx:&egui::Context,label:&str,im:RgbaImage)->TextureHandle {
-    ctx.load_texture(label,ColorImage::from_rgba_unmultiplied([im.width() as usize,im.height() as usize],im.as_raw()),TextureOptions::LINEAR)
+fn texture(ctx:&egui::Context,label:&str,im:RgbaImage)->TextureHandle{
+    ctx.load_texture(label,ColorImage::from_rgba_unmultiplied([im.width()as usize,im.height()as usize],im.as_raw()),TextureOptions::LINEAR)
 }
-pub struct CarArt { body: TextureHandle, title: TextureHandle, under:TextureHandle, rotor:TextureHandle, caliper:TextureHandle, stock:TextureHandle, modified:TextureHandle }
-impl CarArt {
-    pub fn new(ctx:&egui::Context)->Self {
-        Self {body:texture(ctx,"body",tint(false)),title:texture(ctx,"title-body",tint(true)),
+pub struct CarArt{
+    material:Material,body:TextureHandle,title:TextureHandle,under:TextureHandle,rotor:TextureHandle,caliper:TextureHandle,stock:TextureHandle,modified:TextureHandle,
+    cache:VecDeque<([u8;8],TextureHandle)>,active:[u8;8],active_texture:TextureHandle, shadow:TextureHandle,
+}
+impl CarArt{
+    pub fn new(ctx:&egui::Context)->Self{
+        let material=Material::new();
+        let body=texture(ctx,"body",material.body([0;8],false));let title=texture(ctx,"title-body",material.body(TITLE_PAINT,true));
+        Self{material,active_texture:body.clone(),body,title,active:[0;8],cache:VecDeque::new(),
+            shadow:texture(ctx,"soft-ground-shadow",RgbaImage::from_fn(256,64,|x,y|{
+                let u=(x as f32-127.5)/127.5;let v=(y as f32-31.5)/31.5;
+                let d=(u*u+v*v).sqrt();let k=(1.-d).clamp(0.,1.);
+                image::Rgba([0,0,0,(115.*k*k*(3.-2.*k)).round()as u8])
+            })),
             under:texture(ctx,"underlay",svg(include_bytes!("../../web/civic-sprite/underlay.svg"),W,H)),
             rotor:texture(ctx,"rotor",svg(include_bytes!("../../web/civic-sprite/rotor.svg"),192,192)),
             caliper:texture(ctx,"caliper",svg(include_bytes!("../../web/civic-sprite/caliper.svg"),192,192)),
             stock:texture(ctx,"stock",svg(include_bytes!("../../web/civic-sprite/wheel-stock.svg"),192,192)),
             modified:texture(ctx,"modified",svg(include_bytes!("../../web/civic-sprite/wheel-modified.svg"),192,192))}
     }
-    pub fn paint(&self,p:&egui::Painter,rect:Rect,title:bool,angle:f32,tint:Color32) {
-        let uv=Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.));
-        let s=rect.width()/W as f32;
-        p.image(self.under.id(),rect,uv,tint);
-        for (x,y,r) in [(156.,270.,75.),(774.,269.,78.)] {
-            let c=rect.min+Vec2::new(x*s,y*s);
-            let wheel=Rect::from_center_size(c,Vec2::splat(2.*r*s));
-            for (tex,a) in [(&self.rotor,angle),(&self.caliper,0.),(if title{&self.modified}else{&self.stock},angle)] {
-                let mut mesh=egui::Mesh::with_texture(tex.id());
-                mesh.add_rect_with_uv(wheel,uv,tint);
-                for v in &mut mesh.vertices {
-                    let d=v.pos-c; let (sin,cos)=a.sin_cos(); v.pos=c+Vec2::new(d.x*cos-d.y*sin,d.x*sin+d.y*cos);
-                }
-                p.add(egui::Shape::mesh(mesh));
-            }
+    pub fn set_paint(&mut self,ctx:&egui::Context,palette:[u8;8]){
+        if self.active==palette{return}
+        self.active=palette;
+        if palette==[0;8]{self.active_texture=self.body.clone();return}
+        if let Some(i)=self.cache.iter().position(|(c,_)|*c==palette){let item=self.cache.remove(i).unwrap();self.active_texture=item.1.clone();self.cache.push_back(item);return}
+        let t=texture(ctx,"painted-body",self.material.body(palette,false));self.active_texture=t.clone();self.cache.push_back((palette,t));
+        if self.cache.len()>16{self.cache.pop_front();}
+    }
+    pub fn shadow(&self,p:&egui::Painter,rect:Rect){
+        p.image(self.shadow.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::WHITE);
+    }
+    pub fn paint(&self,p:&egui::Painter,rect:Rect,title:bool,angle:f32,tint:Color32){self.draw(p,rect,title,title,angle,0.,tint);}
+    pub fn vehicle(&self,p:&egui::Painter,rect:Rect,modified:bool,angle:f32,heading:f32,tint:Color32){self.draw(p,rect,false,modified,angle,heading,tint);}
+    fn draw(&self,p:&egui::Painter,rect:Rect,title:bool,modified:bool,angle:f32,heading:f32,tint:Color32){
+        let uv=Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.));let s=rect.width()/W as f32;
+        let rotate=|mesh:&mut egui::Mesh,c:Pos2,a:f32|{if a!=0.{let(sin,cos)=a.sin_cos();for v in &mut mesh.vertices{let d=v.pos-c;v.pos=c+Vec2::new(d.x*cos-d.y*sin,d.x*sin+d.y*cos);}}};
+        let draw_layer=|tex:&TextureHandle,r:Rect,center:Pos2,a:f32|{
+            if a==0.&&heading==0.{p.image(tex.id(),r,uv,tint);return}
+            let mut mesh=egui::Mesh::with_texture(tex.id());mesh.add_rect_with_uv(r,uv,tint);rotate(&mut mesh,center,a);rotate(&mut mesh,rect.center(),heading);p.add(egui::Shape::mesh(mesh));
+        };
+        draw_layer(&self.under,rect,rect.center(),0.);
+        for (x,y,r)in[(156.,270.,75.),(774.,269.,78.)]{
+            let c=rect.min+Vec2::new(x*s,y*s);let wheel=Rect::from_center_size(c,Vec2::splat(2.*r*s));
+            draw_layer(&self.rotor,wheel,c,angle);draw_layer(&self.caliper,wheel,c,0.);draw_layer(if modified{&self.modified}else{&self.stock},wheel,c,angle);
         }
-        p.image(if title{self.title.id()}else{self.body.id()},rect,uv,tint);
+        draw_layer(if title{&self.title}else{&self.active_texture},rect,rect.center(),0.);
+    }
+}
+#[cfg(test)] mod tests{
+    use super::*;
+    #[test]fn original_title_and_stock_pixels_are_unchanged(){
+        // Recompute the previous implementation directly rather than
+        // comparing this cache to itself. This guards optimization fidelity.
+        let m=Material::new();
+        let original=|title:bool|{
+            let mut body=png(include_bytes!("../../web/civic-sprite/body.png"));
+            let mask=png(include_bytes!("../../web/civic-sprite/paint-mask.png"));
+            let bands=[30.,52.,76.,105.,139.,174.,205.,234.];
+            for (x,y,p) in body.enumerate_pixels_mut(){
+                let(r,g,b)=(p[0]as f32,p[1]as f32,p[2]as f32);
+                let material=mask.get_pixel(x,y)[3]as f32/255.;
+                if p[3]==0||material==0.||g-r<24.||b-r<18.||g<b*0.8||b<g*0.66{continue;}
+                let l=0.2*r+0.65*g+0.15*b;let mut band=l;
+                if let Some(pair)=bands.windows(2).find(|p|l>p[0]&&l<p[1]){
+                    let u=(((l-pair[0])/(pair[1]-pair[0])-0.37)/0.26).clamp(0.,1.);
+                    band=l*0.24+(pair[0]+(pair[1]-pair[0])*u*u*(3.-2.*u))*0.76;
+                }
+                let lit=l+(band-l)*(p[3]as f32/230.).min(1.)*(((g-r).min(b-r)-18.)/24.).clamp(0.,1.);
+                if title&&!m.door[(y*W+x)as usize]{
+                    for i in 0..3{p[i]=(p[i]as f32+(([167.,134.,220.][i]*lit/142.).min(255.)-p[i]as f32)*(material*1.02).min(1.)).round()as u8;}
+                }else{for i in 0..3{p[i]=(p[i] as f32*lit/l.max(1.)).min(255.).round()as u8;}}
+            }
+            body
+        };
+        assert_eq!(original(false),m.body([0;8],false));
+        assert_eq!(original(true),m.body(TITLE_PAINT,true));
+    }
+    #[test]fn immutable_material_and_independent_panels(){
+        let m=Material::new();let orig=m.body([0;8],false);let mut palette=[0;8];palette[2]=3;let repaint=m.body(palette,false);
+        let mut changed=0;
+        for(j,(a,b))in orig.pixels().zip(repaint.pixels()).enumerate(){if a!=b{changed+=1;assert_eq!(m.panel[j],2);assert!(m.coverage[j]>0);assert_eq!(a[3],b[3])}}
+        assert!(changed>1000);assert_eq!(orig,m.body([0;8],false));
     }
 }

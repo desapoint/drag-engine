@@ -11,7 +11,7 @@ from PIL import Image
 native, web, out = map(Path, sys.argv[1:])
 out.mkdir(parents=True, exist_ok=True)
 failed = False
-for scene in ("title", "create"):
+for scene in ("title", "create", "garage", "map"):
     a=np.asarray(Image.open(native / f"{scene}.png").convert("RGB"), dtype=np.int16)
     b=np.asarray(Image.open(web / f"{scene}.png").convert("RGB"), dtype=np.int16)
     if a.shape != (1080,1920,3) or a.shape != b.shape:
