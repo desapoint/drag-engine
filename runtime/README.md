@@ -7,7 +7,7 @@ The Rust application owns layout, rendering commands, navigation, save metadata,
 
 The title scene reuses the original car assets (authored panel mask, separate rotating rim/rotor and stationary caliper, no logos), gradient background, fixed hitboxes, eased sweep and entrance. The reference aspect ratio is 1920×1080; the same layout fits other resolutions uniformly. New/load save views support persistent slots, seed copy, default name, independent assists, difficulty and explicit deletion. Creating/loading starts the existing Rust core with the selected seed and configuration or replays the slot’s original event journal. Compatible alpha v9 saves can be imported on Web; incompatible prior rules cannot launch.
 
-**Current scope:** title and save flow, full existing garage/paint/diagnostic/maintenance, map and seeded progression, actual race and cards, dyno, parts/market/deliveries, championship F/E, settings, shared audio, keyboard and controller navigation, and persistent action/tick journals. The original simulation is unchanged. Full F→S release, online services and future GDD-only systems are not part of this migration. The final cross-platform regression and visual review are still required; Windows physical audio and controller behavior require hardware validation. The live Pages game is still the legacy alpha. See PARITY.md for evidence and remaining gaps.
+**Current scope:** title and save flow, full existing garage/paint/diagnostic/maintenance, map and seeded progression, actual race and cards, dyno, parts/market/deliveries, championship F/E, settings, shared audio, keyboard and controller navigation, and persistent action/tick journals. The original simulation is unchanged. Full F→S release, online services and future GDD-only systems are not part of this migration. The official 25-screen Windows/Web comparison and the fresh F/E offline UI journey passed. The final CI regression and Windows physical audio/controller and user visual review are separate acceptance gates. The live Pages game is still the legacy alpha. See PARITY.md for evidence and remaining gaps.
 
 ## Build
 - Windows/Linux: `cargo run --manifest-path runtime/Cargo.toml --locked --release`.
@@ -256,3 +256,11 @@ and controller can navigate the reward tools or cards without pointer
 movement. The new browser edge smoke covers genuine core journals for
 loss/reset, mystery claim, complete pit kit, fluid, and interruption
 and resumption. See PARITY.md for measured platform comparisons.
+
+### M8.1/M8.2 review build and M10 fresh journey
+
+Actual Windows/Web 25-scene 1080p parity and a fresh seven-race F/E
+UI journey with 29 exact canonical journal groups passed. See PARITY.md
+for measurements, reproducible offline test command and scope. The
+M8.2 controller smoke change is test-only. Main and Pages are unchanged
+until final user approval.

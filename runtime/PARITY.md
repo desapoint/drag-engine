@@ -19,7 +19,7 @@ Source of truth: existing playable F/E alpha on main (5bd33e3b); Game Design Doc
 | Dyno | Implemented M4b | Original 240 Hz fixed-step sweep, real FWD Civic bench and generic synthetic axle fit tests; actual idle/pull/coast, graph hover, retained result and no save mutation tested. Global visual rig/material pass and actual RWD/AWD vehicles remain future scope. |
 | Fitted parts/inventory/market | Implemented M4c | Original category IDs and artwork, installed/stock/offers/orders, compatibility, condition, specs, checked buy/install/sell/order confirmation, separate list and details scroll. Tested used brake purchase and fitting, old brake retained, reload and resale. M8 delivery, used clutch, and nominal comparisons covered; incompatible mounting is a separate UI smoke. |
 | Settings | Audio sliders, compact/civic option, independently persisted speed/distance/torque/power/boost units | Locked rules/assists summary and run reset now ported; return to race and both cockpit layouts checked; units persisted. Optional boost preference is ready, alpha core offers no live fitted sensor. |
-| Final validation | In progress | Earlier M6a 16 actual Windows window framebuffers matched Web; current expanded CI has 25 fixtures. Windows EXE and portable ZIP compiled, self-contained WASM tested. Exact F/E replay plus actual final heat passed; full fresh UI witness in progress. Physical Windows audio/controller, final regression and user visual review remain. |
+| Final validation | Review build delivered | Official Windows/Web 25-scene parity passed, native EXE/portable ZIP and self-contained Web delivered. Fresh UI F/E complete: seven actual passes, 29 exact journal groups. Final CI smoke and physical Windows audio/controller + user visual review are separate gates. |
 
 ## Global UI pass (after feature coverage)
 
@@ -200,3 +200,60 @@ A real seed-2, 51%-health incompatible brake offer is purchasable for
 changes neither the fitted part nor the event journal. Isolated final
 offline delivery/clutch/incompatible browser tests passed; the layout
 smoke also passed. M10 fresh UI F/E journey is being validated separately.
+
+### M8.1/M8.2 and M10: native parity and full fresh F/E journey
+
+The M8.1 review binaries (267abcca63ae4f1ec5baf466c0ec51129100c6dd,
+CI 51167211909) were compiled for Windows and Web. The official 25
+1920×1080 pairs compare actual native Windows window framebuffers against
+actual offline Web canvases, not mockups or reconstructed images. All
+25 pass the strict image gate: maximum rounded per-screen mean 0.049/255,
+worst 120×120 tile mean 0.449/255. The portable ZIP was extracted and
+checked: it contains the identical x86-64 GUI executable, font license
+and runtime instructions. The standalone Web bundle opens offline.
+M8.1 smoke ran every independent regression: only the original synthetic
+controller timing test failed (a missed RB pulse). An earlier M8 run
+also missed race entry. M8.2 changes only that test: hold each button
+until actual gamepad polls observe both phases, wait for the actual
+race-entry journal action, and retain the original assertions for
+stage, neutral gate, 73% throttle and RB. On the official M8.1 offline
+HTML, the revised test passed with actual persisted journal including
+Action [1,1], Ticks [1,1,0], [43,0,73] and [1,2,73]. M8.2 (5dae635a)
+official Windows/Web parity passed again; its whole smoke suite is
+independent of the image gate.
+
+A separate continuous **fresh** playthrough of the M8.1 official
+standalone offline HTML succeeded on 2026-12-22. The browser started
+with empty storage. Every action used the existing UI via mouse and
+keyboard, not injected save data; it created seed 3 with both assists
+and Facile difficulty, completed three F heats, advanced to F route,
+completed a regular route pass, took the job, purchased and selected
+the modified Civic, entered E and completed all three E heats.
+All seven real passes and all 29 journal groups (15 actions and
+17,009 fixed simulation ticks) exactly matched the original canonical
+fixture. The last receipt was continued and the actual championship
+screen displayed F and E validated, first place with 3 points, best
+15.869 s, 70 credits and day 3. No script errors. Canonical compact
+JSON event-array SHA-256:
+`bdce632c105e57035e57bbf24743599008944453dbd94dd34e63f27ee93c16fc`.
+This is a gameplay regression test, not a new gameplay rule.
+
+Reproduce this longer acceptance test (separate from the short
+CI fixture replay gate) with a Chromium executable and the built
+offline HTML:
+
+```sh
+CHROMIUM_PATH=/path/to/chromium node runtime/tests/m10-full-play.cjs \
+  /path/to/Drag-Engine-Rust-Offline.html screenshots-full-fe
+```
+
+Run without the optional interrupted-test resume flag to certify a
+fresh playthrough. The test writes a checkpoint and captures the real
+receipts and final qualification screen. No changes to core equations,
+DSP, progression or balance were made; the original core diff contains
+only existing constant visibility and read-only exports. Main and
+production Pages remain at the legacy alpha until the user approves.
+Remaining hardware acceptance: physical Windows sound/output device
+and controller, plus Jason's visual/interaction review of the delivered
+native and offline builds. This gate covers the existing F/E alpha,
+not unimplemented future F→S features.
