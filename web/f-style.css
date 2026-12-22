@@ -720,17 +720,56 @@ body:is([data-ui=create],[data-ui=slots]) #front-end #title-car{transform:transl
 #front-end #slots-list{max-height:54svh;overflow-y:auto;overflow-x:hidden;padding-right:.2rem;scrollbar-width:thin;scrollbar-color:#62727a transparent;margin-top:1.25rem}
 #front-end .slot-row{display:grid;grid-template-columns:minmax(0,1fr) 2.9rem;align-items:stretch;border-bottom:1px solid var(--menu-rule);background:linear-gradient(90deg,#1a2c3acc,#18283200)}
 #front-end :is(.slot-entry,.slot-obsolete){display:block;width:100%;padding:.65rem 2rem .65rem .8rem;border:0;border-radius:0;box-shadow:none;background:transparent;position:relative;text-align:left;font-weight:780;overflow-wrap:anywhere}
-#front-end .slot-entry::after{content:'›';position:absolute;right:.75rem;top:50%;translate:0 -50%;color:var(--menu-accent);font-size:1.25rem}
-#front-end .slot-entry:is(:hover,:focus-visible):not(:disabled){color:#e5f2cf;background:linear-gradient(90deg,#91ad7330,transparent)}
 #front-end .slot-obsolete{color:#b7bdc2;opacity:.85}
 #front-end .slot-obsolete small{display:block;letter-spacing:normal;color:var(--muted)}
+#front-end .slot-entry,#front-end .slots-new{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.65rem .8rem}
+#front-end .slot-copy{display:block;position:relative;z-index:3;min-width:0;flex:1;text-align:left}
+#front-end .slot-copy strong{display:block;font-weight:780;line-height:inherit}
+#front-end .slot-copy small{display:block;font-weight:720}
+#front-end .slot-chevron{position:relative;z-index:3;color:var(--menu-accent);font-size:1.25rem;line-height:1.5;font-weight:900;flex:none}
 #front-end .slot-delete{border:0;border-radius:0;background:transparent;box-shadow:none;display:grid;place-items:center;color:#82969f;padding:.5rem;min-width:0}
-#front-end .slot-delete svg{width:1.25rem;height:1.25rem}
-#front-end .slot-delete:is(:hover,:focus-visible){color:#ffd2ce;background:#57292b55;filter:none}
+#front-end .slot-delete svg{width:1.25rem;height:1.25rem;position:relative;z-index:3}
 #front-end .slots-empty{display:block}
-#front-end .slots-new{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:3rem;border:0;border-left:2px solid #687684;border-bottom:1px solid var(--menu-rule);border-radius:0;box-shadow:none;background:linear-gradient(90deg,#1a2c3acc,#18283200);color:#d9e3ed;padding:.65rem .8rem;font-weight:780;text-align:left}
-#front-end .slots-new span{color:var(--menu-accent);font-size:1.25rem}
-#front-end .slots-new:is(:hover,:focus-visible){color:#e5f2cf;background:linear-gradient(90deg,#91ad7330,transparent);filter:none}
+#front-end .slots-new{width:100%;min-height:3rem;border:0;border-left:2px solid #687684;border-bottom:1px solid var(--menu-rule);border-radius:0;box-shadow:none;background:linear-gradient(90deg,#1a2c3acc,#18283200);color:#d9e3ed;font-weight:780;text-align:left}
+/* Momentum (approved in the load-save motion lab). */
+@property --slot-fill{syntax:"<percentage>";inherits:true;initial-value:0%}
+#front-end :is(.slot-entry,.slots-new,.slot-delete){
+  --slot-fill:0%;--slot-base:linear-gradient(100deg,#30423a,#172c32);--slot-leading:#b4c88e;
+  --slot-text:#eef5dd;--slot-sub:#bccfc3;--slot-gloss:linear-gradient(100deg,transparent,#e1f0bf38 47%,transparent);
+  position:relative;isolation:isolate;overflow:hidden;transition:--slot-fill 205ms cubic-bezier(.32,.03,.42,1);
+}
+#front-end :is(.slot-entry,.slots-new,.slot-delete)[data-selected=true]{--slot-fill:120%;transition:--slot-fill 255ms cubic-bezier(.28,.2,.32,1)}
+#front-end :is(.slot-entry,.slots-new,.slot-delete)::after{
+  content:'';position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,transparent calc(var(--slot-fill) - 22%),var(--slot-leading) calc(var(--slot-fill) - 8%),transparent var(--slot-fill)),var(--slot-base);
+  mask-image:linear-gradient(90deg,#000 calc(var(--slot-fill) - 8%),transparent var(--slot-fill));
+}
+#front-end :is(.slot-entry,.slots-new,.slot-delete)::before{
+  content:'';position:absolute;inset:0 auto 0 0;width:45%;z-index:2;pointer-events:none;opacity:0;
+  transform:translateX(-115%) skewX(-17deg);background:var(--slot-gloss);
+}
+#front-end :is(.slot-entry,.slots-new,.slot-delete)[data-selected=true]::before{animation:slot-momentum-shine 170ms cubic-bezier(.32,.12,.62,.92) 255ms both}
+@keyframes slot-momentum-shine{0%{transform:translateX(-115%) skewX(-17deg);opacity:0}12%{opacity:.9}80%{opacity:.85}100%{transform:translateX(360%) skewX(-17deg);opacity:0}}
+#front-end :is(.slot-entry,.slots-new) .slot-copy{
+  margin-inline:-.8rem;padding-inline:.8rem;transition:transform 220ms cubic-bezier(.24,.05,.2,1)
+}
+#front-end :is(.slot-entry,.slots-new) .slot-copy strong{
+  background:linear-gradient(90deg,var(--slot-text) calc(var(--slot-fill) - 8%),#e5edf4 var(--slot-fill));background-clip:text;color:transparent
+}
+#front-end :is(.slot-entry,.slots-new) .slot-copy small{
+  background:linear-gradient(90deg,var(--slot-sub) calc(var(--slot-fill) - 8%),#9cafbe var(--slot-fill));background-clip:text;color:transparent
+}
+#front-end :is(.slot-entry,.slots-new) .slot-chevron{transition:transform 180ms ease,color 180ms ease}
+#front-end :is(.slot-entry,.slots-new)[data-selected=true] .slot-copy{transform:translateX(.34rem)}
+#front-end :is(.slot-entry,.slots-new)[data-selected=true] .slot-chevron{transform:translateX(.19rem);color:var(--slot-text)}
+#front-end .slot-delete{--slot-base:linear-gradient(100deg,#793e40,#52272c);--slot-leading:#f2a99f;--slot-gloss:linear-gradient(100deg,transparent,#ffd4cd66 50%,transparent)}
+#front-end .slot-delete[data-selected=true]{color:#ffd2ce}
+#front-end :is(.slot-entry,.slots-new,.slot-delete):focus-visible{outline:none;filter:none}
+@media(prefers-reduced-motion:reduce){
+  #front-end :is(.slot-entry,.slots-new,.slot-delete),#front-end :is(.slot-entry,.slots-new) :is(.slot-copy,.slot-chevron){transition:none}
+  #front-end :is(.slot-entry,.slots-new,.slot-delete)[data-selected=true]::before{animation:none}
+  #front-end :is(.slot-entry,.slots-new)[data-selected=true] :is(.slot-copy,.slot-chevron){transform:none}
+}
 #delete-save-dialog{width:min(30rem,92vw);padding:1.35rem 1.5rem;background:linear-gradient(135deg,#26333e,#141f29);border:1px solid #75818b;border-top:3px solid #e7a49d;border-radius:.12rem;box-shadow:0 20px 70px #0009;color:#e8eff3}
 #delete-save-dialog::backdrop{background:#070d15c9}
 #delete-save-dialog h2{font:900 italic clamp(1.25rem,3vw,1.9rem)/1.12 system-ui,sans-serif;letter-spacing:-.035em;text-transform:uppercase;margin:0 0 .75rem;max-width:none}

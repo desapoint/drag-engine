@@ -22,7 +22,7 @@ function setText(id, value) { const el=$(id), v=String(value); if(el.textContent
 let x, wasm, audio, context, masterGain, soundBusy = false, command = 0;
 const throttleKeys = new Set();
 let keyPedal=0, padPedal=0, padNeedsNeutral=true, padButtons=[false,false,false];
-let garageTab='overview',titleSelection=null,titleStick=0;
+let garageTab='overview',titleSelection=null,saveSelection=null,titleStick=0,saveStick=0;
 let screenName='title', slot=null, priorScreen='map', passLog=[], passShown=false, raceOrigin='map';
 const titleScreens=new Set(['title','create','slots']);
 const difficultyNames=['Accessible','Standard','Expert'];
@@ -55,7 +55,7 @@ function confirmSaveDeletion(){
     }
     closeSaveDeletion();listSlots();
     if(!deleted)setText('slots-error','Cette sauvegarde n’existe plus.');
-    ($('slots-list').querySelector('button')||$('slots-title')).focus({preventScroll:true});
+    saveSelection?.refresh();
   } catch {closeSaveDeletion();setText('slots-error','Impossible de supprimer cette sauvegarde.');}
 }
 const saveTrashIcon='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg>';
@@ -65,15 +65,17 @@ function listSlots() {
     const entries=window.dragSaves.list(),obsolete=window.dragSaves.obsoleteEntries();
     if(!entries.length){
       const empty=document.createElement('div');empty.className='slots-empty';
-      empty.innerHTML='<button type="button" class="slots-new">Nouvelle sauvegarde <span aria-hidden="true">›</span></button>';
+      empty.innerHTML='<button type="button" class="slots-new"><span class="slot-copy"><strong>Nouvelle sauvegarde</strong></span><span class="slot-chevron" aria-hidden="true">›</span></button>';
       empty.querySelector('button').onclick=()=>goView('create');list.append(empty);
     }
     if(window.dragSaves.hasObsolete())setText('slots-error','Anciennes sauvegardes incompatibles avec cette version alpha. Crée une nouvelle sauvegarde.');
     for(const item of [...entries,...obsolete]){
       const row=document.createElement('div');row.className='slot-row';
       const b=document.createElement(item.obsolete?'div':'button');b.className=item.obsolete?'slot-obsolete':'slot-entry';
-      b.append(document.createTextNode(item.name));
-      const meta=document.createElement('small');meta.textContent=item.obsolete?'Ancienne version · incompatible':difficultyNames[item.difficulty]+' · Aides : '+assistSummary(item.assists);b.append(meta);
+      const copy=document.createElement('span');copy.className='slot-copy';
+      const name=document.createElement('strong');name.textContent=item.name;copy.append(name);
+      const meta=document.createElement('small');meta.textContent=item.obsolete?'Ancienne version · incompatible':difficultyNames[item.difficulty]+' · Aides : '+assistSummary(item.assists);copy.append(meta);b.append(copy);
+      if(!item.obsolete){const chevron=document.createElement('span');chevron.className='slot-chevron';chevron.setAttribute('aria-hidden','true');chevron.textContent='›';b.append(chevron);}
       if(!item.obsolete){
         b.type='button';b.onclick=()=>{
           const candidate=new WebAssembly.Instance(wasm).exports;
@@ -136,25 +138,40 @@ function goView(view) {
   if(view==='market'||view==='garage')refreshPartsScreen();
   window.scrollTo(0,0);
   if(view==='create'||view==='slots') $(view+'-title').focus({preventScroll:true});
-  if(view==='title')titleSelection?.enter(previous==='create'?'open-create':previous==='slots'?'open-slots':null);
+  if(view==='slots')saveSelection?.enter(titleSelection?.mode()||'pointer');
+  if(view==='title'){if(previous==='slots')titleSelection?.setMode(saveSelection?.mode()||'pointer');titleSelection?.enter(previous==='create'?'open-create':previous==='slots'?'open-slots':null);}
 }
 let stamp = 0, queue = 0, seen = '', lastPhase = '', lastSoundTick = 0;
 
 function pedal(){return throttleKeys.size?1:Math.max(keyPedal,padPedal);}
 function pollController(){
-  let pad;
+  let pad;const controllerView=screenName;
   try{pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected&&p.mapping==='standard');}catch{}
   const buttons=[0,5,1,14,15,2,3].map(i=>Boolean(pad?.buttons[i]?.pressed));
   const edge=i=>buttons[i]&&!padButtons[i];
   const raw=Math.min(1,Math.max(0,pad?.buttons[7]?.value||0));
   const axis=pad?.axes?.[1]||0,stick=axis<-.55?-1:axis>.55?1:Math.abs(axis)<.3?0:Math.sign(axis)*Math.abs(titleStick);
-  if(screenName==='title'&&document.hasFocus()){
+  if(controllerView==='title'&&document.hasFocus()){
     const direction=pad?.buttons[12]?.pressed?-1:pad?.buttons[13]?.pressed?1:stick;
     if(direction&&direction!==titleStick)titleSelection?.step(direction,'controller');
     if(edge(0))titleSelection?.confirm('controller');
     titleStick=direction;
   }else titleStick=0;
-  if(screenName==='race'&&document.hasFocus()){
+  if(controllerView==='slots'&&document.hasFocus()){
+    const h=pad?.axes?.[0]||0,v=pad?.axes?.[1]||0;
+    const direction=pad?.buttons[12]?.pressed||v<-.55?-1:pad?.buttons[13]?.pressed||v>.55?1:pad?.buttons[14]?.pressed||h<-.55?-2:pad?.buttons[15]?.pressed||h>.55?2:0;
+    if($('delete-save-dialog').open){
+      if(edge(2))closeSaveDeletion();
+      else if(direction&&direction!==saveStick){(direction<0?$('delete-save-cancel'):$('delete-save-confirm')).focus({preventScroll:true});}
+      else if(edge(0)){const target=document.activeElement;if(target===$('delete-save-confirm')||target===$('delete-save-cancel'))target.click();}
+    }else{
+      if(edge(2)){saveSelection?.setMode('controller');goView('title');}
+      else if(direction&&direction!==saveStick){if(Math.abs(direction)===2)saveSelection?.side(direction,'controller');else saveSelection?.step(direction,'controller');}
+      else if(edge(0))saveSelection?.confirm('controller');
+    }
+    saveStick=direction;
+  }else saveStick=0;
+  if(controllerView==='race'&&document.hasFocus()){
     if(raw<0.06)padNeedsNeutral=false;
     padPedal=padNeedsNeutral||raw<0.06?0:raw;
     if($('loss-dialog').open){
@@ -1523,6 +1540,7 @@ function bindTitleSelection(){
     if(screenName==='title'&&mode!=='pointer'&&usable(e.target))select(e.target);
   });
   titleSelection={
+    mode:()=>mode,setMode:input=>{mode=input;},
     step(direction,input){mode=input;const items=options();if(!items.length)return;
       const i=items.indexOf(current);focus(items[i<0?0:(i+direction+items.length)%items.length]);},
     confirm(input){mode=input;if(!usable(current)){focus(options()[0]);return;}current.click();},
@@ -1530,6 +1548,53 @@ function bindTitleSelection(){
       else focus(buttons.find(b=>b.id===id&&usable(b))||options()[0]);}
   };
   select(null);
+}
+// Save actions retain fixed hitboxes; only the content and light move.
+function bindSaveSelection(){
+  const list=$('slots-list'),dialog=$('delete-save-dialog');
+  let mode='pointer',current=null;
+  const options=()=>Array.from(list.querySelectorAll('button:not(:disabled)'));
+  const rows=()=>Array.from(list.children).filter(r=>r.querySelector('button:not(:disabled)'));
+  const usable=b=>options().includes(b);
+  const select=b=>{current=usable(b)?b:null;for(const button of options())button.dataset.selected=String(button===current);};
+  const focus=b=>{select(b);if(current){current.focus({preventScroll:true});current.scrollIntoView({block:'nearest',inline:'nearest'});}};
+  const rowButton=(r,wantDelete=false)=>r?.querySelector(wantDelete?'.slot-delete:not(:disabled)':'.slot-entry:not(:disabled),.slots-new:not(:disabled)')||r?.querySelector('button:not(:disabled)');
+  const pointer=e=>{
+    if(screenName!=='slots'||dialog.open||e.pointerType==='touch')return;
+    mode='pointer';const b=e.target.closest?.('button');
+    if(document.activeElement!==b&&usable(document.activeElement))document.activeElement.blur();
+    select(b);
+  };
+  document.addEventListener('pointermove',pointer);
+  list.addEventListener('pointerover',pointer);
+  list.addEventListener('pointerdown',e=>{if(!dialog.open){mode='pointer';select(e.target.closest?.('button'));}});
+  list.addEventListener('pointerleave',()=>{if(mode==='pointer')select(null);});
+  document.addEventListener('focusin',e=>{
+    if(screenName==='slots'&&!dialog.open&&mode!=='pointer'){if(usable(e.target))select(e.target);else select(null);}
+  });
+  document.addEventListener('keydown',e=>{
+    if(screenName!=='slots'||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(dialog.open){
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();(e.key==='ArrowLeft'?$('delete-save-cancel'):$('delete-save-confirm')).focus({preventScroll:true});}
+      return;
+    }
+    if(e.key==='Tab'){mode='keyboard';return;}
+    if(e.key==='Escape'){mode='keyboard';return;}
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();saveSelection.step(e.key==='ArrowUp'?-1:1,'keyboard');}
+    else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();saveSelection.side(e.key==='ArrowLeft'?-1:1,'keyboard');}
+    else if((e.key==='Enter'||e.key===' ')&&!usable(document.activeElement)&&!document.activeElement.matches('button')){
+      e.preventDefault();saveSelection.confirm('keyboard');
+    }
+  });
+  saveSelection={
+    mode:()=>mode,setMode:input=>{mode=input;},
+    step(direction,input){mode=input;const items=rows();if(!items.length)return;const row=current?.closest('.slot-row,.slots-empty'),i=items.indexOf(row);
+      focus(rowButton(items[i<0?0:(i+direction+items.length)%items.length],false));},
+    side(direction,input){mode=input;const row=current?.closest('.slot-row,.slots-empty')||rows()[0];focus(rowButton(row,direction>0));},
+    confirm(input){mode=input;if(!usable(current)){focus(rowButton(rows()[0]));return;}current.click();},
+    enter(input){mode=input;select(null);if(mode!=='pointer')focus(rowButton(rows()[0]));},
+    refresh(){this.enter(mode);}
+  };
 }
 async function boot() {
   try {
@@ -1545,7 +1610,7 @@ async function boot() {
     x = new WebAssembly.Instance(wasm).exports;
     $('shift').onclick=shift;
     $('open-create').disabled=$('open-slots').disabled=false;
-    bindTitleSelection();
+    bindTitleSelection();bindSaveSelection();
     $('race-back').onclick=leaveTrack;
     $('resume-session').onclick=()=>{if(slot)goView(priorScreen);};
     $('delete-save-cancel').onclick=closeSaveDeletion;
