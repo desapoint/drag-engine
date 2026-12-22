@@ -65,7 +65,7 @@ function listSlots() {
     const entries=window.dragSaves.list(),obsolete=window.dragSaves.obsoleteEntries();
     if(!entries.length){
       const empty=document.createElement('div');empty.className='slots-empty';
-      empty.innerHTML='<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 5h23l5 5v25H6zM12 5v12h14V5M12 29v-7h16v13"/></svg><div><strong>Aucune sauvegarde</strong><button type="button" class="slots-new">Nouvelle sauvegarde <span aria-hidden="true">→</span></button></div>';
+      empty.innerHTML='<button type="button" class="slots-new">Nouvelle sauvegarde <span aria-hidden="true">›</span></button>';
       empty.querySelector('button').onclick=()=>goView('create');list.append(empty);
     }
     if(window.dragSaves.hasObsolete())setText('slots-error','Anciennes sauvegardes incompatibles avec cette version alpha. Crée une nouvelle sauvegarde.');

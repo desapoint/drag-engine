@@ -727,12 +727,10 @@ body:is([data-ui=create],[data-ui=slots]) #front-end #title-car{transform:transl
 #front-end .slot-delete{border:0;border-radius:0;background:transparent;box-shadow:none;display:grid;place-items:center;color:#82969f;padding:.5rem;min-width:0}
 #front-end .slot-delete svg{width:1.25rem;height:1.25rem}
 #front-end .slot-delete:is(:hover,:focus-visible){color:#ffd2ce;background:#57292b55;filter:none}
-#front-end .slots-empty{display:flex;gap:1rem;align-items:center;min-height:6.6rem;border-left:3px solid #91a7ab;background:linear-gradient(90deg,#1a2c3aaa,#18283200);padding:.85rem 1rem}
-#front-end .slots-empty>svg{width:2.35rem;height:2.35rem;flex:none;color:#9cb3b8}
-#front-end .slots-empty strong{display:block;font-size:1.02rem;color:#dce7ec;font-weight:850}
-#front-end .slots-new{background:transparent;border:0;border-bottom:1px solid #91ab7955;border-radius:0;color:var(--menu-accent);box-shadow:none;padding:.35rem 0;margin-top:.35rem;font-weight:720;font-size:.86rem;text-align:left}
-#front-end .slots-new span{margin-left:.65rem}
-#front-end .slots-new:is(:hover,:focus-visible){color:#f0ffcb;filter:none}
+#front-end .slots-empty{display:block}
+#front-end .slots-new{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:3rem;border:0;border-left:2px solid #687684;border-bottom:1px solid var(--menu-rule);border-radius:0;box-shadow:none;background:linear-gradient(90deg,#1a2c3acc,#18283200);color:#d9e3ed;padding:.65rem .8rem;font-weight:780;text-align:left}
+#front-end .slots-new span{color:var(--menu-accent);font-size:1.25rem}
+#front-end .slots-new:is(:hover,:focus-visible){color:#e5f2cf;background:linear-gradient(90deg,#91ad7330,transparent);filter:none}
 #delete-save-dialog{width:min(30rem,92vw);padding:1.35rem 1.5rem;background:linear-gradient(135deg,#26333e,#141f29);border:1px solid #75818b;border-top:3px solid #e7a49d;border-radius:.12rem;box-shadow:0 20px 70px #0009;color:#e8eff3}
 #delete-save-dialog::backdrop{background:#070d15c9}
 #delete-save-dialog h2{font:900 italic clamp(1.25rem,3vw,1.9rem)/1.12 system-ui,sans-serif;letter-spacing:-.035em;text-transform:uppercase;margin:0 0 .75rem;max-width:none}
