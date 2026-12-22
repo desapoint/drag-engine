@@ -101,10 +101,43 @@ impl Runtime {
         response.clicked()||(keyboard&&self.nav==Some(id))
     }
     fn back(&mut self,ui:&mut Ui,p:&Painter,l:Layout)->bool{
-        let r=l.rect(95.,58.,73.,60.);let b=ui.interact(r,Id::new("back"),Sense::click());
-        p.rect_filled(r,4.,if b.hovered(){GREEN}else{DARK});p.rect_stroke(r,4.,Stroke::new(2.*l.scale,DIM),StrokeKind::Inside);
-        let q=r.center();let s=l.scale;let c=if b.hovered(){DARK}else{WHITE};
-        p.add(Shape::convex_polygon(vec![q+vec2(-24.,0.)*s,q+vec2(-4.,-19.)*s,q+vec2(-4.,-8.)*s,q+vec2(24.,-8.)*s,q+vec2(24.,8.)*s,q+vec2(-4.,8.)*s,q+vec2(-4.,19.)*s],c,Stroke::NONE));b.clicked()
+        let r=l.rect(95.,58.,73.,60.);
+        let b=ui.interact(r,Id::new("back"),Sense::click());
+        let s=l.scale;
+        // Preserve the approved legacy button's dark graduated face, inset
+        // lower bevel, and precise 24-unit chevron-and-shaft vector.
+        let (top,bottom,border)=if b.is_pointer_button_down_on(){
+            (Color32::from_rgb(17,27,38),Color32::from_rgb(17,27,38),Color32::from_rgb(191,206,215))
+        }else if b.hovered()||b.has_focus(){
+            (Color32::from_rgb(53,73,90),Color32::from_rgb(25,39,54),Color32::from_rgb(191,206,215))
+        }else{
+            (Color32::from_rgb(39,56,70),Color32::from_rgb(17,27,38),Color32::from_rgb(132,154,168))
+        };
+        p.rect_filled(r,4.*s,bottom);
+        gradient(p,r.shrink(2.*s),top,bottom,true);
+        p.rect_stroke(r,4.*s,Stroke::new(s.max(1.),border),StrokeKind::Inside);
+        p.line_segment([r.left_bottom()+vec2(3.,-2.)*s,r.right_bottom()+vec2(-3.,-2.)*s],Stroke::new(3.*s,Color32::from_rgb(77,99,116)));
+        let q=r.center();
+        let coords=[(2.,12.),(11.,3.),(14.2,6.2),(10.65,9.75),(22.,9.75),(22.,14.25),(10.65,14.25),(14.2,17.8),(11.,21.)];
+        let mut mesh=Mesh::default();
+        for (x,y) in coords {mesh.colored_vertex(q+vec2(x-12.,y-12.)*(1.6*s),WHITE);}
+        for [a,b,c] in [[0,1,2],[0,2,3],[0,3,6],[0,6,7],[0,7,8],[3,4,5],[3,5,6]] {mesh.add_triangle(a,b,c);}
+        p.add(Shape::mesh(mesh));
+        b.clicked()
+    }
+    fn field(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,value:&mut String,limit:usize,id:&'static str){
+        // The Rust text editor allocates the exact outer rectangle: its
+        // cursor, selection, and text galley all share the centered line.
+        p.rect_filled(r,2.*l.scale,DARK);
+        let pad=(12.*l.scale).round().clamp(3.,120.) as i8;
+        let response=ui.put(r,TextEdit::singleline(value).id(Id::new(id))
+            .font(l.font(26.,false)).margin(Margin::symmetric(pad,0))
+            .desired_width((r.width()-2.*f32::from(pad)).max(24.))
+            .min_size(r.size()).vertical_align(Align::Center)
+            .text_color(WHITE).char_limit(limit).frame(false));
+        let stroke=if response.has_focus(){Stroke::new(2.*l.scale,GREEN)}
+            else{Stroke::new(l.scale.max(1.),Color32::from_rgb(106,133,138))};
+        p.line_segment([r.left_bottom(),r.right_bottom()],stroke);
     }
     fn car(&self,p:&Painter,l:Layout){
         let intro=1.-(1.-(self.time/1.42).clamp(0.,1.)).powi(3);
@@ -144,7 +177,7 @@ impl Runtime {
                 txt(&p,l,190.,75.,26.,"DRAG ENGINE / CARRIÈRE",DIM,true);
                 txt(&p,l,125.,151.,76.,"NOUVELLE SAUVEGARDE",WHITE,true);
                 txt(&p,l,125.,278.,25.,"Nom de la sauvegarde",WHITE,false);
-                ui.put(l.rect(125.,315.,520.,50.),TextEdit::singleline(&mut self.name).font(l.font(26.,false)).background_color(DARK).text_color(WHITE).char_limit(32).frame(true));
+                Self::field(ui,&p,l,l.rect(125.,315.,520.,50.),&mut self.name,32,"save-name");
                 txt(&p,l,125.,399.,25.,"Difficulté des rivaux",WHITE,false);
                 for (i,label) in ["Facile","Moyen","Difficile"].iter().enumerate(){
                     let r=l.rect(125.,441.+i as f32*48.,500.,43.);let res=ui.interact(r,Id::new(("difficulty",i)),Sense::click());
@@ -166,7 +199,7 @@ impl Runtime {
                     if res.clicked()||enter&&self.nav==Some(i+3){self.assists^=1<<i;}
                 }
                 txt(&p,l,125.,748.,25.,"Seed du parcours",WHITE,false);
-                ui.put(l.rect(125.,786.,440.,50.),TextEdit::singleline(&mut self.seed).font(l.font(26.,false)).background_color(DARK).text_color(WHITE).char_limit(10).frame(true));
+                Self::field(ui,&p,l,l.rect(125.,786.,440.,50.),&mut self.seed,10,"save-seed");
                 let copy=l.rect(580.,786.,65.,50.);if self.button(ui,&p,l,12,copy,"",dt,false){ctx.copy_text(self.seed.clone());self.copied=1.5;}
                 let q=copy.center();let s=l.scale;let stroke=Stroke::new(2.5*s,if ui.rect_contains_pointer(copy){DARK}else{GREEN});
                 if self.copied>0.{p.line_segment([q+vec2(-10.,0.)*s,q+vec2(-3.,7.)*s],stroke);p.line_segment([q+vec2(-3.,7.)*s,q+vec2(12.,-9.)*s],stroke);}else{
