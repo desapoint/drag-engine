@@ -1,11 +1,19 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{resolve}=require('node:path');
 const script=fs.readFileSync(resolve(__dirname,'../web/f-app.js'),'utf8');
 const model=script.slice(script.indexOf('const shutdownDt='),script.indexOf('function beginFinish('));
-const {shutdownCar,planShutdown,shutdownStep,opponentAt,finishReceiptReady}=vm.runInNewContext(
+const {shutdownCar,planShutdown,shutdownStep,opponentAt,finishReceiptReady,shutdownPlaybackRate}=vm.runInNewContext(
   'const clamp01=v=>Math.max(0,Math.min(1,v)),stripEnd=402.336,finishBoardM=600.336;let rivalRunoff=null;'+
   'const x={de_f_rival_timing:k=>({0:.13,8:20})[k]};'+model+
-  ';({shutdownCar,planShutdown,shutdownStep,opponentAt,finishReceiptReady})');
+  ';({shutdownCar,planShutdown,shutdownStep,opponentAt,finishReceiptReady,shutdownPlaybackRate})');
 const dt=1/120,goal=198;
+assert.equal(shutdownPlaybackRate(0),1);
+assert.equal(shutdownPlaybackRate(2),1.5);
+let prevRate=1;
+for(let age=0;age<2;age+=dt){
+  const currentRate=shutdownPlaybackRate(age);
+  assert(currentRate>=prevRate&&currentRate<=1.5&&currentRate-prevRate<=.02);
+  prevRate=currentRate;
+}
 function drive(v,grip,health){
   const car=shutdownCar(0,v),plan=planShutdown(car,goal,grip,health);
   const limits=[];

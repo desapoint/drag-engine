@@ -1032,6 +1032,14 @@ function drawFinishBoard(phase){
   }
 }
 const shutdownDt=1/120;
+// Shorten the non-interactive end-of-pass presentation, not the simulated
+// braking distance or the official timing result. Ramp in to avoid a visible
+// speed jump at the finish beam. Both lanes use the same presentation clock.
+const shutdownPlayback={rate:1.5,rampSeconds:.65};
+function shutdownPlaybackRate(age){
+  const t=clamp01(age/shutdownPlayback.rampSeconds);
+  return 1+(shutdownPlayback.rate-1)*t*t*(3-2*t);
+}
 function shutdownCar(position,v){
   return {x:position,v,brake:0,heat:0,clock:0};
 }
@@ -1112,7 +1120,7 @@ function beginFinish(restored=false){
   const modern=status(68)===2, grip=modern?stat(0,4):.48+.40*clamp01(status(20,3)/100);
   // The alpha has aggregate fluids condition, not separate pad/disc health.
   const brakeHealth=.16+.84*clamp01(status(20,4)/100);
-  finishView={player,carry:0,clock:frame(7),
+  finishView={player,carry:0,playbackAge:0,clock:frame(7),
     rivalX:opponentAt(frame(7)),playerPlan:planShutdown(player,finishBoardM,grip,brakeHealth,modern?{bite:stat(0,6),fade:stat(0,7),cooling:stat(0,8)}:null),
     rpm:frame(2),gear:frame(9),done:false,parked:false,settle:0};
   if(restored||motion.matches){
@@ -1272,7 +1280,8 @@ function tick(now) {
     }
   }
   if(finishView&&screenName==='race'&&!document.hidden){
-    finishView.carry+=visualDt;
+    finishView.playbackAge+=visualDt;
+    finishView.carry+=visualDt*shutdownPlaybackRate(finishView.playbackAge);
     while(finishView.carry>=1/120){
       advanceFinish(1/120);finishView.carry-=1/120;
     }
