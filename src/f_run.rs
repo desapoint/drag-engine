@@ -81,6 +81,14 @@ impl FRun {
         Ok(outcome)
     }
 
+    /// Return from a qualified championship without discarding the route.
+    pub fn resume_after_qualification(&mut self) -> Result<(), Error> {
+        if !matches!(self.state,State::Qualified(_)) {return Err(Error::WrongState);}
+        self.state=State::Free;
+        self.championship=None;
+        Ok(())
+    }
+
     /// Start on demand if the edition and tech inspection accept the car.
     /// No dependency on tree completion or the optional rival.
     #[cfg(test)]

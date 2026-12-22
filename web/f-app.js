@@ -537,7 +537,7 @@ function continueResult(){
 }
 function screen() {
   const state = status(0), active = status(1), count = status(2);
-  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(135),status(57),status(60),status(68),status(69),status(70),status(71),status(73),...Array.from({length:3},(_,i)=>status(72,i)),...parts.map((_,i)=>status(74,i)),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
+  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(135),status(137),status(138),status(57),status(60),status(68),status(69),status(70),status(71),status(73),...Array.from({length:3},(_,i)=>status(72,i)),...parts.map((_,i)=>status(74,i)),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
     ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),...Array.from({length:status(100)},(_,i)=>[status(101,i),status(103,i)]),status(104,0),status(104,1),status(106,0),status(106,1),status(117),status(107),status(126),status(130),status(131),
     ...Array.from({length:14},(_,i)=>status(35+i)), ...Array.from({length:4},(_,i)=>status(38,i)),
     ...Array.from({length:4},(_,i)=>[status(10,i),status(12,i),status(13,i),status(14,i)].join(':'))].join('|');
@@ -548,16 +548,22 @@ function screen() {
   const tier=status(44)===2?'E':'F', edition=status(45)===2?'E':'F', medals=status(46);
   const p='Arbre '+tier+' #'+status(135)+' · '+status(5)+' / '+status(48)+' étapes · '+status(17)+' rép.';
   setText('progress',p);setText('hub-progress',p);
+  const rankPicker=$('map-rank');
+  rankPicker.value=String(status(138));
+  rankPicker.disabled=state!==0||Boolean(active)||Boolean(status(23))||status(137)<2;
+  rankPicker.querySelector('[value="2"]').disabled=status(137)<2;
+  rankPicker.querySelector('[value="0"]').disabled=status(137)<2;
   $('rank-log').textContent = medals ?
     'Championnats validés : '+[medals&1?'F':'',medals&2?'E':''].filter(Boolean).join(', ') :
     'Aucun championnat validé.';
   $('edition').textContent = 'Résultats · Championnat '+edition;
   $('edition').hidden = !status(9);
-  $('advance').hidden = state!==4 || edition!=='F' || tier!=='F';
+  $('advance').hidden = state!==4;
+  setText('advance',status(137)<2?'Ouvrir l’arbre E':'Revenir aux parcours');
   const available=state===0 && !active && status(27) && !status(23);
   $('enter').disabled = !available || status(35)!==1 || Boolean(medals&1);
-  $('enter-e').disabled = !available || status(35)!==2;
-  $('enter').hidden = tier !== 'F';
+  $('enter-e').disabled = !available || status(35)!==2 || Boolean(medals&2);
+  $('enter').hidden = Boolean(medals&1);
   $('heat').hidden = state !== 2 || Boolean(active);
   $('exhaust').disabled = state !== 0 || Boolean(active);
   $('exhaust').value = String(status(15));
@@ -581,9 +587,9 @@ function screen() {
 
   if (!status(27) && state === 0) message += ' Auto immobilisée : consulte le diagnostic au garage.';
   if (state === 3) message += ' Égalité non résolue : aucun départage arbitraire.';
-  if (state === 4) message += edition==='F' ?
-    ' Championnat F validé. Tu peux maintenant ouvrir l’arbre E.' :
-    ' Championnat E validé. Fin de cet essai, pas de la carrière complète.';
+  if (state === 4) message += status(137)<2 ?
+    ' Championnat '+edition+' validé. Tu peux maintenant ouvrir l’arbre E.' :
+    ' Championnat '+edition+' validé. Tu peux reprendre les parcours.';
   if (state === 5) {
     setText('loss-reason',foul ? foulText :
       'Ton adversaire a franchi l’arrivée en premier. '+number(frame(7),3)+' s pour toi · '+number(frame(14),3)+' s pour ton adversaire.');
@@ -1488,6 +1494,7 @@ async function boot() {
     $('enter').onclick=()=>choice(2,1);
     $('enter-e').onclick=()=>choice(2,2);
     $('advance').onclick=()=>choice(16);
+    $('map-rank').onchange=e=>{if(!choice(33,Number(e.target.value)))e.target.value=String(status(138));};
     $('heat').onclick=()=>choice(3);
     window.dragDyno.init({
       getUnits:()=>raceUnits,
@@ -1699,8 +1706,9 @@ function partsDetail(p,v){
   const chip=p.kind?'<span class="parts-chip '+(!isCompatible(p)?'amber':'green')+'">'+partCompatibility(p)+'</span>':'';
   return '<div><p class="garage-kicker">Fiche / '+(p.cat===2?'Transmission':partCategories.find(([id])=>id===String(p.cat))?.[1]||'Pièce')+'</p><h3 class="garage-subhead">'+p.name+'</h3><p class="garage-subtitle">'+p.spec+'</p></div>'+
     '<div class="parts-chips">'+chip+'<span class="parts-chip">'+partHealth(p)+'</span></div>'+partArt(p)+
+    '<div class="parts-detail-scroll" role="region" aria-label="Spécifications et actions" tabindex="0">'+
     (p.rolling?rollingComparison(p):p.kind?'<div>'+clutchComparison(p)+'</div>':genericPartDetails(p))+
-    '<p class="parts-muted parts-summary">'+(!isCompatible(p)?'Achat possible, montage impossible sans adaptation compatible.':p.where==='delivery'?'Arrivée dans '+dayText(p.due)+'.':p.where==='order'?'Standard : '+dayText(status(33))+' · Express : '+dayText(status(34)):p.kind?'Caractéristiques nominales du modèle de jeu. Aucun chrono estimé.':p.vehicle?'Véhicule complet.':p.cat<5?'Remplacement d’entretien standard. Variantes détaillées à venir.':'')+'</p><div class="parts-actions">'+actions+'</div>';
+    '<p class="parts-muted parts-summary">'+(!isCompatible(p)?'Achat possible, montage impossible sans adaptation compatible.':p.where==='delivery'?'Arrivée dans '+dayText(p.due)+'.':p.where==='order'?'Standard : '+dayText(status(33))+' · Express : '+dayText(status(34)):p.kind?'Caractéristiques nominales du modèle de jeu. Aucun chrono estimé.':p.vehicle?'Véhicule complet.':p.cat<5?'Remplacement d’entretien standard. Variantes détaillées à venir.':'')+'</p><div class="parts-actions">'+actions+'</div></div>';
 }
 function refreshPartsScreen(){
   if(!slot||!x||!(screenName==='market'||(screenName==='garage'&&garageTab==='parts')))return;
