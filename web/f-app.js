@@ -61,7 +61,7 @@ function listSlots() {
 }
 function openSave(item) {
   passShown=Boolean(status(1)||status(23)||status(0)===5);raceOrigin=status(0)===2?'champ':'map';
-  slot=item;garageTab='overview';window.dragCivicPaint?.(slot.paint);selectGarageTab('overview');resetResult();passLog=[];seen='';queue=0;releaseAll();
+  slot=item;garageTab='overview';resetPaintPreview();window.dragCivicPaint?.(window.dragSaves.panelColors(slot));selectGarageTab('overview');resetResult();passLog=[];seen='';queue=0;releaseAll();
   // Old laps use the old dynamics. A pending, not-yet-started pass can switch.
   if(slot.events.findLast(e=>e[0]==='m')?.[1]!==3)slot.events.push(['m',3]);
   x.de_f_launch_model(3);
@@ -589,11 +589,23 @@ function repairKit(id,usable){
   use.onclick=()=>choice(19,0);
   panel.append(summary,use);
 }
-const defaultPaint=()=>[[0,0,0],[2,0,1]];
+const paintPanels=['Pare-chocs arrière','Coque','Porte','Bas de caisse','Aile avant','Capot','Pare-chocs avant','Aileron'];
+const swatchColors=[['Sarcelle','#22b4b6'],['Orange','#e07543'],['Sable','#b3a26b'],['Mauve','#a786dc'],['Argent','#d7e1ea']];
+let selectedPaintPanel=null,hoveredPaintPanel=null,focusedPaintPanel=null,paintInput='focus',paintArtKey='';
+function resetPaintPreview(){
+  selectedPaintPanel=hoveredPaintPanel=focusedPaintPanel=null;paintInput='focus';
+  garageArtKey=paintArtKey='';
+}
+function paintEditable(){
+  return !!slot&&window.dragSaves.canPaintPanels(slot)&&status(0)===0&&!status(1)&&!status(23);
+}
 const garageButtons=()=>[...document.querySelectorAll('[data-garage-tab]')];
 function selectGarageTab(name,event){
   const buttons=garageButtons();
   if(!buttons.some(b=>b.dataset.garageTab===name))return;
+  if(garageTab==='paint'&&name!=='paint'){
+    hoveredPaintPanel=focusedPaintPanel=null;
+  }
   garageTab=name;
   for(const b of buttons){
     const selected=b.dataset.garageTab===name;
@@ -609,18 +621,83 @@ function selectGarageTab(name,event){
 let garageArtKey='';
 function refreshGaragePaint(){
   if(!slot||!x||screenName!=='garage')return;
-  const paint=(slot.paint??defaultPaint())[status(41)];
+  const trim=status(41),paint=window.dragSaves.panelColors(slot)[trim];
+  const editable=paintEditable();
+  const transient=paintInput==='pointer'?(hoveredPaintPanel??focusedPaintPanel):(focusedPaintPanel??hoveredPaintPanel);
+  const highlighted=garageTab==='paint'?(transient??selectedPaintPanel):null;
   for(const b of document.querySelectorAll('[data-paint-panel][data-paint-color]')){
     b.setAttribute('aria-pressed',String(paint[Number(b.dataset.paintPanel)]===Number(b.dataset.paintColor)));
-    b.disabled=status(0)!==0||Boolean(status(1)||status(23));
+    b.disabled=!editable;
   }
-  const key=[slot.id,status(41),...paint].join(':');
-  if(key===garageArtKey)return;
-  const sprite=window.dragCivicRouteCar?.(status(41));
-  if(!sprite)return;
-  const images=['garage-vehicle-art','garage-paint-art'].map($).filter(Boolean);
-  if(images.length){const src=sprite.toDataURL();for(const img of images)img.src=src;}
-  garageArtKey=key;
+  for(const row of document.querySelectorAll('[data-paint-row]')){
+    const index=Number(row.dataset.paintRow),button=row.querySelector('.garage-panel-name');
+    row.classList.toggle('is-highlighted',index===highlighted);
+    button.setAttribute('aria-pressed',String(index===selectedPaintPanel));
+  }
+  const caption=$('garage-paint-caption'),statusText=$('garage-paint-status');
+  if(caption)caption.textContent=highlighted===null?'Aperçu par panneau':paintPanels[highlighted]+' · '+swatchColors[paint[highlighted]][0];
+  const message=!window.dragSaves.canPaintPanels(slot)?'Peinture créée dans une version plus récente.':!editable?'Peinture indisponible pendant une épreuve.':'';
+  if(statusText&&statusText.textContent!==message)statusText.textContent=message;
+
+  const baseKey=[slot.id,trim,...paint].join(':');
+  const vehicle=$('garage-vehicle-art'),preview=$('garage-paint-art');
+  if(baseKey!==garageArtKey){
+    const sprite=window.dragCivicRouteCar?.(trim);
+    if(!sprite)return;
+    const src=sprite.toDataURL();
+    if(vehicle)vehicle.src=src;
+    if(preview)preview.src=src;
+    garageArtKey=baseKey;
+    paintArtKey=baseKey;
+  }
+  const previewKey=highlighted===null?baseKey:baseKey+':panel:'+highlighted;
+  if(preview&&previewKey!==paintArtKey){
+    const sprite=highlighted===null?null:window.dragCivicPanelPreview?.(trim,highlighted);
+    if(highlighted!==null&&!sprite)return;
+    preview.src=sprite?sprite.toDataURL():vehicle.src;
+    paintArtKey=previewKey;
+  }
+}
+function bindPaintPanels(){
+  const list=$('garage-paint-panels');
+  paintPanels.forEach((name,index)=>{
+    const row=document.createElement('div');
+    row.dataset.paintRow=String(index);
+    row.className='garage-swatches';
+    row.setAttribute('role','group');row.setAttribute('aria-label',name);
+    const label=document.createElement('button');
+    label.type='button';label.className='garage-panel-name';
+    label.textContent=name;label.setAttribute('aria-pressed','false');
+    label.onclick=()=>{
+      selectedPaintPanel=selectedPaintPanel===index?null:index;
+      refreshGaragePaint();
+    };
+    const swatches=document.createElement('div');swatches.className='garage-swatch-row';
+    swatchColors.forEach(([color,hex],pick)=>{
+      const b=document.createElement('button');
+      b.type='button';b.className='garage-swatch';b.dataset.paintPanel=String(index);b.dataset.paintColor=String(pick);
+      b.style.setProperty('--paint',hex);b.title=color;
+      b.setAttribute('aria-label',name+' : '+color);b.setAttribute('aria-pressed','false');
+      b.onclick=()=>{
+        if(!paintEditable())return;
+        selectedPaintPanel=index;
+        if(window.dragSaves.setPanelColor(slot,status(41),index,pick)){
+          window.dragCivicPaint?.(window.dragSaves.panelColors(slot));
+          saveCheckpoint();
+        }
+        refreshGaragePaint();
+      };
+      swatches.append(b);
+    });
+    row.onpointerenter=e=>{if(e.pointerType==='touch')return;paintInput='pointer';hoveredPaintPanel=index;refreshGaragePaint();};
+    row.onpointerleave=()=>{if(hoveredPaintPanel===index){hoveredPaintPanel=null;refreshGaragePaint();}};
+    row.addEventListener('focusin',()=>{paintInput='focus';focusedPaintPanel=index;refreshGaragePaint();});
+    row.addEventListener('focusout',e=>{
+      if(focusedPaintPanel===index&&!row.contains(e.relatedTarget)){focusedPaintPanel=null;refreshGaragePaint();}
+    });
+    row.append(label,swatches);list.append(row);
+  });
+  window.addEventListener('drag-civic-art-ready',refreshGaragePaint);
 }
 function bindGarage(){
   const buttons=garageButtons();
@@ -633,20 +710,7 @@ function bindGarage(){
       selectGarageTab(buttons[j].dataset.garageTab,e);buttons[j].focus();
     };
   }
-  for(const b of document.querySelectorAll('[data-paint-panel][data-paint-color]')){
-    b.onclick=()=>{
-      const select=$('car-color-'+b.dataset.paintPanel);
-      select.value=b.dataset.paintColor;select.dispatchEvent(new Event('change',{bubbles:true}));
-    };
-  }
-  for(let i=0;i<3;i++)$('car-color-'+i).addEventListener('change',()=>{
-    if(!slot||!x)return;
-    if(!Array.isArray(slot.paint))slot.paint=defaultPaint();
-    slot.paint[status(41)][i]=Number($('car-color-'+i).value);
-    // Use the same layered sprite and save metadata in every garage preview.
-    window.dragCivicPaint?.(slot.paint);
-    saveCheckpoint();refreshGaragePaint();
-  });
+  bindPaintPanels();
   selectGarageTab('overview');
 }
 function garage(free) {
@@ -1295,7 +1359,6 @@ async function boot() {
         driveScale:stat(0,1)/100,spreadScale:stat(0,15)/100,modified:Boolean(status(41)),
         operable:status(0)===0&&!status(1)&&!status(23)&&Boolean(status(27)),
         engineOperable:!status(1)&&!status(23)&&status(20,0)>0,
-        paint:(slot?.paint??defaultPaint())[status(41)],
         geometry:window.dragCivicAssets?.manifest,
       }),
       startAudio,sendAudio:frame=>audio?.port.postMessage(frame?{frame}:{silence:true}),

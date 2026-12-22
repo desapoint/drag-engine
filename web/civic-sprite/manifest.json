@@ -1,8 +1,14 @@
 {
   "vehicle_id": "civic-ek-hatch-fixture",
   "facing": "right",
-  "drivenAxles": [false, true],
-  "tireRadiiMetres": [0.285, 0.285],
+  "drivenAxles": [
+    false,
+    true
+  ],
+  "tireRadiiMetres": [
+    0.285,
+    0.285
+  ],
   "width": 963,
   "height": 357,
   "axles": [
@@ -88,7 +94,7 @@
       false
     ]
   ],
-  "notes": "Generated EK-style body, not a certified OEM trim. Runtime paint key preserves the non-teal graphics. SVG mechanical assets are stylized and share exact pivots.",
+  "notes": "Generated EK-style body. The plate in paint_mask excludes glass, lights, trim, line art and openings; the panel paths are traced over the seams of body.png. Unpartitioned painted sheet metal is the fixed body shell. SVG mechanical assets share exact pivots.",
   "assets": {
     "body": "body.png",
     "underlay": "underlay.svg",
@@ -97,5 +103,39 @@
     "rim_modified": "wheel-modified.svg",
     "rotor": "rotor.svg",
     "caliper": "caliper.svg"
-  }
+  },
+  "paintPanels": [
+    {
+      "id": "rearBumper",
+      "path": "M-8 192H53 Q58 195.5 65 195.5H104 Q112 195.5 117 198L139 212V358H-8Z"
+    },
+    {
+      "id": "shell",
+      "fallback": true
+    },
+    {
+      "id": "door",
+      "path": "M341,121 338,125 337,129 336,133 335,137 335,141 334,145 334,149 334,153 333,157 333,161 333,165 333,169 333,173 333,177 333,181 333,185 333,189 333,193 334,197 334,201 334,205 335,209 335,213 335,217 336,221 336,225 336,229 337,233 337,237 338,241 338,245 339,249 339,253 340,257 341,261 342,265 343,269 345,273.5 644,273.5 645,269 647,265 648,261 650,257 650,253 651,249 652,245 653,241 653,237 654,233 654,229 654,225 655,221 655,217 655,213 655,209 656,205 656,201 656,197 656,193 656,189 656,185 655,181 655,177 655,173 655,169 654,165 654,161 653,157 652,153 651,149 650,145 648,141 646,137 644,133 640,129 L637,123Z"
+    },
+    {
+      "id": "rocker",
+      "path": "M228 273.5H696 L704 342H224Z"
+    },
+    {
+      "id": "frontFender",
+      "path": "M640,129 L648,116 L974,124 V355 H695 L694,273.5 H644 L645,269 647,265 648,261 650,257 650,253 651,249 652,245 653,241 653,237 654,233 654,229 654,225 655,221 655,217 655,213 655,209 656,205 656,201 656,197 656,193 656,189 656,185 655,181 655,177 655,173 655,169 654,165 654,161 653,157 652,153 651,149 650,145 648,141 646,137 644,133 640,129 Z"
+    },
+    {
+      "id": "hood",
+      "path": "M649 124 Q657 127 675 124 C728 131 807 136 867 160 Q900 164 921 176 L945 161 L990 151V91H645Z"
+    },
+    {
+      "id": "frontBumper",
+      "path": "M817 194.5 Q836 193.5 862 194.5 L883 195.7 Q917 198.5 949 197L968 198V357H849L844 262Z"
+    },
+    {
+      "id": "spoiler",
+      "path": "M108 14H187 Q188 25 181 33 Q176 39 168 43.2 Q142 43 123 33 L107 28Z"
+    }
+  ]
 }

@@ -17,6 +17,7 @@ jobs:
       - run: node tests/web-smoke.mjs target/debug/drag-engine
       - run: node tests/f-wasm-smoke.mjs
       - run: node tests/f-dyno-model.cjs
+      - run: node tests/f-paint-saves.cjs
       - run: mkdir -p site && cp dist/Drag-Engine-F-Offline.html site/index.html && touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v4
         with:

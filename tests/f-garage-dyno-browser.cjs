@@ -26,9 +26,25 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   await tab('paint');
   await page.waitForFunction(()=>document.querySelector('#garage-paint-art').naturalWidth>0);
   const original=await q('#garage-paint-art').getAttribute('src');
-  await q('[data-paint-panel="0"][data-paint-color="3"]').click();
+  assert.equal(await q('[data-paint-row]').count(),8);
+  assert.equal(await q('.garage-swatch').count(),40);
+  const beforePaint=await saved();
+  const bumper=q('[data-paint-panel="0"][data-paint-color="3"]');
+  const spoiler=q('[data-paint-panel="7"][data-paint-color="4"]');
+  await bumper.hover();
+  await page.waitForFunction(src=>document.querySelector('#garage-paint-art').src!==src,original);
+  assert.match(await q('#garage-paint-caption').textContent(),/Pare-chocs arrière/);
+  assert.deepEqual(await saved(),beforePaint,'hover is a non-persistent preview');
+  await spoiler.focus();
+  await page.mouse.move(1,1);
+  assert.match(await q('#garage-paint-caption').textContent(),/Aileron/);
+  assert.deepEqual(await saved(),beforePaint,'focus is a non-persistent preview');
+  await bumper.click();await spoiler.click();
   assert.notEqual(await q('#garage-paint-art').getAttribute('src'),original);
-  assert.equal((await saved()).paint[0][0],3);
+  const painted=await saved();
+  assert.deepEqual(painted.panelPaint,{version:1,colors:[[3,0,0,0,0,0,0,4],[2,2,0,0,1,1,1,2]]});
+  assert.deepEqual(painted.events,beforePaint.events,'paint does not change race input history');
+  assert.deepEqual(painted.paint,[[3,0,0],[2,0,1]],'legacy triplet remains valid');
   await tab('maintenance');assert.equal(await q('#parts tbody tr').count(),5);
   await tab('dyno');
   await page.waitForFunction(()=>window.dynoTestMessages.some(e=>e.frame?.[3]===1&&e.frame[0]>600&&e.frame[0]<1100));
@@ -52,6 +68,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   await page.reload();await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Garage validation/}).click();
   await q('#map-back').click();await nav('garage');await tab('paint');
   assert.equal(await q('[data-paint-panel="0"][data-paint-color="3"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await q('[data-paint-panel="7"][data-paint-color="4"]').getAttribute('aria-pressed'),'true');
   // Exercise the loaded game renderer with alternative axle metadata.
   // These are synthetic visual checks, not additional vehicles in the release.
   for(const [mask,expected,count] of [[[false,true],'01',2],[[true,false],'10',2],[[true,true],'11',4]]){
@@ -70,6 +87,23 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
     }
     await tab('overview');
   }
+  // Open an actual old-format save in the same offline game. Merely opening
+  // and previewing it must not write panelPaint or alter the legacy palette.
+  await page.setViewportSize({width:1920,height:1080});
+  await page.evaluate(()=>{
+    const slot=window.dragSaves.create('Peinture ancienne',44,1,0);
+    slot.paint=[[4,1,2],[0,3,4]];window.dragSaves.save(slot);
+  });
+  await page.reload();await q('#open-slots:enabled').click();
+  await page.getByRole('button',{name:/Peinture ancienne/}).click();
+  await q('#map-back').click();await nav('garage');await tab('paint');
+  for(const [panel,color] of [4,4,1,1,2,2,2,4].entries()){
+    assert.equal(await q('[data-paint-panel="'+panel+'"][data-paint-color="'+color+'"]').getAttribute('aria-pressed'),'true');
+  }
+  assert.equal((await saved()).panelPaint,undefined);
+  await q('[data-paint-panel="5"][data-paint-color="3"]').click();
+  assert.deepEqual((await saved()).panelPaint.colors,[[4,4,1,1,2,3,2,4],[0,0,3,3,4,4,4,0]]);
+  assert.deepEqual((await saved()).paint,[[4,1,2],[0,3,4]]);
   assert.deepEqual(errors,[]);
   console.log('Garage 1080p: five tabs, save paint, capped contract, real engine frames and dyno coastdown verified.');
  }finally{await browser.close();}

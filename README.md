@@ -164,3 +164,21 @@ coast-down. Testing does not spend money, advance days, or wear parts.
 
 Run `node tests/f-dyno-model.cjs` after building WASM for a deterministic bench
 check, and `node tests/f-garage-dyno-browser.cjs` for the actual offline game flow.
+
+### Panel paint
+
+The Civic exposes eight independent paint choices: both bumpers, the fixed
+shell, the door, the rocker, the front fender, the hood and the spoiler.
+The panel paths in `web/civic-sprite/manifest.json` follow the shut lines in
+the approved body sprite; `paint-mask.png` excludes unpainted materials.
+Preview, garage, dyno, map and race use the same compositor and palette.
+Hover/focus highlights a panel without editing the save.
+
+Existing three-zone saves inherit their three colors on the corresponding
+panels. The first actual edit writes a separate versioned `panelPaint`
+palette for each trim; a compatible legacy palette is also retained.
+Paint does not change the race event log, timing, rank or vehicle performance.
+
+Run `node tests/f-paint-saves.cjs` for save compatibility, and
+`node tests/f-panel-paint-art.cjs` after building the offline HTML for
+pixel-level separation checks.

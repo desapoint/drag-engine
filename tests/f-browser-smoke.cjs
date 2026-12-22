@@ -148,7 +148,7 @@ const {chromium}=require('playwright');
     await view('garage');
     await btn('[data-garage-tab=paint]').click();
     const oldPaint=await btn('#civic-preview canvas').evaluate(c=>c.toDataURL());
-    await btn('[data-paint-panel="1"][data-paint-color="1"]').click();
+    await btn('[data-paint-panel="5"][data-paint-color="1"]').click();
     assert.notEqual(await btn('#civic-preview canvas').evaluate(c=>c.toDataURL()),oldPaint);
     await btn('[data-garage-tab=overview]').click();
     await page.screenshot({path:'../drag-garage-390.png'});

@@ -1,6 +1,6 @@
 import {readFile,writeFile} from 'node:fs/promises';
 const asset = name => new URL('../web/civic-sprite/'+name, import.meta.url);
-const files={body:'body.png',underlay:'underlay.svg',stock:'wheel-stock.svg',modified:'wheel-modified.svg',rotor:'rotor.svg',caliper:'caliper.svg'};
+const files={body:'body.png',paintMask:'paint-mask.png',underlay:'underlay.svg',stock:'wheel-stock.svg',modified:'wheel-modified.svg',rotor:'rotor.svg',caliper:'caliper.svg'};
 const manifest=JSON.parse(await readFile(asset('manifest.json'),'utf8'));
 const images=Object.fromEntries(await Promise.all(Object.entries(files).map(async([name,file])=>{
  const type=file.endsWith('.png')?'image/png':'image/svg+xml';

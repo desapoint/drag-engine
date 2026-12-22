@@ -32,7 +32,7 @@ const {chromium}=require('playwright');
     }
     async function paintActiveCar(){
       await q('[data-garage-tab=paint]').click();
-      for(const [j,color] of [4,1,2].entries())await q('[data-paint-panel="'+j+'"][data-paint-color="'+color+'"]').click();
+      for(const [j,color] of [[0,4],[2,1],[6,2],[7,3]])await q('[data-paint-panel="'+j+'"][data-paint-color="'+color+'"]').click();
     }
     async function repaintStock(){
       await q('#map-back').click();await q('.primary [data-view=garage]').click();

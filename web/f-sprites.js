@@ -6,7 +6,13 @@
   const all = Object.fromEntries(Object.entries(sources).map(([key,url])=>[key,new Image()]));
   const colors = ['#22b4b6','#e07543','#b3a26b','#a786dc','#d7e1ea'];
   const angles = [0,0];
-  let built = false, configuration = 0, paint = [[0,0,0],[2,0,1]], bound = false;
+  const legacyGroups=[0,0,1,1,2,2,2,0];
+  const expand=old=>legacyGroups.map(i=>old[i]);
+  const defaultPaint=[expand([0,0,0]),expand([2,0,1])];
+  let built=false,configuration=0,paint=defaultPaint.map(row=>row.slice());
+  let paintMaterial, panelAt, originalBody;
+  const panels=m.paintPanels;
+
   const composites = new Map();
   const $ = id => document.getElementById(id);
   for (const [key,img] of Object.entries(all)) img.src=sources[key];
@@ -16,13 +22,34 @@
     canv.width=m.width;canv.height=m.height;
     return canv;
   }
-  function edge(points,y) {
-    if(y<=points[0][0])return points[0][1];
-    for(let i=1;i<points.length;i++){
-      const [y1,x1]=points[i], [y0,x0]=points[i-1];
-      if(y<=y1)return x0+(y-y0)*(x1-x0)/(y1-y0);
+  function buildPanelMap(){
+    const canvas=graphics(), ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const total=m.width*m.height;
+    ctx.drawImage(all.paintMask,0,0);
+    const mask=ctx.getImageData(0,0,m.width,m.height).data;
+    // Authored material mask and closed Bézier paths are independent: no
+    // geometric panel can tint an unpainted material such as a lamp or trim.
+    paintMaterial=new Uint8Array(total);
+    panelAt=new Uint8Array(total);
+    panelAt.fill(panels.findIndex(p=>p.fallback));
+    for(let i=0;i<total;i++)paintMaterial[i]=mask[i*4+3];
+    for(const [i,panel] of panels.entries()){
+      if(panel.fallback)continue;
+      ctx.clearRect(0,0,m.width,m.height);
+      ctx.fill(new Path2D(panel.path));
+      const shape=ctx.getImageData(0,0,m.width,m.height).data;
+      for(let j=0;j<total;j++)if(shape[j*4+3]>=128)panelAt[j]=i;
     }
-    return points.at(-1)[1];
+    ctx.clearRect(0,0,m.width,m.height);
+    ctx.drawImage(all.body,0,0);
+    originalBody=ctx.getImageData(0,0,m.width,m.height);
+    // Leave the fore- and background mix at the inked edges as drawn. The
+    // same coverage gates paint, the hover preview and all vehicle scenes.
+    const body=originalBody.data;
+    for(let i=0;i<total;i++){
+      const k=i*4,r=body[k],g=body[k+1],b=body[k+2];
+      if(!body[k+3]||g-r<24||b-r<18||g<b*.80||b<g*.66)paintMaterial[i]=0;
+    }
   }
   // Shared hand-lit body finish for title, garage, dyno, map and track.
   // Broad light/shadow steps read as inked shapes; a little of the master
@@ -40,16 +67,13 @@
     const key=palette.join(',');
     if(composites.has(key)) return composites.get(key);
     const canvas=graphics(), ctx=canvas.getContext('2d',{willReadFrequently:true});
-    ctx.drawImage(all.body,0,0);
-    const data=ctx.getImageData(0,0,m.width,m.height), v=data.data;
+    const data=new ImageData(new Uint8ClampedArray(originalBody.data),m.width,m.height),v=data.data;
     const tints=palette.map(c=>[1,3,5].map(j=>parseInt(colors[c].slice(j,j+2),16)));
     for(let k=0;k<v.length;k+=4){
       const r=v[k],g=v[k+1],b=v[k+2];
-      // The generated body is keyed with teal paint. Neutral glass and lights
-      // do not pass the chroma mask. Alpha is never modified.
-      if(v[k+3]===0 || g-r<24 || b-r<18 || g<b*0.80 || b<g*0.66) continue;
-      const x=(k/4)%m.width, y=Math.floor(k/4/m.width);
-      const panel=y<55 ? 0 : x<edge(m.paint.rearCurve,y) ? 0 : x<edge(m.paint.frontCurve,y) ? 1 : 2;
+      const material=paintMaterial[k/4]/255;
+      if(!material)continue;
+      const panel=panelAt[k/4];
       const luminance=.2*r+.65*g+.15*b;
       const banded=celLuma[Math.round(luminance)];
       // Soften only the transition into linework and anti-aliased fringes.
@@ -61,7 +85,7 @@
         for(let c=0;c<3;c++)v[k+c]=Math.min(255,v[k+c]*factor);
       }else{
         const pigment=tints[panel],shade=lit/142;
-        for(let c=0;c<3;c++) v[k+c]=Math.min(255,pigment[c]*shade);
+        for(let c=0;c<3;c++)v[k+c]+= (Math.min(255,pigment[c]*shade)-v[k+c])*Math.min(1,material*1.02);
       }
     }
     ctx.putImageData(data,0,0);
@@ -104,7 +128,7 @@
   function showTitleCar(){
     const host=$('title-car'), canvas=canvasAt(host);
     if(!canvas)return;
-    const titlePaint=[3,0,0], inTitle=()=>document.body.dataset.ui==='title'&&!$('front-end').hidden;
+    const titlePaint=expand([3,0,0]), inTitle=()=>document.body.dataset.ui==='title'&&!$('front-end').hidden;
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
     const parked=()=>draw(canvas,true,0,titlePaint);
     parked(); // Decode and composite the complete sprite before it can appear.
@@ -131,25 +155,24 @@
   function refreshPreview(){
     draw(canvasAt($('civic-preview')),Boolean(configuration),0,paint[configuration]);
   }
-  function bind() {
-    if(bound)return;
-    bound=true;
-    for (let k=0;k<3;k++) {
-      const picker=$('car-color-'+k);
-      if(!picker)continue;
-      picker.addEventListener('change',()=>{
-        const index=Number(picker.value);
-        if(index>=0&&index<colors.length){paint[configuration][k]=index;refreshPreview();}
-      });
-    }
-  }
   window.dragCivicPaint=(palettes)=>{
-    for(let i=0;i<paint.length;i++) for(let k=0;k<3;k++){
-      const v=palettes?.[i]?.[k];
-      paint[i][k]=Number.isInteger(v)&&v>=0&&v<colors.length?v:[[0,0,0],[2,0,1]][i][k];
-    }
-    for(let k=0;k<3;k++)if($('car-color-'+k))$('car-color-'+k).value=paint[configuration][k];
+    paint=defaultPaint.map((fallback,i)=>{
+      const row=palettes?.[i], normalized=row?.length===3?expand(row):row;
+      return fallback.map((color,j)=>{
+        const v=normalized?.[j];return Number.isInteger(v)&&v>=0&&v<colors.length?v:color;
+      });
+    });
     if(built)refreshPreview();
+  };
+  window.dragCivicPanelPreview=(mod,panel)=>{
+    if(!built||!Number.isInteger(panel)||!panels[panel]||!paint[mod])return null;
+    const canvas=graphics();draw(canvas,Boolean(mod),0,paint[mod]);
+    const ctx=canvas.getContext('2d',{willReadFrequently:true}),data=ctx.getImageData(0,0,m.width,m.height),v=data.data;
+    for(let i=0;i<paintMaterial.length;i++){
+      if(panelAt[i]!==panel||paintMaterial[i]<128||!v[i*4+3])continue;
+      for(let c=0;c<3;c++)v[i*4+c]+=( [231,235,180][c]-v[i*4+c] )*.23*paintMaterial[i]/255;
+    }
+    ctx.putImageData(data,0,0);return canvas;
   };
   // Dyno shares the actual layers and paint mixer. The rig supplies each
   // axle’s angle while the chassis moves over its fixed hub centers.
@@ -174,19 +197,17 @@
     if(!built)return;
     if(configuration!==mod){
       configuration=mod;
-      for(let k=0;k<3;k++) if($('car-color-'+k))$('car-color-'+k).value=paint[mod][k];
       refreshPreview();
     }
     const phase = meters => Math.round(meters / .29 / (2*Math.PI) * 48) % 48 * (2*Math.PI/48);
     angles[0]=phase(playerM);angles[1]=phase(rivalM);
     const colorKey=paint[mod].join(',');
     if(last[0]!==angles[0]||last[2]!==mod||last[3]!==colorKey)draw(canvasAt($('player')),Boolean(mod),angles[0],paint[mod]);
-    if(last[1]!==angles[1])draw(canvasAt($('rival')),true,angles[1],[3,3,3]);
+    if(last[1]!==angles[1])draw(canvasAt($('rival')),true,angles[1],Array(8).fill(3));
     last=[...angles,mod,colorKey];
   };
   ready.then(()=>{
-    built=true;bind();
-    for(let k=0;k<3;k++) if($('car-color-'+k))$('car-color-'+k).value=paint[0][k];
+    buildPanelMap();built=true;
     document.body.classList.add('civic-art-ready');
     window.dispatchEvent(new Event('drag-civic-art-ready'));
     refreshPreview();

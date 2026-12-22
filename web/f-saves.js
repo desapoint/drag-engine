@@ -5,13 +5,41 @@
   const prefix='drag-engine/f-e-save-v1/';
   const validId=/^[0-9a-z]+-[0-9a-z]+$/;
   const uint=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
+  // Cosmetic metadata is independent from deterministic race replays.
+  // Keep the legacy triplets as a usable approximate view for older builds.
+  const PANEL_PAINT_VERSION=1,PANEL_COUNT=8;
+  const defaultPaint=()=>[[0,0,0],[2,0,1]];
+  const legacyValid=p=>Array.isArray(p)&&p.length===2&&[0,1].every(i=>
+    Array.isArray(p[i])&&p[i].length===3&&[0,1,2].every(j=>uint(p[i][j],4)));
+  const panelsValid=p=>p?.version===PANEL_PAINT_VERSION&&Array.isArray(p.colors)&&p.colors.length===2&&
+    [0,1].every(i=>Array.isArray(p.colors[i])&&p.colors[i].length===PANEL_COUNT&&
+      Array.from({length:PANEL_COUNT},(_,j)=>j).every(j=>uint(p.colors[i][j],4)));
+  function panelColors(slot) {
+    if(panelsValid(slot?.panelPaint))return slot.panelPaint.colors.map(p=>p.slice());
+    const legacy=legacyValid(slot?.paint)?slot.paint:defaultPaint();
+    return legacy.map(([rear,door,front])=>[rear,rear,door,door,front,front,front,rear]);
+  }
+  function canPaintPanels(slot) {
+    // Do not overwrite cosmetic data authored by a future release.
+    const v=slot?.panelPaint?.version;
+    return Boolean(slot)&&(v===undefined||v===PANEL_PAINT_VERSION||!Number.isInteger(v)||v<PANEL_PAINT_VERSION);
+  }
+  function setPanelColor(slot,trim,panel,color) {
+    if(!canPaintPanels(slot)||!uint(trim,1)||!uint(panel,PANEL_COUNT-1)||!uint(color,4))return false;
+    const colors=panelColors(slot);
+    if(colors[trim][panel]===color)return false;
+    colors[trim][panel]=color;
+    slot.panelPaint={version:PANEL_PAINT_VERSION,colors};
+    slot.paint=colors.map(p=>[p[0],p[2],p[6]]);
+    return true;
+  }
   function valid(s) {
     return s && s.version===1 && typeof s.id==='string' && validId.test(s.id) &&
       typeof s.name==='string' && s.name.length>0&&s.name.length<=32 &&
       uint(s.seed,4294967295) && uint(s.difficulty,2) && uint(s.assists,3) &&
       (s.routeModel===undefined||s.routeModel===1||s.routeModel===ROUTE_MODEL) &&
       (s.rewardModel===undefined||s.rewardModel===1||s.rewardModel===REWARD_MODEL) &&
-      (s.paint===undefined||Array.isArray(s.paint)&&s.paint.length===2&&s.paint.every(p=>Array.isArray(p)&&p.length===3&&p.every(c=>uint(c,4)))) &&
+      (s.paint===undefined||legacyValid(s.paint)) &&
       uint(s.updated,Number.MAX_SAFE_INTEGER) && Array.isArray(s.events) && s.events.length<=40000;
   }
   function list() {
@@ -65,5 +93,5 @@
     }
     return true;
   }
-  window.dragSaves={list,create,save,start,replay,routeModel:ROUTE_MODEL,rewardModel:REWARD_MODEL};
+  window.dragSaves={list,create,save,start,replay,panelColors,canPaintPanels,setPanelColor,routeModel:ROUTE_MODEL,rewardModel:REWARD_MODEL};
 })();

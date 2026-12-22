@@ -1427,3 +1427,21 @@ body[data-ui=garage] > main{
 .garage-health-row meter::-moz-meter-bar{background:var(--garage-lime)}
 .garage-vehicle-choice small{color:var(--garage-sub);display:block;letter-spacing:normal;font-size:.79rem;font-weight:500}
 .garage-vehicle-choice button[aria-pressed=true]:disabled{opacity:1}
+
+/* True body-part paint. Compact swatches keep all eight panels accessible. */
+.garage-paint-side{container-type:inline-size;container-name:paint-controls}
+.garage-paint-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem .6rem}
+.garage-paint-panels .garage-swatches{display:grid;gap:.5rem;padding:.55rem .6rem .66rem;border:1px solid var(--garage-line);border-radius:.2rem;transition:background .17s,border-color .17s}
+.garage-paint-panels .garage-swatches.is-highlighted{background:#20342f;border-color:#8baf8c}
+.garage-paint-panels .garage-panel-name{width:fit-content;text-align:left;padding:0;border:0!important;background:transparent!important;color:var(--garage-ink);font-size:.88rem;font-weight:740;min-height:1.25rem}
+.garage-paint-panels .garage-panel-name[aria-pressed=true]{color:var(--garage-lime)}
+.garage-paint-panels .garage-swatch-row{flex-wrap:nowrap;gap:clamp(.24rem,1.25cqi,.58rem)}
+.garage-paint-panels .garage-swatch{flex:0 1 2.15rem;min-width:0;width:auto;height:auto;aspect-ratio:1}
+.garage-paint-panels button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@container paint-controls (max-width:20rem){
+  .garage-paint-panels .garage-swatches{padding-inline:.4rem}
+  .garage-paint-panels .garage-panel-name{font-size:.77rem}
+}
+@container paint-controls (max-width:15.5rem){
+  .garage-paint-panels{grid-template-columns:minmax(0,1fr)}
+}
