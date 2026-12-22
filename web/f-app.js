@@ -22,7 +22,7 @@ function setText(id, value) { const el=$(id), v=String(value); if(el.textContent
 let x, wasm, audio, context, masterGain, soundBusy = false, command = 0;
 const throttleKeys = new Set();
 let keyPedal=0, padPedal=0, padNeedsNeutral=true, padButtons=[false,false,false];
-let garageTab='overview',titleSelection=null,saveSelection=null,titleStick=0,saveStick=0;
+let garageTab='overview',titleSelection=null,saveSelection=null,createSelection=null,titleStick=0,saveStick=0,createStick=0;
 let screenName='title', slot=null, priorScreen='map', passLog=[], passShown=false, raceOrigin='map';
 const titleScreens=new Set(['title','create','slots']);
 const difficultyNames=['Facile','Moyen','Difficile'];
@@ -177,7 +177,8 @@ function goView(view) {
   window.scrollTo(0,0);
   if(view==='create'||view==='slots') $(view+'-title').focus({preventScroll:true});
   if(view==='slots')saveSelection?.enter(titleSelection?.mode()||'pointer');
-  if(view==='title'){if(previous==='slots')titleSelection?.setMode(saveSelection?.mode()||'pointer');titleSelection?.enter(previous==='create'?'open-create':previous==='slots'?'open-slots':null);}
+  if(view==='create')createSelection?.enter(previous==='slots'?(saveSelection?.mode()||'pointer'):(titleSelection?.mode()||'pointer'));
+  if(view==='title'){if(previous==='slots')titleSelection?.setMode(saveSelection?.mode()||'pointer');if(previous==='create')titleSelection?.setMode(createSelection?.mode()||'pointer');titleSelection?.enter(previous==='create'?'open-create':previous==='slots'?'open-slots':null);}
 }
 let stamp = 0, queue = 0, seen = '', lastPhase = '', lastSoundTick = 0;
 
@@ -209,6 +210,14 @@ function pollController(){
     }
     saveStick=direction;
   }else saveStick=0;
+  if(controllerView==='create'&&document.hasFocus()){
+    const h=pad?.axes?.[0]||0,v=pad?.axes?.[1]||0;
+    const direction=pad?.buttons[12]?.pressed||v<-.55?-1:pad?.buttons[13]?.pressed||v>.55?1:pad?.buttons[14]?.pressed||h<-.55?-2:pad?.buttons[15]?.pressed||h>.55?2:0;
+    if(edge(2)){createSelection?.setMode('controller');goView('title');}
+    else if(direction&&direction!==createStick)createSelection?.step(direction<0?-1:1);
+    else if(edge(0))createSelection?.confirm();
+    createStick=direction;
+  }else createStick=0;
   if(controllerView==='race'&&document.hasFocus()){
     if(raw<0.06)padNeedsNeutral=false;
     padPedal=padNeedsNeutral||raw<0.06?0:raw;
@@ -1634,6 +1643,38 @@ function bindSaveSelection(){
     refresh(){this.enter(mode);}
   };
 }
+// Quick Launch stays visible when idle, and uses the same input-mode contract
+// as the title and save browser. Native keyboard editing/Tab is preserved.
+function bindCreateSelection(){
+  const form=$('create-save'),start=$('create-start'),back=document.querySelector('[data-screen=create] .back-button');
+  let mode='pointer',current=null;
+  const options=()=>[back,...form.querySelectorAll('input:not(:disabled),button:not(:disabled)')];
+  const usable=b=>options().includes(b);
+  const highlight=b=>{current=usable(b)?b:null;for(const el of options())el.dataset.navSelected=String(mode!=='pointer'&&el===current);start.dataset.selected=String(b===start);};
+  const focus=b=>{highlight(b);if(current){current.focus({preventScroll:true});current.scrollIntoView({block:'nearest',inline:'nearest'});}};
+  const pointer=e=>{
+    if(screenName!=='create'||e.pointerType==='touch')return;
+    mode='pointer';const b=e.target.closest?.('button,input');highlight(b);
+  };
+  document.addEventListener('pointermove',pointer);
+  form.addEventListener('pointerover',pointer);form.addEventListener('pointerdown',pointer);
+  start.addEventListener('pointerleave',()=>{if(mode==='pointer')highlight(null);});
+  document.addEventListener('focusin',e=>{if(screenName==='create'&&mode!=='pointer')highlight(e.target);});
+  document.addEventListener('keydown',e=>{
+    if(screenName!=='create'||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(e.key==='Tab'){mode='keyboard';return;}
+    if(e.key==='Escape'){mode='keyboard';return;}
+    if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!usable(document.activeElement)){
+      e.preventDefault();mode='keyboard';focus(e.key==='ArrowUp'?start:options()[1]);
+    }
+  });
+  createSelection={
+    mode:()=>mode,setMode:input=>{mode=input;},
+    enter(input){mode=input;highlight(null);if(mode==='controller')focus(start);},
+    step(direction){mode='controller';const items=options(),i=items.indexOf(current);focus(i<0?start:items[(i+direction+items.length)%items.length]);},
+    confirm(){mode='controller';if(!usable(current)){focus(start);return;}if(current.matches('button,input[type=radio],input[type=checkbox]'))current.click();else current.focus({preventScroll:true});}
+  };
+}
 async function boot() {
   try {
     const inline=$('wasm-source');
@@ -1648,7 +1689,7 @@ async function boot() {
     x = new WebAssembly.Instance(wasm).exports;
     $('shift').onclick=shift;
     $('open-create').disabled=$('open-slots').disabled=false;
-    bindTitleSelection();bindSaveSelection();
+    bindTitleSelection();bindSaveSelection();bindCreateSelection();
     $('race-back').onclick=leaveTrack;
     $('resume-session').onclick=()=>{if(slot)goView(priorScreen);};
     $('delete-save-cancel').onclick=closeSaveDeletion;
