@@ -66,3 +66,46 @@ pub(super) fn nav_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash
     }else{p.text(r.center(),Align2::CENTER_CENTER,label,l.font(19.,false),fg);}
     enabled&&hit.clicked()
 }
+
+/// Session tabs use the same typography, focus treatment and underline.
+pub(super) fn session_tab(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,label:&str,selected:bool)->bool{
+    let hit=nav_ui::interact(ui,r,Id::new(id),Sense::click());
+    p.text(r.center(),Align2::CENTER_CENTER,label,l.font(20.,false),if selected{WHITE}else if hit.hovered()||hit.has_focus(){GREEN}else{DIM});
+    if selected{p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(3.*l.scale,GREEN));}
+    hit.clicked()
+}
+pub(super) fn tab_rule(p:&Painter,l:Layout){p.line_segment([l.pos(68.,152.),l.pos(1852.,152.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));}
+impl Runtime{
+    /// Single session masthead. Existing entry points and return semantics
+    /// remain intact, including the race resume gate and modal focus block.
+    pub(super) fn session_header(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,back:Option<Scene>)->bool{
+        p.rect_filled(l.rect(0.,0.,1920.,98.),0.,Color32::from_rgb(16,26,36));
+        let x=if back.is_some(){126.}else{68.};
+        if let Some(dest)=back{if Self::back_at(ui,p,l,l.rect(40.,18.,64.,52.),true){
+            if self.scene==Scene::Market&&dest==Scene::Garage{self.garage_tab=6;self.parts.reset(parts_ui::View::Inventory);}
+            self.change(dest);return true
+        }}
+        txt(p,l,x,21.,16.,"QUART DE MILLE / HORS LIGNE",GREEN,true);
+        txt(p,l,x,40.,49.,"DRAG",WHITE,true);txt(p,l,x+104.,40.,49.,"ENGINE",GREEN,true);
+        let nav=[(Scene::Map,"Carte",1210.,88.,Icon::Map),(Scene::Champ,"Championnat",1305.,151.,Icon::Cup),(Scene::Garage,"Garage",1465.,105.,Icon::Garage),(Scene::Market,"Marché",1581.,101.,Icon::Shop),(Scene::Title,"Menu",1707.,96.,Icon::Menu)];
+        for (i,(dest,label,x,w,glyph)) in nav.into_iter().enumerate(){
+            let selected=self.scene==dest;
+            if nav_button(ui,p,l,l.rect(x,30.,w,42.),("nav",i),label,self.current.is_some(),selected,Some(glyph))&&!selected{
+                match dest {
+                    Scene::Map=>{if garage_ui::status(1)!=0||garage_ui::status(23)!=0||garage_ui::status(0)==5{self.enter_race(ctx);}else{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));self.change(Scene::Map);}}
+                    Scene::Market=>{self.parts.reset(parts_ui::View::Market);self.change(dest);}
+                    _=>self.change(dest)
+                }
+                return true
+            }
+        }
+        let selected=self.scene==Scene::Settings;
+        if nav_button(ui,p,l,l.rect(1814.,30.,64.,42.),"settings","",self.current.is_some(),selected,Some(Icon::Settings))&&!selected{self.open_settings();return true}
+        p.line_segment([l.pos(0.,98.),l.pos(1920.,98.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));
+        false
+    }
+    pub(super) fn session_budget(&self,p:&Painter,l:Layout,y:f32){
+        let day=garage_ui::status(30).max(1);let time=garage_ui::status(19);
+        p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} crédits · Jour {} · {}/{}",garage_ui::status(18),1+time/day,time%day,day),l.font(17.,false),GREEN);
+    }
+}

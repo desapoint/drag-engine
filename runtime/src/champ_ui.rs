@@ -8,10 +8,8 @@ impl Runtime{
     pub(super) fn championship(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
         gradient(p,l.rect(0.,95.,1920.,985.),Color32::from_rgb(30,44,55),DARK,true);
-        if Self::back_at(ui,p,l,l.rect(40.,18.,64.,52.),true){self.change(Scene::Garage);return}
-        txt(p,l,126.,22.,42.,"CHAMPIONNATS",WHITE,true);
-        p.text(l.pos(1875.,43.),Align2::RIGHT_CENTER,format!("{} crédits · Jour {}",status(18),1+status(19)/status(30).max(1)),l.font(19.,false),GREEN);
-        p.line_segment([l.pos(40.,91.),l.pos(1880.,91.)],Stroke::new(l.scale,DIM.gamma_multiply(0.4)));
+        if self.session_header(ctx,ui,p,l,Some(Scene::Garage)){return}
+        self.session_budget(p,l,120.);
         let state=status(0);let active=status(1)!=0;let edition=status(45);let medals=status(46);let available=state==0&&!active&&status(27)!=0&&status(23)==0;
         txt(p,l,92.,150.,57.,"Championnats de rang",WHITE,true);
         txt(p,l,94.,225.,23.,"4 pilotes · 1 point par victoire · 2 places qualificatives",DIM,false);

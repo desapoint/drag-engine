@@ -11,7 +11,7 @@ from PIL import Image
 native, web, out = map(Path, sys.argv[1:])
 out.mkdir(parents=True, exist_ok=True)
 failed = False
-for scene in ("title", "create", "slots", "garage", "paint", "dyno", "diagnostic", "maintenance", "parts", "market", "champ", "settings", "map", "race", "receipt", "draft"):
+for scene in ("title", "create", "slots", "garage", "paint", "dyno", "diagnostic", "maintenance", "parts", "market", "champ", "settings", "map", "race", "receipt", "draft", "slots-empty", "vehicles", "deliveries", "race-compact", "race-active", "loss", "mystery", "mystery-reveal", "champ-failed"):
     a=np.asarray(Image.open(native / f"{scene}.png").convert("RGB"), dtype=np.int16)
     b=np.asarray(Image.open(web / f"{scene}.png").convert("RGB"), dtype=np.int16)
     if a.shape != (1080,1920,3) or a.shape != b.shape:

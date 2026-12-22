@@ -98,11 +98,10 @@ fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
 impl Runtime{
     pub(super) fn market_screen(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
-        if Self::back_at(ui,p,l,l.rect(40.,18.,64.,52.),true){self.garage_tab=6;self.parts.reset(View::Inventory);self.change(Scene::Garage);return}
-        txt(p,l,126.,22.,42.,"MARCHÉ",WHITE,true);
-        for (i,(v,name))in [(View::Market,"Offres"),(View::Orders,"Livraisons")].into_iter().enumerate(){if small(ui,p,l,l.rect(1215.+i as f32*176.,30.,164.,44.),("market-tab",i),name,true,self.parts.view==v){self.parts.reset(v);}}
-        p.text(l.pos(1880.,44.),Align2::RIGHT_CENTER,format!("{} crédits · Jour {}",status(18),1+status(19)/status(30).max(1)),l.font(20.,true),GREEN);
-        p.line_segment([l.pos(40.,92.),l.pos(1880.,92.)],Stroke::new(l.scale,DIM));self.parts_screen(ctx,frame,ui,p,l);
+        if self.session_header(ctx,ui,p,l,Some(Scene::Garage)){return}
+        self.session_budget(p,l,125.);
+        for (i,(v,name))in [(View::Market,"Offres"),(View::Orders,"Livraisons")].into_iter().enumerate(){if ui_style::session_tab(ui,p,l,l.rect(68.+i as f32*150.,99.,150.,52.),("market-tab",i),name,self.parts.view==v){self.parts.reset(v);}}
+        ui_style::tab_rule(p,l);self.parts_screen(ctx,frame,ui,p,l);
     }
     pub(super) fn parts_screen(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         if self.parts.art.is_none(){self.parts.art=Some(Art::new(ctx));}

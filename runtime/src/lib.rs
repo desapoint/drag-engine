@@ -26,7 +26,7 @@ const DIM:Color32=Color32::from_rgb(163,183,190);
 const DARK:Color32=Color32::from_rgb(12,22,29);
 const SAVE_KEY:&str="drag-runtime-preview-v1";
 const DESIGN:Vec2=Vec2::new(1920.,1080.);
-pub const PARITY_SCENES:&[&str]=&["title","create","slots","garage","paint","dyno","diagnostic","maintenance","parts","market","champ","settings","map","race","receipt","draft"];
+pub const PARITY_SCENES:&[&str]=&["title","create","slots","garage","paint","dyno","diagnostic","maintenance","parts","market","champ","settings","map","race","receipt","draft","slots-empty","vehicles","deliveries","race-compact","race-active","loss","mystery","mystery-reveal","champ-failed"];
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
@@ -86,23 +86,53 @@ impl Runtime {
     }
     pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
         let mut app=Self::new(cc);app.fixture=true;app.saves.clear();app.current=None;app.nav=None;
-        app.scene=match name{"create"=>Scene::Create,"slots"=>Scene::Slots,"garage"|"paint"|"dyno"|"diagnostic"|"maintenance"|"parts"=>Scene::Garage,"map"=>Scene::Map,"champ"=>Scene::Champ,"market"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"=>Scene::Race,_=>Scene::Title};
-        if name!="title"&&name!="create"{
+        app.scene=match name{"create"=>Scene::Create,"slots"|"slots-empty"=>Scene::Slots,"garage"|"vehicles"|"paint"|"dyno"|"diagnostic"|"maintenance"|"parts"=>Scene::Garage,"map"|"mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"=>Scene::Champ,"market"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"race-active"|"race-compact"|"loss"=>Scene::Race,_=>Scene::Title};
+        if !matches!(name,"title"|"create"|"slots-empty"){
             use profile::Event::{Action,Ticks};
-            let (seed,difficulty,assists)=if name=="market"{(123,1,0)}else if matches!(name,"champ"|"receipt"|"draft"){(450,0,3)}else{(450,1,0)};
+            let (seed,difficulty,assists)=if matches!(name,"market"|"deliveries"){(123,1,0)}else if name=="vehicles"{(3,0,3)}else if matches!(name,"champ"|"receipt"|"draft"|"mystery"|"mystery-reveal"|"race-active"|"race-compact"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else{(450,1,0)};
             let mut s=Save::new("Sauvegarde 1".into(),seed,difficulty,assists);
             s.events=match name{
                 "market"=>vec![Action(20,0)],
+                "deliveries"=>vec![Action(20,0),Action(28,5)],
+                "vehicles"=>{let f:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).expect("real F/E fixture");f.events[..18].to_vec()},
+                "mystery"|"mystery-reveal"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)],
+                "race-active"|"race-compact"=>vec![Action(1,1),Ticks(1,1,100),Ticks(1200,0,100)],
                 "champ"=>vec![Action(2,1),Action(3,0),Ticks(1,1,100),Ticks(2446,0,100),Action(3,0),Ticks(1,1,100),Ticks(2467,0,100),Action(3,0),Ticks(1,1,100),Ticks(2530,0,100)],
                 "receipt"|"draft"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100),Action(1,206),Ticks(1,1,100),Ticks(2476,0,100)],
                 _=>Vec::new()
             };
-            assert!(s.restore());app.saves.push(s);app.current=Some(0);
+            assert!(s.restore());
+            if name=="loss"{
+                assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));assert!(s.tick(2,100));
+                for _ in 0..3000{if de_f_status(1,0)==0{break}assert!(s.tick(0,0));}
+                assert_eq!(de_f_status(0,0),5,"loss fixture is a genuine terminal pass");
+            }
+            if name=="champ-failed"{
+                assert!(s.action(2,1));
+                for _ in 0..3{
+                    assert!(s.action(3,0));assert!(s.tick(1,0));
+                    for _ in 0..12000{if de_f_status(1,0)==0{break}assert!(s.tick(0,0));}
+                    assert_eq!(de_f_status(1,0),0);
+                }
+                assert_eq!(de_f_status(46,0)&1,0);
+            }
+            if name=="mystery-reveal"{
+                let id=(0..de_f_status(2,0)).map(|i|de_f_status(3,i)).find(|id| (0..20).any(|k|de_f_status(64,k)==*id&&de_f_status(65,k)==4)).expect("actual reachable mystery");
+                assert!(s.action(34,id));
+                let award=de_f_status(141,id);
+                app.message=match award{1|2=>format!("+{} crédits",de_f_status(142,award-1)),3=>"Kit de réparation complet".into(),4=>format!("+{} crédits",de_f_status(142,2)),_=>panic!("mystery missing")};
+                app.mystery_reveal=true;
+            }
+            app.saves.push(s);app.current=Some(0);
             app.route=Some(std::sync::Arc::new(route_ui::Route::read()));
             match name{
                 "slots"=>{app.current=None;let mut old=Save::new("Sauvegarde ancienne".into(),123,1,0);old.rules_version=8;app.saves.push(old);}
                 "race"=>{assert_eq!(de_f_action(1,de_f_status(3,0)),1);}
-                "receipt"|"draft"=>{app.race=race_ui::RaceView::fixture_result(name=="draft");}
+                "receipt"|"draft"|"loss"=>{app.race=race_ui::RaceView::fixture_result(name=="draft");}
+                "race-compact"=>{app.units.compact=true;}
+                "vehicles"=>app.garage_tab=1,
+                "deliveries"=>app.parts.reset(parts_ui::View::Orders),
+                "mystery"=>{app.map_modal=app.route.as_ref().unwrap().nodes.iter().position(|n|n.reward==4&&n.state==route_ui::NodeState::Open);assert!(app.map_modal.is_some());}
                 "paint"=>app.garage_tab=2,"dyno"=>{app.garage_tab=3;app.dyno=Some(dyno_ui::Dyno::fixture_completed(&cc.egui_ctx));},"diagnostic"=>app.garage_tab=4,"maintenance"=>app.garage_tab=5,
                 "parts"=>{app.garage_tab=6;app.parts.reset(parts_ui::View::Inventory);}
                 "market"=>{app.parts.fixture_market();}
@@ -134,9 +164,7 @@ impl Runtime {
     fn open_settings(&mut self){self.reset_seed=self.current.and_then(|i|self.saves.get(i)).map_or(String::new(),|s|s.seed.to_string());self.settings_origin=self.scene;self.sound.silence();self.change(Scene::Settings);}
     fn sound_settings(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
-        if Self::back_at(ui,p,l,l.rect(40.,18.,64.,52.),true){self.change(self.settings_origin);return}
-        txt(p,l,126.,22.,42.,"PARAMÈTRES",WHITE,true);
-        p.line_segment([l.pos(42.,91.),l.pos(1878.,91.)],Stroke::new(l.scale,DIM.gamma_multiply(0.4)));
+        if self.session_header(ctx,ui,p,l,Some(self.settings_origin)){return}
         txt(p,l,125.,135.,54.,"SON",GREEN,true);
         let mut changed=false;
         let r=l.rect(125.,224.,335.,56.);
@@ -245,7 +273,7 @@ impl Runtime {
     }
     fn draw(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui) {
         let r=ui.max_rect();let l=Layout::new(r);let p=ui.painter().with_clip_rect(l.rect(0.,0.,1920.,1080.));
-        let t=ctx.input(|i|i.time);let dt=self.last_time.map_or(0.,|previous|(t-previous).max(0.) as f32);self.last_time=Some(t);self.time+=dt;self.scene_time+=dt;self.copied=(self.copied-dt).max(0.);
+        let t=ctx.input(|i|i.time);let dt=if self.fixture{0.}else{self.last_time.map_or(0.,|previous|(t-previous).max(0.) as f32)};self.last_time=Some(t);self.time+=dt;self.scene_time+=dt;self.copied=(self.copied-dt).max(0.);
         let (mouse,moved,pressed,key_up,key_down,key_left,key_right,tab,back_tab,confirm_key,escape)=ctx.input(|i|(i.pointer.hover_pos(),i.pointer.any_pressed()||i.pointer.delta()!=Vec2::ZERO,i.pointer.any_pressed(),i.key_pressed(Key::ArrowUp),i.key_pressed(Key::ArrowDown),i.key_pressed(Key::ArrowLeft),i.key_pressed(Key::ArrowRight),i.key_pressed(Key::Tab),i.modifiers.shift,i.key_pressed(Key::Enter)||i.key_pressed(Key::Space),i.key_pressed(Key::Escape)));
         let pointer=moved||pressed||mouse!=self.last_mouse&&mouse.is_some();self.last_mouse=mouse;
         let editing=nav_ui::editing(ctx);let racing=self.scene==Scene::Race;

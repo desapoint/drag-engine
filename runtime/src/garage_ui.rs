@@ -1,5 +1,4 @@
 use super::*;
-const NAV:[&str;5]=["Carte","Championnat","Garage","Marché","Menu"];
 const TABS:[&str;7]=["Aperçu","Véhicules","Peinture","Dyno","Diagnostic","Entretien","Pièces"];
 const PARTS:[&str;6]=["Moteur","Boîte","Embrayage","Pneus","Fluides","Freins"];
 const PAINT_COLORS:[Color32;5]=[Color32::from_rgb(34,180,182),Color32::from_rgb(224,117,67),Color32::from_rgb(179,162,107),Color32::from_rgb(167,134,220),Color32::from_rgb(215,225,234)];
@@ -7,7 +6,9 @@ pub(super) fn status(k:u32)->u32{de_f_status(k,0)}
 pub(super) fn rank(n:u32)->&'static str{["—","F","E","D","C","B","A","S"].get(n as usize).copied().unwrap_or("—")}
 fn label(p:&Painter,l:Layout,x:f32,y:f32,s:&str){txt(p,l,x,y,19.,s,DIM,false);}
 pub(super) fn small(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,title:&str,enabled:bool,active:bool)->bool{
-    let response=nav_ui::interact(ui,r,Id::new(id),if enabled{Sense::click()}else{Sense::hover()});
+    let visible=r.intersect(p.clip_rect());
+    if !visible.is_positive(){return false}
+    let response=nav_ui::interact(ui,visible,Id::new(id),if enabled{Sense::click()}else{Sense::hover()});
     let hot=enabled&&(response.hovered()||response.has_focus());
     let fill=if active{GREEN}else if hot{Color32::from_rgb(54,76,73)}else{Color32::from_rgb(21,35,45)};
     p.rect_filled(r,3.*l.scale,fill);
@@ -29,32 +30,13 @@ impl Runtime{
         // detail pane only scrolls. All numerical rows come from shared Rust.
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_rgb(19,31,43));
         gradient(p,l.rect(0.,153.,1240.,927.),Color32::from_rgb(26,43,55),Color32::from_rgb(19,31,43),true);
-        p.rect_filled(l.rect(0.,0.,1920.,98.),0.,Color32::from_rgb(16,26,36));
-        txt(p,l,68.,21.,16.,"QUART DE MILLE / HORS LIGNE",GREEN,true);
-        txt(p,l,68.,40.,49.,"DRAG",WHITE,true);txt(p,l,172.,40.,49.,"ENGINE",GREEN,true);
-        for(i,label)in NAV.iter().enumerate(){
-            let (x,w)=[(1210.,88.),(1305.,151.),(1465.,105.),(1581.,101.),(1707.,96.)][i];
-            let r=l.rect(x,30.,w,42.);
-            if ui_style::nav_button(ui,p,l,r,("nav",i),label,true,i==2,Some([ui_style::Icon::Map,ui_style::Icon::Cup,ui_style::Icon::Garage,ui_style::Icon::Shop,ui_style::Icon::Menu][i])){
-                match i{0=>{if status(1)!=0||status(23)!=0||status(0)==5{self.enter_race(ctx);}else{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));self.change(Scene::Map);}return},1=>{self.change(Scene::Champ);return},3=>{self.parts.reset(parts_ui::View::Market);self.change(Scene::Market);return},4=>{self.change(Scene::Title);return},_=>{}}
-            }
-        }
-        if ui_style::nav_button(ui,p,l,l.rect(1814.,30.,64.,42.),"settings","",true,false,Some(ui_style::Icon::Settings)){self.open_settings();return}
-        let day=status(30).max(1);let time=status(19);
-        p.text(l.pos(1851.,125.),Align2::RIGHT_CENTER,format!("{} crédits · Jour {} · {}/{}",status(18),1+time/day,time%day,day),l.font(17.,false),GREEN);
+        if self.session_header(ctx,ui,p,l,None){return}
+        let day=status(30).max(1);
+        self.session_budget(p,l,125.);
         for(i,label)in TABS.iter().enumerate(){
-            let x=68.+i as f32*103.;
-            let r=l.rect(x,99.,100.,52.);
-            let enabled=true;
-            let response=nav_ui::interact(ui,r,Id::new(("garage-tab",i)),if enabled{Sense::click()}else{Sense::hover()});
-            let selected=self.garage_tab==i;
-            p.text(r.center(),Align2::CENTER_CENTER,*label,l.font(20.,false),
-                if selected{WHITE}else if !enabled{Color32::from_rgb(84,103,116)}else if response.hovered()||response.has_focus(){GREEN}else{DIM});
-            if selected{p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(3.*l.scale,GREEN));}
-            if response.clicked()&&enabled{if self.garage_tab==3&&i!=3{self.leave_dyno();}if i==6{self.parts.reset(parts_ui::View::Inventory);}self.garage_tab=i;self.details=false;self.detail_scroll=0.;}
+            if ui_style::session_tab(ui,p,l,l.rect(68.+i as f32*103.,99.,100.,52.),("garage-tab",i),label,self.garage_tab==i){if self.garage_tab==3&&i!=3{self.leave_dyno();}if i==6{self.parts.reset(parts_ui::View::Inventory);}self.garage_tab=i;self.details=false;self.detail_scroll=0.;}
         }
-        p.line_segment([l.pos(0.,98.),l.pos(1920.,98.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));
-        p.line_segment([l.pos(68.,152.),l.pos(1852.,152.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));
+        ui_style::tab_rule(p,l);
         p.line_segment([l.pos(1242.,185.),l.pos(1242.,1040.)],Stroke::new(l.scale,Color32::from_rgb(52,69,81)));
         let trim=status(41).min(1)as usize;
         let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[trim],|s|s.paint[trim]);

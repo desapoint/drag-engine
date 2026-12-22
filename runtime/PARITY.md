@@ -116,3 +116,27 @@ categories and filters without changing hit areas, data, scrolling or
 transactions. Both actual 1080p parts/market native Linux/WASM fixtures
 match within one channel level (mean <0.000005/255). Further header,
 detail-sheet and delivery review remains open.
+
+### M6d: shared session masthead and expanded actual visual fixtures
+
+- Garage, market, championship and settings use one shared current-page
+  navigation, same vector marks, title wordmark, active/focus states, and
+  market/garage tab underline. Their previously supported back/return paths
+  remain; no race or save is restarted by visiting another view.
+- Detail-pane buttons register only visible clipped hit areas, not controls
+  hidden by scrolling. Market tab navigation is retained.
+- Added eight additional actual screen variants plus failed championship:
+  empty save collection, two owned cars (replayed F/E journal), brake delivery
+  (actual order), classic and compact in-flight telemetry, true foul/loss,
+  reachable mystery dialog, true claimed mystery, and three unqualified
+  championship heats. Frozen capture fixtures do not advance wall-clock
+  dependent races or mutate player saves. Their state is obtained from the
+  original core and real journals, not mocked numerical readouts.
+- All 25 actual Linux native WGPU / offline WASM 1080p framebuffer pairs
+  passed the existing strict comparison (maximum mean 0.001/255).
+- Independently downloaded M6a CI artifact 17591402044 confirms native
+  **Windows application window framebuffer** (not an offscreen substitute).
+  Compared all 16 PNGs to that revision's actual local offline WASM captures:
+  max mean 0.0316/255, max pixel fraction over 20/255 0.0005%, max local 120px
+  mean 0.295/255. All 16 passed. This is verified rendering parity, not yet
+  proof of real Windows audio or physical controller behavior.
