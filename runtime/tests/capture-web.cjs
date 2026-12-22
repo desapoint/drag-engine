@@ -1,0 +1,21 @@
+const {chromium}=require('playwright');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path');
+const fs=require('node:fs');
+(async()=>{
+  const [file,destination]=process.argv.slice(2);if(!file||!destination)throw Error("Usage: node capture-web.cjs offline.html destination");
+  fs.mkdirSync(destination,{recursive:true});
+  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:["--enable-unsafe-swiftshader","--use-angle=swiftshader","--enable-webgl"]});
+  try{
+    for(const scene of ["title","create"]){
+      const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});
+      const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      const url=pathToFileURL(path.resolve(file));url.searchParams.set("parity",scene);
+      await p.goto(url.href);await p.waitForFunction(()=>!document.getElementById("boot"),{timeout:30000});
+      await p.waitForTimeout(1200);
+      await p.screenshot({path:path.join(destination,scene+".png")});
+      if(errors.length)throw Error(errors.join("\n"));
+      await p.close();
+    }
+  }finally{await b.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

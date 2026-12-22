@@ -22,3 +22,25 @@ The title scene reuses the original car assets (authored panel mask, separate ro
 5. Finish remaining F–S release milestones from GDD. No premature claim of full port.
 
 Font: Barlow Condensed Bold Italic, SIL Open Font License (included).
+
+## Asset and platform parity requirement
+
+Both targets use the same embedded, licensed font bytes, original car body,
+paint mask, separate wheel, rotor and caliper assets, and Rust drawing code.
+Future vehicle/UI textures and synthesized audio resources must be packaged
+with the build; no system-font dependency or remote resource download.
+The Windows and Web preview jobs publish build artifacts independently of
+the parity checks (a headless runner can lack usable graphics support).
+
+Visual acceptance is a separate test: the native executable can capture
+its own actual GPU framebuffer via `--capture-parity title output.png`
+or `--capture-parity create output.png`. The offline Web build accepts
+`?parity=title` or `?parity=create`; these run the same Rust fixture with
+seed 450, no saved progress, no hover, and settled animation. Test fixtures
+do not write player saves. The CI jobs capture each at exactly 1920x1080 and
+compare RGB pixels without resizing. Report mean difference, changed pixel
+fraction, worst local tile, and diff images; the initial tolerance is for
+minor GPU antialiasing only. No claim of platform parity until both real
+captures and comparison succeed. Extend this to every migrated screen and
+deterministic input/gameplay traces; game logic and seeded results must match
+exactly.

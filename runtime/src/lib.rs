@@ -57,7 +57,7 @@ impl Motion{
 }
 pub struct Runtime {
     art:CarArt, scene:Scene, saves:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,
-    nav:Option<usize>, motion:Vec<Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize, last_time:Option<f64>,
+    nav:Option<usize>, motion:Vec<Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize, last_time:Option<f64>, fixture:bool, #[cfg(not(target_arch="wasm32"))] capture:Option<(std::path::PathBuf,u8)>,
 }
 impl Runtime {
     pub fn new(cc:&eframe::CreationContext<'_>)->Self {
@@ -66,14 +66,27 @@ impl Runtime {
         fonts.families.insert(FontFamily::Name("title".into()),vec!["title".to_owned()]);
         cc.egui_ctx.set_fonts(fonts);cc.egui_ctx.set_visuals(Visuals::dark());
         let saves=cc.storage.and_then(|s|s.get_string(SAVE_KEY)).and_then(|s|serde_json::from_str(&s).ok()).unwrap_or_default();
-        Self {art:CarArt::new(&cc.egui_ctx),scene:Scene::Title,saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,nav:None,motion:(0..80).map(|_| Motion::default()).collect(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None}
+        Self {art:CarArt::new(&cc.egui_ctx),scene:Scene::Title,saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,nav:None,motion:(0..80).map(|_| Motion::default()).collect(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,#[cfg(not(target_arch="wasm32"))] capture:None}
+    }
+    pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
+        let mut app=Self::new(cc);
+        app.fixture=true;app.saves.clear();app.current=None;app.nav=None;
+        app.scene=if name=="create"{Scene::Create}else{Scene::Title};
+        app.name="Sauvegarde 1".into();app.seed="450".into();app.difficulty=1;app.assists=0;
+        app.time=2.;app.scene_time=1.;
+        cc.egui_ctx.set_pixels_per_point(1.);
+        app
+    }
+    #[cfg(not(target_arch="wasm32"))]
+    pub fn capture_fixture(cc:&eframe::CreationContext<'_>,name:&str,path:std::path::PathBuf)->Self{
+        let mut app=Self::fixture(cc,name);app.capture=Some((path,0));app
     }
     fn change(&mut self,scene:Scene){
         self.scene=scene;self.scene_time=0.;self.nav=None;self.message.clear();self.delete=None;self.slot_page=0;for m in &mut self.motion {*m=Motion::default();}
         if scene==Scene::Create{self.name=default_name(&self.saves);self.seed=random_seed().to_string();self.difficulty=1;self.assists=0;}
     }
     fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.current=Some(index);self.change(Scene::Garage);}else{self.message="Paramètres invalides".into();}}}
-    fn store(&self,frame:&mut eframe::Frame){if let Some(s)=frame.storage_mut(){s.set_string(SAVE_KEY,serde_json::to_string(&self.saves).unwrap());s.flush();}}
+    fn store(&self,frame:&mut eframe::Frame){if self.fixture{return}if let Some(s)=frame.storage_mut(){s.set_string(SAVE_KEY,serde_json::to_string(&self.saves).unwrap());s.flush();}}
     fn create(&mut self,frame:&mut eframe::Frame) {
         let Ok(seed)=self.seed.parse::<u32>() else{self.message="Seed invalide (0–4294967295)".into();return};
         let name=self.name.trim();if name.is_empty() || name.chars().count()>32 {self.message="Nom requis (32 caractères maximum)".into();return}
@@ -252,12 +265,28 @@ impl Runtime {
 impl eframe::App for Runtime {
     fn update(&mut self,ctx:&Context,frame:&mut eframe::Frame){
         CentralPanel::default().frame(Frame::NONE.fill(Color32::BLACK)).show(ctx,|ui|self.draw(ctx,frame,ui));
+        #[cfg(not(target_arch="wasm32"))]
+        if let Some((path,frames))=self.capture.as_mut(){
+            let image=ctx.input(|i|i.events.iter().find_map(|event|match event{
+                Event::Screenshot{image,..}=>Some(image.clone()),_=>None
+            }));
+            if let Some(image)=image {
+                if image.size!=[1920,1080]{eprintln!("Unexpected framebuffer size: {:?}",image.size);std::process::exit(2);}
+                if let Err(error)=image::save_buffer(path,image.as_raw(),1920,1080,image::ColorType::Rgba8){eprintln!("{error}");std::process::exit(3);}
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }else{
+                if *frames==3 {ctx.send_viewport_cmd(ViewportCommand::Screenshot(UserData::default()));}
+                *frames=frames.saturating_add(1);
+                ctx.request_repaint();
+            }
+        }
+
     }
-    fn save(&mut self,s:&mut dyn eframe::Storage){s.set_string(SAVE_KEY,serde_json::to_string(&self.saves).unwrap());}
+    fn save(&mut self,s:&mut dyn eframe::Storage){if self.fixture{return} s.set_string(SAVE_KEY,serde_json::to_string(&self.saves).unwrap());}
 }
 #[cfg(target_arch="wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub async fn start(canvas:web_sys::HtmlCanvasElement)->Result<(),wasm_bindgen::JsValue>{
+pub async fn start(canvas:web_sys::HtmlCanvasElement, fixture:Option<String>)->Result<(),wasm_bindgen::JsValue>{
     let runner=eframe::WebRunner::new();
     let mut options=eframe::WebOptions::default();
     // Request only the limits supported by the selected adapter. WebGL2
@@ -270,7 +299,7 @@ pub async fn start(canvas:web_sys::HtmlCanvasElement)->Result<(),wasm_bindgen::J
             memory_hints:eframe::wgpu::MemoryHints::default(),
         });
     }
-    runner.start(canvas,options,Box::new(|cc|Ok(Box::new(Runtime::new(cc))))).await?;
+    runner.start(canvas,options,Box::new(move |cc|Ok(Box::new(match fixture.as_deref(){Some("title")=>Runtime::fixture(cc,"title"),Some("create")=>Runtime::fixture(cc,"create"),_=>Runtime::new(cc)})))).await?;
     // The browser owns the long-lived event loop for this single game canvas.
     std::mem::forget(runner);Ok(())
 }

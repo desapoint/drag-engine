@@ -1,0 +1,28 @@
+"""Compare actual framebuffers from native Windows and offline WASM.
+
+Allow only small per-pixel GPU rasterization differences; do not rescale,
+crop, or reposition either image to make a mismatch pass.
+"""
+import sys
+from pathlib import Path
+import numpy as np
+from PIL import Image
+
+native, web, out = map(Path, sys.argv[1:])
+out.mkdir(parents=True, exist_ok=True)
+failed = False
+for scene in ("title", "create"):
+    a=np.asarray(Image.open(native / f"{scene}.png").convert("RGB"), dtype=np.int16)
+    b=np.asarray(Image.open(web / f"{scene}.png").convert("RGB"), dtype=np.int16)
+    if a.shape != (1080,1920,3) or a.shape != b.shape:
+        raise SystemExit(f"Unexpected framebuffer dimensions: {scene}: {a.shape} {b.shape}")
+    delta=np.abs(a-b)
+    mean=float(delta.mean())
+    changed=float((delta.max(axis=2)>20).mean())
+    max_tile=max(float(delta[y:y+120,x:x+120].mean()) for y in range(0,1080,120) for x in range(0,1920,120))
+    Image.fromarray(np.minimum(delta*4,255).astype(np.uint8)).save(out/f"{scene}-diff.png")
+    print(f"{scene}: mean={mean:.3f}/255, >20={changed:.3%}, maximum 120px tile mean={max_tile:.3f}")
+    # Provisional strict gates: no geometry shift or missing region may hide
+    # behind global averages. Tighten after the first verified native result.
+    failed |= mean>2.0 or changed>0.015 or max_tile>9.0
+if failed: raise SystemExit("Native/WASM visual parity outside tolerance")
