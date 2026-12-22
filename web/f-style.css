@@ -393,6 +393,15 @@ button.back-button:focus-visible{filter:brightness(1.2)}
 #route-tree .route-node :is(strong,span){line-height:1.15;padding:0;white-space:nowrap}
 #route-tree .route-node strong{font-size:clamp(.74rem,1.29vw,1rem)}
 #route-tree .route-node span{font-size:clamp(.62rem,.88vw,.75rem)}
+/* Difficulty is read independently of the reward/state icon and uses text,
+   not color alone. Stages retain their original position and fixed links. */
+#route-tree .route-node .route-level{font:800 clamp(.59rem,.72vw,.7rem)/1.12 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.03em;padding:.12rem .34rem;background:#121e29;border:1px solid currentColor;border-radius:.12rem}
+#route-tree [data-route-level="1"] .route-level{color:#9bd0a4}
+#route-tree [data-route-level="2"] .route-level{color:#c1cfda}
+#route-tree [data-route-level="3"] .route-level{color:#eec68a}
+#route-tree [data-route-level="4"] .route-level{color:#f2a2a0}
+@media(max-width:850px){[data-screen=map] #route-tree{min-width:47rem;height:clamp(22rem,61svh,43rem)}}
+
 [data-screen=race]{display:flex;flex-direction:column;min-height:100svh;background:#0a121c}
 .race-hud .hud-row{min-height:2.85rem}
 .race-hud #lights{margin:0 0 0 auto;border-radius:0;border-color:transparent;font-size:.69rem;letter-spacing:.065em;text-transform:uppercase;padding:0;text-align:right}

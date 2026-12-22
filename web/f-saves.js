@@ -1,9 +1,9 @@
 /* Offline prototype save slots. Short deterministic input runs let Rust restore
    canonical state without copying physics, market, or bracket rules into JS. */
 (() => {
-  const ROUTE_MODEL=2,REWARD_MODEL=2,SAVE_VERSION=7;
-  const prefix='drag-engine/f-e-save-v7/';
-  const obsoletePrefixes=['drag-engine/f-e-save-v1/','drag-engine/f-e-save-v2/','drag-engine/f-e-save-v3/','drag-engine/f-e-save-v4/','drag-engine/f-e-save-v5/','drag-engine/f-e-save-v6/'];
+  const ROUTE_MODEL=2,REWARD_MODEL=2,SAVE_VERSION=8;
+  const prefix='drag-engine/f-e-save-v8/';
+  const obsoletePrefixes=['drag-engine/f-e-save-v1/','drag-engine/f-e-save-v2/','drag-engine/f-e-save-v3/','drag-engine/f-e-save-v4/','drag-engine/f-e-save-v5/','drag-engine/f-e-save-v6/','drag-engine/f-e-save-v7/'];
   const hasObsolete=()=>Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).some(k=>obsoletePrefixes.some(p=>k?.startsWith(p)));
   const validId=/^[0-9a-z]+-[0-9a-z]+$/;
   const uint=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;

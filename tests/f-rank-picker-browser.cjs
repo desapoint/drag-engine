@@ -10,14 +10,14 @@ function fixture(){
  }assert.equal(s(1),0);}
  a(1,s(3));drive();assert.equal(s(8),1);
  a(2,1);for(let i=0;i<3;i++){a(3);drive();}assert.equal(s(46),1);a(16);
- return {version:7,id:'rank-picker',name:'Rank picker',seed:6,difficulty:0,assists:3,routeModel:2,rewardModel:2,updated:1,events};
+ return {version:8,id:'rank-picker',name:'Rank picker',seed:6,difficulty:0,assists:3,routeModel:2,rewardModel:2,updated:1,events};
 }
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
  try{
   const p=await b.newPage({viewport:{width:1920,height:1080},offline:true,reducedMotion:'reduce'}),q=s=>p.locator(s),errors=[];
   p.on('pageerror',e=>errors.push(e.message));await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
   await q('#open-create:enabled').waitFor();
-  await p.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v7/'+save.id,JSON.stringify(save)),fixture());
+  await p.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v8/'+save.id,JSON.stringify(save)),fixture());
   async function open(){await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Rank picker/}).click();await q('#route-tree').waitFor();}
   const graph=()=>q('#route-tree').evaluate(el=>[...el.querySelectorAll('[data-node-id]')].map(n=>[n.dataset.nodeId,n.dataset.kind,n.dataset.state]));
   const btn=rank=>q('#map-rank [data-rank-pref="'+rank+'"]');

@@ -16,6 +16,10 @@ const PARTS: [Component; 5] = [Component::Engine,Component::Gearbox,Component::C
 const DECK: [u16; 8] = [1,2,3,4,5,6,7,8];
 const TRADEOFFS:[u16;9]=[9,10,11,12,13,14,15,16,17];
 const REPAIR_KIT:u16=18;
+// Reference opponent pace modifiers (relative to the current stage).
+// These balance values are independent of the selected save difficulty.
+const TREE_PACE_FACTOR:[f32;3]=[1.03,1.0,0.97];
+const TREE_RIVAL_GAP_SECONDS:f32=0.05;
 const CHALLENGE_ET_FACTOR:f32=0.92;
 const CHALLENGE_CREDITS:u32=25;
 const DIAG_COMPONENTS:[Component;3]=[Component::Tires,Component::Engine,Component::Clutch];
@@ -247,6 +251,45 @@ impl Session {
             self.switch_tree(next);
         }
     }
+    // Stable per-tree labels. Shuffle the ordinary lanes only: a challenge
+    // retains its separate reward and 8% pace modifier, not a stacked bonus.
+    // One ordinary lane = Normal; two or more guarantee an easy/hard choice
+    // across the stage. Extra lanes are Normal.
+    fn tree_level(&self,stage:usize,index:usize)->u32 {
+        let nodes=self.run.stage(stage);
+        let Some(node)=nodes.get(index) else {return 0};
+        if node.reward_kind==RewardKind::Challenge{return 4;}
+        if self.route_model!=2{return 2;}
+        let mut order:Vec<usize>=nodes.iter().enumerate().filter(|(_,n)|n.reward_kind!=RewardKind::Challenge).map(|(i,_)|i).collect();
+        if order.len()<2{return 2;}
+        let mut random=self.seed ^ self.tier.wrapping_mul(0x9e37_79b9)
+            ^ self.tree_number.wrapping_mul(0x85eb_ca6b)
+            ^ (stage as u32).wrapping_mul(0xc2b2_ae35)
+            ^ u32::from(nodes[0].id).wrapping_mul(0x27d4_eb2d);
+        for i in (1..order.len()).rev(){
+            random=random.wrapping_add(0x9e37_79b9);
+            let mut z=random;z=(z^(z>>16)).wrapping_mul(0x21f0_aaad);
+            z=(z^(z>>15)).wrapping_mul(0x735a_2d97);z^=z>>15;
+            order.swap(i,z as usize%(i+1));
+        }
+        if order[0]==index{1}else if order[1]==index{3}else{2}
+    }
+    fn tree_base_et(&self,local:f32)->f32{
+        if self.tier==1 {20.8-local*0.13} else {20.7-local*0.45}
+    }
+    fn tree_target_et(&self,stage:usize,id:u16)->f32 {
+        if id==self.run.rival_id(){return self.tree_base_et(8.)*self.rival_scale();}
+        let local=if self.route_model==2 {[1.,2.5,4.,5.5,7.][stage.min(4)]}
+            else if id>=100{match id%10 {1|2=>4.,3=>6.,_=>7.}}
+            else{(id%10)as f32};
+        let base=self.tree_base_et(local);
+        let level=self.run.stage(stage).iter().position(|n|n.id==id)
+            .map_or(2,|i|self.tree_level(stage,i));
+        let et=if self.route_model!=2 {base}
+            else if level==4 {base*CHALLENGE_ET_FACTOR}
+            else { (base*TREE_PACE_FACTOR[(level.clamp(1,3)-1) as usize]).max(self.tree_base_et(8.)+TREE_RIVAL_GAP_SECONDS) };
+        et*self.rival_scale()
+    }
     fn rival_scale(&self)->f32 { [1.08,1.,0.92][self.difficulty as usize] }
     fn prepare(&mut self, a:Active, et:f32) {
         // A map selection must not change the championship's shutdown
@@ -404,13 +447,9 @@ impl Session {
                 self.two_step[usize::from(self.modified)]=arg;true
             },
             1 if free && ready && (1..=u32::from(u16::MAX)).contains(&arg) => {
-                let challenge=self.run.tree_options().iter().any(|n|u32::from(n.id)==arg && n.reward_kind==RewardKind::Challenge);
+                let et=self.tree_target_et(self.run.stages_done(),arg as u16);
                 if self.run.begin_tree_pass(arg as u16,self.reputation).is_err() {return false;}
-                let local=if arg==u32::from(self.run.rival_id()) {8.} else if self.route_model==2 {
-                    [1.,2.5,4.,5.5,7.][self.run.stages_done().min(4)]
-                }else if arg>=100 {match arg%10 {1|2=>4.,3=>6.,_=>7.}} else {(arg%10) as f32};
-                let et=if self.tier==1 {20.8-local*0.13} else {20.7-local*0.45};
-                self.prepare(Active::Tree(arg as u16),et*self.rival_scale()*if challenge{CHALLENGE_ET_FACTOR}else{1.});true
+                self.prepare(Active::Tree(arg as u16),et);true
             },
             2 if free && ready => {
                 let (edition,rank,times) = match arg {
@@ -671,6 +710,8 @@ impl Session {
             131=>self.garage.chassis().into(),132=>self.garage.chassis_quote(),
             133=>self.runoff.samples.len() as u32,134=>f_shutdown::pavement(if self.active.is_some()||self.result!=0{self.race_tier}else{self.tier}) as u32,
             135=>self.tree_number,136=>CHALLENGE_CREDITS,137=>self.highest_tier,138=>self.rank_preference,
+            139=>self.tree_level(j/4,j%4),
+            140=>self.run.stage(j/4).get(j%4).map_or(0,|n|(self.tree_target_et(j/4,n.id)*1000.).round()as u32),
             _=>0,
         }
     }
@@ -947,6 +988,49 @@ mod tree_loop_tests {
             s.step(0,1.);
         }
         assert!(s.active.is_none());
+    }
+
+    #[test]
+    fn seeded_route_levels_have_real_distinct_pace_without_changing_opener_or_rival(){
+        let mut saw_easy=false;let mut saw_hard=false;
+        for seed in 0..512 {
+            for tier in [1,2]{
+                let mut s=Session::configured_route(seed,1,3,2);
+                s.tier=tier;
+                let rival=s.tree_target_et(0,s.run.rival_id());
+                assert_eq!(s.tree_level(0,0),2);
+                assert_eq!(s.tree_target_et(0,s.run.stage(0)[0].id),s.tree_base_et(1.));
+                for stage in 0..5{
+                    let nodes=s.run.stage(stage);
+                    let normal:Vec<_>=nodes.iter().enumerate().filter(|(_,n)|n.reward_kind!=RewardKind::Challenge).collect();
+                    let levels:Vec<_>=normal.iter().map(|(index,_)|s.tree_level(stage,*index)).collect();
+                    if normal.len()>=2 {
+                        assert!(levels.contains(&1)&&levels.contains(&3));saw_easy=true;saw_hard=true;
+                        let easy=normal.iter().find(|(i,_)|s.tree_level(stage,*i)==1).unwrap().1;
+                        let hard=normal.iter().find(|(i,_)|s.tree_level(stage,*i)==3).unwrap().1;
+                        assert!(s.tree_target_et(stage,easy.id)>s.tree_target_et(stage,hard.id));
+                    }
+                    for (i,node) in nodes.iter().enumerate(){
+                        assert_eq!(s.status(139,(stage*4+i)as u32),s.tree_level(stage,i));
+                        let target=s.tree_target_et(stage,node.id);
+                        let local=[1.,2.5,4.,5.5,7.][stage];
+                        if node.reward_kind==RewardKind::Challenge {
+                            assert_eq!(s.tree_level(stage,i),4);assert!((target-s.tree_base_et(local)*CHALLENGE_ET_FACTOR).abs()<0.001);
+                        }else{assert!(target>rival);}
+                    }
+                }
+            }
+        }
+        assert!(saw_easy&&saw_hard);
+        let mut s=Session::configured_route(6,1,3,2);s.reward_model=2;s.difficulty=0;
+        drive(&mut s,1);
+        let stage=s.run.stages_done();
+        let node=s.run.tree_options().into_iter().find(|n|s.run.stage(stage).iter().position(|m|m.id==n.id).is_some_and(|i|s.tree_level(stage,i)==3)).unwrap();
+        let expected=s.tree_target_et(stage,node.id);
+        assert!(s.action(1,node.id.into()));
+        // Actual rival timing slip comes from the same target selected above.
+        s.step(1,1.);for _ in 0..12000{if s.active.is_none(){break;}s.step(0,1.);}
+        let slip=s.race.frame().result.unwrap();assert!((slip.rival_et-expected).abs()<0.001);
     }
 
     #[test]

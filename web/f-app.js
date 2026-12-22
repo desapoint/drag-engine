@@ -16,6 +16,7 @@ let draftFocus=0,resultPhase="slip",blockMode=false,draftBusy=false,draftNotice=
 const names = ['Vous', 'Pilote 1', 'Pilote 2', 'Pilote 3', 'Rival de l’arbre'];
 const parts = ['Moteur', 'Boîte', 'Embrayage', 'Pneus', 'Fluides'];
 const prizes = ['', 'Crédits', 'Cartes de pièces', 'Crédits + carte'];
+const raceLevels=['','Facile','Normal','Difficile','Extrême'];
 const formats = [0,1,2,3].map(d => new Intl.NumberFormat('fr-CA',{minimumFractionDigits:d, maximumFractionDigits:d}));
 const number = (n, digits = 0) => formats[digits].format(n);
 function setText(id, value) { const el=$(id), v=String(value); if(el.textContent!==v) el.textContent=v; }
@@ -301,7 +302,7 @@ function showMapDetail(el,node,summary,focus=false){
   if(focus)el.dataset.mapFocus='true';
   const tip=$('map-node-detail'),rank='FEDCBAS'[Math.max(0,status(44)-1)]||'F';
   tip.querySelector('strong').textContent=node.name;
-  tip.querySelector('span').textContent='Rang '+rank+' · '+summary.toUpperCase();
+  tip.querySelector('span').textContent='Rang '+rank+' · '+summary.toUpperCase()+' · '+raceLevels[node.level].toUpperCase();
   const common='Quart de mile · ';
   tip.querySelector('p').textContent=common+(node.rival?
     'Termine le parcours. Accessible après les étapes ou avec assez de réputation. Défaite : fin de run.':
@@ -415,13 +416,13 @@ function raceMap(count) {
   for(let i=0;i<steps;i++){
     const n=status(49,i), completed=status(54,i);
     columns.push(Array.from({length:n},(_,j)=>{
-      const index=i*4+j,id=status(64,index),rewardKind=status(65,index);
-      return {id,name:(rewardKind===3?'Défi ':'Course ')+(i+1)+(n===1?'':'ABCD'[j]),label:prizes[rewardKind],
+      const index=i*4+j,id=status(64,index),rewardKind=status(65,index),level=status(139,index);
+      return {id,name:(rewardKind===3?'Défi ':'Course ')+(i+1)+(n===1?'':'ABCD'[j]),label:prizes[rewardKind],level,
         kind:rewardKind===3?'challenge':rewardKind===1?'credits':'cards',y:[[50],[32,68],[14,50,86],[14,38,62,86]][n-1][j],
         state:id===completed?'done':i<current?'skipped':available.has(id)?'open':'locked'};
     }));
   }
-  columns.push([{id:status(47),name:'Rival '+status(47),label:'Fin du parcours',y:50,rival:true,kind:'rival',
+  columns.push([{id:status(47),name:'Rival '+status(47),label:'Fin du parcours',level:3,y:50,rival:true,kind:'rival',
     state:status(55)?'done':status(6)?'open':'locked'}]);
   const width=100*columns.length;
   const x=i=>50+i*100;
@@ -452,6 +453,7 @@ function raceMap(count) {
     el.dataset.state=node.state;
     el.dataset.kind=node.kind;
     el.dataset.column=i;
+    if(node.level)el.dataset.routeLevel=node.level;
     el.style.setProperty('--node-x',x(i)/width*100+'%');
     el.style.setProperty('--node-y',node.y+'%');
     if(node.id)el.dataset.nodeId=String(node.id);
@@ -461,7 +463,7 @@ function raceMap(count) {
       if(!node.rival)el.dataset.raceId=String(node.id);
       el.onclick=()=>beginMapRace(node,el);
     }
-    if(node.id)el.setAttribute('aria-label',node.name+' · '+node.label+' · '+summary[node.state]+(node.kind==='challenge'?' · Adversaire plus rapide':''));
+    if(node.id)el.setAttribute('aria-label',node.name+' · '+node.label+' · '+raceLevels[node.level]+' · '+summary[node.state]+(node.kind==='challenge'?' · Adversaire plus rapide':''));
     if(node.kind!=='start'){
       if(node.state!=='open'){el.tabIndex=0;el.setAttribute('role','group');}
       el.addEventListener('pointerenter',()=>showMapDetail(el,node,summary[node.state]));
@@ -483,7 +485,11 @@ function raceMap(count) {
     const name=document.createElement('strong');name.textContent=node.name;
     const detail=document.createElement('span');
     detail.textContent=node.state==='done'&&node.id?'✓ '+node.label:node.label;
-    el.append(icon,name);if(node.label)el.append(detail);
+    detail.className='route-reward';el.append(icon,name);if(node.label)el.append(detail);
+    if(node.level){
+      const badge=document.createElement('span');badge.className='route-level';
+      badge.textContent=raceLevels[node.level];el.append(badge);
+    }
     map.append(el);
   }));
 }

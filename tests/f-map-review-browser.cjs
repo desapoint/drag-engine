@@ -5,7 +5,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);await q('#open-create:enabled').click();
  await q('#create-seed').fill('6');await q('#create-start').click();await q('#route-tree').waitFor();await p.mouse.move(1900,10);await p.waitForTimeout(350);
  assert.equal(await q('#progress').innerText(),'RANG F');assert.equal(await q('.map-key').count(),0);
- assert.equal(await q('#challenge span').innerText(),'Fin du parcours');assert((await q('#map-back').boundingBox()).y>=9);
+ assert.equal(await q('#challenge .route-reward').innerText(),'Fin du parcours');assert((await q('#map-back').boundingBox()).y>=9);
  const crossing=()=>p.evaluate(()=>{
   const edges=[...document.querySelectorAll('#route-tree>.route-edges>path')].map(e=>{const a=e.getPointAtLength(0),b=e.getPointAtLength(e.getTotalLength());return [[a.x,a.y],[b.x,b.y]]});
   return edges.some(([[x,y],[X,Y]],i)=>edges.slice(i+1).some(([[a,b],[A,B]])=>Math.abs(x-a)<.001&&Math.abs(X-A)<.001&&(y-b)*(Y-B)<-.001));
