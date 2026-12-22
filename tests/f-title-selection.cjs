@@ -31,9 +31,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
       shine.finish();return {duration,points,delay,shineDuration:timing.duration,sheen};
     });
     assert(sweep,'real CSS animation is running');
-    assert.equal(sweep.duration,260);
+    assert.equal(sweep.duration,315);
     assert.equal(sweep.delay,sweep.duration,'second shine starts on completed fill');
-    assert.equal(sweep.shineDuration,190);
+    assert.equal(sweep.shineDuration,240);
     assert(sweep.sheen[0][0]<0&&sweep.sheen[1][0]>sweep.sheen[0][0]&&sweep.sheen[2][0]>sweep.sheen[1][0]);
     assert(sweep.sheen.every(v=>Math.abs(v[1])<.01));
     assert(sweep.sheen[1][2]>.5,'second shine visibly crosses the completed fill');
@@ -52,7 +52,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
       a.pause();const duration=a.effect.getTiming().duration;const points=[0,duration*.5,duration].map(t=>{a.currentTime=t;return parseFloat(getComputedStyle(el).getPropertyValue('--title-fill'));});a.finish();return{duration,points};
     });
     assert(retract,'deselection smoothly retracts');
-    assert.equal(retract.duration,190);assert.equal(retract.points[0],120);assert.equal(retract.points[2],0);assert(retract.points[1]>0&&retract.points[1]<120);
+    assert.equal(retract.duration,235);assert.equal(retract.points[0],120);assert.equal(retract.points[2],0);assert(retract.points[1]>0&&retract.points[1]<120);
   }
   await p.waitForTimeout(220);assert.deepEqual(await styles(),neutral);
   await p.keyboard.press('ArrowDown');assert.equal(await selected(),'open-create','keyboard selects default');
@@ -63,7 +63,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   await p.mouse.move(heading.x+10,heading.y+10);await p.mouse.down();await p.mouse.move(heading.x+heading.width/2,heading.y+heading.height/2,{steps:8});await p.mouse.up();
   assert.equal(await p.evaluate(()=>getSelection().toString()),'','drag over title does not select text');
   await p.keyboard.press('ArrowDown');assert.equal(await selected(),'open-create');
-  await p.waitForTimeout(280);await p.keyboard.press('ArrowDown');assert.equal(await selected(),'open-slots','keyboard moves selection');
+  await p.waitForTimeout(335);await p.keyboard.press('ArrowDown');assert.equal(await selected(),'open-slots','keyboard moves selection');
   if(!reduced){const pair=await q('.title-actions').evaluate(el=>[...el.querySelectorAll('button:not([hidden])')].map(b=>b.getAnimations().some(a=>a.transitionProperty==='--title-fill')));assert.deepEqual(pair,[true,true],'old button retracts while next button fills');}
   await p.keyboard.press('ArrowUp');assert.equal(await selected(),'open-create');
   await p.mouse.move(11,11);assert.equal(await selected(),null,'mouse restores neutral state');
@@ -86,5 +86,5 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   if(width===1920&&process.env.TITLE_PNG){await p.evaluate(()=>document.activeElement.blur());await p.mouse.move(10,10);await p.screenshot({path:process.env.TITLE_PNG});}
   assert.deepEqual(errors,[]);await p.close();
  }
- console.log('Title labels removed, fixed hitboxes, 260ms eased fill, 190ms shine and retract, concurrent switching, pointer-neutral, keyboard, controller, reduced motion, no web selection and editable inputs verified.');
+ console.log('Title labels removed, fixed hitboxes, Gloss Glide E: 315ms fill, 240ms shine, 235ms retract, concurrent switching, pointer-neutral, keyboard, controller, reduced motion, no web selection and editable inputs verified.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});

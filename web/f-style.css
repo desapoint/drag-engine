@@ -305,37 +305,38 @@ button.back-button:focus-visible{filter:brightness(1.2)}
   border:0;border-left:2px solid #687684;border-radius:0;box-shadow:none;color:#d9e3ed;min-height:2.75rem;padding:.35rem 1rem;
   font-weight:850;text-transform:uppercase;letter-spacing:.085em;font-size:clamp(.69rem,1.2vw,.88rem)
 }
+/* Gloss Glide (E), selected from the interactive title motion lab. */
 @property --title-fill{syntax:"<percentage>";inherits:true;initial-value:0%}
-.title-screen .title-actions button{position:relative;isolation:isolate;overflow:hidden;--title-fill:0%;transition:--title-fill 190ms cubic-bezier(.32,.03,.42,1)}
+.title-screen .title-actions button{position:relative;isolation:isolate;overflow:hidden;--title-fill:0%;transition:--title-fill 235ms cubic-bezier(.32,.03,.42,1)}
 .title-screen .title-actions button span{position:relative;z-index:3;display:block;margin-inline:-1rem;padding-inline:1rem}
 .title-screen .title-actions button[data-selected=true]:not(:disabled){
-  --title-fill:120%;transition:--title-fill 260ms cubic-bezier(.32,.04,.25,1);
+  --title-fill:120%;transition:--title-fill 315ms cubic-bezier(.28,.2,.32,1);
 }
 /* The bright leading edge reveals the actual selected fill, leaving the
    original neutral background ahead of it and the full green strip behind. */
 .title-screen .title-actions button::after{
   content:'';position:absolute;inset:0;z-index:1;pointer-events:none;
-  background:linear-gradient(90deg,transparent calc(var(--title-fill) - 19%),#f1ffd2 calc(var(--title-fill) - 6%),transparent var(--title-fill)),linear-gradient(100deg,#d5e5b2,#afc28a);
-  mask-image:linear-gradient(90deg,#000 calc(var(--title-fill) - 6%),transparent var(--title-fill));
+  background:linear-gradient(90deg,transparent calc(var(--title-fill) - 29%),#e4f3bc calc(var(--title-fill) - 13%),transparent var(--title-fill)),linear-gradient(100deg,#d5e5b2,#afc28a);
+  mask-image:linear-gradient(90deg,#000 calc(var(--title-fill) - 13%),transparent var(--title-fill));
 }
 .title-screen .title-actions button span{
-  background:linear-gradient(90deg,#151e13 calc(var(--title-fill) - 6%),#d9e3ed var(--title-fill));
+  background:linear-gradient(90deg,#151e13 calc(var(--title-fill) - 13%),#d9e3ed var(--title-fill));
   background-clip:text;color:transparent;
 }
-/* Second layer: a narrow reflective streak sweeps over the completed fill. */
+/* Second layer: a wide, soft reflective streak sweeps over the completed fill. */
 .title-screen .title-actions button::before{
-  content:'';position:absolute;inset:0 auto 0 0;width:42%;z-index:2;pointer-events:none;
-  opacity:0;transform:translateX(-115%) skewX(-18deg);
-  background:linear-gradient(100deg,transparent 0%,#f9ffed16 28%,#f9ffedb5 51%,#f9ffed22 72%,transparent 100%);
+  content:'';position:absolute;inset:0 auto 0 0;width:58%;z-index:2;pointer-events:none;
+  opacity:0;transform:translateX(-115%) skewX(-9deg);
+  background:linear-gradient(100deg,transparent,#f9ffed3f 45%,#f9ffed55 52%,transparent);
 }
 .title-screen .title-actions button[data-selected=true]:not(:disabled)::before{
-  animation:title-finish-shine 190ms cubic-bezier(.32,.12,.62,.92) 260ms both;
+  animation:title-finish-shine 240ms cubic-bezier(.32,.12,.62,.92) 315ms both;
 }
 @keyframes title-finish-shine{
-  0%{transform:translateX(-115%) skewX(-18deg);opacity:0}
+  0%{transform:translateX(-115%) skewX(-9deg);opacity:0}
   12%{opacity:.9}
   80%{opacity:.85}
-  100%{transform:translateX(260%) skewX(-18deg);opacity:0}
+  100%{transform:translateX(360%) skewX(-9deg);opacity:0}
 }
 .title-screen #load{min-height:1.5em;padding:0;margin:.65rem 0 0;font:650 .64rem ui-monospace,monospace;color:#9aa8af}
 body[data-ui=title] .title-index{visibility:hidden}
