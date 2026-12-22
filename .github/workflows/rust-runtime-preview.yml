@@ -204,6 +204,29 @@ jobs:
             order-smoke
             incompatible-smoke
             layout-smoke
+  web-full-play:
+    needs: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drag-Engine-Rust-Web
+          path: bundle
+      - run: npm install --no-save playwright@1.52.0
+      - run: npx playwright install --with-deps chromium
+      - name: Actual fresh F/E playthrough against legacy journal
+        shell: bash
+        run: |
+          mkdir -p full-play
+          set -o pipefail
+          node runtime/tests/m10-full-play.cjs bundle/Drag-Engine-Rust-Offline.html full-play 2>&1 | tee full-play/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Drag-Engine-Full-Playthrough
+          path: full-play
   compare-parity:
     needs: [windows-parity, web-parity]
     runs-on: ubuntu-latest
