@@ -166,7 +166,8 @@ section{border-radius:.25rem;background:linear-gradient(155deg,#1b293a,#101922)}
 .civic-art-ready #lanes #rival{filter:brightness(.82) saturate(.76) drop-shadow(0 3px 2px #08090ec9)}
 .track-object{position:absolute;left:calc(var(--anchor) + var(--world,0px));transform:translateX(-50%);pointer-events:none}
 #track-start{top:18%;bottom:9%;width:3px;background:#dbdedc99;z-index:1;transform:translateX(-50%) skewX(-10deg)}
-#track-finish{top:12%;bottom:5%;width:10px;z-index:1;opacity:.85;background:conic-gradient(white 25%,#171b20 0 50%,white 0 75%,#171b20 0) 0 0/10px 10px}
+/* Widen the painted checker stripe, centered on the unchanged timing beam. */
+#track-finish{--finish-width:clamp(20px,1.9vw,42px);top:12%;bottom:5%;width:var(--finish-width);z-index:1;opacity:.85;background:conic-gradient(white 25%,#171b20 0 50%,white 0 75%,#171b20 0) 0 0/calc(var(--finish-width)/2) calc(var(--finish-width)/2)}
 #rubber-start{width:var(--rubber-width,240px);height:100%;top:0;z-index:0}
 #rubber-start i{position:absolute;left:0;width:100%;height:4px;transform:skewX(-6deg);opacity:.78;background:linear-gradient(90deg,transparent 0%,#18171755 13%,#131315bc 58%,#141416dc 87%,transparent 100%);filter:blur(.6px)}
 #rubber-start i:nth-child(1){top:calc(var(--far-ground) - 5px);opacity:.52}#rubber-start i:nth-child(2){top:var(--far-ground)}
