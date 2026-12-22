@@ -276,31 +276,32 @@ impl Runtime{
             p.rect_stroke(l.rect(board-182.,238.,364.,166.),4.,Stroke::new(3.*l.scale,Color32::from_rgb(95,105,106)),StrokeKind::Inside);
             txt(p,l,board-165.,250.,20.,"DRAG ENGINE",DIM,true);p.text(l.pos(board+165.,253.),Align2::RIGHT_TOP,"¼ MILE",l.font(14.,true),DIM);
             p.line_segment([l.pos(board-166.,282.),l.pos(board+166.,282.)],Stroke::new(l.scale,DIM));
-            txt(p,l,board-78.,285.,13.,"E.T. / S",DIM,true);txt(p,l,board+89.,285.,13.,"KM/H",DIM,true);
+            txt(p,l,board-78.,285.,13.,"E.T. / S",DIM,true);txt(p,l,board+89.,285.,13.,self.units.speed_unit().to_uppercase(),DIM,true);
             let a=if finish{format!("{:.3}",de_f_slip(5,0))}else{"--.---".into()};
-            let b=if finish{format!("{:.1}",de_f_slip(7,0)*3.6)}else{"---.-".into()};
+            let b=if finish{format!("{:.1}",self.units.speed(de_f_slip(7,0)))}else{"---.-".into()};
             let crossed=self.race.rival_stop.is_some()||rival>=END;
             let c=if crossed{format!("{:.3}",de_f_rival_timing(5))}else{"--.---".into()};
-            let d=if crossed{format!("{:.1}",de_f_rival_timing(7)*3.6)}else{"---.-".into()};
+            let d=if crossed{format!("{:.1}",self.units.speed(de_f_rival_timing(7)))}else{"---.-".into()};
             txt(p,l,board-165.,318.,14.,"RIVAL",DIM,true);txt(p,l,board-165.,361.,14.,"VOUS",GREEN,true);
             let lit=Color32::from_rgb(247,99,59);
             race_fx::digits(p,l,board-105.,305.,&c,1.04,lit);race_fx::digits(p,l,board+43.,305.,&d,1.04,lit);
             race_fx::digits(p,l,board-105.,348.,&a,1.04,lit);race_fx::digits(p,l,board+43.,348.,&b,1.04,lit);
         }
+        let compact=self.units.compact;let (gy,diam) = if compact{(850.,144.)}else{(933.,150.)};
         draw_texture(p,&art.dash,l.rect(0.,770.,1920.,310.),255);
-        gauge(p,l,l.pos(820.,933.),150.,240.,velocity*3.6,6,"km/h",None);
-        gauge(p,l,l.pos(1100.,933.),150.,7.,if finish{self.race.rpm/1000.}else{f(2)/1000.},7,"tr/min",Some(status(58)as f32/1000.));
-        p.text(l.pos(820.,963.),Align2::CENTER_CENTER,format!("{:.0}",velocity*3.6),l.font(32.,true),WHITE);
-        p.text(l.pos(960.,930.),Align2::CENTER_CENTER,"RAPPORT",l.font(14.,true),DIM);
-        p.text(l.pos(960.,964.),Align2::CENTER_CENTER,if f(9)==0.||(finish&&velocity<3.5){"N".into()}else{format!("{:.0}",f(9))},l.font(51.,true),GREEN);
+        gauge(p,l,l.pos(820.,gy),diam,if self.units.speed==1{150.}else{240.},self.units.speed(velocity),6,self.units.speed_unit(),None);
+        gauge(p,l,l.pos(1100.,gy),diam,7.,if finish{self.race.rpm/1000.}else{f(2)/1000.},7,"tr/min",Some(status(58)as f32/1000.));
+        p.text(l.pos(820.,gy+30.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),l.font(32.,true),WHITE);
+        p.text(l.pos(960.,gy-3.),Align2::CENTER_CENTER,"RAPPORT",l.font(14.,true),DIM);
+        p.text(l.pos(960.,gy+31.),Align2::CENTER_CENTER,if f(9)==0.||(finish&&velocity<3.5){"N".into()}else{format!("{:.0}",f(9))},l.font(51.,true),GREEN);
         let lamps=status(59);
-        if lamps>0{let rpm=if finish{self.race.rpm}else{f(2)};let level=if phase==2&&f(9)>0.&&rpm>=f(11)*0.9{if rpm>=f(12){3}else if rpm>=f(11){2}else{1}}else{0};let count=if lamps==1{1}else{3};p.rect_filled(l.rect(934.,885.,52.,20.),3.,Color32::from_rgb(9,15,22));for i in 0..count{let x=960.+(i as f32-(count-1)as f32/2.)*15.;let c=if count==1&&level>=2||count==3&&i<level{if i==2{Color32::from_rgb(220,116,91)}else{Color32::from_rgb(227,179,85)}}else{Color32::from_rgb(45,59,64)};p.circle_filled(l.pos(x,895.),5.*l.scale,c);}}
-        draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);
+        if lamps>0{let rpm=if finish{self.race.rpm}else{f(2)};let level=if phase==2&&f(9)>0.&&rpm>=f(11)*0.9{if rpm>=f(12){3}else if rpm>=f(11){2}else{1}}else{0};let count=if lamps==1{1}else{3};p.rect_filled(l.rect(934.,gy-48.,52.,20.),3.,Color32::from_rgb(9,15,22));for i in 0..count{let x=960.+(i as f32-(count-1)as f32/2.)*15.;let c=if count==1&&level>=2||count==3&&i<level{if i==2{Color32::from_rgb(220,116,91)}else{Color32::from_rgb(227,179,85)}}else{Color32::from_rgb(45,59,64)};p.circle_filled(l.pos(x,gy-38.),5.*l.scale,c);}}
+        if compact{draw_texture(p,&art.rim,l.rect(590.,935.,740.,250.5),255);}else{draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);}
         p.rect_filled(l.rect(0.,0.,1920.,88.),0.,Color32::from_rgb(16,27,39));
         if Self::back_at(ui,p,l,l.rect(40.,10.,44.,44.),!self.race.result_visible){
             self.store(frame);if self.race_origin==Scene::Champ{self.change(Scene::Champ);}else{self.change(Scene::Garage);}return
         }
-        txt(p,l,109.,13.,34.,"PISTE",WHITE,true);txt(p,l,191.,24.,15.,"402,3 M",DIM,false);
+        txt(p,l,109.,13.,34.,"PISTE",WHITE,true);txt(p,l,191.,24.,15.,self.units.distance(END),DIM,false);
         p.text(l.pos(960.,30.),Align2::CENTER_CENTER,format!("{:.2} s",f(7)),l.font(25.,true),WHITE);
         let delta=if foul{None}else if !active&&[1,2,4].contains(&status(8)){let a=de_f_slip(8,0);let b=de_f_slip(8,1);(a>=0.&&b>=0.).then_some((a-b)as f64)}else{self.race.gap.delta()};
         p.text(l.pos(960.,56.),Align2::CENTER_CENTER,Gap::format(delta),l.font(15.,true),DIM);
@@ -341,7 +342,7 @@ impl Runtime{
         }else{
             self.race.receipt_age+=dt;
             let edge=self.current.and_then(|i|self.saves.get(i)).map_or(0,|s|(s.seed^(s.events.len()as u32).wrapping_mul(0x9e3779b1))as usize%4);
-            if reward_ui::receipt(ui,p,l,self.race.receipt_age,edge){
+            if reward_ui::receipt(ui,p,l,self.race.receipt_age,edge,self.units){
                 if status(0)==5{self.race.loss=true;}else if count>0{self.race.draft=true;}else{self.return_from_race();}
             }
         }

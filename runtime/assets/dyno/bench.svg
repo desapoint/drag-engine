@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 650" width="1100" height="650">
+<defs>
+<!-- Build depth with broad value bands and small edge lights, like the Civic. -->
+<pattern id="dyno-brick" width="172" height="70" patternUnits="userSpaceOnUse">
+  <path d="M0 1H172M0 36H172M45 0V35M126 35V70" stroke="#17282e" stroke-width="1.4" opacity=".46" fill="none"/>
+  <path d="M0 3H172M0 38H172" stroke="#6c8388" opacity=".14"/>
+  <path d="M49 8h92M132 45h28M7 51h70" stroke="#789192" opacity=".05" stroke-width="5"/>
+</pattern>
+<pattern id="dyno-pores" width="61" height="47" patternUnits="userSpaceOnUse">
+  <path d="M5 3h2m20 6h3m16-7h2M15 20h1m41-7h3M2 32h3m15 11h2m13-8h4m8-13h2m4 23h2" stroke="#b2bbb7" opacity=".14"/>
+  <path d="M9 12h3m27 4h1m14-11h3M4 42h2m30-13h2m-23 1h3m33 4h4m-18 12h3" stroke="#090f12" opacity=".27"/>
+</pattern>
+<pattern id="dyno-deck" width="22" height="12" patternUnits="userSpaceOnUse">
+  <path d="m2 9 5-3m7 4 5-3" stroke="#a4b3b7" opacity=".28"/>
+  <path d="m2 10 5-3m7 4 5-3" stroke="#25373f" opacity=".62"/>
+</pattern>
+<pattern id="dyno-hazard" width="30" height="30" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+  <rect width="30" height="30" fill="#a3935f"/><rect width="14" height="30" fill="#2b3336"/>
+</pattern>
+<pattern id="dyno-shutter" width="40" height="29" patternUnits="userSpaceOnUse">
+  <path d="M0 2h40v5H0Z" fill="#6a7b7c" opacity=".32"/>
+  <path d="M0 24h40v5H0Z" fill="#26373b" opacity=".44"/>
+  <path d="M0 29h40" stroke="#17272c"/>
+</pattern>
+<linearGradient id="dyno-wall" x2="0" y2="1">
+  <stop stop-color="#27363d"/><stop offset=".42" stop-color="#3b4e51"/><stop offset=".72" stop-color="#344447"/><stop offset="1" stop-color="#29383c"/>
+</linearGradient>
+<linearGradient id="dyno-floor" x2="0" y2="1">
+  <stop stop-color="#434b49"/><stop offset=".32" stop-color="#373f3e"/><stop offset=".33" stop-color="#313c3c"/><stop offset="1" stop-color="#232e33"/>
+</linearGradient>
+<linearGradient id="dyno-plate" x2="0" y2="1">
+  <stop stop-color="#748185"/><stop offset=".31" stop-color="#637478"/><stop offset=".32" stop-color="#54656d"/><stop offset="1" stop-color="#465960"/>
+</linearGradient>
+<linearGradient id="dyno-drum-steel" x2="0" y2="1">
+  <stop stop-color="#a9b3b5"/><stop offset=".28" stop-color="#798a91"/><stop offset=".29" stop-color="#61767e"/><stop offset=".64" stop-color="#51656d"/><stop offset=".65" stop-color="#3d515a"/>
+</linearGradient>
+<linearGradient id="dyno-drum-cap" x2="0" y2="1">
+  <stop stop-color="#637982"/><stop offset=".43" stop-color="#50656f"/><stop offset=".44" stop-color="#384d58"/><stop offset="1" stop-color="#273741"/>
+</linearGradient>
+<radialGradient id="dyno-contact-ink">
+  <stop stop-color="#080e14" stop-opacity=".95"/><stop offset=".44" stop-color="#0c151c" stop-opacity=".67"/><stop offset="1" stop-color="#0c151c" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="dyno-light-pool">
+  <stop stop-color="#aab69b" stop-opacity=".126"/><stop offset=".55" stop-color="#aab69b" stop-opacity=".065"/><stop offset="1" stop-color="#aab69b" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<path fill="url(#dyno-wall)" d="M0 0H1100V400H0z"/>
+<path fill="url(#dyno-brick)" d="M0 0H1100V398H0z"/>
+<path fill="url(#dyno-pores)" d="M0 0H1100V400H0z" opacity=".48"/>
+<path fill="#536262" d="M0 286h1100v10H0z" opacity=".48"/>
+<path fill="#1c2c32" d="M0 296h1100v103H0z" opacity=".48"/>
+<path d="M0 291H1100" stroke="#8c9790" opacity=".27"/>
+<g>
+  <path d="M48 350V93h280v257Z" fill="#202e35"/>
+  <path d="M53 350V98h271v252" stroke="#6e7e7c" opacity=".48" fill="none" stroke-width="2"/>
+  <path d="M61 107h255v238H61Z" fill="#45595e"/>
+  <path d="M61 107h255v238H61Z" fill="url(#dyno-shutter)"/>
+  <path d="M61 107h255v9H61zm0 9h7v229h-7zm247 0h8v229h-8z" fill="#1e3035" opacity=".46"/>
+  <path d="M59 346h260" stroke="#87918a" opacity=".32" stroke-width="2"/>
+</g>
+<g>
+  <path d="M730 346V110h288v236Z" fill="#253438"/>
+  <path d="M735 346V115h278v231" stroke="#617576" opacity=".38" fill="none" stroke-width="2"/>
+  <path d="M742 123h264v220H742Z" fill="#465b61"/>
+  <path d="M742 123h264v220H742Z" fill="url(#dyno-shutter)"/>
+  <path d="M742 123h264v9H742zm0 9h7v211h-7zm257 0h7v211h-7z" fill="#24353b" opacity=".56"/>
+  <path d="M739 345h270" stroke="#87918a" opacity=".28" stroke-width="2"/>
+</g>
+<path fill="#18252b" d="M0 0h1100v25H0zM32 25h11v367H32zM1050 25h13v367h-13z"/>
+<path fill="#475a5e" d="M41 26h12v366H41zm1022 0h11v368h-11z"/>
+<path d="M43 28v361m1022-361v361" stroke="#7d8981" opacity=".32"/>
+<ellipse cx="506" cy="180" rx="305" ry="172" fill="url(#dyno-light-pool)"/>
+<ellipse cx="880" cy="180" rx="227" ry="155" fill="url(#dyno-light-pool)"/>
+<path fill="#1c2a2d" d="M368 58h285v18H368zm392 0h210v18H760z"/>
+<path fill="#667e7e" d="M370 59h281v4H370zm392 0h206v4H762z"/>
+<path fill="#bac6b5" d="M382 66h258v5H382zm391 0h185v5H773z"/>
+<path stroke="#243439" stroke-width="4" fill="none" d="M1001 25v212q0 17-18 17h-49"/>
+<path stroke="#687b7c" opacity=".32" fill="none" d="M1000 26v211q0 16-17 16h-48"/>
+<rect x="894" y="231" width="54" height="66" rx="3" fill="#263638" stroke="#657675" stroke-width="1.7"/>
+<path d="M899 235h44v6h-44Z" fill="#485b5b"/>
+<path d="M903 243h35v15h-35z" fill="#152a2c" stroke="#637c77"/>
+<path d="M907 253l4-2 5 2 5-6 5 3h8" stroke="#93bd9f" stroke-width="1" fill="none"/>
+<circle cx="911" cy="280" r="4" fill="#a5b97e"/><circle cx="929" cy="280" r="4" fill="#b77b61"/>
+<path d="M0 389H1100V650H0Z" fill="url(#dyno-floor)"/>
+<path d="M0 389H1100V650H0Z" fill="url(#dyno-pores)" opacity=".7"/>
+<path d="M0 450h1100m-1100 112h1100M300 390 96 650m694-260 153 260" stroke="#1e2b2f" stroke-width="2" fill="none" opacity=".67"/>
+<path d="M0 452h1100m-1100 112h1100" stroke="#74827d" fill="none" opacity=".15"/>
+<path d="M60 534h967l45 25H22z" fill="#152023" opacity=".6"/>
+<path d="m42 530 113-68h824l94 68z" fill="url(#dyno-plate)" stroke="#202e34" stroke-width="2"/>
+<path d="m42 530 113-68h824l94 68z" fill="url(#dyno-deck)"/>
+<path d="M157 464H977" stroke="#a0a9a4" opacity=".52" stroke-width="1.4"/>
+<path d="M42 530h1031v21H42z" fill="#34464e" stroke="#1b2c32" stroke-width="2"/>
+<path d="M51 530h1009v7H51z" fill="url(#dyno-hazard)"/>
+<path d="M48 539h1017" stroke="#6e8288" opacity=".64"/>
+<path d="M50 549h1017" stroke="#26383f" stroke-width="3"/>
+<path d="M145 556h844" stroke="#a48f5f" stroke-width="2" opacity=".32"/>
+<path d="M58 603h136m712 0h136" stroke="#71838d" opacity=".3" stroke-width="2"/>
+</svg>

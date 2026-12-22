@@ -7,8 +7,8 @@ const NAMES:[&str;19]=["","Mise au point légère","Réglage fin","Optimisation 
 const AMBER:Color32=Color32::from_rgb(225,160,100);
 fn number(v:f32,n:usize)->String{if v<0.||!v.is_finite(){"—".into()}else{format!("{v:.n$}").replace(".",",")}}
 fn rarity(id:u32)->(&'static str,Color32){if matches!(id,7|8|9|14){("Épique · III",Color32::from_rgb(182,144,221))}else if matches!(id,1|2|13){("Commune · I",DIM)}else if id==3{("Commune · II",DIM)}else if id==6{("Rare · III",Color32::from_rgb(126,190,229))}else{("Rare · II",Color32::from_rgb(126,190,229))}}
-fn runoff()->String{let flags=status(126);let mut s=String::new();if status(133)==0{return s}if flags&8!=0{s=format!("Gravier : {} km/h. Pneus −{} pts · châssis −{} pts.",number(status(129)as f32*0.36,0),status(127),status(128));}else if flags&1!=0{s="Repère dépassé. Aucun dégât de sortie.".into();}if flags&4!=0{s.push_str(" Pédale spongieuse.");}else if flags&2!=0{s.push_str(" Freinage affaibli à chaud.");}s}
-pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,age:f32,edge:usize)->bool{
+fn runoff(units:display_prefs::Display)->String{let flags=status(126);let mut s=String::new();if status(133)==0{return s}if flags&8!=0{s=format!("Gravier : {} {}. Pneus −{} pts · châssis −{} pts.",number(units.speed(status(129)as f32/10.),0),units.speed_unit(),status(127),status(128));}else if flags&1!=0{s="Repère dépassé. Aucun dégât de sortie.".into();}if flags&4!=0{s.push_str(" Pédale spongieuse.");}else if flags&2!=0{s.push_str(" Freinage affaibli à chaud.");}s}
+pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,age:f32,edge:usize,units:display_prefs::Display)->bool{
     let y=104.;let x=1396.;let w=460.;let h=490.;
     let top=l.pos(x,y);
     let clip=p.with_clip_rect(l.rect(x-16.,y-9.,w+32.,(h+20.)*smooth(age/1.03)));
@@ -24,10 +24,10 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,age:f32,edge:usize)->bool{
     label(20.,98.,12.,"Duel · 1/4 mille · 1 320 pi");
     let row=|yy:f32|clip.line_segment([l.pos(x+20.,y+yy),l.pos(x+w-20.,y+yy)],Stroke::new(l.scale,ink.gamma_multiply(0.65)));
     row(120.);label(20.,127.,13.,"MESURE");label(228.,127.,13.,"VOUS");label(335.,127.,13.,"RIVAL");row(151.);
-    for(i,name)in ["Réaction","60 pi","330 pi","660 pi","1 000 pi","1 320 pi · E.T.","Trappe · 660 pi","Trappe · 1 320 pi","Total depuis le vert"].iter().enumerate(){let yy=157.+i as f32*29.;label(20.,yy,13.,name);for lane in 0..2{let v=de_f_slip(i as u32,lane);let s=if v<0.{"—".into()}else if i==6||i==7{format!("{} km/h",number(v*3.6,1))}else{format!("{} s",number(v,3))};clip.text(l.pos(x+302.+lane as f32*106.,y+yy),Align2::RIGHT_TOP,s,FontId::monospace(13.*l.scale),ink);}row(yy+24.);}
+    for(i,name)in ["Réaction","60 pi","330 pi","660 pi","1 000 pi","1 320 pi · E.T.","Trappe · 660 pi","Trappe · 1 320 pi","Total depuis le vert"].iter().enumerate(){let yy=157.+i as f32*29.;label(20.,yy,13.,name);for lane in 0..2{let v=de_f_slip(i as u32,lane);let s=if v<0.{"—".into()}else if i==6||i==7{format!("{} {}",number(units.speed(v),1),units.speed_unit())}else{format!("{} s",number(v,3))};clip.text(l.pos(x+302.+lane as f32*106.,y+yy),Align2::RIGHT_TOP,s,FontId::monospace(13.*l.scale),ink);}row(yy+24.);}
     label(20.,426.,10.,"E.T. : du faisceau de départ à l’arrivée.");
     label(20.,441.,10.,"Temps total : depuis le vert. Rival simulé.");
-    let note=runoff();if !note.is_empty(){label(20.,457.,10.,&note);}
+    let note=runoff(units);if !note.is_empty(){label(20.,457.,10.,&note);}
     if age>=0.83{small(ui,p,l,l.rect(1711.,y+h+15.,145.,43.),"result-continue",if status(8)==4{"Arbre suivant"}else{"Continuer"},true,true)}else{false}
 }
 const PATHS:[&str;4]=["M8 31a16 16 0 1 1 32 0H8z M15 27l-3-1 M18 18l-2-3 M24 16v-4 M30 26l7-8 M14 36h20","M24 6a18 18 0 1 0 0 36 18 18 0 0 0 0-36Zm0 10a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z","M24 7a17 17 0 1 0 0 34 17 17 0 0 0 0-34Zm0 11a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM13 18h3m16-3h3m-3 20h3m-21-4h3","M6 16h36v23H6z M17 16v-6h14v6 M24 21v13m-6-6h12"];

@@ -154,3 +154,22 @@ tree (verified with the actual original-core event journal and browser UI).
 The maintenance tuning pane exposes the existing 2-step and sound-only
 exhaust selection without new gameplay. Remaining live multi-heat,
 failure/tie, E and pit action end-to-end tests are tracked in PARITY.md.
+
+
+### M4b: live dyno and independent display settings
+
+Original fixed-step 240 Hz bench algorithm ported line for line: untouched
+third-gear wheel-torque bridge, roller radius/inertia, smooth spin-up
+and coast, body suspension, independent driven axle rotation, and
+forecast fixed chart maxima. Against existing legacy JS/WASM seed 450:
+1246 pull ticks, 157 samples, 123.293984 hp and 142.712193 N·m peak,
+3871 coast ticks back to 828 rpm, within floating-point tolerance; tests
+also validate tangent geometry and rear/front/AWD axle masks. The actual
+WASM preview emitted idle, pull and coast audio (489 telemetry frames),
+showed the completed chart/hover, and left the save journal unchanged.
+Existing garage backdrop rasterized once; dynamic rig uses actual manifest.
+User-approved unit choices are independent, persisted, used in speed/distance,
+timing slip, and dyno chart/tooltip; compact gauge placement available.
+The original core advertises no optional boost instrument; preference is
+retained without fabricated sensor data. Visual standardization remains
+for the final global review; no physics/DSP/economy optimizations.

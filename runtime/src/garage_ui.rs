@@ -24,7 +24,7 @@ fn fmt(v:f32,n:usize,unit:&str)->String{if v<0.||!v.is_finite(){"—".into()}els
 fn stat(k:u32)->f32{de_f_vehicle_stat(0,k)}
 fn symptom()->&'static str{match status(71){1=>"Comportement dégradé signalé.",2=>"Véhicule immobilisé.",_=>"Aucun symptôme notable rapporté."}}
 impl Runtime{
-    pub(super) fn garage(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
+    pub(super) fn garage(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         // Same screen hierarchy as v9: fixed navigation and car area, right
         // detail pane only scrolls. All numerical rows come from shared Rust.
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_rgb(19,31,43));
@@ -45,13 +45,13 @@ impl Runtime{
         for(i,label)in TABS.iter().enumerate(){
             let x=68.+i as f32*103.;
             let r=l.rect(x,99.,100.,52.);
-            let enabled=matches!(i,0|1|2|4|5);
+            let enabled=matches!(i,0|1|2|3|4|5);
             let response=ui.interact(r,Id::new(("garage-tab",i)),if enabled{Sense::click()}else{Sense::hover()});
             let selected=self.garage_tab==i;
             p.text(r.center(),Align2::CENTER_CENTER,*label,l.font(20.,false),
                 if selected{WHITE}else if !enabled{Color32::from_rgb(84,103,116)}else if response.hovered(){GREEN}else{DIM});
             if selected{p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(3.*l.scale,GREEN));}
-            if response.clicked()&&enabled{self.garage_tab=i;self.details=false;self.detail_scroll=0.;}
+            if response.clicked()&&enabled{if self.garage_tab==3&&i!=3{self.leave_dyno();}self.garage_tab=i;self.details=false;self.detail_scroll=0.;}
         }
         p.line_segment([l.pos(0.,98.),l.pos(1920.,98.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));
         p.line_segment([l.pos(68.,152.),l.pos(1852.,152.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));
@@ -59,6 +59,7 @@ impl Runtime{
         let trim=status(41).min(1)as usize;
         let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[trim],|s|s.paint[trim]);
         self.art.set_paint(ctx,palette);
+        if self.garage_tab==3{self.dyno_screen(ctx,ui,p,l,dt);return}
         let free=status(73)!=0;
         let head=match self.garage_tab{0=>"Civic EK",1=>"Collection",2=>"Peinture",4=>"Diagnostic",5=>"Entretien",_=>"Civic EK"};
         txt(p,l,68.,207.,18.,format!("GARAGE / {}",match self.garage_tab{0=>"VÉHICULE ACTIF",1=>"VÉHICULES",2=>"PEINTURE",4=>"DIAGNOSTIC",5=>"ENTRETIEN",_=>"APERÇU"}),GREEN,true);

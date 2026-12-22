@@ -7,6 +7,8 @@ mod race_fx;
 mod reward_ui;
 mod audio_output;
 mod champ_ui;
+mod dyno_ui;
+mod display_prefs;
 use drag_engine::session::*;
 use eframe::egui::*;
 use profile::Save;
@@ -59,7 +61,7 @@ impl Motion{
     }
 }
 pub struct Runtime {
-    art:CarArt, sound:audio_output::Sound, scene:Scene, settings_origin:Scene, race_origin:Scene, saves:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,
+    art:CarArt, sound:audio_output::Sound, units:display_prefs::Display, dyno:Option<dyno_ui::Dyno>, scene:Scene, settings_origin:Scene, race_origin:Scene, saves:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,
     nav:Option<usize>, motion:Vec<Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize, last_time:Option<f64>, fixture:bool, garage_tab:usize, details:bool, detail_scroll:f32, route:Option<std::sync::Arc<route_ui::Route>>, drive:Option<route_ui::Drive>, map_modal:Option<usize>, mystery_reveal:bool, race_art:Option<race_ui::RaceArt>,race:race_ui::RaceView, #[cfg(not(target_arch="wasm32"))] capture:Option<(std::path::PathBuf,u8)>,
 }
 impl Runtime {
@@ -69,7 +71,7 @@ impl Runtime {
         fonts.families.insert(FontFamily::Name("title".into()),vec!["title".to_owned()]);
         cc.egui_ctx.set_fonts(fonts);cc.egui_ctx.set_visuals(Visuals::dark());
         let saves=cc.storage.and_then(|s|s.get_string(SAVE_KEY)).and_then(|s|serde_json::from_str(&s).ok()).unwrap_or_default();
-        Self {art:CarArt::new(&cc.egui_ctx),sound:audio_output::Sound::load(cc.storage),scene:Scene::Title,settings_origin:Scene::Garage,race_origin:Scene::Map,saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,nav:None,motion:(0..80).map(|_| Motion::default()).collect(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,garage_tab:0,details:false,detail_scroll:0.,route:None,drive:None,map_modal:None,mystery_reveal:false,race_art:None,race:race_ui::RaceView::default(),#[cfg(not(target_arch="wasm32"))] capture:None}
+        Self {art:CarArt::new(&cc.egui_ctx),sound:audio_output::Sound::load(cc.storage),units:display_prefs::Display::load(cc.storage),dyno:None,scene:Scene::Title,settings_origin:Scene::Garage,race_origin:Scene::Map,saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,nav:None,motion:(0..80).map(|_| Motion::default()).collect(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,garage_tab:0,details:false,detail_scroll:0.,route:None,drive:None,map_modal:None,mystery_reveal:false,race_art:None,race:race_ui::RaceView::default(),#[cfg(not(target_arch="wasm32"))] capture:None}
     }
     pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
         let mut app=Self::new(cc);
@@ -86,7 +88,7 @@ impl Runtime {
         let mut app=Self::fixture(cc,name);app.capture=Some((path,0));app
     }
     fn change(&mut self,scene:Scene){
-        if self.scene==Scene::Race&&scene!=Scene::Race{self.sound.silence();}self.scene=scene;self.scene_time=0.;self.nav=None;self.drive=None;self.map_modal=None;self.mystery_reveal=false;self.message.clear();self.delete=None;self.slot_page=0;for m in &mut self.motion {*m=Motion::default();}
+        if self.scene==Scene::Race&&scene!=Scene::Race{self.sound.silence();}if self.scene==Scene::Garage&&scene!=Scene::Garage&&self.garage_tab==3{self.leave_dyno();}self.scene=scene;self.scene_time=0.;self.nav=None;self.drive=None;self.map_modal=None;self.mystery_reveal=false;self.message.clear();self.delete=None;self.slot_page=0;for m in &mut self.motion {*m=Motion::default();}
         if scene==Scene::Create{self.name=default_name(&self.saves);self.seed=random_seed().to_string();self.difficulty=1;self.assists=0;}
     }
     fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.current=Some(index);self.garage_tab=0;if de_f_status(1,0)!=0||de_f_status(23,0)!=0||de_f_status(0,0)==5{self.race_origin=Self::origin(s);self.race=if de_f_status(1,0)==0{race_ui::RaceView::restored()}else{race_ui::RaceView::default()};self.change(Scene::Race);}else{self.change(Scene::Garage);}}else{self.message="Paramètres invalides".into();}}}
@@ -98,6 +100,7 @@ impl Runtime {
             self.sound.vehicle(de_f_status(15,0));self.store(frame);self.message.clear();true
         }else{self.message="Action non disponible.".into();false}
     }
+    fn leave_dyno(&mut self){if let Some(v)=self.dyno.as_mut(){v.leave();}self.sound.silence();}
     fn open_settings(&mut self){self.settings_origin=self.scene;self.sound.silence();self.change(Scene::Settings);}
     fn sound_settings(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
@@ -117,7 +120,12 @@ impl Runtime {
             if hit.has_focus(){let delta=ctx.input(|i|if i.key_pressed(Key::ArrowLeft){-1}else if i.key_pressed(Key::ArrowRight){1}else{0});if delta!=0{*val=(*val as i32+delta).clamp(0,100)as u32;changed=true;}}
             let rail=Rect::from_center_size(rr.center(),vec2(rr.width(),8.*l.scale));p.rect_filled(rail,3.*l.scale,Color32::from_rgb(53,72,82));let end=rail.left()+rail.width()*(*val as f32/100.);p.rect_filled(Rect::from_min_max(rail.min,pos2(end,rail.bottom())),3.*l.scale,GREEN);p.rect_filled(Rect::from_center_size(pos2(end,rail.center().y),vec2(16.,26.)*l.scale),3.*l.scale,GREEN);
         }
-        if changed{self.sound.prefs_changed();self.sound.unlock(if self.current.is_some(){de_f_status(15,0)}else{0});if let Some(s)=frame.storage_mut(){self.sound.prefs.save(s);s.flush();}ctx.request_repaint();}
+        let prior=self.units;
+        txt(p,l,950.,135.,54.,"AFFICHAGE ET UNITÉS",GREEN,true);
+        let choices:[(&str,&[&str],u8);6]=[("Tableau de bord",&["Classique","Compact"],u8::from(self.units.compact)),("Distance de piste",&["Mètres","Milles","Pieds"],self.units.distance),("Vitesse",&["km/h","mph"],self.units.speed),("Couple",&["N·m","lb·pi"],self.units.torque),("Puissance",&["hp","kW","ch"],self.units.power),("Suralimentation",&["psi","bar","kPa"],self.units.boost)];
+        for (i,(label,options,selected)) in choices.into_iter().enumerate(){let y=224.+i as f32*96.;txt(p,l,950.,y,22.,label,WHITE,false);for(j,name)in options.iter().enumerate(){if garage_ui::small(ui,p,l,l.rect(950.+j as f32*221.,y+31.,204.,45.),("unit",i,j),name,true,selected==j as u8){match i{0=>self.units.compact=j==1,1=>self.units.distance=j as u8,2=>self.units.speed=j as u8,3=>self.units.torque=j as u8,4=>self.units.power=j as u8,5=>self.units.boost=j as u8,_=>{}}}}}
+        if changed{self.sound.prefs_changed();self.sound.unlock(if self.current.is_some(){de_f_status(15,0)}else{0});}
+        if changed||prior!=self.units{if let Some(s)=frame.storage_mut(){self.sound.prefs.save(s);self.units.save(s);s.flush();}ctx.request_repaint();}
     }
     fn store(&self,frame:&mut eframe::Frame){if self.fixture{return}if let Some(s)=frame.storage_mut(){s.set_string(SAVE_KEY,serde_json::to_string(&self.saves).unwrap());s.flush();}}
     fn create(&mut self,frame:&mut eframe::Frame) {
@@ -285,7 +293,7 @@ impl Runtime {
                     if self.button(ui,&p,l,51,l.rect(970.,560.,290.,64.),"SUPPRIMER",dt,false){self.saves.remove(i);self.slot_page=self.slot_page.min(self.saves.len().saturating_sub(1)/8);self.store(frame);self.delete=None;self.nav=None;}
                 }
             }
-            Scene::Garage=>self.garage(ctx,frame,ui,&p,l),
+            Scene::Garage=>self.garage(ctx,frame,ui,&p,l,dt),
             Scene::Map=>self.map(ctx,frame,ui,&p,l,dt),
             Scene::Race=>self.race_screen(ctx,frame,ui,&p,l,dt),
             Scene::Champ=>self.championship(ctx,frame,ui,&p,l),
@@ -319,7 +327,7 @@ impl eframe::App for Runtime {
         }
 
     }
-    fn save(&mut self,s:&mut dyn eframe::Storage){if self.fixture{return} s.set_string(SAVE_KEY,serde_json::to_string(&self.saves).unwrap());self.sound.prefs.save(s);}
+    fn save(&mut self,s:&mut dyn eframe::Storage){if self.fixture{return} s.set_string(SAVE_KEY,serde_json::to_string(&self.saves).unwrap());self.sound.prefs.save(s);self.units.save(s);}
 }
 #[cfg(target_arch="wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]

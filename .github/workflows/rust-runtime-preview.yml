@@ -91,6 +91,7 @@ jobs:
       - run: node runtime/tests/m3-rewards.cjs bundle/Drag-Engine-Rust-Offline.html reward-smoke
       - run: node runtime/tests/m3-audio.cjs bundle/Drag-Engine-Rust-Offline.html
       - run: node runtime/tests/m4-champ.cjs bundle/Drag-Engine-Rust-Offline.html champ-smoke
+      - run: node runtime/tests/m4-dyno.cjs bundle/Drag-Engine-Rust-Offline.html dyno-smoke
       - uses: actions/upload-artifact@v4
         with:
           name: Drag-Engine-Web-Parity
@@ -102,6 +103,7 @@ jobs:
             race-smoke
             reward-smoke
             champ-smoke
+            dyno-smoke
   compare-parity:
     needs: [windows-parity, web-parity]
     runs-on: ubuntu-latest
