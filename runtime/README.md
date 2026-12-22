@@ -141,3 +141,16 @@ canonical shutdown/gravel presentation, seeded rubber marks, fitted lamps
 and two-step display, and A1 light visual refinements. No gameplay or DSP
 optimization. See PARITY.md for the functional ledger and the user-requested
 global visual standardization pass after all features are ported.
+
+
+### M4a: championship and workshop tuning
+
+Championship F/E entry, standings, heat/resume, post-race return to the
+championship, pit time, available tire/fluid pit work, complete repair kit
+and rank advance now run through the existing session action codes. No
+new scoring/tie-break/eligibility logic. The canonical seed-450 fixture
+wins all three F heats, qualifies first with three points, and opens the E
+tree (verified with the actual original-core event journal and browser UI).
+The maintenance tuning pane exposes the existing 2-step and sound-only
+exhaust selection without new gameplay. Remaining live multi-heat,
+failure/tie, E and pit action end-to-end tests are tracked in PARITY.md.

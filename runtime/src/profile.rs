@@ -67,5 +67,11 @@ impl Save {
         let restored:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();assert!(restored.restore());
         assert_eq!(expected,(de_f_status(8,0),de_f_status(18,0),de_f_status(5,0),de_f_status(17,0),de_f_slip(5,0).to_bits()));
     }
+    #[test]fn championship_journal_preserves_qualification(){
+        let mut s=Save::new("Championnat".into(),450,0,3);assert!(s.restore());assert!(s.action(2,1));
+        for _ in 0..3{assert!(s.action(3,0));assert!(s.tick(1,100));for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}assert_eq!(de_f_status(8,0),1);}
+        assert_eq!(de_f_status(0,0),4);assert_eq!(de_f_status(46,0),1);assert_eq!(de_f_status(12,0),3);let table:Vec<_>=(0..4).map(|i|(de_f_status(10,i),de_f_status(12,i),de_f_status(13,i),de_f_status(14,i))).collect();
+        let copy:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();assert!(copy.restore());assert_eq!(table,(0..4).map(|i|(de_f_status(10,i),de_f_status(12,i),de_f_status(13,i),de_f_status(14,i))).collect::<Vec<_>>());assert!(s.action(16,0));assert_eq!(de_f_status(137,0),2);assert!(s.restore());assert_eq!(de_f_status(137,0),2);
+    }
     #[test]fn old_preview_loads(){let s:Save=serde_json::from_str(r#"{"name":"Old","seed":450,"difficulty":1,"assists":0}"#).unwrap();assert!(s.restore());assert_eq!(s.paint,DEFAULT_PAINT);}
 }

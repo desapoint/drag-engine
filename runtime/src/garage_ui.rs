@@ -35,8 +35,8 @@ impl Runtime{
         for(i,label)in NAV.iter().enumerate(){
             let (x,w)=[(1210.,88.),(1305.,151.),(1465.,105.),(1581.,101.),(1707.,96.)][i];
             let r=l.rect(x,30.,w,42.);
-            if small(ui,p,l,r,("nav",i),label,matches!(i,0|2|4),i==2){
-                match i{0=>{if status(1)!=0||status(23)!=0||status(0)==5{self.enter_race(ctx);}else{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));self.change(Scene::Map);}return},4=>{self.change(Scene::Title);return},_=>{}}
+            if small(ui,p,l,r,("nav",i),label,matches!(i,0|1|2|4),i==2){
+                match i{0=>{if status(1)!=0||status(23)!=0||status(0)==5{self.enter_race(ctx);}else{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));self.change(Scene::Map);}return},1=>{self.change(Scene::Champ);return},4=>{self.change(Scene::Title);return},_=>{}}
             }
         }
         if small(ui,p,l,l.rect(1814.,30.,64.,42.),"settings","⚙",true,false){self.open_settings();return}
@@ -117,6 +117,24 @@ impl Runtime{
             }
             5=>{
                 txt(&right,l,1270.,197.,17.,"ATELIER / ENTRETIEN",GREEN,true);txt(&right,l,1270.,220.,48.,"Entretien",WHITE,false);
+                if small(ui,&right,l,l.rect(1643.,226.,184.,40.),"maintenance-tune",if self.details{"Entretien"}else{"Réglages"},true,self.details){self.details=!self.details;}
+                if self.details{
+                    let tuning=free&&status(1)==0&&status(23)==0;
+                    let target=status(57);
+                    txt(&right,l,1270.,304.,28.,"Réglage du départ",WHITE,true);
+                    if small(ui,&right,l,l.rect(1270.,354.,420.,45.),"two-step",if target>0{"✓  Limiteur de départ (2-step)"}else{"Limiteur de départ (2-step)"},tuning,target>0){self.run_action(frame,17,if target>0{0}else{4000.min(status(58).saturating_sub(100))});}
+                    let max=status(58).saturating_sub(100).max(1500);let current=if target==0{4000.min(max)}else{target};
+                    label(&right,l,1270.,427.,&format!("Régime cible : {current} tr/min"));
+                    let rr=l.rect(1270.,466.,556.,28.);let hit=ui.interact(rr,Id::new("two-step-slider"),if tuning&&target>0{Sense::click_and_drag()}else{Sense::hover()});
+                    let rail=Rect::from_center_size(rr.center(),vec2(rr.width(),8.*l.scale));right.rect_filled(rail,3.*l.scale,Color32::from_rgb(53,72,82));
+                    let fraction=(current.saturating_sub(1500)as f32/(max-1500).max(1)as f32).clamp(0.,1.);let x=rail.left()+rail.width()*fraction;right.rect_filled(Rect::from_min_max(rail.min,pos2(x,rail.bottom())),3.*l.scale,GREEN);right.rect_filled(Rect::from_center_size(pos2(x,rail.center().y),vec2(16.,26.)*l.scale),3.*l.scale,GREEN);
+                    if tuning&&target>0&&(hit.clicked()||hit.drag_stopped()){if let Some(mouse)=hit.interact_pointer_pos(){let rpm=(1500.+((mouse.x-rr.left())/rr.width()).clamp(0.,1.)*(max-1500)as f32).round()as u32;let rpm=((rpm+50)/100*100).clamp(1500,max);if rpm!=target{self.run_action(frame,17,rpm);}}}
+                    label(&right,l,1270.,518.,"Tient le régime en N. Se coupe en 1re.");
+                    txt(&right,l,1270.,590.,28.,"Échappement",WHITE,true);
+                    for i in 0..2{if small(ui,&right,l,l.rect(1270.,640.+i as f32*58.,555.,45.),("exhaust",i),if i==0{"A · Type origine"}else{"B · Moins étouffé"},tuning,status(15)==i as u32){self.run_action(frame,4,i as u32);}}
+                    label(&right,l,1270.,770.,"Modifie le son, pas les performances.");
+                    if !self.message.is_empty(){txt(p,l,68.,1050.,18.,&self.message,DIM,false);}return;
+                }
                 // Do not expose hidden conditions before diagnosis. Orders and
                 // installation keep the original distinct core opcodes.
                 for(i,name)in PARTS.iter().enumerate(){let y=290.+i as f32*106.;let k=i as u32;txt(&right,l,1270.,y,24.,*name,WHITE,false);

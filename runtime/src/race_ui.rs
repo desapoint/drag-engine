@@ -132,7 +132,7 @@ fn gauge(p:&Painter,l:Layout,c:Pos2,diam:f32,max:f32,value:f32,n:usize,label:&st
 impl Runtime{
     pub(super) fn enter_race(&mut self,ctx:&Context){
         if self.race_art.is_none(){self.race_art=Some(RaceArt::new(ctx));}
-        self.race=RaceView::default();self.change(Scene::Race);
+        self.race_origin=self.current.and_then(|i|self.saves.get(i)).map_or(Scene::Map,Self::origin);self.race=RaceView::default();self.change(Scene::Race);
     }
     pub(super) fn race_tick(&mut self,ctx:&Context,frame:&mut eframe::Frame,dt:f32,stage_click:bool){
         let phase=f(0)as u32;
@@ -298,7 +298,7 @@ impl Runtime{
         draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);
         p.rect_filled(l.rect(0.,0.,1920.,88.),0.,Color32::from_rgb(16,27,39));
         if Self::back_at(ui,p,l,l.rect(40.,10.,44.,44.),!self.race.result_visible){
-            self.store(frame);self.change(Scene::Garage);return
+            self.store(frame);if self.race_origin==Scene::Champ{self.change(Scene::Champ);}else{self.change(Scene::Garage);}return
         }
         txt(p,l,109.,13.,34.,"PISTE",WHITE,true);txt(p,l,191.,24.,15.,"402,3 M",DIM,false);
         p.text(l.pos(960.,30.),Align2::CENTER_CENTER,format!("{:.2} s",f(7)),l.font(25.,true),WHITE);
@@ -334,7 +334,7 @@ impl Runtime{
             let art=&self.race_art.as_ref().unwrap().rewards;
             match self.race.reward.draw(ctx,ui,p,l,art,dt){
                 reward_ui::Choice::None=>{},
-                reward_ui::Choice::Take(id)=>{if self.run_action(frame,8,id){self.change(Scene::Map);self.route=Some(std::sync::Arc::new(route_ui::Route::read()));}},
+                reward_ui::Choice::Take(id)=>{if self.run_action(frame,8,id){self.return_from_race();}},
                 reward_ui::Choice::Block(id)=>{self.run_action(frame,9,id);},
                 reward_ui::Choice::Reroll=>{self.run_action(frame,10,0);},
             }
@@ -342,7 +342,7 @@ impl Runtime{
             self.race.receipt_age+=dt;
             let edge=self.current.and_then(|i|self.saves.get(i)).map_or(0,|s|(s.seed^(s.events.len()as u32).wrapping_mul(0x9e3779b1))as usize%4);
             if reward_ui::receipt(ui,p,l,self.race.receipt_age,edge){
-                if status(0)==5{self.race.loss=true;}else if count>0{self.race.draft=true;}else{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));self.change(Scene::Map);}
+                if status(0)==5{self.race.loss=true;}else if count>0{self.race.draft=true;}else{self.return_from_race();}
             }
         }
         ctx.request_repaint();

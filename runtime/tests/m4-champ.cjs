@@ -1,0 +1,16 @@
+const {chromium}=require('playwright');const {pathToFileURL}=require('node:url');const path=require('node:path');const assert=require('node:assert/strict');const fs=require('node:fs');const [file,destination]=process.argv.slice(2);if(!file||!destination)throw Error('Usage: node m4-champ.cjs offline.html screenshot-directory');fs.mkdirSync(destination,{recursive:true});
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--enable-webgl']});
+try{const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));
+const url=pathToFileURL(path.resolve(file)).href;
+const boot=async()=>{await p.goto(url);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1500)};
+const click=async(x,y,ms=500)=>{await p.mouse.click(x,y);await p.waitForTimeout(ms)};
+const shot=async(n)=>{await p.mouse.move(8,1040);await p.screenshot({path:path.join(destination,n+'.png')})};
+const save=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]')[0]);
+await boot();await click(350,690,1000);await click(290,810,500);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(500);await click(290,893,700);
+await click(1380,51);await shot('champ-available');await click(625,444,800);await shot('champ-entered');assert.deepEqual((await save()).events.at(-1).Action,[2,1]);await click(250,770,1200);assert.deepEqual((await save()).events.at(-1).Action,[3,0]);
+await p.close();
+const q=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});q.on('pageerror',e=>errors.push(e.message));
+const fixture={name:"Qualification 450",seed:450,difficulty:0,assists:3,events:[{Action:[2,1]},{Action:[3,0]},{Ticks:[1,1,100]},{Ticks:[2446,0,100]},{Action:[3,0]},{Ticks:[1,1,100]},{Ticks:[2467,0,100]},{Action:[3,0]},{Ticks:[1,1,100]},{Ticks:[2530,0,100]}]};
+await q.addInitScript(s=>localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([s])),fixture);await q.goto(url);await q.waitForFunction(()=>!document.getElementById('boot'));await q.waitForTimeout(1500);
+await q.mouse.click(350,750);await q.waitForTimeout(800);await q.mouse.click(350,310);await q.waitForTimeout(800);await q.mouse.click(1380,51);await q.waitForTimeout(800);await q.screenshot({path:path.join(destination,'champ-qualified.png')});await q.mouse.click(250,770);await q.waitForTimeout(800);let saved=await q.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);assert.deepEqual(saved.events.at(-1).Action,[16,0]);await q.mouse.click(74,44);await q.waitForTimeout(600);await q.mouse.click(1250,51);await q.waitForTimeout(1000);await q.screenshot({path:path.join(destination,'champ-e-tree.png')});assert.equal(errors.length,0,errors.join(';'));console.log('Championship entry, heat and actual 3-win F journal → E action verified.');
+}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
