@@ -237,3 +237,13 @@ gpu-allocator dependency must use windows 0.58 (same as wgpu-hal) rather
 than CPAL's unrelated 0.54 dependency; the Windows GNU target check verifies
 the corrected graph. The official Windows CI build and framebuffer run are
 the separate runtime acceptance steps.
+
+### M6b: workshop layout restored
+
+Diagnostic controls occupy the main left area with observed/confirmed
+findings on the fixed right. Maintenance has the full parts table and
+recovery/tuning visible simultaneously. The browser witness exercises
+diagnostic, limiter slider, exhaust, brake measurement and inventory
+navigation through actual controls. The original core action journal
+is preserved; no new physics or tuning rules. Four changed 1080p
+native/WASM captures matched within the existing strict gate.

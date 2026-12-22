@@ -77,3 +77,32 @@ parts/market hierarchy and tab consistency, championship/settings, race HUD,
 receipt, reward cards and every approved motion/visual detail.
 
 M6a updated 5 actual menu/workshop fixture pairs (title, create, slots, garage, paint): all 1080p native Linux/WASM pixel checks passed, maximum mean difference under 0.00003/255. Real mouse hover/exit, keyboard focus traversal and return to mouse-neutral verified on the canvas. The Windows M5 executable built successfully; CI runner lacked both hardware and Vulkan software adapters. M6a explicitly enables the native D3D12 backend and attempts real offscreen D3D12/WARP capture before Vulkan fallback; actual result pending.
+
+### M6b: restore diagnostic and maintenance layouts
+
+The workshop now uses the original left-hand test/table layout, with
+right-hand known symptoms and conclusions (diagnostic) or recovery,
+limiter and exhaust settings (maintenance) always visible. This restores
+a prior approved layout, rather than inventing a new gameplay system.
+No hidden part condition is shown before measurement; navigation to
+inventory is presentation-only, and the original action opcodes remain.
+Repair kits, cooling/wait, stock/due, orders and pit fluid access remain.
+Paint uses its own compact swatches/footer; car art is not drawn in
+diagnostics/maintenance where it obstructed the actual content.
+
+Actual offline browser actions verified diagnostic inspection, 2-step
+activation and adjusting the slider, selecting the alternate exhaust,
+brake measurement and opening clutch inventory without changing the
+event journal. Four changed 1080p native Linux/WASM fixtures
+(diagnostic, maintenance, garage, paint) match with maximum mean
+difference 0.000008/255 and no >20/255 pixel differences. M6a full
+16-scene comparison also passed after the atlas and menu changes.
+
+Next: restore parts/market row icons, active/inactive category/filter
+treatment and detail-sheet typography; shared header consistency,
+expand screenshot fixtures to vehicles, empty saves, deliveries,
+compact cockpit, race transition, loss, rare reward and active states.
+Review actual race/HUD, result slip and draft against legacy; finish
+the functional edge-case matrix; validate real Windows rendering/audio
+and portable builds. Do not mark full migration finished from static
+pixel comparisons.
