@@ -45,7 +45,7 @@ fn background(p:&Painter,l:Layout) {
     }}
     for y in 0..rows {for x in 0..cols {let a=(y*(cols+1)+x) as u32;let b=a+cols as u32+1;m.add_triangle(a,a+1,b);m.add_triangle(a+1,b+1,b);}}
     p.add(Shape::mesh(m));
-    for n in -2..12 {let x=n as f32*280.;p.line_segment([l.pos(x,1080.),l.pos(x+1870.,0.)],Stroke::new(l.scale,Color32::from_white_alpha(13)));}
+    for n in -2..12 {let x=n as f32*280.;p.line_segment([l.pos(x,1080.),l.pos(x+1870.,0.)],Stroke::new(l.scale,Color32::from_white_alpha(5)));}
 }
 #[derive(Default)] struct Motion{value:f32,shine:f32,selected:bool}
 impl Motion{
@@ -57,16 +57,16 @@ impl Motion{
 }
 pub struct Runtime {
     art:CarArt, scene:Scene, saves:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,
-    nav:Option<usize>, motion:Vec<Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize,
+    nav:Option<usize>, motion:Vec<Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize, last_time:Option<f64>,
 }
 impl Runtime {
     pub fn new(cc:&eframe::CreationContext<'_>)->Self {
         let mut fonts=FontDefinitions::default();
         fonts.font_data.insert("title".to_owned(),FontData::from_static(include_bytes!("../assets/title.ttf")).into());
         fonts.families.insert(FontFamily::Name("title".into()),vec!["title".to_owned()]);
-        cc.egui_ctx.set_fonts(fonts);
+        cc.egui_ctx.set_fonts(fonts);cc.egui_ctx.set_visuals(Visuals::dark());
         let saves=cc.storage.and_then(|s|s.get_string(SAVE_KEY)).and_then(|s|serde_json::from_str(&s).ok()).unwrap_or_default();
-        Self {art:CarArt::new(&cc.egui_ctx),scene:Scene::Title,saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,nav:None,motion:(0..80).map(|_| Motion::default()).collect(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0}
+        Self {art:CarArt::new(&cc.egui_ctx),scene:Scene::Title,saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,nav:None,motion:(0..80).map(|_| Motion::default()).collect(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None}
     }
     fn change(&mut self,scene:Scene){
         self.scene=scene;self.scene_time=0.;self.nav=None;self.message.clear();self.delete=None;self.slot_page=0;for m in &mut self.motion {*m=Motion::default();}
@@ -85,7 +85,8 @@ impl Runtime {
         let response=ui.interact(r,Id::new(("game-button",id)),Sense::click());
         let selected=response.hovered()||self.nav==Some(id);
         let m=&mut self.motion[id.min(79)];m.step(selected,dt);
-        gradient(p,r,Color32::from_rgb(18,29,38),Color32::from_rgb(35,50,56),false);
+        let launch=self.scene==Scene::Create&&id==5;
+        if launch{gradient(p,r,Color32::from_rgb(62,82,48),Color32::from_rgb(90,112,65),false);}else{gradient(p,r,Color32::from_rgb(18,29,38),Color32::from_rgb(35,50,56),false);}
         p.rect_filled(Rect::from_min_size(r.min,vec2(3.*l.scale,r.height())),0.,DIM);
         let k=smooth(m.value);if k>0. {
             let right=r.left()+r.width()*k;let fill=Rect::from_min_max(r.min,pos2(right,r.bottom()));
@@ -96,6 +97,7 @@ impl Runtime {
         }
         let col=mix(WHITE,DARK,k);
         p.text(r.left_center()+vec2(20.*l.scale,0.),Align2::LEFT_CENTER,label,l.font(28.,true),col);
+        if launch {let q=r.right_center()-vec2(30.*l.scale,0.);let s=l.scale;p.line_segment([q+vec2(-22.,0.)*s,q+vec2(7.,0.)*s],Stroke::new(3.*s,col));p.line_segment([q+vec2(-4.,-11.)*s,q+vec2(7.,0.)*s],Stroke::new(3.*s,col));p.line_segment([q+vec2(7.,0.)*s,q+vec2(-4.,11.)*s],Stroke::new(3.*s,col));}
         response.clicked()||(keyboard&&self.nav==Some(id))
     }
     fn back(&mut self,ui:&mut Ui,p:&Painter,l:Layout)->bool{
@@ -115,7 +117,7 @@ impl Runtime {
     }
     fn draw(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui) {
         let r=ui.max_rect();let l=Layout::new(r);let p=ui.painter().with_clip_rect(l.rect(0.,0.,1920.,1080.));
-        let dt=ctx.input(|i|i.stable_dt).clamp(0.,0.05);self.time+=dt;self.scene_time+=dt;self.copied=(self.copied-dt).max(0.);
+        let t=ctx.input(|i|i.time);let dt=self.last_time.map_or(0.,|previous|(t-previous).max(0.) as f32);self.last_time=Some(t);self.time+=dt;self.scene_time+=dt;self.copied=(self.copied-dt).max(0.);
         let (mouse,up,down,enter,esc)=ctx.input(|i|(i.pointer.hover_pos(),i.key_pressed(Key::ArrowUp),i.key_pressed(Key::ArrowDown),i.key_pressed(Key::Enter),i.key_pressed(Key::Escape)));
         if mouse!=self.last_mouse && mouse.is_some(){self.nav=None;} self.last_mouse=mouse;
         let keys=match self.scene{Scene::Title=>vec![0,1],Scene::Slots=>(0..self.saves.len().saturating_sub(self.slot_page*8).min(8)+1).collect(),Scene::Create=>vec![0,1,2,3,4,5],Scene::Garage=>vec![0]};
@@ -131,9 +133,9 @@ impl Runtime {
         let scene_p=p.clone();
         match self.scene{
             Scene::Title=>{
-                txt(&p,l,125.,315.,19.,"—  QUART DE MILLE / SOLO",DIM,true);
-                txt(&p,l,132.,323.,204.,"DRAG",DARK,true);txt(&p,l,125.,316.,204.,"DRAG",WHITE,true);
-                txt(&p,l,132.,489.,204.,"ENGINE",DARK,true);txt(&p,l,125.,482.,204.,"ENGINE",GREEN,true);
+                txt(&p,l,125.,259.,19.,"—  QUART DE MILLE / SOLO",DIM,true);
+                txt(&p,l,132.,282.,204.,"DRAG",DARK,true);txt(&p,l,125.,275.,204.,"DRAG",WHITE,true);
+                txt(&p,l,132.,446.,204.,"ENGINE",DARK,true);txt(&p,l,125.,439.,204.,"ENGINE",GREEN,true);
                 if self.button(ui,&p,l,0,l.rect(125.,660.,440.,57.),"NOUVELLE SAUVEGARDE",dt,enter){self.change(Scene::Create);}
                 if self.button(ui,&p,l,1,l.rect(125.,724.,440.,57.),"CHARGER UNE SAUVEGARDE",dt,enter){self.change(Scene::Slots);}
             }
@@ -142,7 +144,7 @@ impl Runtime {
                 txt(&p,l,190.,75.,26.,"DRAG ENGINE / CARRIÈRE",DIM,true);
                 txt(&p,l,125.,151.,76.,"NOUVELLE SAUVEGARDE",WHITE,true);
                 txt(&p,l,125.,278.,25.,"Nom de la sauvegarde",WHITE,false);
-                ui.put(l.rect(125.,315.,520.,50.),TextEdit::singleline(&mut self.name).font(l.font(26.,false)).char_limit(32).frame(true));
+                ui.put(l.rect(125.,315.,520.,50.),TextEdit::singleline(&mut self.name).font(l.font(26.,false)).background_color(DARK).text_color(WHITE).char_limit(32).frame(true));
                 txt(&p,l,125.,399.,25.,"Difficulté des rivaux",WHITE,false);
                 for (i,label) in ["Facile","Moyen","Difficile"].iter().enumerate(){
                     let r=l.rect(125.,441.+i as f32*48.,500.,43.);let res=ui.interact(r,Id::new(("difficulty",i)),Sense::click());
@@ -164,9 +166,15 @@ impl Runtime {
                     if res.clicked()||enter&&self.nav==Some(i+3){self.assists^=1<<i;}
                 }
                 txt(&p,l,125.,748.,25.,"Seed du parcours",WHITE,false);
-                ui.put(l.rect(125.,786.,440.,50.),TextEdit::singleline(&mut self.seed).font(l.font(26.,false)).char_limit(10).frame(true));
-                if self.button(ui,&p,l,12,l.rect(580.,786.,65.,50.),if self.copied>0.{"✓"}else{"▣"},dt,false){ctx.copy_text(self.seed.clone());self.copied=1.5;}
-                if self.button(ui,&p,l,5,l.rect(125.,862.,520.,64.),"CRÉER ET JOUER   →",dt,enter){self.create(frame);}
+                ui.put(l.rect(125.,786.,440.,50.),TextEdit::singleline(&mut self.seed).font(l.font(26.,false)).background_color(DARK).text_color(WHITE).char_limit(10).frame(true));
+                let copy=l.rect(580.,786.,65.,50.);if self.button(ui,&p,l,12,copy,"",dt,false){ctx.copy_text(self.seed.clone());self.copied=1.5;}
+                let q=copy.center();let s=l.scale;let stroke=Stroke::new(2.5*s,if ui.rect_contains_pointer(copy){DARK}else{GREEN});
+                if self.copied>0.{p.line_segment([q+vec2(-10.,0.)*s,q+vec2(-3.,7.)*s],stroke);p.line_segment([q+vec2(-3.,7.)*s,q+vec2(12.,-9.)*s],stroke);}else{
+                    p.rect_stroke(Rect::from_center_size(q+vec2(-4.,-4.)*s,vec2(18.,21.)*s),2.,stroke,StrokeKind::Inside);
+                    p.rect_filled(Rect::from_center_size(q+vec2(4.,4.)*s,vec2(18.,21.)*s),2.,DARK);
+                    p.rect_stroke(Rect::from_center_size(q+vec2(4.,4.)*s,vec2(18.,21.)*s),2.,stroke,StrokeKind::Inside);
+                }
+                if self.button(ui,&p,l,5,l.rect(125.,862.,520.,64.),"CRÉER ET JOUER",dt,enter){self.create(frame);}
                 txt(&p,l,125.,940.,25.,&self.message,Color32::LIGHT_RED,false);
             }
             Scene::Slots=>{
@@ -205,7 +213,7 @@ impl Runtime {
         // Fade-in scene content, not a DOM transition. A consistent GPU overlay
         // eases away at every navigation and never changes the hitboxes.
         if self.scene_time<0.2 {scene_p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(((1.-smooth(self.scene_time/0.2))*110.) as u8));}
-        ctx.request_repaint(); 
+        if self.time<1.42||self.scene_time<0.2||self.copied>0.||self.motion.iter().any(|m|if m.selected{m.value<1.||m.shine<1.}else{m.value>0.}){ctx.request_repaint();} 
     }
 }
 impl eframe::App for Runtime {
@@ -218,7 +226,17 @@ impl eframe::App for Runtime {
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub async fn start(canvas:web_sys::HtmlCanvasElement)->Result<(),wasm_bindgen::JsValue>{
     let runner=eframe::WebRunner::new();
-    let options=eframe::WebOptions::default();
+    let mut options=eframe::WebOptions::default();
+    // Request only the limits supported by the selected adapter. WebGL2
+    // devices can expose fewer color attachments than the default profile.
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup)=&mut options.wgpu_options.wgpu_setup {
+        setup.device_descriptor=std::sync::Arc::new(|adapter|eframe::wgpu::DeviceDescriptor{
+            label:Some("Drag Engine game renderer"),
+            required_features:eframe::wgpu::Features::empty(),
+            required_limits:adapter.limits(),
+            memory_hints:eframe::wgpu::MemoryHints::default(),
+        });
+    }
     runner.start(canvas,options,Box::new(|cc|Ok(Box::new(Runtime::new(cc))))).await?;
     // The browser owns the long-lived event loop for this single game canvas.
     std::mem::forget(runner);Ok(())

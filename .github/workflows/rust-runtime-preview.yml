@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: cargo test --locked
-      - run: cargo test --manifest-path runtime/Cargo.toml --locked
+      - run: cargo test --manifest-path runtime/Cargo.toml --locked --release
       - run: cargo build --manifest-path runtime/Cargo.toml --locked --release
       - shell: pwsh
         run: |
