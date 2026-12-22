@@ -47,12 +47,9 @@ pub struct CarSpec {
 
 // Shared settled drivetrain output. The dyno uses the same pull and RPM band
 // as the race, dimensionalized with the fixture mass and rolling tire radius.
-fn band_torque(ratio:f32)->f32 {
-    if ratio < 0.51 { 0.78 + ratio * 0.35 } else if ratio > 0.91 { 0.77 } else { 1. }
-}
 /// Smooth normalized naturally aspirated I4 torque envelope. It is an alpha
 /// fixture (not a measured OEM curve); the peak is around 70% of redline and
-/// torque gradually tapers toward the limiter. Legacy runs retain band_torque.
+/// torque gradually tapers toward the limiter.
 fn smooth_torque(rpm_fraction:f32)->f32{
     let u=rpm_fraction.clamp(0.,1.);
     let peak=0.70;
@@ -67,15 +64,12 @@ fn smooth_torque(rpm_fraction:f32)->f32{
 fn driven_pull(car:CarSpec, gear:usize)->f32 {
     PULL[gear] * 0.78 * car.drive * (1. + car.power / (1. + car.power * 0.85))
 }
-#[cfg(test)]
-pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){dyno_third_for_rules(car,rpm,false)}
-pub(crate) fn dyno_third_for_rules(car:CarSpec,rpm:f32,smooth:bool)->(f32,f32){
+pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){
     const FIXTURE_MASS_KG:f32=1040.;
     const TIRE_RADIUS_M:f32=0.285;
     let cap=CAPS[3]*car.spread;
     let reduction=car.redline*0.72*std::f32::consts::TAU/60.*TIRE_RADIUS_M/cap;
-    let normalized=((rpm/car.redline-0.28)/0.72).clamp(0.,1.);
-    let torque=if smooth{smooth_torque(rpm/car.redline)}else{band_torque(normalized)};
+    let torque=smooth_torque(rpm/car.redline);
     (driven_pull(car,3)*torque*FIXTURE_MASS_KG*TIRE_RADIUS_M,reduction)
 }
 
@@ -142,7 +136,6 @@ pub struct Race {
     revised_launch: bool,
     strict_launch_motion: bool,
     traction_feedback: bool,
-    smooth_torque: bool,
     engine_rpm: f32,
     launch_rpm: f32,
     two_step_rpm: f32,
@@ -181,7 +174,7 @@ impl Race {
         Self { car, rival_et: finite(rival_et, 15., 4., 60.), rival_reaction: 0.13,
             grip: finite(grip, 1., 0.4, 1.4), tick: 0, phase: Phase::Ready,
             stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1.,
-            revised_launch:false, strict_launch_motion:false, traction_feedback:false, smooth_torque:false, engine_rpm:car.redline.mul_add(0.12,0.).clamp(600.,900.), launch_rpm:0.,
+            revised_launch:false, strict_launch_motion:false, traction_feedback:false, engine_rpm:car.redline.mul_add(0.12,0.).clamp(600.,900.), launch_rpm:0.,
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
             cut: 0, shift_sync: None, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
@@ -202,9 +195,6 @@ impl Race {
     }
 
     pub fn configure_traction_feedback(&mut self) { self.traction_feedback=true; }
-    pub fn configure_smooth_torque(&mut self) {
-        if self.phase==Phase::Ready{self.smooth_torque=true;}
-    }
 
     pub fn rollout_metres(&self) -> f32 {
         if self.revised_launch { self.rollout.min(STAGING_BEAM_M) } else { 0. }
@@ -390,7 +380,7 @@ impl Race {
     fn advance_car(&mut self) {
         let limit = CAPS[self.gear] * self.car.spread;
         let ratio = self.speed / limit;
-        let torque = if self.smooth_torque {smooth_torque(self.rpm()/self.car.redline)}else{band_torque(ratio)};
+        let torque = smooth_torque(self.rpm()/self.car.redline);
         let load = if self.cut > 0 { 0.12 } else if self.penalty > 0 { 0.71 } else { 1. };
         let pull = driven_pull(self.car,self.gear);
         let launch = if self.gear == 1 && self.speed < 10. { self.launch } else { 1. };
@@ -488,7 +478,7 @@ mod tests {
     const CAR: CarSpec = CarSpec { id: "stock", name: "Stock", redline: 6500., drive: 0.66, grip: -0.04,
         spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0. };
     fn play(car: CarSpec, delay: u32, shift: f32) -> (Vec<Action>, Vec<Frame>, ResultSlip) {
-        let mut race = Race::new(7, car, 15., 1.);
+        let mut race = Race::new(7, car, 15.5, 1.);
         let mut trace = Vec::new();
         let mut inputs = Vec::new();
         let mut green = 0;
@@ -509,12 +499,12 @@ mod tests {
         panic!("test pass did not finish");
     }
     #[test]
-    fn stock_clean_pass_beats_opener_and_replays_exactly() {
+    fn stock_clean_pass_beats_reference_rival_and_replays_exactly() {
         let (inputs, trace, slip) = play(CAR, 16, 0.858);
         assert!(slip.won, "{slip:?}");
-        assert!((14.6..15.).contains(&slip.et));
+        assert!((15.0..15.5).contains(&slip.et));
         assert_eq!(slip.clean_shifts, 5);
-        let mut b = Race::new(7, CAR, 15., 1.);
+        let mut b = Race::new(7, CAR, 15.5, 1.);
         for (action, expected) in inputs.into_iter().zip(trace) { assert_eq!(b.step(action), expected); }
         assert_eq!(b.frame().distance, QUARTER_MILE);
         for rival in [false,true] {
@@ -560,16 +550,18 @@ mod tests {
     }
 
     #[test]
-    fn rev_sync_does_not_move_beam_crossings_or_change_shift_scoring() {
-        let (inputs, expected, result) = play(CAR, 16, 0.858);
-        let mut legacy = Race::new(7, CAR, 15., 1.);
-        for (input, mut frame) in inputs.into_iter().zip(expected) {
-            legacy.step(input);
-            legacy.shift_sync = None;
-            if legacy.cut > 0 { frame.rpm = legacy.driveline_rpm(); }
-            assert_eq!(legacy.frame(), frame);
+    fn rev_sync_has_bounded_effect_on_beam_crossings_and_preserves_shift_scoring() {
+        let (inputs, _, result) = play(CAR, 16, 0.858);
+        let mut instant = Race::new(7, CAR, 15.5, 1.);
+        for input in inputs {
+            instant.step(input);
+            instant.shift_sync = None;
         }
-        assert_eq!(legacy.frame().result, Some(result));
+        let other=instant.frame().result.unwrap();
+        assert_eq!(other.clean_shifts,result.clean_shifts);
+        assert_eq!(other.foul,result.foul);
+        assert_eq!(other.reaction,result.reaction);
+        assert!((other.et-result.et).abs()<0.06, "{other:?} vs {result:?}");
     }
 
     #[test]
@@ -702,10 +694,9 @@ mod torque_envelope_tests{
             let a=i as f32/1000.;
             assert!((smooth_torque(a+0.001)-smooth_torque(a)).abs()<0.002);
         }
-        assert!((band_torque(0.9101)-band_torque(0.9099)).abs()>0.2);
         let rpm=crate::civic::STOCK.redline;
-        let a=dyno_third_for_rules(crate::civic::STOCK,rpm*0.69,true).0;
-        let b=dyno_third_for_rules(crate::civic::STOCK,rpm*0.70,true).0;
+        let a=dyno_third(crate::civic::STOCK,rpm*0.69).0;
+        let b=dyno_third(crate::civic::STOCK,rpm*0.70).0;
         assert!((a-b).abs()<a*0.01);
     }
 }

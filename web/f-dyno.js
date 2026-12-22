@@ -144,7 +144,7 @@
   const fmt = v => nf.format(v);
   const ids={dyno:'garage-dyno','dyno-car-art':'dyno-car-art','dyno-state':'dyno-state','dyno-chart':'dyno-chart',
     'rpm-out':'dyno-rpm-out','gas-out':'dyno-load-out','hp-out':'dyno-hp-out','tq-out':'dyno-tq-out',
-    pull:'dyno-pull',stop:'dyno-stop',upgrade:'dyno-upgrade-curve',curveDialog:'dyno-curve-dialog',curveAccept:'dyno-curve-accept',curveCancel:'dyno-curve-cancel'};
+    pull:'dyno-pull',stop:'dyno-stop'};
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   let inputs, dom, currentCar, state, present=false, raf=0, previous=0, carry=0, lastChart=0,hoverRpm=null,plot=null,lastSweep=null;
   const n=v=>Number(v.toFixed(2));
@@ -233,8 +233,8 @@
       return [nm/reduction,nm*rpm*RPM/reduction/WATTS_PER_HP];
     });
     const car={redline,idle,reduction,wheelTorque,operable,rig,firstSample,engineOperable:a.engineOperable!==false,
-      signature:JSON.stringify([a.key,redline,reduction,a.modified,a.torqueModel,operable,a.geometry?.drivenAxles,estimates]),
-      modified:Boolean(a.modified),torqueModel:a.torqueModel??1,
+      signature:JSON.stringify([a.key,redline,reduction,a.modified,operable,a.geometry?.drivenAxles,estimates]),
+      modified:Boolean(a.modified),
       plotStart:Math.floor(Math.max(0,firstSample-80)/500)*500,
       plotEnd:Math.ceil((redline+80)/500)*500};
     // Forecast this exact fixed-step pull on an isolated state. The measured
@@ -250,8 +250,6 @@
   function setPhase(){
     dom.pull.disabled=!currentCar.operable||state.phase!=='idle';
     dom.stop.disabled=state.phase!=='pull';
-    dom.upgrade.hidden=currentCar.torqueModel!==1;
-    dom.upgrade.disabled=state.phase!=='idle'||!inputs.canUpgradeCurve?.();
     dom.dyno.classList.toggle('is-pulling',state.phase!=='idle');
     text(dom['dyno-state'],!currentCar.operable?'VÉHICULE INDISPONIBLE':state.phase==='pull'?'PASSE EN COURS':state.phase==='coast'?'RETOUR AU RALENTI':state.outcome||'AU RALENTI');
   }
@@ -357,13 +355,12 @@
     text(qs('dyno-layout-label'),!axle?'Banc à rouleaux':axle.every(a=>a.drums)?'Banc synchronisé · Intégrale':axle[0].drums?'Banc à rouleaux · Propulsion':'Banc à rouleaux · Traction avant');
     text(qs('dyno-name'),(currentCar.modified?'Civic EK bricolée':'Civic EK d’origine')+' · 3e rapport');
     const note=qs('dyno-audio-status');
-    text(note,'Puissance aux roues · couple rapporté au régime moteur · modèle du jeu'+(currentCar.torqueModel===1?' · ancienne courbe (mise à jour facultative)':''));
+    text(note,'Puissance aux roues · couple rapporté au régime moteur · modèle du jeu');
     drawCar();setPhase();chart();unlock(event);
     raf=requestAnimationFrame(tick);
   }
   function leave(){
     if(!present)return;
-    if(dom.curveDialog.open)dom.curveDialog.close();
     if(state?.samples.length&&state.outcome==='PASSE TERMINÉE')lastSweep={signature:currentCar.signature,samples:state.samples.map(p=>({...p})),outcome:state.outcome};
     else lastSweep=null;
     present=false;hoverRpm=null;plot=null;cancelAnimationFrame(raf);raf=0;inputs.sendAudio?.(null);
@@ -378,13 +375,6 @@
     svg.addEventListener('pointerleave',()=>{hoverRpm=null;if(present)drawHover();});
     svg.addEventListener('keydown',stepHover);
     svg.addEventListener('blur',()=>{hoverRpm=null;if(present)drawHover();});
-    dom.upgrade.addEventListener('click',()=>{
-      if(present&&currentCar.torqueModel===1&&state.phase==='idle'&&inputs.canUpgradeCurve?.()){dom.curveDialog.showModal();dom.curveCancel.focus();}
-    });
-    dom.curveCancel.addEventListener('click',()=>dom.curveDialog.close());
-    dom.curveAccept.addEventListener('click',()=>{
-      if(present&&currentCar.torqueModel===1&&state.phase==='idle'&&inputs.canUpgradeCurve?.()&&inputs.upgradeCurve?.()){dom.curveDialog.close();leave();lastSweep=null;enter();}
-    });
     dom.pull.addEventListener('click',e=>{
       if(!present||state.phase!=='idle'||!currentCar.operable)return;
       hoverRpm=null;lastSweep=null;state.phase='pull';state.time=0;state.samples=[];state.outcome='';

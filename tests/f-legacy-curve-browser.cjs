@@ -3,18 +3,25 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  const p=await b.newPage({viewport:{width:1920,height:1080},offline:true,reducedMotion:'reduce'}),q=s=>p.locator(s),errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);await q('#open-create:enabled').waitFor();
- await p.evaluate(()=>{const s=window.dragSaves.create('Legacy curve',2,1,0);delete s.torqueModel;s.events=[['m',3]];window.dragSaves.save(s)});
- const load=async()=>{await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Legacy curve/}).click();await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();await q('[data-garage-tab=dyno]').click();};
- await load();const snapshot=await p.evaluate(()=>window.dragSaves.list()[0]);
- assert(await q('#dyno-upgrade-curve').isVisible());assert.match(await q('#dyno-audio-status').innerText(),/ancienne courbe/);
- await q('#dyno-upgrade-curve').click();await q('#dyno-curve-cancel').click();
- assert.deepEqual((await p.evaluate(()=>window.dragSaves.list()[0])).events,snapshot.events);
- await q('#dyno-upgrade-curve').click();await q('#dyno-curve-accept').click();
- assert(await q('#dyno-upgrade-curve').isHidden());assert.doesNotMatch(await q('#dyno-audio-status').innerText(),/ancienne/);
- const updated=await p.evaluate(()=>window.dragSaves.list()[0]);
- assert.deepEqual(updated.events.slice(-1),[['a',26,2]]);
- assert.equal(updated.torqueModel,undefined,'old starting rules are preserved for replay');
- assert.deepEqual(updated.events.slice(0,-1),snapshot.events);
- await p.reload();await load();assert(await q('#dyno-upgrade-curve').isHidden());assert.doesNotMatch(await q('#dyno-audio-status').innerText(),/ancienne/);
- assert.deepEqual(errors,[]);console.log('Existing save can adopt revised torque model without resetting the run; reload verified.');
+ await p.evaluate(()=>{
+   for(const [id,name,torqueModel,events] of [['old-curve','Legacy curve',1,[['m',3]]],['opt-in','Opted in',1,[['m',3],['a',26,2]]],['new-curve','New curve v1',2,[['m',3]]]]){
+     const old={version:1,id,name,seed:2,difficulty:1,assists:0,updated:Date.now(),routeModel:2,rewardModel:2,torqueModel,events};
+     localStorage.setItem('drag-engine/f-e-save-v1/'+id,JSON.stringify(old));
+     if(window.dragSaves.start({},old)||window.dragSaves.replay({},old))throw Error('obsolete save accepted');
+   }
+ });
+ await q('#open-slots').click();
+ assert.equal(await q('.slot-entry').count(),0);
+ assert.match(await q('#slots-error').innerText(),/Crée une nouvelle sauvegarde/);
+ await q('[data-screen=slots] .back-button').click();await q('#open-create').click();await q('#save-name').fill('Fresh alpha');
+ await q('#create-start').click();
+ assert(await q('[data-screen=map]').isVisible());
+ assert.equal((await p.evaluate(()=>window.dragSaves.list()[0])).version,2);
+ await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();await q('[data-garage-tab=dyno]').click();
+ assert.equal(await q('#dyno-upgrade-curve,#dyno-curve-dialog').count(),0);
+ assert.doesNotMatch(await q('#dyno-audio-status').innerText(),/ancienne/);
+ await p.reload();await q('#open-slots:enabled').click();
+ assert.equal(await q('.slot-entry').count(),1);
+ await p.getByRole('button',{name:/Fresh alpha/}).click();assert(await q('[data-screen=map]').isVisible());
+ assert.deepEqual(errors,[]);console.log('Alpha save reset: every v1 save is rejected; fresh v2 save loads; no legacy upgrade UI remains.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})

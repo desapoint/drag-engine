@@ -69,35 +69,33 @@ assert(Math.abs(units({boost:'kpa'}).boost.scale-6.89475729)<1e-8);
 assert.equal(sampleAtRpm([{rpm:1500,nm:100,hp:25},{rpm:1600,nm:110,hp:31}],1550).nm,105);
 assert.equal(sampleAtRpm([{rpm:1500,nm:100,hp:25}],1400),null);
 assert(chartMaximum(142)>142);
-function sweepVersion(version){
+function sweepCurrent(){
  const m=new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(path.resolve(__dirname,'../dist/drag_engine.wasm')))).exports;
  assert.equal(m.de_f_configure_route(2,1,0,2),1);
  assert.equal(m.de_f_reward_model(2),1);
- assert.equal(m.de_f_torque_model(version),1);
  const c={redline:m.de_f_dyno(0,0),idle:828,firstSample:1500,reduction:m.de_f_dyno(1,0),wheelTorque:r=>m.de_f_dyno(2,r)};
  const t={...newState(c),phase:'pull'};for(let i=0;i<6000&&t.phase==='pull';i++)stepBench(t,c,1);
  assert.equal(t.phase,'coast');
  assert.equal(m.de_f_status(35,0),1,'free starter remains rank F');
- assert.equal(m.de_f_status(96,0),version);
  assert(t.samples.every(p=>Math.abs(p.nm*p.rpm*2*Math.PI/60/745.699872-p.hp)<1e-7),'power and engine-RPM-referenced torque must satisfy P=Tω');
  return t.samples;
 }
-const old=sweepVersion(1),modern=sweepVersion(2);
+const modern=sweepCurrent();
 const jump=arr=>Math.max(...arr.slice(1).map((p,i)=>Math.abs(p.nm-arr[i].nm)));
-assert(jump(modern)<2&&jump(old)>10,'new model smoothly varies rather than hard jumping between bands');
+assert(jump(modern)<2,'new model smoothly varies rather than hard jumping between bands');
 const tq=modern.reduce((a,b)=>a.nm>b.nm?a:b),hp=modern.reduce((a,b)=>a.hp>b.hp?a:b);
 assert(tq.rpm>4000&&tq.rpm<6000&&tq.nm>120&&tq.nm<160);
 assert(hp.hp>95&&hp.hp<135);
-assert.deepEqual(modern,sweepVersion(2));
-console.log('Versioned smooth I4 envelope, equivalent torque and power identity, unit conversions and sample interpolation verified.');
+assert.deepEqual(modern,sweepCurrent());
+console.log('Smooth I4 envelope, equivalent torque and power identity, unit conversions and sample interpolation verified.');
 
 // Exercise actual reward offers, not injected engine values. Verify all three
 // engine/gearbox cards yield gradual curves under model 2 and check that the
 // previous model can be deliberately changed after already-scored passes.
 const model=new WebAssembly.Module(fs.readFileSync(path.resolve(__dirname,'../dist/drag_engine.wasm')));
-function rewardRun(seed,version,wanted){
+function rewardRun(seed,wanted){
  const x=new WebAssembly.Instance(model).exports;
- assert(x.de_f_configure_route(seed,0,0,2));assert(x.de_f_reward_model(2));assert(x.de_f_torque_model(version));assert(x.de_f_launch_model(3));
+ assert(x.de_f_configure_route(seed,0,0,2));assert(x.de_f_reward_model(2));assert(x.de_f_launch_model(3));
  const s=(k,i=0)=>x.de_f_status(k,i),f=k=>x.de_f_frame(k), events=[['m',3]];
  const doAction=(op,arg)=>{assert(x.de_f_action(op,arg));events.push(['a',op,arg]);};
  const acquired=new Set();
@@ -118,22 +116,14 @@ function rewardRun(seed,version,wanted){
        const c={redline,idle:Math.max(600,Math.min(900,redline*.12)),firstSample:1500,reduction:x.de_f_dyno(1,0),wheelTorque:r=>x.de_f_dyno(2,r)};
        const sweep={...newState(c),phase:'pull'};for(let k=0;k<7200&&sweep.phase==='pull';k++)stepBench(sweep,c,1);
        assert.equal(sweep.phase,'coast');
-       if(version===2)assert(jump(sweep.samples)<2,'upgraded model has no abrupt jumps: card '+card);
+       assert(jump(sweep.samples)<2,'upgraded model has no abrupt jumps: card '+card);
      }
    }
  }
- assert(wanted.every(c=>acquired.has(c)),[seed,version,[...acquired]]);
+ assert(wanted.every(c=>acquired.has(c)),[seed,[...acquired]]);
  return {x,events};
 }
-rewardRun(1,2,[11,10]);rewardRun(2,2,[9]);
-const prior=rewardRun(2,1,[9]);
-const et=prior.x.de_f_slip(5,0),credits=prior.x.de_f_status(18,0),clock=prior.x.de_f_status(19,0);
-assert(prior.x.de_f_action(26,2),'explicit upgrade is available after a scored legacy pass');
-prior.events.push(['a',26,2]);
-assert.equal(prior.x.de_f_status(96,0),2);
-assert.equal(prior.x.de_f_slip(5,0),et);assert.equal(prior.x.de_f_status(18,0),credits);assert.equal(prior.x.de_f_status(19,0),clock);
-assert.equal(prior.x.de_f_action(26,2),0);
-const restored=new WebAssembly.Instance(model).exports;restored.de_f_configure_route(2,0,0,2);restored.de_f_reward_model(2);
-for(const e of prior.events){if(e[0]==='m')assert(restored.de_f_launch_model(e[1]));else if(e[0]==='a')assert(restored.de_f_action(e[1],e[2]));else for(let i=0;i<e[1];i++)restored.de_f_tick(e[2],e[3]/100)}
-assert.equal(restored.de_f_status(96,0),2);assert.equal(restored.de_f_slip(5,0),et);assert.equal(restored.de_f_status(18,0),credits);
-console.log('All three engine cards have smooth measured traces; legacy rule opt-in replays and retains old results, credits and calendar.');
+rewardRun(1,[11,10]);rewardRun(2,[9]);
+assert.equal(exe.de_f_torque_model,undefined,'legacy torque API removed');
+assert.equal(exe.de_f_action(26,2),0,'legacy upgrade action rejected');
+console.log('All three engine cards have smooth measured traces without legacy configuration.');

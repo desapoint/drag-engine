@@ -4,7 +4,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
  await q('#open-create:enabled').click();await q('#save-name').fill('Dyno curve fixture');await q('#create-start').click();
- assert.equal((await p.evaluate(()=>window.dragSaves.list()[0])).torqueModel,2);
+ assert.equal((await p.evaluate(()=>window.dragSaves.list()[0])).version,2);
  const snap=await p.evaluate(()=>window.dragSaves.list()[0]);
  await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();await q('[data-garage-tab=dyno]').click();
  const initialScale=await q('#dyno-chart').getAttribute('data-scale');

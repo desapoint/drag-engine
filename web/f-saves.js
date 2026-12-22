@@ -1,8 +1,10 @@
 /* Offline prototype save slots. Short deterministic input runs let Rust restore
    canonical state without copying physics, market, or bracket rules into JS. */
 (() => {
-  const ROUTE_MODEL=2,REWARD_MODEL=2,TORQUE_MODEL=2;
-  const prefix='drag-engine/f-e-save-v1/';
+  const ROUTE_MODEL=2,REWARD_MODEL=2,SAVE_VERSION=2;
+  const prefix='drag-engine/f-e-save-v2/';
+  const obsoletePrefix='drag-engine/f-e-save-v1/';
+  const hasObsolete=()=>Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).some(k=>k?.startsWith(obsoletePrefix));
   const validId=/^[0-9a-z]+-[0-9a-z]+$/;
   const uint=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
   // Cosmetic metadata is independent from deterministic race replays.
@@ -34,12 +36,11 @@
     return true;
   }
   function valid(s) {
-    return s && s.version===1 && typeof s.id==='string' && validId.test(s.id) &&
+    return s && s.version===SAVE_VERSION && typeof s.id==='string' && validId.test(s.id) &&
       typeof s.name==='string' && s.name.length>0&&s.name.length<=32 &&
       uint(s.seed,4294967295) && uint(s.difficulty,2) && uint(s.assists,3) &&
       (s.routeModel===undefined||s.routeModel===1||s.routeModel===ROUTE_MODEL) &&
       (s.rewardModel===undefined||s.rewardModel===1||s.rewardModel===REWARD_MODEL) &&
-      (s.torqueModel===undefined||s.torqueModel===1||s.torqueModel===TORQUE_MODEL) &&
       (s.paint===undefined||legacyValid(s.paint)) &&
       uint(s.updated,Number.MAX_SAFE_INTEGER) && Array.isArray(s.events) && s.events.length<=40000;
   }
@@ -58,7 +59,7 @@
   function create(name,seed,difficulty,assists) {
     const time=Date.now();
     const id=time.toString(36)+'-'+Math.random().toString(36).slice(2,11);
-    const s={version:1,id,name,seed,difficulty,assists,updated:time,routeModel:ROUTE_MODEL,rewardModel:REWARD_MODEL,torqueModel:TORQUE_MODEL,events:[]};
+    const s={version:SAVE_VERSION,id,name,seed,difficulty,assists,updated:time,routeModel:ROUTE_MODEL,rewardModel:REWARD_MODEL,events:[]};
     if(!valid(s))throw Error('Paramètres de sauvegarde invalides.');
     save(s);return s;
   }
@@ -68,10 +69,11 @@
     localStorage.setItem(prefix+s.id,JSON.stringify(s));
   }
   function start(x,s) {
+    if(!valid(s))return false;
     const model=s.routeModel??1;
     const started=x.de_f_configure_route?.(s.seed,s.difficulty,s.assists,model) ??
       (model===1&&x.de_f_configure(s.seed,s.difficulty,s.assists));
-    return started&&((s.rewardModel??1)===1||x.de_f_reward_model?.(REWARD_MODEL)===1)&&((s.torqueModel??1)===1||x.de_f_torque_model?.(TORQUE_MODEL)===1);
+    return started&&((s.rewardModel??1)===1||x.de_f_reward_model?.(REWARD_MODEL)===1);
   }
   function replay(x,s) {
     if(!valid(s))return false;
@@ -79,7 +81,7 @@
     for(const e of s.events){
       if(!Array.isArray(e))return false;
       if(e[0]==='m'&&e.length===2&&(e[1]===2||e[1]===3))continue;
-      if(e[0]==='a'&&e.length===3&&uint(e[1],26)&&uint(e[2],65535))continue;
+      if(e[0]==='a'&&e.length===3&&uint(e[1],25)&&uint(e[2],65535))continue;
       if(e[0]!=='t'||e.length!==4||!uint(e[1],12000)||e[1]<1||!uint(e[2],2)||!uint(e[3],100))return false;
       total+=e[1];if(total>1000000)return false;
     }
@@ -94,5 +96,5 @@
     }
     return true;
   }
-  window.dragSaves={list,create,save,start,replay,panelColors,canPaintPanels,setPanelColor,routeModel:ROUTE_MODEL,rewardModel:REWARD_MODEL,torqueModel:TORQUE_MODEL};
+  window.dragSaves={list,hasObsolete,create,save,start,replay,panelColors,canPaintPanels,setPanelColor,routeModel:ROUTE_MODEL,rewardModel:REWARD_MODEL};
 })();

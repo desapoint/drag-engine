@@ -47,7 +47,7 @@ struct Session {
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
     tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32,
-    revised_launch:bool, strict_launch:bool, torque_model:u32, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
+    revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
     State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5 } }
@@ -79,7 +79,7 @@ impl Session {
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
-            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,revised_launch:true,strict_launch:false,torque_model:1,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
+            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
         };
         s.rate(); s
     }
@@ -135,7 +135,6 @@ impl Session {
                 let mut race=Race::new(crate::civic::SEED,c,20.,1.);
                 race.configure_launch(true,0);
                 if self.reward_model==2{race.configure_traction_feedback();}
-                if self.torque_model==2{race.configure_smooth_torque();}
                 let mut f=race.step_controlled(Action::Stage,1.);
                 while !f.green{f=race.step_controlled(Action::None,1.);}
                 let mut peak=race.step_controlled(Action::Launch,1.).slip;
@@ -161,7 +160,7 @@ impl Session {
     fn rating_for(&self,healthy:crate::race::CarSpec)->Option<Rating> {
         let current=self.garage.current_setup(healthy);
         let test=Thresholds::new([16.15,14.5,13.5,12.5,11.5,10.5]).unwrap();
-        let mut rating=vehicle_rank::estimate_for_rules(healthy,current.unwrap_or(healthy),5,test,self.reward_model==2,self.torque_model==2);
+        let mut rating=vehicle_rank::estimate_for_rules(healthy,current.unwrap_or(healthy),5,test,self.reward_model==2);
         if current.is_none() {
             if let Some(r)=rating.as_mut() {r.current_et_seconds=None;}
         }
@@ -197,7 +196,6 @@ impl Session {
         self.race.configure_launch(self.revised_launch,self.two_step[usize::from(self.modified)]);
         self.race.configure_strict_launch_motion(self.strict_launch);
         if self.reward_model==2{self.race.configure_traction_feedback();}
-        if self.torque_model==2{self.race.configure_smooth_torque();}
         self.race.set_rival_reaction([0.22,0.13,0.075][self.difficulty as usize]);
         self.green_wait=0;
         self.launch_delay=15+stage_seed.rotate_left(15)%10;
@@ -273,11 +271,6 @@ impl Session {
         let ready=self.garage.can_start_pass();
         match op {
             21 if free => self.inspect(arg as usize),
-            // Explicit opt-in for an old, already-started run. Replays before
-            // this event retain the original curve and all scored results.
-            26 if free && arg==2 && self.torque_model==1=>{
-                self.torque_model=2;self.rate();true
-            },
             22 if free => {
                 let Some(l)=self.market.listing(arg as usize) else{return false;};
                 if l.id!=3{return false;}
@@ -523,7 +516,6 @@ impl Session {
             93=>self.garage.service_ticks(),
             94=>ClutchKind::from_id(i).filter(|k|k.compatible()).map_or(0,|k|FIXTURE.wear_per_pass[2].saturating_sub(k.wear_reduction()).into()),
             95=>ClutchKind::from_id(i).map_or(0,|k|(k.engagement_lag()*1000.).round() as u32),
-            96=>self.torque_model,
             _=>0,
         }
     }
@@ -581,14 +573,6 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
         h.rate();1
     })
 }
-#[no_mangle] pub extern "C" fn de_f_torque_model(version:u32)->u32 {
-    if !matches!(version,1|2){return 0;}
-    HOST.with(|h|{
-        let mut h=h.borrow_mut();
-        if h.active.is_some()||h.garage.time()!=0||h.medals!=0||h.draft.visible().is_some(){return 0;}
-        h.torque_model=version;h.rate();1
-    })
-}
 #[no_mangle] pub extern "C" fn de_f_vehicle_stat(card:u32,key:u32)->f32 {
     if card>u16::MAX as u32{return -1.;}
     HOST.with(|h|h.borrow().vehicle_stat(card as u16,key))
@@ -601,7 +585,7 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
         let h=h.borrow();let car=h.build();
         if key==0 {return car.redline;}
         let Some(current)=h.garage.current_setup(car) else {return -1.;};
-        let (torque,reduction)=crate::race::dyno_third_for_rules(current,rpm,h.torque_model==2);
+        let (torque,reduction)=crate::race::dyno_third(current,rpm);
         match key{1=>reduction,2=>torque,_=>-1.}
     })
 }
@@ -705,23 +689,5 @@ mod diagnosis_tests {
         assert!(session.action(2,1));
         assert!(!session.action(21,0));
         assert_eq!(session.status(72,0),0);
-    }
-}
-
-#[cfg(test)]
-mod torque_version_tests{
-    use super::*;
-    #[test]
-    fn torque_curve_is_a_run_rule_not_a_retroactive_replay_change(){
-        let legacy=Session::configured_route(2,1,0,2);
-        let mut revised=Session::configured_route(2,1,0,2);
-        revised.torque_model=2;revised.rate();
-        assert_eq!(legacy.torque_model,1);
-        assert_eq!(legacy.status(35,0),1);
-        assert_eq!(revised.status(35,0),1);
-        assert_ne!(legacy.status(36,0),revised.status(36,0));
-        assert!(revised.action(1,revised.status(3,0)));
-        assert_eq!(revised.status(96,0),2);
-        assert_eq!(legacy.status(96,0),1);
     }
 }

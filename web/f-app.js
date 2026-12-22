@@ -43,7 +43,8 @@ function listSlots() {
   const list=$('slots-list');list.replaceChildren();setText('slots-error','');
   try {
     const entries=window.dragSaves.list();
-    if(!entries.length)list.textContent='Aucune sauvegarde pour le moment.';
+    if(!entries.length)list.textContent='Aucune sauvegarde compatible pour le moment.';
+    if(window.dragSaves.hasObsolete())setText('slots-error','Mise à jour alpha : les anciennes sauvegardes ne sont plus compatibles. Crée une nouvelle sauvegarde.');
     for(const item of entries){
       const b=document.createElement('button');b.type='button';b.className='slot-entry';
       b.append(document.createTextNode(item.name));
@@ -1376,7 +1377,7 @@ async function startAudio(event){
 }
 function restartRun(seed) {
   if(!slot||status(1))return;
-  slot.seed=seed;slot.routeModel=window.dragSaves.routeModel;slot.rewardModel=window.dragSaves.rewardModel;slot.torqueModel=window.dragSaves.torqueModel;slot.events=[['m',3]];passLog=[];passShown=false;resetResult();
+  slot.seed=seed;slot.routeModel=window.dragSaves.routeModel;slot.rewardModel=window.dragSaves.rewardModel;slot.events=[['m',3]];passLog=[];passShown=false;resetResult();
   window.dragSaves.start(x,slot);
   saveCheckpoint();releaseAll();seen='';queue=0;
   $('seed').value=String(slot.seed);
@@ -1436,9 +1437,8 @@ async function boot() {
     $('heat').onclick=()=>choice(3);
     window.dragDyno.init({
       getUnits:()=>raceUnits,
-      canUpgradeCurve:()=>Boolean(status(73)),upgradeCurve:()=>choice(26,2),
       getCar:()=>({
-        torqueModel:status(96),key:slot?.id,
+        key:slot?.id,
         redline:x.de_f_dyno(0,0),reduction:x.de_f_dyno(1,0),wheelTorque:rpm=>x.de_f_dyno(2,rpm),
         driveScale:stat(0,1)/100,spreadScale:stat(0,15)/100,modified:Boolean(status(41)),
         operable:status(0)===0&&!status(1)&&!status(23)&&Boolean(status(27)),

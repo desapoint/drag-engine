@@ -12,6 +12,8 @@ python3 -m http.server 8000 --directory dist
 
 Open http://localhost:8000. Enable sound if wanted. Stage, launch on green, and shift in the yellow band with the main button or Space (when focus is outside an interactive control). Choose one reward after a win: a fitted part, extra permanent chips, or an eligible reroll refill. Four districts, 24 rounds, and seeded one-race forks within the same ladder. A loss resets the next run to rival one and removes run-only parts; chips and garage ranks carry over. Browser storage retains the draft and fork checkpoints; reloading a partially driven race restarts that race. Save export/import is explicit and versioned; there is no cloud sync.
 
+**Alpha F/E save reset:** this build requires a new save (schema 2). Earlier slots cannot be loaded; there is no migration or legacy torque option. Race, rank estimates and dyno always use the same smooth torque envelope. Cosmetic/audio settings remain independent. During alpha development breaking changes can require new saves; backward compatibility is not promised.
+
 ## Native engine and audit tools
 
 ```sh
