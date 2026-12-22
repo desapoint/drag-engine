@@ -33,8 +33,8 @@ function replay(save){
  await q('#open-create:enabled').waitFor();await p.evaluate(s=>localStorage.setItem('drag-engine/f-e-save-v9/'+s.id,JSON.stringify(s)),save);
  const load=async()=>{await q('#open-slots').click();await p.getByRole('button',{name:/Mystery jackpot/}).click();await q('#route-tree').waitFor();};
  await load();const tile=q('[data-mystery-id="'+node.id+'"]');
- assert(await tile.isEnabled());assert.equal(await tile.locator('.route-level').textContent(),'Sans course');
- await tile.hover();assert.match(await q('#map-node-detail').innerText(),/Récompense aléatoire/);assert.doesNotMatch(await q('#map-node-detail').innerText(),/Kit secours/);
+ assert(await tile.isEnabled());assert.equal(await tile.locator('.route-level').count(),0);
+ await tile.hover();assert.match(await q('#map-node-detail').innerText(),/Récompense aléatoire/);assert.match(await q('#map-node-detail').innerText(),/SANS COURSE/);assert.doesNotMatch(await q('#map-node-detail').innerText(),/Kit secours/);
  await p.mouse.move(1900,10);if(process.env.CAPTURE)await p.screenshot({path:process.env.CAPTURE+'/mystery-map-1920.png'});
  await p.emulateMedia({reducedMotion:'no-preference'});await tile.click();await q('.route-motion-viewport').waitFor();assert(await q('#mystery-dialog').isHidden());await q('#mystery-dialog').waitFor();await p.waitForTimeout(400);assert.equal(await q('#mystery-tier').innerText(),'JACKPOT');assert.equal(await q('#mystery-reward').innerText(),'Kit secours complet');assert(await q('#stage-dialog').isHidden());
  if(process.env.CAPTURE)await p.screenshot({path:process.env.CAPTURE+'/mystery-jackpot-1920.png'});

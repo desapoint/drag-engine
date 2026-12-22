@@ -504,9 +504,9 @@ function raceMap(count) {
     const detail=document.createElement('span');
     detail.textContent=node.state==='done'&&node.id?'✓ '+node.label:node.label;
     detail.className='route-reward';el.append(icon,name);if(node.label)el.append(detail);
-    if(node.level||node.kind==='mystery'){
+    if(node.level){
       const badge=document.createElement('span');badge.className='route-level';
-      badge.textContent=node.kind==='mystery'?'Sans course':raceLevels[node.level];el.append(badge);
+      badge.textContent=raceLevels[node.level];el.append(badge);
     }
     map.append(el);
   }));
