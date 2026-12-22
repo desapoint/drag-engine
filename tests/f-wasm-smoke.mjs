@@ -88,9 +88,9 @@ assert.equal(a(15,0),0,'no engine overhaul in the pit window');
 assert.equal(a(15,4),1);assert.equal(s(20,4),100);assert.equal(s(21,4),0);
 assert.equal(a(15,4),0);assert.equal(a(5),0);
 console.log('F WASM: gradual market, car purchase, wear-independent rank, mounted condition and pit window verified.');
-function collectF(route=false) {
-  x.de_f_new(123);assert.equal(a(16),0);
-  if(route){assert.equal(a(1,1),1);assert.equal(drive(),1);}
+function collectF(seed=123,route=0) {
+  x.de_f_new(seed);assert.equal(a(16),0);
+  for(const id of [1,2].slice(0,route)){assert.equal(a(1,id),1);assert.equal(drive(),1);}
   assert.equal(a(2,2),0,'F car must not enter E');
   assert.equal(a(2,1),1);
   for(let i=0;i<3;i++){assert.equal(a(3),1);drive();}
@@ -102,13 +102,25 @@ function collectF(route=false) {
   assert.equal(a(1,1),0,'old tree is closed');
   assert.equal(a(16),0,'cannot revisit or regenerate the tree');
   const next=[s(3,0),s(47)];
+  const displayedTree=()=>[s(3,0),s(47),
+    ...Array.from({length:20},(_,i)=>[s(64,i),s(65,i)]),
+    ...Array.from({length:80},(_,i)=>s(66,i))];
+  const graph=displayedTree();
   assert.equal(a(11),1);
-  assert.deepEqual([s(3,0),s(47)],next,'displayed tree does not change with time');
+  assert.deepEqual(displayedTree(),graph,'displayed tree does not change with time');
   assert.equal(a(1,next[0]),1);assert.equal(drive(),1);
-  return next;
+  return graph;
 }
-assert.deepEqual(collectF(),collectF());
-assert.notDeepEqual(collectF(),collectF(true));
+// The legacy generator has four ID buckets; matching first/rival IDs
+// does not guarantee identical reward ordering or edges. Check the
+// entire graph, deterministic replay, and actual path/seed diversity.
+assert.notDeepEqual(collectF(123),collectF(123,1),'distinct histories can share IDs but change the full displayed graph');
+const transitionSeeds=[6,95,120,123];
+const transitions=transitionSeeds.map(seed=>[collectF(seed),collectF(seed,2)]);
+for(const [i,seed] of transitionSeeds.entries())
+  assert.deepEqual(transitions[i],[collectF(seed),collectF(seed,2)],'same seed and route reproduce the E transition');
+assert(transitions.some(([direct,viaTree])=>JSON.stringify(direct)!==JSON.stringify(viaTree)),'path affects E generation for at least one tested seed');
+assert(new Set(transitions.map(([direct])=>JSON.stringify(direct))).size>=2,'different seeds produce distinct E trees');
 x.de_f_new(120);
 const slot=[0,1,2,3].find(i=>s(38,i)===6);
 assert.notEqual(slot,undefined);
