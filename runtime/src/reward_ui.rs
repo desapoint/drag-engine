@@ -58,29 +58,33 @@ fn stats(p:&Painter,l:Layout,id:u32){
     let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,true);y+=26.;for &(name,k,dir) in rows{let a=value(0,k);let b=value(id,k);let aa=format_value(a,k);let bb=format_value(b,k);let c=if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,false);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,false),WHITE);p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,bb,l.font(15.,false),c);p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
     txt(p,l,1298.,y+18.,12.,"Piste sèche · départ de référence",DIM,false);
 }
-#[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
+#[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,navigating:bool,last_mouse:Option<Pos2>,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
 pub(super) enum Choice{None,Take(u32),Block(u32),Reroll}
 impl Draft{
-    pub fn draw(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,dt:f32)->Choice{
+    pub fn fixture()->Self{let ids:Vec<u32>=(0..status(23)).map(|i|de_f_status(24,i)).collect();let selected=ids.first().copied();let scales=ids.iter().map(|&id|(id,if Some(id)==selected{1.095}else{1.})).collect();Self{selected,scales,..Self::default()}}
+    pub fn cancel_block(&mut self){if self.discard.is_none(){self.block=false;}}
+    pub fn draw(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,dt:f32,pad:input::PadFrame)->Choice{
         let ids:Vec<u32>=(0..status(23)).map(|i|de_f_status(24,i)).collect();if ids.is_empty(){return Choice::None}
         if !self.selected.is_some_and(|id|ids.contains(&id)){self.selected=ids.first().copied();}
         let dt=dt.clamp(0.,0.1);let busy=self.discard.is_some();if let Some((id,age))=self.discard.as_mut(){*age+=dt;if *age>=0.335{let id=*id;self.discard=None;self.block=false;self.positions.remove(&id);self.scales.remove(&id);return Choice::Block(id);}}
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(165));p.text(l.pos(633.,265.),Align2::CENTER_TOP,"VICTOIRE",l.font(15.,true),GREEN);p.text(l.pos(633.,292.),Align2::CENTER_TOP,"Récompenses",l.font(52.,true),WHITE);
-        let prev=self.selected.unwrap_or(ids[0]);let key=ctx.input(|i|if i.key_pressed(Key::ArrowLeft){-1}else if i.key_pressed(Key::ArrowRight){1}else{0});
+        let mouse=ctx.input(|i|i.pointer.hover_pos());if mouse!=self.last_mouse&&mouse.is_some(){self.navigating=false;}self.last_mouse=mouse;
+        let prev=self.selected.unwrap_or(ids[0]);let key=if pad.race_left{-1}else if pad.race_right{1}else{ctx.input(|i|if i.key_pressed(Key::ArrowLeft){-1}else if i.key_pressed(Key::ArrowRight){1}else{0})};
+        if key!=0||pad.a||pad.x||pad.y||pad.b{self.navigating=true;}
         if !busy&&key!=0{let at=ids.iter().position(|&id|id==prev).unwrap_or(0)as i32;self.selected=Some(ids[(at+key).rem_euclid(ids.len()as i32)as usize]);}
         let mut action=None;let width=208.;let spread=(212_f32).min(1070./ids.len()as f32);let mut drawings=Vec::new();
         for(i,&id)in ids.iter().enumerate(){let fan=i as f32-(ids.len()-1)as f32/2.;let target=633.+fan*spread;let xx=self.positions.entry(id).or_insert(target);*xx+= (target-*xx)*(dt*16.).min(1.);let x=*xx;let y=560.+fan.abs()*15.;
             let hit=ui.interact(l.rect(x-width/2.,y-156.,width,312.),Id::new(("reward-card",id)),if busy{Sense::hover()}else{Sense::click()});
-            if !busy&&(hit.hovered()||hit.has_focus()){self.selected=Some(id);}if !busy&&hit.clicked(){action=Some(id);}
+            if !busy&&!self.navigating&&key==0&&(hit.hovered()||hit.has_focus())&&!pad.a{self.selected=Some(id);}if !busy&&hit.clicked_by(PointerButton::Primary){self.navigating=false;action=Some(id);}
             let sel=self.selected==Some(id);let s=self.scales.entry(id).or_insert(1.);*s+=((if sel{1.095}else{1.})-*s)*(dt*18.).min(1.);
             let (dy,rot,opacity)=if let Some((_,age))=self.discard.filter(|(a,_)|*a==id){let k=(age/0.335).clamp(0.,1.);(-1200.*k*k,-18.*k,1.-k)}else{(0.,0.,1.)};drawings.push((sel,id,l.pos(x,y+dy), (fan*7.+rot).to_radians(),*s,opacity));
         }
         drawings.sort_by_key(|x|x.0);for(_,id,c,a,s,o)in drawings{card(p,l,art,id,c,a,s,o);}
         stats(p,l,self.selected.unwrap_or(prev));
-        if !busy&&ctx.input(|i|i.key_pressed(Key::Enter)||i.key_pressed(Key::Space)){action=self.selected;}
+        if !busy&&(pad.a||ctx.input(|i|i.key_pressed(Key::Enter)||i.key_pressed(Key::Space))){action=self.selected;}
         if let Some(id)=action{if self.block{if status(25)>0&&ids.len()>1{self.discard=Some((id,0.));}}else{return Choice::Take(id)}}
-        let base=457.;if small(ui,p,l,l.rect(base,773.,81.,35.),"reroll","Relancer",status(26)>0&&!self.block&&!busy,false){return Choice::Reroll}
-        if small(ui,p,l,l.rect(base+90.,773.,78.,35.),"block","Bloquer",status(25)>0&&ids.len()>1&&!busy,self.block){self.block=!self.block;}
+        let base=457.;if small(ui,p,l,l.rect(base,773.,81.,35.),"reroll","Relancer",status(26)>0&&!self.block&&!busy,false)||pad.y&&status(26)>0&&!self.block&&!busy{return Choice::Reroll}
+        if small(ui,p,l,l.rect(base+90.,773.,78.,35.),"block","Bloquer",status(25)>0&&ids.len()>1&&!busy,self.block)||pad.x&&status(25)>0&&ids.len()>1&&!busy{self.block=!self.block;}if pad.b&&!busy&&self.block{self.block=false;}
         txt(p,l,base+179.,781.,15.,format!("{} relance(s) · {} blocage(s)",status(26),status(25)),DIM,false);
         if self.block{p.text(l.pos(633.,825.),Align2::CENTER_TOP,"Choisis la carte à bloquer.",l.font(17.,false),GREEN);}
         ctx.request_repaint();Choice::None

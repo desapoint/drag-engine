@@ -19,8 +19,11 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["HtmlCanvasElement", "AudioContext", "AudioContextState", "BaseAudioContext", "AudioDestinationNode", "AudioNode", "AudioParam", "GainNode", "AudioWorklet", "Worklet", "AudioWorkletNode", "AudioWorkletNodeOptions", "MessagePort", "OscillatorNode", "OscillatorType", "AudioScheduledSourceNode", "Document", "Window"] }
+web-sys = { version = "0.3", features = ["HtmlCanvasElement", "AudioContext", "AudioContextState", "BaseAudioContext", "AudioDestinationNode", "AudioNode", "AudioParam", "GainNode", "AudioWorklet", "Worklet", "AudioWorkletNode", "AudioWorkletNodeOptions", "MessagePort", "OscillatorNode", "OscillatorType", "AudioScheduledSourceNode", "Document", "Window", "Navigator", "Gamepad", "GamepadButton", "GamepadMappingType", "Storage"] }
 wgpu = { version = "24", default-features = false, features = ["webgl"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 cpal = "=0.15.3"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = "0.4"

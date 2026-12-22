@@ -72,7 +72,7 @@ impl Runtime{
         for i in 0..8{
             let value=if i==7{0}else{i+1};let allowed=self.drive.is_none()&&self.map_modal.is_none()&&!self.mystery_reveal&&status(0)==0&&(value==0||value<route.highest);
             let r=l.rect(1490.+i as f32*45.,11.,if i==7{65.}else{44.},39.);
-            let res=ui.interact(r,Id::new(("rank",i)),if allowed{Sense::click()}else{Sense::hover()});
+            let res=nav_ui::interact(ui,r,Id::new(("rank",i)),if allowed{Sense::click()}else{Sense::hover()});
             let active=route.preference==value;let col=if active{GREEN}else if res.hovered()&&allowed{Color32::from_rgb(56,78,79)}else{Color32::from_rgb(29,43,54)};
             let verts=vec![r.left_top()+vec2(10.*l.scale,0.),r.right_top(),r.right_bottom()-vec2(if i==7{0.}else{10.*l.scale},0.),r.left_bottom()];
             p.add(Shape::convex_polygon(verts,col,Stroke::new(l.scale,Color32::from_rgb(49,65,77))));
@@ -107,7 +107,7 @@ impl Runtime{
             let c=route.point(l,i);let r=Rect::from_center_size(c,vec2(43.,43.)*l.scale);
             let touch=Rect::from_center_size(c+vec2(0.,20.)*l.scale,vec2(125.,91.)*l.scale);
             let can=n.state==NodeState::Open&&self.drive.is_none()&&self.map_modal.is_none()&&!self.mystery_reveal;
-            let response=ui.interact(touch,Id::new(("route",n.id)),if can{Sense::click()}else{Sense::hover()});
+            let response=nav_ui::preferred(ui,touch,Id::new(("route",n.id)),if can{Sense::click()}else{Sense::hover()});
             if response.hovered()&&!n.start&&self.map_modal.is_none(){hovered=Some(i);}
             let col=color(n);let selected=n.state==NodeState::Open;
             p.rect_filled(r,4.*l.scale,if selected{mix(DARK,col,0.15)}else{Color32::from_rgb(19,30,42)});
@@ -129,6 +129,7 @@ impl Runtime{
             txt(p,l,x+12.,y+69.,17.,if n.reward==4{"Sans course · Récompense aléatoire"}else{"¼ de mille · Récompense annoncée"},DIM,false);
         }
         if let Some(i)=self.map_modal{
+            nav_ui::overlay(ctx);
             let n=&route.nodes[i];p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(177));p.rect_filled(l.rect(610.,375.,700.,330.),8.,DARK);
             txt(p,l,660.,410.,58.,&n.title,color(n),true);txt(p,l,660.,490.,27.,reward(n),DIM,false);
             if n.reward==4{
@@ -141,6 +142,7 @@ impl Runtime{
             if small(ui,p,l,l.rect(990.,610.,265.,55.),"map-close","Retour",true,false){self.map_modal=None;}
         }
         if self.mystery_reveal{
+            nav_ui::overlay(ctx);
             p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(177));p.rect_filled(l.rect(610.,375.,700.,330.),8.,DARK);
             txt(p,l,660.,410.,45.,"RÉCOMPENSE MYSTÈRE",Color32::from_rgb(192,143,222),true);
             txt(p,l,660.,500.,35.,&self.message,WHITE,false);

@@ -1,6 +1,8 @@
 //! Presentation-side event journal. The existing Rust rules remain authority.
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
+pub const RULESET_VERSION:u32=9;
+fn current_rules()->u32{RULESET_VERSION}
 pub const MAX_EVENTS:usize=40_000;
 pub const MAX_TICKS:u64=1_000_000;
 pub const DEFAULT_PAINT:[[u8;8];2]=[[0;8],[2,2,0,0,1,1,1,2]];
@@ -9,16 +11,19 @@ fn default_paint()->[[u8;8];2]{DEFAULT_PAINT}
 pub enum Event { Action(u32,u32), Ticks(u32,u32,u32) }
 #[derive(Clone,Serialize,Deserialize,Debug,PartialEq,Eq)]
 pub struct Save {
+    #[serde(default="current_rules")] pub rules_version:u32,
+    #[serde(default,skip_serializing_if="Option::is_none")] pub incompatible_raw:Option<serde_json::Value>,
+    #[serde(default,skip_serializing_if="Option::is_none")] pub legacy_key:Option<String>,
     pub name:String,pub seed:u32,pub difficulty:u32,pub assists:u32,
     #[serde(default)] pub events:Vec<Event>,
     #[serde(default="default_paint")] pub paint:[[u8;8];2],
 }
 impl Save {
     pub fn new(name:String,seed:u32,difficulty:u32,assists:u32)->Self{
-        Self{name,seed,difficulty,assists,events:Vec::new(),paint:DEFAULT_PAINT}
+        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,events:Vec::new(),paint:DEFAULT_PAINT}
     }
     pub fn valid(&self)->bool{
-        !self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&self.events.len()<=MAX_EVENTS&&
+        self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&self.events.len()<=MAX_EVENTS&&
         self.paint.iter().flatten().all(|&color|color<5)&&self.events.iter().map(|e|match *e{Event::Action(_,_)=>0,Event::Ticks(n,_,_)=>u64::from(n)}).sum::<u64>()<=MAX_TICKS&&
         self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=34&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
     }
@@ -47,6 +52,80 @@ impl Save {
         self.events.push(Event::Ticks(1,cmd,throttle));true
     }
 }
+/// The current preview journals without an explicit version use the same v9
+/// rules. Preserve incompatible metadata and original payload for deletion;
+/// never let a bad row discard or partially restore other saves.
+pub fn decode_slots(raw:&str)->Vec<Save>{
+    let Ok(values)=serde_json::from_str::<Vec<serde_json::Value>>(raw)else{return Vec::new()};
+    values.into_iter().map(|v|{
+        if let Ok(mut s)=serde_json::from_value::<Save>(v.clone()){
+            if !s.valid()&&s.incompatible_raw.is_none(){s.incompatible_raw=Some(v);}
+            s
+        }else{
+            let name=v.get("name").and_then(|n|n.as_str()).filter(|n|!n.trim().is_empty()).unwrap_or("Sauvegarde incompatible").chars().take(32).collect();
+            let seed=v.get("seed").and_then(|n|n.as_u64()).and_then(|n|u32::try_from(n).ok()).unwrap_or(0);
+            let mut s=Save::new(name,seed,1,0);s.rules_version=0;s.incompatible_raw=Some(v);s
+        }
+    }).collect()
+}
+#[cfg(any(target_arch="wasm32",test))]
+fn legacy_id(key:&str)->Option<(u32,&str)>{
+    let rest=key.strip_prefix("drag-engine/f-e-save-v")?;let (version,id)=rest.split_once('/')?;
+    let version=version.parse::<u32>().ok()?;if !(1..=9).contains(&version){return None}
+    let (a,b)=id.split_once('-')?;let clean=|s:&str|!s.is_empty()&&s.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit());
+    (clean(a)&&clean(b)).then_some((version,id))
+}
+#[cfg(any(target_arch="wasm32",test))]
+fn convert_legacy(key:&str,raw:serde_json::Value)->Option<Save>{
+    let (version,id)=legacy_id(key)?;
+    let name=raw.get("name").and_then(|n|n.as_str()).filter(|n|!n.trim().is_empty()).unwrap_or("Sauvegarde ancienne").chars().take(32).collect::<String>();
+    let seed=raw.get("seed").and_then(|n|n.as_u64()).and_then(|n|u32::try_from(n).ok()).unwrap_or(0);
+    let difficulty=raw.get("difficulty").and_then(|v|v.as_u64()).and_then(|v|u32::try_from(v).ok()).unwrap_or(3);
+    let assists=raw.get("assists").and_then(|v|v.as_u64()).and_then(|v|u32::try_from(v).ok()).unwrap_or(4);
+    let mut s=Save::new(name,seed,difficulty,assists);s.legacy_key=Some(key.into());s.rules_version=version;
+    let same=version==RULESET_VERSION&&raw.get("version").and_then(|v|v.as_u64())==Some(9)&&raw.get("id").and_then(|v|v.as_str())==Some(id)&&raw.get("routeModel").and_then(|v|v.as_u64())==Some(2)&&raw.get("rewardModel").and_then(|v|v.as_u64())==Some(2);
+    if !same{s.incompatible_raw=Some(raw);return Some(s)}
+    // The migration does NOT retain obsolete launch/physics variants. A v9
+    // journal with actual ticks under old launch rules is incompatible.
+    let mut strict=false;let mut bad=false;
+    if let Some(events)=raw.get("events").and_then(|v|v.as_array()){
+        for v in events{
+            let Some(a)=v.as_array()else{bad=true;break};
+            let number=|i:usize|a.get(i).and_then(|v|v.as_u64()).and_then(|v|u32::try_from(v).ok());
+            match (a.first().and_then(|v|v.as_str()),a.len()){
+                (Some("m"),2)=>{strict=number(1)==Some(3);if !strict&&!s.events.is_empty(){bad=true;break}},
+                (Some("a"),3)=>{if let (Some(op),Some(arg))=(number(1),number(2)){s.events.push(Event::Action(op,arg))}else{bad=true;break}},
+                (Some("t"),4) if strict=>{if let (Some(n),Some(cmd),Some(gas))=(number(1),number(2),number(3)){s.events.push(Event::Ticks(n,cmd,gas))}else{bad=true;break}},
+                _=>{bad=true;break},
+            }
+        }
+    }else{bad=true;}
+    if let Some(panel)=raw.get("panelPaint"){
+        if panel.get("version").and_then(|v|v.as_u64())==Some(1){if let Ok(p)=serde_json::from_value::<[[u8;8];2]>(panel.get("colors").cloned().unwrap_or_default()){s.paint=p}else{bad=true}}
+        else{bad=true;}
+    }else if let Some(paint)=raw.get("paint"){
+        if let Ok(p)=serde_json::from_value::<[[u8;3];2]>(paint.clone()){s.paint=p.map(|[rear,door,front]|[rear,rear,door,door,front,front,front,rear]);}else{bad=true;}
+    }
+    if bad||!s.valid(){s.events.clear();s.incompatible_raw=Some(raw);}
+    Some(s)
+}
+#[cfg(target_arch="wasm32")]
+pub fn append_legacy_slots(slots:&mut Vec<Save>){
+    let Some(storage)=web_sys::window().and_then(|w|w.local_storage().ok().flatten())else{return};
+    let count=storage.length().unwrap_or(0);
+    for i in 0..count{
+        let Some(key)=storage.key(i).ok().flatten()else{continue};
+        if legacy_id(&key).is_none()||slots.iter().any(|s|s.legacy_key.as_deref()==Some(&key)){continue}
+        let value=storage.get_item(&key).ok().flatten().and_then(|s|serde_json::from_str(&s).ok()).unwrap_or(serde_json::Value::Null);
+        if let Some(s)=convert_legacy(&key,value){slots.push(s);}
+    }
+}
+#[cfg(not(target_arch="wasm32"))]
+pub fn append_legacy_slots(_: &mut Vec<Save>){}
+#[cfg(target_arch="wasm32")]
+pub fn delete_legacy_slot(s:&Save){if let Some(key)=s.legacy_key.as_deref().filter(|k|legacy_id(k).is_some()){if let Some(storage)=web_sys::window().and_then(|w|w.local_storage().ok().flatten()){let _=storage.remove_item(key);}}}
+#[cfg(not(target_arch="wasm32"))]
+pub fn delete_legacy_slot(_: &Save){}
 #[cfg(test)] mod tests{
     use super::*;
     #[test]fn persistent_action_matches_core(){
@@ -72,6 +151,20 @@ impl Save {
         for _ in 0..3{assert!(s.action(3,0));assert!(s.tick(1,100));for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}assert_eq!(de_f_status(8,0),1);}
         assert_eq!(de_f_status(0,0),4);assert_eq!(de_f_status(46,0),1);assert_eq!(de_f_status(12,0),3);let table:Vec<_>=(0..4).map(|i|(de_f_status(10,i),de_f_status(12,i),de_f_status(13,i),de_f_status(14,i))).collect();
         let copy:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();assert!(copy.restore());assert_eq!(table,(0..4).map(|i|(de_f_status(10,i),de_f_status(12,i),de_f_status(13,i),de_f_status(14,i))).collect::<Vec<_>>());assert!(s.action(16,0));assert_eq!(de_f_status(137,0),2);assert!(s.restore());assert_eq!(de_f_status(137,0),2);
+    }
+    #[test]fn full_fe_legacy_journal(){
+        let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).unwrap();assert!(s.restore());
+        assert_eq!(de_f_status(46,0),3);assert_eq!(de_f_status(0,0),4);assert_eq!(de_f_status(35,0),2);assert_eq!(de_f_status(41,0),1);assert_eq!(de_f_status(12,0),3);
+        assert!(s.action(16,0));assert_eq!(de_f_status(0,0),0);assert_eq!(de_f_status(137,0),2);assert!(s.restore());assert_eq!(de_f_status(46,0),3);
+    }
+    #[test]fn legacy_current_rules_only(){
+        let raw=serde_json::json!({"version":9,"id":"a-b","name":"Current","seed":450,"difficulty":1,"assists":0,"routeModel":2,"rewardModel":2,"events":[["m",3],["a",20,0]],"paint":[[0,1,2],[2,1,0]]});
+        let s=convert_legacy("drag-engine/f-e-save-v9/a-b",raw.clone()).unwrap();assert!(s.restore());assert_eq!(s.paint[0],[0,0,1,1,2,2,2,0]);assert!(s.legacy_key.is_some());
+        let mut old=raw.clone();old["events"]=serde_json::json!([["m",2],["a",1,1],["t",1,1,100]]);assert!(!convert_legacy("drag-engine/f-e-save-v9/a-b",old).unwrap().valid());assert!(!convert_legacy("drag-engine/f-e-save-v4/a-b",raw).unwrap().valid());
+    }
+    #[test]fn incompatible_records_remain_isolated(){
+        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":10,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
+        assert_eq!(v.len(),3);assert!(v[0].restore());assert!(!v[1].valid());assert!(!v[2].valid());assert!(v[1].incompatible_raw.is_some()&&v[2].incompatible_raw.is_some());let copy=decode_slots(&serde_json::to_string(&v).unwrap());assert_eq!(copy[1].name,"Future");assert!(!copy[1].valid());assert_eq!(copy[2].name,"Broken");assert!(!copy[2].valid());
     }
     #[test]fn old_preview_loads(){let s:Save=serde_json::from_str(r#"{"name":"Old","seed":450,"difficulty":1,"assists":0}"#).unwrap();assert!(s.restore());assert_eq!(s.paint,DEFAULT_PAINT);}
 }

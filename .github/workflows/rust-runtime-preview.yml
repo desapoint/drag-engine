@@ -64,11 +64,39 @@ jobs:
           New-Item -ItemType Directory -Path native
           $exe = (Get-ChildItem bundle -Recurse -Filter Drag-Engine-Rust.exe | Select-Object -First 1).FullName
           if (!$exe) { throw "Native executable not in artifact" }
-          foreach ($scene in @("title", "create", "garage", "map", "race")) {
+          $scenes = @("title","create","slots","garage","paint","dyno","diagnostic","maintenance","parts","market","champ","settings","map","race","receipt","draft")
+          $windowOk = $true
+          foreach ($scene in $scenes) {
             $out = Join-Path $PWD "native/$scene.png"
             $p = Start-Process -FilePath $exe -ArgumentList @("--capture-parity", $scene, "`"$out`"") -PassThru
-            if (!$p.WaitForExit(60000)) { $p.Kill(); throw "Native capture timed out: $scene" }
-            if ($p.ExitCode -ne 0 -or !(Test-Path $out)) { if (Test-Path "$out.error.txt") { Get-Content "$out.error.txt" }; throw "Native capture failed: $scene exit $($p.ExitCode)" }
+            if (!$p.WaitForExit(60000)) { $p.Kill(); $windowOk=$false; break }
+            if ($p.ExitCode -ne 0 -or !(Test-Path $out)) {
+              if (Test-Path "$out.error.txt") { Get-Content "$out.error.txt" }
+              $windowOk = $false
+              break
+            }
+          }
+          if ($windowOk) { Set-Content native/capture-method.txt "Native Windows application window framebuffer" }
+          else {
+            Write-Host "Window GPU not available; trying actual native headless WGPU rendering with SwiftShader."
+            npm install --no-save playwright@1.52.0
+            npx playwright install chromium
+            $icd = Get-ChildItem "$env:LOCALAPPDATA/ms-playwright" -Recurse -Filter vk_swiftshader_icd.json | Select-Object -First 1
+            if (!$icd) { throw "SwiftShader ICD not found" }
+            $env:VK_ICD_FILENAMES = $icd.FullName
+            $env:VK_DRIVER_FILES = $icd.FullName
+            $env:WGPU_BACKEND = "vulkan"
+            $env:PATH = "$($icd.DirectoryName);$env:PATH"
+            $loader = Get-ChildItem "$env:LOCALAPPDATA/ms-playwright" -Recurse -Filter vulkan-1.dll | Select-Object -First 1
+            if ($loader) { $env:PATH = "$($loader.DirectoryName);$env:PATH" }
+            Set-Content native/capture-method.txt "Native Windows executable, offscreen WGPU software Vulkan (not a physical display)"
+            foreach ($scene in $scenes) {
+              $out = Join-Path $PWD "native/$scene.png"
+              Remove-Item $out -ErrorAction SilentlyContinue
+              $p = Start-Process -FilePath $exe -ArgumentList @("--capture-offscreen", $scene, "`"$out`"") -PassThru
+              if (!$p.WaitForExit(60000)) { $p.Kill(); throw "Offscreen capture timeout: $scene" }
+              if ($p.ExitCode -ne 0 -or !(Test-Path $out)) { if (Test-Path "$out.error.txt") { Get-Content "$out.error.txt" }; throw "Offscreen native capture failed: $scene exit $($p.ExitCode)" }
+            }
           }
       - uses: actions/upload-artifact@v4
         with:
@@ -94,6 +122,9 @@ jobs:
       - run: node runtime/tests/m4-dyno.cjs bundle/Drag-Engine-Rust-Offline.html dyno-smoke
       - run: node runtime/tests/m4-parts.cjs bundle/Drag-Engine-Rust-Offline.html parts-smoke
       - run: node runtime/tests/m4-session.cjs bundle/Drag-Engine-Rust-Offline.html
+      - run: node runtime/tests/m5-pad.cjs bundle/Drag-Engine-Rust-Offline.html pad-smoke
+      - run: node runtime/tests/m5-slots.cjs bundle/Drag-Engine-Rust-Offline.html
+      - run: node runtime/tests/m5-fe.cjs bundle/Drag-Engine-Rust-Offline.html fe-smoke
       - uses: actions/upload-artifact@v4
         with:
           name: Drag-Engine-Web-Parity
@@ -107,6 +138,8 @@ jobs:
             champ-smoke
             dyno-smoke
             parts-smoke
+            pad-smoke
+            fe-smoke
   compare-parity:
     needs: [windows-parity, web-parity]
     runs-on: ubuntu-latest

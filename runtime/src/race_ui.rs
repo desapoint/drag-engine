@@ -92,7 +92,14 @@ fn rival_plan(car:RivalCar)->RivalPlan{
     else{RivalPlan{coast:search(0.,18.,&|t|estimate(t,comfortable)<target),service:comfortable}}
 }
 #[derive(Default)] pub(super) struct RaceView{carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<(RivalCar,RivalPlan,u32)>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,slip:f32}
-impl RaceView {pub(super) fn restored()->Self{Self{restored:true,..Self::default()}}}
+impl RaceView {
+    pub(super) fn restored()->Self{Self{restored:true,..Self::default()}}
+    pub(super) fn fixture_result(draft:bool)->Self{Self{restored:true,result_visible:true,draft,receipt_age:2.,reward:reward_ui::Draft::fixture(),..Self::default()}}
+    pub(super) fn nav_layer(&self)->u64{if self.result_visible{if self.draft{8}else if status(0)==5&&(f(13)>0.||self.loss){7}else{6}}else if status(1)!=0&&f(0)==0.{5}else{0}}
+    pub(super) fn result_or_finishing(&self)->bool{self.result_visible||f(0)==3.}
+    pub(super) fn cancel_draft_block(&mut self){self.reward.cancel_block();}
+    fn release(&mut self){self.gas=0;self.command=0;self.carry=0.;}
+}
 fn draw_texture(p:&Painter,t:&TextureHandle,r:Rect,alpha:u8){p.image(t.id(),r,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::from_white_alpha(alpha));}
 // Repeat the original texture on a single quad, with UV offset that
 // precisely preserves parallax and avoids building per-tile shapes.
@@ -132,7 +139,10 @@ fn gauge(p:&Painter,l:Layout,c:Pos2,diam:f32,max:f32,value:f32,n:usize,label:&st
 impl Runtime{
     pub(super) fn enter_race(&mut self,ctx:&Context){
         if self.race_art.is_none(){self.race_art=Some(RaceArt::new(ctx));}
-        self.race_origin=self.current.and_then(|i|self.saves.get(i)).map_or(Scene::Map,Self::origin);self.race=RaceView::default();self.change(Scene::Race);
+        self.race_origin=self.current.and_then(|i|self.saves.get(i)).map_or(Scene::Map,Self::origin);self.race=if status(1)==0{RaceView::restored()}else{RaceView::default()};self.change(Scene::Race);
+    }
+    pub(super) fn leave_race_ui(&mut self,frame:&mut eframe::Frame){
+        self.race.release();self.sound.silence();self.store(frame);if self.race_origin==Scene::Champ{self.change(Scene::Champ);}else{self.change(Scene::Garage);}
     }
     pub(super) fn race_tick(&mut self,ctx:&Context,frame:&mut eframe::Frame,dt:f32,stage_click:bool){
         let phase=f(0)as u32;
@@ -143,14 +153,14 @@ impl Runtime{
         });
         if !focus{self.sound.silence();self.race.gas=0;self.race.command=0;self.race.carry=0.;return}
         if let Some(n)=number{self.race.gas=n as u32*10;}
-        if shift||stage_click{
+        if shift||stage_click||self.pad_frame.rb||(phase==0&&self.pad_frame.a){
             let assists=status(53);
             if phase==0{self.race.command=1;}else if (phase==1&&assists&1==0&&f(9)==0.)||(phase==2&&assists&2==0){self.race.command=2;}
         }
         if phase>0||self.race.command==1{self.race.carry+=dt.min(0.06);}
         while self.race.carry>=STEP{
             self.race.carry-=STEP;
-            let amber_before=f(15);let green_before=f(1)>0.;let cmd=std::mem::take(&mut self.race.command);let gas=if up{100}else{self.race.gas};
+            let amber_before=f(15);let green_before=f(1)>0.;let cmd=std::mem::take(&mut self.race.command);let gas=input::combined_throttle(up,self.race.gas,self.pad_frame.pedal);
             if !self.current.and_then(|i|self.saves.get_mut(i)).is_some_and(|s|s.tick(cmd,gas)){break}
             let slip=if f(9)>0.&&status(1)!=0{(f(17)*(gas as f32/100.*1.5).min(1.)).clamp(0.,1.)}else{0.};
             self.race.slip=slip;
@@ -178,8 +188,9 @@ impl Runtime{
         let mut player=f(5);let mut rival=f(6);let mut velocity=f(4);
         let finish=phase==3&&!foul&&status(8)>0;
         if finish{
+            if self.pad_frame.b&&!self.race.result_visible{self.race.restored=true;}
             if self.race.runoff==0&&self.race.finish_clock==0.{self.race.finish_clock=f(7);self.race.rpm=f(2);}
-            if std::mem::take(&mut self.race.restored){self.race.runoff=14400;self.race.finish_clock+=120.;self.race.parked=0.24;}
+            if std::mem::take(&mut self.race.restored){self.race.runoff=14400;self.race.finish_clock+=120.;self.race.parked=0.24;self.race.rpm=((status(58)as f32)*0.12).clamp(650.,900.);}
             self.race.playback_age+=dt.min(0.06);self.race.runoff_carry+=dt.min(0.06)*(1.+0.5*smooth(self.race.playback_age/0.65));
             while self.race.runoff_carry>=STEP{self.race.runoff_carry-=STEP;self.race.runoff+=1;self.race.finish_clock+=STEP;}
             player=END+de_f_runoff(self.race.runoff,0);velocity=de_f_runoff(self.race.runoff,1);
@@ -299,7 +310,7 @@ impl Runtime{
         if compact{draw_texture(p,&art.rim,l.rect(590.,935.,740.,250.5),255);}else{draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);}
         p.rect_filled(l.rect(0.,0.,1920.,88.),0.,Color32::from_rgb(16,27,39));
         if Self::back_at(ui,p,l,l.rect(40.,10.,44.,44.),!self.race.result_visible){
-            self.store(frame);if self.race_origin==Scene::Champ{self.change(Scene::Champ);}else{self.change(Scene::Garage);}return
+            if finish{self.race.restored=true;}else{self.leave_race_ui(frame);return}
         }
         txt(p,l,109.,13.,34.,"PISTE",WHITE,true);txt(p,l,191.,24.,15.,self.units.distance(END),DIM,false);
         p.text(l.pos(960.,30.),Align2::CENTER_CENTER,format!("{:.2} s",f(7)),l.font(25.,true),WHITE);
@@ -308,6 +319,7 @@ impl Runtime{
         if active&&f(9)==0.&&status(57)>0{p.text(l.pos(1868.,30.),Align2::RIGHT_CENTER,format!("2-STEP · {} tr/min",status(57)),l.font(17.,true),GREEN);}
         lane_progress(p,l,69.,rival,DIM);lane_progress(p,l,77.,player,GREEN);
         if active&&phase==0{
+            nav_ui::overlay(ctx);
             p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(151));
             p.rect_filled(l.rect(640.,330.,640.,325.),8.,DARK);
             txt(p,l,690.,366.,20.,"ZONE DE DÉPART",GREEN,true);txt(p,l,690.,407.,49.,"Prêt à te placer ?",WHITE,true);
@@ -319,12 +331,13 @@ impl Runtime{
         if self.race.result_visible{self.race_results(ctx,frame,ui,p,l,dt);}
     }
     fn race_results(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
+        nav_ui::overlay(ctx);
         if status(0)==5&&(f(13)>0.||self.race.loss){self.sound.silence();
             p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(165));
             p.rect_filled(l.rect(570.,340.,780.,380.),8.,DARK);txt(p,l,625.,375.,21.,"BILAN DE LA RUN",DIM,true);
             txt(p,l,625.,411.,70.,"Run terminée",WHITE,true);txt(p,l,625.,513.,24.,if f(13)>0.{"Départ / passe invalide"}else{"Le rival a gagné la passe."},DIM,false);
             txt(p,l,625.,553.,19.,format!("Arbre #{} · {} / {} étapes terminées",status(135),status(5),status(48)),DIM,false);
-            if small(ui,p,l,l.rect(625.,620.,330.,58.),"retry","Recommencer la run",true,true){
+            if small(ui,p,l,l.rect(625.,620.,330.,58.),"retry","Recommencer la run",true,true)||self.pad_frame.a{
                 if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){s.events.clear();assert!(s.restore());}self.store(frame);self.garage_tab=0;self.change(Scene::Garage);
             }
             if small(ui,p,l,l.rect(974.,620.,320.,58.),"loss-menu","Menu principal",true,false){self.change(Scene::Title);}
@@ -333,7 +346,7 @@ impl Runtime{
         let count=status(23);
         if self.race.draft&&count>0{
             let art=&self.race_art.as_ref().unwrap().rewards;
-            match self.race.reward.draw(ctx,ui,p,l,art,dt){
+            match self.race.reward.draw(ctx,ui,p,l,art,dt,self.pad_frame){
                 reward_ui::Choice::None=>{},
                 reward_ui::Choice::Take(id)=>{if self.run_action(frame,8,id){self.return_from_race();}},
                 reward_ui::Choice::Block(id)=>{self.run_action(frame,9,id);},
@@ -342,7 +355,7 @@ impl Runtime{
         }else{
             self.race.receipt_age+=dt;
             let edge=self.current.and_then(|i|self.saves.get(i)).map_or(0,|s|(s.seed^(s.events.len()as u32).wrapping_mul(0x9e3779b1))as usize%4);
-            if reward_ui::receipt(ui,p,l,self.race.receipt_age,edge,self.units){
+            if reward_ui::receipt(ui,p,l,self.race.receipt_age,edge,self.units)||(self.race.receipt_age>=0.83&&(self.pad_frame.a||self.pad_frame.b&&count==0)){
                 if status(0)==5{self.race.loss=true;}else if count>0{self.race.draft=true;}else{self.return_from_race();}
             }
         }

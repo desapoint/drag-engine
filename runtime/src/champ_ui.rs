@@ -35,7 +35,7 @@ impl Runtime{
             txt(p,l,94.,819.,20.,format!("Créneau aux puits : {} / {} j",status(43),status(30).max(1)),DIM,false);
             if status(69)>0&&small(ui,p,l,l.rect(94.,860.,365.,44.),"champ-kit",&format!("Kit secours complet · {}",status(69)),status(125)>0,false){self.run_action(frame,19,0);}
             if status(43)>0{
-                if small(ui,p,l,l.rect(470.,743.,289.,54.),"champ-pit","Atelier / pièces aux puits",true,false){self.garage_tab=5;self.change(Scene::Garage);return}
+                if small(ui,p,l,l.rect(470.,743.,289.,54.),"champ-pit","Atelier / pièces aux puits",true,false){self.garage_tab=6;self.parts.reset(parts_ui::View::Inventory);self.change(Scene::Garage);return}
                 if de_f_status(21,4)>0&&small(ui,p,l,l.rect(470.,860.,257.,44.),"pit-fluids","Aux puits · Fluides",true,false){self.run_action(frame,15,4);}
                 if de_f_status(21,3)>0&&small(ui,p,l,l.rect(470.,915.,257.,44.),"pit-tires","Aux puits · Pneus",true,false){self.run_action(frame,15,3);}
                 if status(100)>0{let mut y=915.;for i in 0..status(100).min(3){let kind=de_f_status(102,i);let id=de_f_status(101,i);if kind>=4{continue}let name=RUNNING.get(kind as usize).copied().unwrap_or("Pneus");if small(ui,p,l,l.rect(94.,y,420.,38.),("pit-running",id),&format!("{name} · {} %",de_f_status(103,i)),de_f_status(116,kind)!=0&&de_f_status(103,i)>0,false){self.run_action(frame,30,id);}y+=43.;}}

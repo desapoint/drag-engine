@@ -189,3 +189,26 @@ embedded from the existing WebP assets. Main/local save resume, locked
 difficulty/assistance summary and new-run seed/reset control verified in the offline browser (resume preserved action journal, resetting seed reset the journal and retained locked difficulty). Visual
 alignment and remaining corner cases are tracked in PARITY.md. No changes
 to prices, allocation, part behavior or physics.
+
+### M5: shared input, save rules and actual native framebuffer checks
+
+Keyboard and standard controller navigation now cover enabled visible controls,
+including dialog focus, map, garage and reward cards. Web Gamepad and native
+Windows XInput share the analog trigger/edge model; the neutral gate prevents
+an already-held trigger or button from launching after opening a race. The
+browser smoke uses synthetic standard Gamepad events, not a physical device.
+Alpha saves carry explicit rules version 9; incompatible saves cannot be
+opened but can be explicitly deleted, and modern compatible browser journals
+can be loaded without retaining obsolete simulation rules. Garage maintenance
+and diagnosis retain symptom-first information, test methods, measured results,
+stock and delivery status and inventory access. Shared simulation, DSP, prices
+and rules have not been optimized or changed.
+
+`--capture-offscreen SCENE OUTPUT.png` runs the actual native Rust UI and WGPU
+renderer without a window. The comparison uses identical 1920×1080 fixtures
+(title, save screens, garage/paint/dyno/diagnostic/maintenance/parts, market,
+championship, settings, map, race, receipt and card draft). Software rendering
+is evidence of native/Web consistency, not evidence of physical Windows hardware
+or of visual parity against the previously approved HTML alpha. Those are
+separate checks; legacy visual baseline capture is provided by
+`runtime/tests/capture-legacy.cjs`.

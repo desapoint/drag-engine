@@ -46,6 +46,11 @@ fn orders()->Vec<Part>{
     for i in 0..5{let due=st(29,i);if due>0{let mut p=Part::generic(format!("delivery-b-{i}"),i,Where::Delivery);p.due=due;out.push(p);}}
     for i in 0..status(107){let mut p=Part::rolling(format!("delivery-r-{i}"),st(108,i),Where::Delivery);p.due=st(109,i);out.push(p);}out
 }
+pub(super) fn maintenance_stock(cat:u32)->(u32,Option<u32>){
+    let mut n=if cat<5{st(21,cat)}else{0};
+    for p in inventory(){if p.cat==cat&&p.at==Where::Spare&&!p.legacy&&p.compatible()&&p.health.unwrap_or(0)>0{n+=1;}}
+    let due=orders().into_iter().filter(|p|p.cat==cat&&p.due>0).map(|p|p.due).min();(n,due)
+}
 fn parts(v:View)->Vec<Part>{match v{View::Inventory=>inventory(),View::Market=>market(),View::Orders=>orders()}}
 #[derive(Clone)]struct Action{label:String,op:u32,arg:u32,enabled:bool,price:u32}
 fn action(label:impl Into<String>,op:u32,arg:u32,enabled:bool,price:u32)->Action{Action{label:label.into(),op,arg,enabled,price}}
@@ -66,7 +71,7 @@ impl Art{fn new(ctx:&Context)->Self{let imgs:[Option<&[u8]>;7]=[Some(include_byt
 #[derive(Clone)]struct Pending{part:Part,action:Action,view:View}
 pub(super) struct PartsUi{pub view:View,category:u32,filter:u8,selected:Option<String>,list_scroll:f32,info_scroll:f32,art:Option<Art>,pending:Option<Pending>}
 impl Default for PartsUi{fn default()->Self{Self{view:View::Inventory,category:99,filter:0,selected:None,list_scroll:0.,info_scroll:0.,art:None,pending:None}}}
-impl PartsUi{pub fn close_modal(&mut self)->bool{self.pending.take().is_some()}pub fn reset(&mut self,view:View){self.view=view;self.category=99;self.filter=0;self.selected=None;self.list_scroll=0.;self.info_scroll=0.;self.pending=None;}}
+impl PartsUi{pub fn open_category(&mut self,category:u32){self.reset(View::Inventory);self.category=category;}pub fn fixture_market(&mut self){self.reset(View::Market);self.category=6;}pub fn has_modal(&self)->bool{self.pending.is_some()}pub fn close_modal(&mut self)->bool{self.pending.take().is_some()}pub fn reset(&mut self,view:View){self.view=view;self.category=99;self.filter=0;self.selected=None;self.list_scroll=0.;self.info_scroll=0.;self.pending=None;}}
 fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
     let row=|a:&str,b:String,c:String|(a.into(),b,c);
     if p.rolling_kind(){let current=installed_rolling(p.cat);let val=|k,id|if st(116,id)==0{"—".into()}else{format!("{:.1} %",st(k,id)as f32/10.)};
@@ -102,8 +107,9 @@ impl Runtime{
         let list=l.rect(365.,415.,870.,562.);let max=(data.len()as f32*67.-562.).max(0.);
         if !modal&&ui.rect_contains_pointer(list){self.parts.list_scroll=(self.parts.list_scroll-ctx.input(|i|i.smooth_scroll_delta.y)/l.scale).clamp(0.,max);}else{self.parts.list_scroll=self.parts.list_scroll.min(max);}
         for(i,label)in ["PIÈCE","STATUT","ÉTAT",if v==View::Market{"PRIX"}else if v==View::Orders{"ARRIVÉE"}else{"LIEU"}].iter().enumerate(){txt(p,l,[377.,814.,1000.,1120.][i],390.,15.,*label,DIM,true);}
+        if !modal{if let Some(r)=nav_ui::focused_rect(ctx).filter(|r|r.intersects(list)){let d=nav_ui::direction(ctx);if d==input::Direction::Down&&r.bottom()>list.bottom()-90.*l.scale{self.parts.list_scroll=(self.parts.list_scroll+67.).min(max);}else if d==input::Direction::Up&&r.top()<list.top()+90.*l.scale{self.parts.list_scroll=(self.parts.list_scroll-67.).max(0.);}}}
         let listp=p.with_clip_rect(list);
-        for (i,item) in data.iter().enumerate(){let y=415.+i as f32*67.-self.parts.list_scroll;let r=l.rect(365.,y,870.,63.);if !r.intersects(list){continue}let hit=ui.interact(r.intersect(list),Id::new(("part-row",&item.key)),if modal{Sense::hover()}else{Sense::click()});let chosen=Some(&item.key)==self.parts.selected.as_ref();listp.rect_filled(r,3.,if chosen{Color32::from_rgb(52,69,66)}else if hit.hovered(){Color32::from_rgb(38,55,63)}else{Color32::from_rgb(24,38,49)});
+        for (i,item) in data.iter().enumerate(){let y=415.+i as f32*67.-self.parts.list_scroll;let r=l.rect(365.,y,870.,63.);if !r.intersects(list){continue}let hit=nav_ui::interact(ui,r.intersect(list),Id::new(("part-row",&item.key)),if modal{Sense::hover()}else{Sense::click()});let chosen=Some(&item.key)==self.parts.selected.as_ref();listp.rect_filled(r,3.,if chosen{Color32::from_rgb(52,69,66)}else if hit.hovered(){Color32::from_rgb(38,55,63)}else{Color32::from_rgb(24,38,49)});
             txt(&listp,l,378.,y+8.,24.,&item.name,WHITE,true);txt(&listp,l,378.,y+37.,15.,&item.spec,DIM,false);
             txt(&listp,l,814.,y+20.,17.,match item.at{Where::Installed=>"Installée",Where::Spare=>"En réserve",Where::Stock=>"En stock",Where::Order=>"Sur commande",Where::Delivery=>"En livraison"},DIM,false);
             txt(&listp,l,1000.,y+20.,17.,item.health_text(),if item.health.is_some_and(|h|h<50){Color32::from_rgb(229,165,105)}else{WHITE},false);
@@ -117,6 +123,7 @@ impl Runtime{
             let area=l.rect(1283.,337.,578.,250.);
             if let Some(t)=self.parts.art.as_ref().and_then(|a|a.0[item.cat.min(6)as usize].as_ref()){let size=t.size_vec2();let k=(area.width()/size.x).min(area.height()/size.y);p.image(t.id(),Rect::from_center_size(area.center(),size*k),Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);}else if item.cat==5{let car=Rect::from_center_size(area.center(),vec2(area.width(),area.width()*357./963.));self.art.vehicle(p,car,true,0.,0.,WHITE);}
             let info=l.rect(1283.,606.,578.,436.);let ip=p.with_clip_rect(info);let specs=spec(&item,self.units);let acts=actions(&item,v);let total=95.+specs.len()as f32*41.+acts.len()as f32*52.+104.;
+            if !modal{if let Some(r)=nav_ui::focused_rect(ctx).filter(|r|r.intersects(info)){let d=nav_ui::direction(ctx);if d==input::Direction::Down&&r.bottom()>info.bottom()-80.*l.scale{self.parts.info_scroll=(self.parts.info_scroll+52.).min((total-436.).max(0.));}else if d==input::Direction::Up&&r.top()<info.top()+80.*l.scale{self.parts.info_scroll=(self.parts.info_scroll-52.).max(0.);}}}
             if !modal&&ui.rect_contains_pointer(info){self.parts.info_scroll=(self.parts.info_scroll-ctx.input(|i|i.smooth_scroll_delta.y)/l.scale).clamp(0.,(total-436.).max(0.));}
             let mut y=615.-self.parts.info_scroll;txt(&ip,l,1283.,y,18.,"CARACTÉRISTIQUES",DIM,true);y+=32.;
             if item.kind>0{txt(&ip,l,1510.,y,15.,"INSTALLÉE",DIM,true);txt(&ip,l,1700.,y,15.,"SÉLECTION",DIM,true);y+=28.;}
@@ -128,7 +135,7 @@ impl Runtime{
             else if v==View::Inventory&&item.kind==0{let r=l.rect(1283.,y,555.,43.);if r.intersects(info)&&small(ui,&ip,l,r,"part-maint-nav","Ouvrir l’entretien",!modal,false){self.garage_tab=5;self.details=false;return}}
         }else{txt(p,l,1283.,219.,31.,"Aucune pièce",WHITE,true);}
         txt(p,l,365.,999.,17.,&self.message,DIM,false);
-        if let Some(tx)=self.parts.pending.clone(){p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(165));p.rect_filled(l.rect(570.,300.,780.,465.),5.,DARK);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28);
+        if let Some(tx)=self.parts.pending.clone(){nav_ui::overlay(ctx);p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(165));p.rect_filled(l.rect(570.,300.,780.,465.),5.,DARK);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28);
             txt(p,l,615.,340.,20.,"ATELIER / CONFIRMATION",GREEN,true);txt(p,l,615.,380.,47.,if install{"Remplacer la pièce"}else if sell{"Revendre la pièce"}else if order{"Commander la pièce"}else if a.op==31{"Contrôler les freins"}else{"Acheter la pièce"},WHITE,true);
             txt(p,l,615.,453.,28.,&tx.part.name,WHITE,true);txt(p,l,615.,492.,20.,tx.part.health_text(),DIM,false);
             let note=if install{format!("Coût : 0 cr · Temps : {} / {} j · Pièce déposée conservée.",status(93),status(30))}else if sell{format!("Revente : {} cr · Solde : {} cr.",a.price,status(18)+a.price)}else if a.op==31{format!("Temps de contrôle : {} / {} j.",status(124),status(30))}else{format!("Prix : {} cr · Solde après achat : {} cr.",a.price,status(18).saturating_sub(a.price))};txt(p,l,615.,535.,20.,note,DIM,false);
