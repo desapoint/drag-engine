@@ -141,6 +141,7 @@ jobs:
       - run: node runtime/tests/m5-fe.cjs bundle/Drag-Engine-Rust-Offline.html fe-smoke
       - run: node runtime/tests/m6-menu.cjs bundle/Drag-Engine-Rust-Offline.html menu-motion
       - run: node runtime/tests/m6-workshop.cjs bundle/Drag-Engine-Rust-Offline.html workshop-smoke
+      - run: node runtime/tests/m7-edges.cjs bundle/Drag-Engine-Rust-Offline.html edge-smoke
       - run: python -m pip install pillow
       - run: python runtime/tests/check-menu-motion.py menu-motion
       - uses: actions/upload-artifact@v4
@@ -160,6 +161,7 @@ jobs:
             fe-smoke
             menu-motion
             workshop-smoke
+            edge-smoke
   compare-parity:
     needs: [windows-parity, web-parity]
     runs-on: ubuntu-latest

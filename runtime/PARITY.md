@@ -140,3 +140,28 @@ detail-sheet and delivery review remains open.
   max mean 0.0316/255, max pixel fraction over 20/255 0.0005%, max local 120px
   mean 0.295/255. All 16 passed. This is verified rendering parity, not yet
   proof of real Windows audio or physical controller behavior.
+
+### M7: race presentation and reward input
+
+The original classic instrument face gradients and bezel are cached in a
+single texture; the compact alternative uses its original pair of large
+gauges and steering wheel instead of a clipped classic cockpit.
+The staging dialog, race header, loss dialog, paper-feed animation and
+four seeded tear-edge variants, and rounded floating reward cards were
+restored from the real legacy screen. Selected cards lift and rotate;
+blocking discards and relayouts without replacing the choice. Digits,
+Tab/Shift-Tab, direction keys, analogue stick, D-pad and confirm support
+the actual draft and tools. No race state or RNG changes are made.
+
+Six actual changed 1920×1080 Linux native and offline WASM captures
+(race, active, compact, loss, receipt, draft) pass the strict comparison;
+maximum mean 0.000520/255 and worst tile mean 0.035857/255.
+27 runtime tests pass. Real offline browser tests confirm digit selection,
+keyboard reroll, controller stick and A, loss/reset, reachable mystery
+and awarded kit, pit kit/fluids, and interrupted pass save/reload using
+the existing journals. The pit kit consumes no game time.
+M6a full Windows/Web CI pipeline passed; M6b/c builds and actual Windows
+capture succeeded, but earlier browser smoke steps missed a map or
+championship click on some runs. Test input now includes a 90 ms
+physical-style press and the same journal assertions. Latest native
+Windows parity and the full regression pipeline remain required.

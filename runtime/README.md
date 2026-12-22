@@ -247,3 +247,12 @@ diagnostic, limiter slider, exhaust, brake measurement and inventory
 navigation through actual controls. The original core action journal
 is preserved; no new physics or tuning rules. Four changed 1080p
 native/WASM captures matched within the existing strict gate.
+
+### M7: race and reward presentation
+
+Both original cockpit layouts, the race staging prompt/HUD, seeded
+printed slip and card draft motion now share the Rust renderer. Keyboard
+and controller can navigate the reward tools or cards without pointer
+movement. The new browser edge smoke covers genuine core journals for
+loss/reset, mystery claim, complete pit kit, fluid, and interruption
+and resumption. See PARITY.md for measured platform comparisons.

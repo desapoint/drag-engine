@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <defs>
+    <radialGradient id="well" cx="42%" cy="30%" r="70%"><stop stop-color="#202e3b"/><stop offset=".66" stop-color="#101923"/><stop offset="1" stop-color="#080e14"/></radialGradient>
+    <linearGradient id="bezel" x1="16%" x2="83%" y1="0" y2="100%"><stop stop-color="#a8b7bd"/><stop offset=".19" stop-color="#657982"/><stop offset=".44" stop-color="#273541"/><stop offset=".74" stop-color="#485963"/><stop offset="1" stop-color="#172028"/></linearGradient>
+    <linearGradient id="glass" x2="69%" y2="100%"><stop stop-color="#b8d3e3" stop-opacity=".18"/><stop offset=".54" stop-color="#90aec2" stop-opacity=".038"/><stop offset="1" stop-color="#90aec2" stop-opacity="0"/></linearGradient>
+  </defs>
+  <circle cx="80" cy="80" r="78" fill="#060b10"/>
+  <circle cx="80" cy="80" r="75" fill="url(#well)" stroke="#0a121a" stroke-width="2"/>
+  <circle cx="80" cy="80" r="75.2" fill="none" stroke="url(#bezel)" stroke-width="2.6"/>
+  <circle cx="80" cy="80" r="69" fill="none" stroke="#a1b5bd" stroke-opacity=".22" stroke-width=".7"/>
+  <path d="M 19 78 A 61 61 0 0 1 131 45 Q 83 48 19 78Z" fill="url(#glass)"/>
+  <path d="M 32 135 A 73 73 0 0 0 128 135" fill="none" stroke="#8da6b7" stroke-opacity=".34" stroke-width=".8"/>
+</svg>

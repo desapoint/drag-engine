@@ -109,3 +109,12 @@ impl Runtime{
         p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} crédits · Jour {} · {}/{}",garage_ui::status(18),1+time/day,time%day,day),l.font(17.,false),GREEN);
     }
 }
+
+/// Shared game dialog chrome, with a clear edge and a restrained depth cue.
+pub(super) fn dialog_panel(p:&Painter,l:Layout,r:Rect,accent:Color32){
+    for i in (1..=5).rev(){p.rect_filled(r.translate(vec2(0.,8.*l.scale)).expand(i as f32*4.*l.scale),5.*l.scale,Color32::from_black_alpha(12));}
+    p.rect_filled(r,4.*l.scale,Color32::from_rgb(16,25,34));
+    gradient(p,r.shrink(1.*l.scale),Color32::from_rgb(35,48,59),Color32::from_rgb(16,24,34),false);
+    p.rect_stroke(r,4.*l.scale,Stroke::new(l.scale,Color32::from_rgb(86,104,123)),StrokeKind::Inside);
+    p.line_segment([r.left_top()+vec2(2.,1.)*l.scale,r.right_top()+vec2(-2.,1.)*l.scale],Stroke::new(2.*l.scale,accent));
+}

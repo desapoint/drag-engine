@@ -128,6 +128,16 @@ pub fn delete_legacy_slot(s:&Save){if let Some(key)=s.legacy_key.as_deref().filt
 pub fn delete_legacy_slot(_: &Save){}
 #[cfg(test)] mod tests{
     use super::*;
+    #[test]fn canonical_pit_kit_and_mystery_preserve_time(){
+        let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/pit-kit.json")).unwrap();
+        assert!(s.restore());assert_eq!(de_f_status(0,0),2);assert_eq!(de_f_status(43,0),1);assert_eq!(de_f_status(69,0),1);
+        let t=de_f_status(19,0);let c=de_f_status(18,0);
+        assert!(s.action(19,0));assert_eq!(de_f_status(19,0),t);assert_eq!(de_f_status(43,0),1);assert_eq!(de_f_status(69,0),0);
+        assert!(s.action(15,4));assert_eq!(de_f_status(19,0),t+1);assert_eq!(de_f_status(43,0),0);assert_eq!(de_f_status(18,0),c);
+        let mut m=Save::new("Mystère".into(),450,0,3);use Event::{Action,Ticks};m.events=vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)];assert!(m.restore());
+        let before=(de_f_status(19,0),de_f_status(17,0),de_f_status(18,0));
+        assert!(m.action(34,204));assert_eq!(de_f_status(141,204),3);assert_eq!((de_f_status(19,0),de_f_status(17,0),de_f_status(18,0)),before);assert!(!m.action(34,204));
+    }
     #[test]fn persistent_action_matches_core(){
         let mut s=Save::new("Test".into(),450,1,0);
         assert!(s.restore());let cash=de_f_status(18,0);
