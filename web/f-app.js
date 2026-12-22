@@ -548,13 +548,16 @@ function screen() {
   const tier=status(44)===2?'E':'F', edition=status(45)===2?'E':'F', medals=status(46);
   const p='Arbre '+tier+' #'+status(135)+' · '+status(5)+' / '+status(48)+' étapes · '+status(17)+' rép.';
   setText('progress',p);setText('hub-progress',p);
-  const rankPicker=$('map-rank');
-  for(const option of rankPicker.options){
-    const rank=Number(option.value);
-    option.hidden=option.disabled=rank!==0&&rank>=status(137);
+  const rankPicker=$('map-rank'),highest=status(137),pref=status(138);
+  const rankBusy=state!==0||Boolean(active)||Boolean(status(23));
+  for(const button of rankPicker.querySelectorAll('[data-rank-pref]')){
+    const rank=Number(button.dataset.rankPref);
+    button.disabled=rankBusy||(rank!==0&&rank>=highest);
+    button.setAttribute('aria-pressed',String(rank===pref));
+    button.title=rank===0?'Auto : sélection seedée après une victoire contre un rival':
+      rank===highest?'Rang maximum : accessible en mode Auto':
+      rank>highest?'Rang non débloqué':'Revenir au rang '+button.textContent.trim();
   }
-  rankPicker.value=String(status(138));
-  rankPicker.disabled=state!==0||Boolean(active)||Boolean(status(23))||status(137)<2;
   $('rank-log').textContent = medals ?
     'Championnats validés : '+[medals&1?'F':'',medals&2?'E':''].filter(Boolean).join(', ') :
     'Aucun championnat validé.';
@@ -1496,7 +1499,10 @@ async function boot() {
     $('enter').onclick=()=>choice(2,1);
     $('enter-e').onclick=()=>choice(2,2);
     $('advance').onclick=()=>choice(16);
-    $('map-rank').onchange=e=>{if(!choice(33,Number(e.target.value)))e.target.value=String(status(138));};
+    $('map-rank').onclick=e=>{
+      const button=e.target.closest('[data-rank-pref]');
+      if(button&&!button.disabled)choice(33,Number(button.dataset.rankPref));
+    };
     $('heat').onclick=()=>choice(3);
     window.dragDyno.init({
       getUnits:()=>raceUnits,
