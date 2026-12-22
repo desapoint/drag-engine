@@ -32,10 +32,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   await tab('maintenance');assert.equal(await q('#parts tbody tr').count(),5);
   await tab('dyno');
   await page.waitForFunction(()=>window.dynoTestMessages.some(e=>e.frame?.[3]===1&&e.frame[0]>600&&e.frame[0]<1100));
+  assert.equal(await q('#garage-dyno input[type=range]').count(),0);
   const parked=await q('#dyno-car-art').evaluate(c=>c.toDataURL());
   const preDyno=await saved();
   await q('#dyno-pull').click();
-  await page.waitForFunction(()=>window.dynoTestMessages.some(e=>e.frame?.[0]>4500&&e.frame[5]>0));
+  await page.waitForFunction(()=>window.dynoTestMessages.some(e=>e.frame?.[0]>4500&&e.frame[1]>.99&&e.frame[5]>0));
   assert.notEqual(await q('#dyno-car-art').evaluate(c=>c.toDataURL()),parked);
   const dims=await page.evaluate(()=>[innerWidth,innerHeight,document.documentElement.scrollWidth,document.documentElement.scrollHeight]);
   assert.deepEqual(dims,[1920,1080,1920,1080]);
@@ -58,6 +59,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
     await tab('dyno');
     assert.equal(await q('.dyno-bench').getAttribute('data-driven'),expected);
     assert.equal(await q('[data-drum-end]').count(),count);
+    assert.equal(await q('[data-drum-shadow]').count(),count);
     for(const [w,h] of [[1920,1080],[1280,720],[390,844]]){
       await page.setViewportSize({width:w,height:h});
       assert(await q('.dyno-bench').evaluate(svg=>{

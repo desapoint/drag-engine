@@ -462,6 +462,9 @@
 <linearGradient id="dyno-drum-cap" x2="0" y2="1">
   <stop stop-color="#637982"/><stop offset=".43" stop-color="#50656f"/><stop offset=".44" stop-color="#384d58"/><stop offset="1" stop-color="#273741"/>
 </linearGradient>
+<radialGradient id="dyno-contact-ink">
+  <stop stop-color="#080e14" stop-opacity=".95"/><stop offset=".44" stop-color="#0c151c" stop-opacity=".67"/><stop offset="1" stop-color="#0c151c" stop-opacity="0"/>
+</radialGradient>
 <radialGradient id="dyno-light-pool">
   <stop stop-color="#aab69b" stop-opacity=".126"/><stop offset=".55" stop-color="#aab69b" stop-opacity=".065"/><stop offset="1" stop-color="#aab69b" stop-opacity="0"/>
 </radialGradient>
@@ -528,7 +531,6 @@
       <div class="garage-dyno-gauges"><div><span>Régime</span><strong id="dyno-rpm-out">—</strong></div><div><span>Charge</span><strong id="dyno-load-out">—</strong></div><div><span>Puissance aux roues</span><strong id="dyno-hp-out">—</strong></div><div><span>Couple aux roues</span><strong id="dyno-tq-out">—</strong></div></div>
       <div class="garage-dyno-chart"><svg id="dyno-chart" viewBox="0 0 1000 480" role="img" aria-label="Puissance et couple en fonction du régime"></svg></div>
       <div class="garage-dyno-legend"><span>Puissance</span><span>Couple</span></div>
-      <label class="garage-dyno-gas">Accélérateur<input id="dyno-gas" type="range" min="20" max="100" value="100"></label>
       <p id="dyno-audio-status" class="garage-note"></p>
     </aside>
   </div>

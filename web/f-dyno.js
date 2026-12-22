@@ -122,7 +122,7 @@
   const fmt = v => nf.format(v);
   const ids={dyno:'garage-dyno','dyno-car-art':'dyno-car-art','dyno-state':'dyno-state','dyno-chart':'dyno-chart',
     'rpm-out':'dyno-rpm-out','gas-out':'dyno-load-out','hp-out':'dyno-hp-out','tq-out':'dyno-tq-out',
-    gas:'dyno-gas',pull:'dyno-pull',stop:'dyno-stop'};
+    pull:'dyno-pull',stop:'dyno-stop'};
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   let inputs, dom, currentCar, state, present=false, raf=0, previous=0, carry=0, lastChart=0;
   const n=v=>Number(v.toFixed(2));
@@ -150,17 +150,24 @@
       const first=a.drums[0],last=a.drums[1],left=n(first.x-first.r-12),right=n(last.x+last.r+24);
       const top=n(first.y-first.r-14),bottom=529,well='M'+(left+17)+' '+top+'H'+right+'L'+(right+8)+' '+bottom+'H'+(left-12)+'Z';
       hardware.push('<clipPath id="dyno-well-'+i+'"><path d="'+well+'"/></clipPath><path d="'+well+'" fill="#202d31" stroke="#7f9194" stroke-width="1.6"/><g clip-path="url(#dyno-well-'+i+')">');
-      for(const d of a.drums){
+      for(const [j,d] of a.drums.entries()){
         // The car sprite is almost side-on. Keep the drum axis nearly
         // perpendicular to the image, with a short, consistent foreshortening.
         const r=d.r,near=-r*.075,nearY=r*.08,far=r*.145,farY=-r*.13;
         const x1=n(near),y1=n(nearY),dx=n(far-near),dy=n(farY-nearY);
-        hardware.push('<g transform="translate('+n(d.x)+' '+n(d.y)+')"><path d="M'+x1+' '+n(y1-r)+'l'+dx+' '+dy+'a'+n(r)+' '+n(r)+' 0 0 1 0 '+n(2*r)+'l'+(-dx)+' '+(-dy)+'Z" fill="url(#dyno-drum-steel)" stroke="#30424a" stroke-width="1.6"/>'+
+        const shell='M'+x1+' '+n(y1-r)+'l'+dx+' '+dy+'a'+n(r)+' '+n(r)+' 0 0 1 0 '+n(2*r)+'l'+(-dx)+' '+(-dy)+'Z';
+        const clip='dyno-shadow-'+i+'-'+j;
+        // Contact shadow is above the drum art but beneath the car. Its
+        // origin is the common point on the two tangent circles.
+        const contactX=(a.x-d.x)*r/(a.r+r),contactY=(a.y-d.y)*r/(a.r+r);
+        hardware.push('<g transform="translate('+n(d.x)+' '+n(d.y)+')"><path d="'+shell+'" fill="url(#dyno-drum-steel)" stroke="#30424a" stroke-width="1.6"/>'+
           '<path data-drum-ribs data-r="'+n(r)+'" data-x="'+x1+'" data-y="'+y1+'" data-dx="'+dx+'" data-dy="'+dy+'" stroke="#354853" fill="none" stroke-width="1.5"/>'+
           '<circle cx="'+x1+'" cy="'+y1+'" r="'+n(r)+'" fill="url(#dyno-drum-cap)" stroke="#25363e" stroke-width="1.7"/>'+
           '<circle cx="'+x1+'" cy="'+y1+'" r="'+n(r*.76)+'" fill="#344950" stroke="#778a8d" stroke-width="1.2"/>'+
           '<path d="M'+n(x1-r*.88)+' '+n(y1-r*.18)+'a'+n(r*.9)+' '+n(r*.9)+' 0 0 1 '+n(r*1.76)+' 0" stroke="#9aabad" stroke-width="1.3" fill="none" opacity=".63"/>'+
-          '<g data-drum-end data-x="'+x1+'" data-y="'+y1+'"><path d="M0-'+n(r*.35)+'v-'+n(r*.25)+' M'+n(r*.35)+' 0h'+n(r*.25)+' M0 '+n(r*.35)+'v'+n(r*.25)+'" stroke="#b3c5cc" stroke-width="2"/></g></g>');
+          '<g data-drum-end data-x="'+x1+'" data-y="'+y1+'"><path d="M0-'+n(r*.35)+'v-'+n(r*.25)+' M'+n(r*.35)+' 0h'+n(r*.25)+' M0 '+n(r*.35)+'v'+n(r*.25)+'" stroke="#b3c5cc" stroke-width="2"/></g>'+
+          '<clipPath id="'+clip+'"><path d="'+shell+'"/><circle cx="'+x1+'" cy="'+y1+'" r="'+n(r)+'"/></clipPath>'+
+          '<ellipse data-drum-shadow cx="'+n(contactX)+'" cy="'+n(contactY+3)+'" rx="'+n(r*.53)+'" ry="'+n(r*.29)+'" fill="url(#dyno-contact-ink)" clip-path="url(#'+clip+')"/></g>');
       }
       hardware.push('</g><path d="M'+(left-12)+' '+bottom+'H'+(right+8)+'" stroke="#768b90" stroke-width="2"/>');
     }
@@ -256,7 +263,7 @@
     previous=now;
     if(state.phase!=='idle'){
       const prior=state.phase;carry+=elapsed;
-      const throttle=Number(dom.gas.value)/100;
+      const throttle=1; // Standard power pull; coastdown still releases load.
       while(carry>=STEP){stepBench(state,currentCar,throttle);carry-=STEP}
       if(prior!==state.phase)setPhase();
       drawCar();
@@ -286,7 +293,7 @@
     if(inputs)return;
     const els=Object.fromEntries(Object.entries(ids).map(([k,id])=>[k,qs(id)]));
     if(Object.values(els).some(el=>!el))return;
-    inputs=options;dom=els;dom.gas.min='0';
+    inputs=options;dom=els;
     dom.pull.addEventListener('click',e=>{
       if(!present||state.phase!=='idle'||!currentCar.operable)return;
       state.phase='pull';state.time=0;state.samples=[];state.outcome='';

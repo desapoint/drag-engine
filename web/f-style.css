@@ -1406,8 +1406,6 @@ body[data-ui=garage] > main{
 .garage-dyno-legend{display:flex;gap:1rem;align-items:center;font-size:.86rem}
 .garage-dyno-legend span::before{content:'';display:inline-block;width:1.2rem;height:3px;background:var(--garage-lime);margin-inline-end:.27rem;vertical-align:middle}
 .garage-dyno-legend span:nth-child(2)::before{background:var(--garage-sky)}
-.garage-dyno-gas{padding-top:.48rem;border-top:1px solid var(--garage-line);font-size:.86rem}
-#dyno-gas{display:block;width:100%;accent-color:var(--garage-lime)}
 @media(max-width:940px){
   .garage-bay,.garage-maintenance-layout,.garage-dyno-layout{grid-template-columns:minmax(0,1fr);height:auto}
   .garage-side{border-left:0;border-top:1px solid var(--garage-line);padding:1rem 0}
