@@ -81,11 +81,16 @@
 </section>
 <section data-screen="slots" aria-labelledby="slots-title" class="save-scene" hidden>
 <div class="save-crumb"><button type="button" class="back-button" data-view="title" aria-label="Retour au menu principal"><svg class="back-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-arrow-back"/></svg></button><span>Drag Engine / Carrière</span></div>
-<h2 tabindex="-1" id="slots-title">Sauvegardes locales</h2>
-<p>Les sauvegardes restent dans ce navigateur, sans compte ni synchronisation.</p>
+<h2 tabindex="-1" id="slots-title">Sauvegardes</h2>
 <div id="slots-list"></div><p id="slots-error" role="alert"></p>
+<dialog id="delete-save-dialog" aria-labelledby="delete-save-title" aria-describedby="delete-save-text">
+  <h2 id="delete-save-title">Supprimer la sauvegarde ?</h2>
+  <p id="delete-save-text">Cette action est définitive.</p>
+  <p id="delete-save-name"></p>
+  <div class="actions"><button id="delete-save-cancel" type="button" autofocus>Annuler</button><button id="delete-save-confirm" type="button">Supprimer</button></div>
+</dialog>
 </section>
-<div class="title-index" aria-hidden="true"><span>402,3 M</span><span>F–E / ALPHA</span></div>
+
 </div></div>
 <section data-screen="race" aria-labelledby="tracks" hidden>
 <div class="game-hud race-hud">

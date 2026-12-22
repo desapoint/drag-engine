@@ -61,12 +61,28 @@
     const id=time.toString(36)+'-'+Math.random().toString(36).slice(2,11);
     const s={version:SAVE_VERSION,id,name,seed,difficulty,assists,updated:time,routeModel:ROUTE_MODEL,rewardModel:REWARD_MODEL,events:[]};
     if(!valid(s))throw Error('Paramètres de sauvegarde invalides.');
-    save(s);return s;
+    localStorage.setItem(prefix+s.id,JSON.stringify(s));return s;
   }
   function save(s) {
     s.updated=Date.now();
     if(!valid(s))throw Error('La limite de cette sauvegarde a été atteinte.');
+    if(localStorage.getItem(prefix+s.id)===null)throw Error('Cette sauvegarde a été supprimée.');
     localStorage.setItem(prefix+s.id,JSON.stringify(s));
+  }
+  function obsoleteEntries() {
+    const entries=[];
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i),p=obsoletePrefixes.find(p=>key?.startsWith(p));if(!p||!validId.test(key.slice(p.length)))continue;
+      try{const raw=JSON.parse(localStorage.getItem(key));entries.push({key,id:key.slice(p.length),name:typeof raw?.name==='string'&&raw.name.trim()?raw.name.slice(0,32):'Sauvegarde ancienne',obsolete:true});}catch{entries.push({key,id:key.slice(p.length),name:'Sauvegarde ancienne',obsolete:true});}
+    }
+    return entries;
+  }
+  function remove(entry) {
+    if(!entry||typeof entry.id!=='string'||!validId.test(entry.id))return false;
+    const key=entry.obsolete?entry.key:prefix+entry.id;
+    if(entry.obsolete&&!obsoletePrefixes.some(p=>key===p+entry.id))return false;
+    if(localStorage.getItem(key)===null)return false;
+    localStorage.removeItem(key);return localStorage.getItem(key)===null;
   }
   function start(x,s) {
     if(!valid(s))return false;
@@ -96,5 +112,5 @@
     }
     return true;
   }
-  window.dragSaves={list,hasObsolete,create,save,start,replay,panelColors,canPaintPanels,setPanelColor,routeModel:ROUTE_MODEL,rewardModel:REWARD_MODEL};
+  window.dragSaves={list,hasObsolete,obsoleteEntries,create,save,remove,start,replay,panelColors,canPaintPanels,setPanelColor,routeModel:ROUTE_MODEL,rewardModel:REWARD_MODEL};
 })();

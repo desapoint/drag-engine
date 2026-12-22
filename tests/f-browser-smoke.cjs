@@ -31,7 +31,7 @@ const {chromium}=require('playwright');
       window.testAdvance=n=>{for(let i=0;next&&i<n;i++){const fn=next;next=null;fn(t+=1000/120);}};
     });
     await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
-    await page.waitForFunction(()=>document.getElementById('load').textContent==='Prototype prêt.');
+    await page.waitForFunction(()=>!document.getElementById('open-create').disabled&&document.getElementById('load').textContent==='');
     const btn = sel=>page.locator(sel);
     const activeView=()=>page.locator('body').getAttribute('data-ui');
     async function backIcon(selector){

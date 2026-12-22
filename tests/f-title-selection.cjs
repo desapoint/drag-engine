@@ -7,7 +7,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
   await q('#open-create:enabled').waitFor();await q('#title-car canvas').waitFor();
   await p.waitForFunction(()=>document.querySelector('#title-car canvas').getAnimations().length===0);
-  assert.equal(await q('#load').textContent(),'');assert.equal(await q('.title-index').isVisible(),false);
+  assert.equal(await q('#load').textContent(),'');assert.equal(await q('.title-index').count(),0);
   const selected=()=>q('.title-actions').evaluate(el=>el.querySelector('[data-selected=true]')?.id||null);
   const bounds=()=>q('.title-actions').evaluate(el=>[...el.querySelectorAll('button:not([hidden])')].map(b=>b.getBoundingClientRect().toJSON()));
   const initial=await bounds();assert.equal(await selected(),null,'mouse starts with no highlight');

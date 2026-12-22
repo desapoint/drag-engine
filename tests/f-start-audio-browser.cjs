@@ -38,7 +38,7 @@ const {chromium} = require('playwright');
       };
     });
     await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
-    await page.waitForFunction(() => document.getElementById('load').textContent === 'Prototype prêt.');
+    await page.waitForFunction(() => !document.getElementById('open-create').disabled && document.getElementById('load').textContent === '');
     // Navigate without trusted gestures so staging with E is the first real input.
     await page.evaluate(() => {
       document.getElementById('open-create').click();

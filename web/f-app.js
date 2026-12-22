@@ -39,24 +39,52 @@ function rememberTick(cmd,pedal) {
   else passLog.push(['t',1,cmd,percent]);
   return percent/100;
 }
+let deleteSaveTarget=null;
+function requestSaveDeletion(item){
+  deleteSaveTarget=item;setText('delete-save-name',item.name);
+  const dialog=$('delete-save-dialog');dialog.showModal();$('delete-save-cancel').focus({preventScroll:true});
+}
+function closeSaveDeletion(){deleteSaveTarget=null;if($('delete-save-dialog').open)$('delete-save-dialog').close();}
+function confirmSaveDeletion(){
+  const item=deleteSaveTarget;if(!item)return;
+  try {
+    const deleted=window.dragSaves.remove(item);
+    if(deleted&&!item.obsolete&&slot?.id===item.id){
+      slot=null;passShown=false;passLog=[];queue=0;releaseAll();resetResult();$('resume-session').hidden=true;
+      x=new WebAssembly.Instance(wasm).exports;seen='';chrome();
+    }
+    closeSaveDeletion();listSlots();
+    if(!deleted)setText('slots-error','Cette sauvegarde n’existe plus.');
+    ($('slots-list').querySelector('button')||$('slots-title')).focus({preventScroll:true});
+  } catch {closeSaveDeletion();setText('slots-error','Impossible de supprimer cette sauvegarde.');}
+}
+const saveTrashIcon='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg>';
 function listSlots() {
   const list=$('slots-list');list.replaceChildren();setText('slots-error','');
   try {
-    const entries=window.dragSaves.list();
-    if(!entries.length)list.textContent='Aucune sauvegarde compatible pour le moment.';
-    if(window.dragSaves.hasObsolete())setText('slots-error','Mise à jour alpha : les anciennes sauvegardes ne sont plus compatibles. Crée une nouvelle sauvegarde.');
-    for(const item of entries){
-      const b=document.createElement('button');b.type='button';b.className='slot-entry';
+    const entries=window.dragSaves.list(),obsolete=window.dragSaves.obsoleteEntries();
+    if(!entries.length){
+      const empty=document.createElement('div');empty.className='slots-empty';
+      empty.innerHTML='<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 5h23l5 5v25H6zM12 5v12h14V5M12 29v-7h16v13"/></svg><div><strong>Aucune sauvegarde</strong><button type="button" class="slots-new">Nouvelle sauvegarde <span aria-hidden="true">→</span></button></div>';
+      empty.querySelector('button').onclick=()=>goView('create');list.append(empty);
+    }
+    if(window.dragSaves.hasObsolete())setText('slots-error','Anciennes sauvegardes incompatibles avec cette version alpha. Crée une nouvelle sauvegarde.');
+    for(const item of [...entries,...obsolete]){
+      const row=document.createElement('div');row.className='slot-row';
+      const b=document.createElement(item.obsolete?'div':'button');b.className=item.obsolete?'slot-obsolete':'slot-entry';
       b.append(document.createTextNode(item.name));
-      const meta=document.createElement('small');meta.textContent=difficultyNames[item.difficulty]+' · Aides : '+assistSummary(item.assists);b.append(meta);
-      b.onclick=()=>{
-        const candidate=new WebAssembly.Instance(wasm).exports;
-        if(!window.dragSaves.replay(candidate,item)){
-          setText('slots-error','Impossible d’ouvrir cette sauvegarde avec cette version.');return;
-        }
-        x=candidate;openSave(item);
-      };
-      list.append(b);
+      const meta=document.createElement('small');meta.textContent=item.obsolete?'Ancienne version · incompatible':difficultyNames[item.difficulty]+' · Aides : '+assistSummary(item.assists);b.append(meta);
+      if(!item.obsolete){
+        b.type='button';b.onclick=()=>{
+          const candidate=new WebAssembly.Instance(wasm).exports;
+          if(!window.dragSaves.replay(candidate,item)){setText('slots-error','Impossible d’ouvrir cette sauvegarde avec cette version.');return;}
+          x=candidate;openSave(item);
+        };
+      }
+      const remove=document.createElement('button');remove.type='button';remove.className='slot-delete';
+      b.id='save-slot-'+list.childElementCount;remove.setAttribute('aria-label','Supprimer la sauvegarde');remove.setAttribute('aria-describedby',b.id);remove.title='Supprimer '+item.name;remove.innerHTML=saveTrashIcon;
+      remove.onclick=()=>requestSaveDeletion(item);
+      row.append(b,remove);list.append(row);
     }
   } catch {setText('slots-error','Ce navigateur ne permet pas l’accès aux sauvegardes locales.');}
 }
@@ -1520,6 +1548,9 @@ async function boot() {
     bindTitleSelection();
     $('race-back').onclick=leaveTrack;
     $('resume-session').onclick=()=>{if(slot)goView(priorScreen);};
+    $('delete-save-cancel').onclick=closeSaveDeletion;
+    $('delete-save-confirm').onclick=confirmSaveDeletion;
+    $('delete-save-dialog').addEventListener('cancel',e=>{e.preventDefault();closeSaveDeletion();});
     $('create-save').onsubmit=e=>{
       e.preventDefault();
       setText('create-error','');
@@ -1582,6 +1613,7 @@ async function boot() {
     $('retry-run').onclick=()=>restartRun(slot.seed);
     $('new-run').onsubmit=e=>{e.preventDefault();restartRun(Number($('seed').value));};
     window.addEventListener('keydown',e=>{
+      if($('delete-save-dialog').open)return;
       if($('loss-dialog').open){if(e.code==='Escape')e.preventDefault();return;}
       if($('race-result').open){
         if(e.code==='Escape'){e.preventDefault();if(blockMode&&!draftBusy)toggleBlock();}
