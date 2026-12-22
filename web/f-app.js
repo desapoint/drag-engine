@@ -1501,8 +1501,8 @@ const partUi={category:'all',filter:'all',marketView:'market',selected:null,key:
 const partIcon=(cat)=>'<svg viewBox="0 0 64 64" aria-hidden="true"><use href="#pi-'+(partCategories.find(([id])=>id===String(cat))?.[2]||'all')+'"/></svg>';
 const partArtSymbols=['engine-art','gearbox-art','clutch-art','tire-art','fluid-art'];
 function partArt(p){
-  const symbol=partArtSymbols[p.cat];
-  if(symbol)return '<div class="parts-art" data-part-art="'+symbol+'"><svg viewBox="0 0 340 220" aria-hidden="true"><use href="#'+symbol+'"/></svg></div>';
+  const symbol=partArtSymbols[p.cat],image=window.dragPartsArt?.[symbol];
+  if(image)return '<div class="parts-art parts-render" data-part-art="'+symbol+'"><img alt="" src="'+image+'"></div>';
   if(p.vehicle){
     const car=window.dragCivicRouteCar?.(1);
     if(car)return '<div class="parts-art parts-vehicle-art" data-part-art="vehicle"><img alt="" src="'+car.toDataURL()+'"></div>';
