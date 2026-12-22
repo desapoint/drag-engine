@@ -3,6 +3,8 @@ mod profile;
 mod garage_ui;
 mod route_ui;
 mod race_ui;
+mod race_fx;
+mod reward_ui;
 use drag_engine::session::*;
 use eframe::egui::*;
 use profile::Save;
@@ -85,7 +87,7 @@ impl Runtime {
         self.scene=scene;self.scene_time=0.;self.nav=None;self.drive=None;self.map_modal=None;self.mystery_reveal=false;self.message.clear();self.delete=None;self.slot_page=0;for m in &mut self.motion {*m=Motion::default();}
         if scene==Scene::Create{self.name=default_name(&self.saves);self.seed=random_seed().to_string();self.difficulty=1;self.assists=0;}
     }
-    fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.current=Some(index);self.garage_tab=0;if de_f_status(1,0)!=0||de_f_status(23,0)!=0||de_f_status(0,0)==5{self.race=race_ui::RaceView::default();self.change(Scene::Race);}else{self.change(Scene::Garage);}}else{self.message="Paramètres invalides".into();}}}
+    fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.current=Some(index);self.garage_tab=0;if de_f_status(1,0)!=0||de_f_status(23,0)!=0||de_f_status(0,0)==5{self.race=race_ui::RaceView::restored();self.change(Scene::Race);}else{self.change(Scene::Garage);}}else{self.message="Paramètres invalides".into();}}}
     fn run_action(&mut self,frame:&mut eframe::Frame,op:u32,arg:u32)->bool{
         if self.fixture{return false}
         if self.current.and_then(|i|self.saves.get_mut(i)).is_some_and(|s|s.action(op,arg)){

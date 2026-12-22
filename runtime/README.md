@@ -99,3 +99,27 @@ art/preview/stat treatments), native/Web procedural audio adapter and tree cues
 using unchanged existing DSP, complete controller and focus/leave/resume
 behavior and test a full race-to-next-rival loop. No gameplay changes
 or non-rendering optimization. M4 and M5 remain as above.
+
+### M3b: race visuals, timing slip and reward interactions
+
+Shared Rust painter now uses the original race car layers with stationary
+calipers, roll angle, visual-only suspension/weight transfer and front-axle
+slip smoke for the Civic. The repeated road uses one cached opaque texture
+and tinted perspective mesh, and parallax uses repeating UVs rather than
+duplicated draw calls. The texture is reconstructed from the existing road,
+stone and deterministic aggregate art, not a new racing surface model.
+Timing gap display, seven-segment finish board, restored finish presentation,
+paper tear variants, timed reveal, both lanes' actual timing slip, fixed
+2:3 reward cards, hover/focus scale, upward blocking animation, layout
+reflow and full before/after stat sheet are now Rust presentation. A valid
+loss displays its timing slip before the loss dialog; foul goes straight
+to loss. A browser test restores a real existing-core seed-450 journal,
+checks the receipt and draft and confirms block 15 then choose 11 persist
+as canonical actions. The existing core tests were unchanged. Both UI-only
+suspension and timing-gap interpolation have tests.
+
+Remaining visual parity differences are tracked, not called pixel-identical.
+The start light/art, controls and settings, sound output adapter, track
+gravel treatment, other game scenes and native framebuffer verification
+still need completion. No changes to engine physics, sound generation,
+simulation, or gameplay optimization.

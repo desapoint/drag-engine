@@ -85,10 +85,18 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node runtime/tests/capture-web.cjs bundle/Drag-Engine-Rust-Offline.html web-parity
       - run: node runtime/tests/m2-smoke.cjs bundle/Drag-Engine-Rust-Offline.html garage-map-smoke
+      - run: node runtime/tests/m3-smoke.cjs bundle/Drag-Engine-Rust-Offline.html race-smoke
+      - run: node runtime/tests/m3-rewards.cjs bundle/Drag-Engine-Rust-Offline.html reward-smoke
       - uses: actions/upload-artifact@v4
         with:
           name: Drag-Engine-Web-Parity
           path: web-parity
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Drag-Engine-Race-Smoke
+          path: |
+            race-smoke
+            reward-smoke
   compare-parity:
     needs: [windows-parity, web-parity]
     runs-on: ubuntu-latest

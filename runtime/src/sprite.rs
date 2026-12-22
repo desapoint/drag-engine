@@ -66,14 +66,15 @@ pub(crate) fn texture(ctx:&egui::Context,label:&str,im:RgbaImage)->TextureHandle
     ctx.load_texture(label,ColorImage::from_rgba_unmultiplied([im.width()as usize,im.height()as usize],im.as_raw()),TextureOptions::LINEAR)
 }
 pub struct CarArt{
-    material:Material,body:TextureHandle,title:TextureHandle,under:TextureHandle,rotor:TextureHandle,caliper:TextureHandle,stock:TextureHandle,modified:TextureHandle,
+    material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,rotor:TextureHandle,caliper:TextureHandle,stock:TextureHandle,modified:TextureHandle,
     cache:VecDeque<([u8;8],TextureHandle)>,active:[u8;8],active_texture:TextureHandle, shadow:TextureHandle,
 }
 impl CarArt{
     pub fn new(ctx:&egui::Context)->Self{
         let material=Material::new();
         let body=texture(ctx,"body",material.body([0;8],false));let title=texture(ctx,"title-body",material.body(TITLE_PAINT,true));
-        Self{material,active_texture:body.clone(),body,title,active:[0;8],cache:VecDeque::new(),
+        let rival_body=texture(ctx,"race-rival-violet",material.body([3;8],false));
+        Self{material,active_texture:body.clone(),body,title,rival_body,active:[0;8],cache:VecDeque::new(),
             shadow:texture(ctx,"soft-ground-shadow",RgbaImage::from_fn(256,64,|x,y|{
                 let u=(x as f32-127.5)/127.5;let v=(y as f32-31.5)/31.5;
                 let d=(u*u+v*v).sqrt();let k=(1.-d).clamp(0.,1.);
@@ -96,23 +97,32 @@ impl CarArt{
     pub fn shadow(&self,p:&egui::Painter,rect:Rect){
         p.image(self.shadow.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::WHITE);
     }
-    pub fn paint(&self,p:&egui::Painter,rect:Rect,title:bool,angle:f32,tint:Color32){self.draw(p,rect,title,title,angle,0.,tint);}
-    pub fn rival(&self,p:&egui::Painter,rect:Rect,angle:f32,tint:Color32){self.draw(p,rect,true,true,angle,0.,tint);}
-    pub fn vehicle(&self,p:&egui::Painter,rect:Rect,modified:bool,angle:f32,heading:f32,tint:Color32){self.draw(p,rect,false,modified,angle,heading,tint);}
-    fn draw(&self,p:&egui::Painter,rect:Rect,title:bool,modified:bool,angle:f32,heading:f32,tint:Color32){
+    pub fn paint(&self,p:&egui::Painter,rect:Rect,title:bool,angle:f32,tint:Color32){
+        self.draw(p,rect,if title{&self.title}else{&self.active_texture},title,[angle;2],0.,0.,0.,tint);
+    }
+    pub fn vehicle(&self,p:&egui::Painter,rect:Rect,modified:bool,angle:f32,heading:f32,tint:Color32){
+        self.draw(p,rect,&self.active_texture,modified,[angle;2],heading,0.,0.,tint);
+    }
+    pub fn race_vehicle(&self,p:&egui::Painter,rect:Rect,rival:bool,modified:bool,pose:super::race_fx::Pose,tint:Color32){
+        self.draw(p,rect,if rival{&self.rival_body}else{&self.active_texture},modified,pose.angles,0.,pose.pitch,pose.heave,tint);
+    }
+    fn draw(&self,p:&egui::Painter,rect:Rect,body:&TextureHandle,modified:bool,angles:[f32;2],heading:f32,pitch:f32,heave:f32,tint:Color32){
         let uv=Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.));let s=rect.width()/W as f32;
         let rotate=|mesh:&mut egui::Mesh,c:Pos2,a:f32|{if a!=0.{let(sin,cos)=a.sin_cos();for v in &mut mesh.vertices{let d=v.pos-c;v.pos=c+Vec2::new(d.x*cos-d.y*sin,d.x*sin+d.y*cos);}}};
-        let draw_layer=|tex:&TextureHandle,r:Rect,center:Pos2,a:f32|{
-            if a==0.&&heading==0.{p.image(tex.id(),r,uv,tint);return}
-            let mut mesh=egui::Mesh::with_texture(tex.id());mesh.add_rect_with_uv(r,uv,tint);rotate(&mut mesh,center,a);rotate(&mut mesh,rect.center(),heading);p.add(egui::Shape::mesh(mesh));
+        let draw_layer=|tex:&TextureHandle,r:Rect,center:Pos2,a:f32,chassis:bool|{
+            if a==0.&&heading==0.&&(!chassis||(pitch==0.&&heave==0.)){p.image(tex.id(),r,uv,tint);return}
+            let mut mesh=egui::Mesh::with_texture(tex.id());mesh.add_rect_with_uv(r,uv,tint);rotate(&mut mesh,center,a);
+            if chassis{rotate(&mut mesh,rect.min+Vec2::new(480.*s,220.*s),pitch);for vertex in &mut mesh.vertices{vertex.pos.y+=heave*s;}}
+            rotate(&mut mesh,rect.center(),heading);p.add(egui::Shape::mesh(mesh));
         };
-        draw_layer(&self.under,rect,rect.center(),0.);
-        for (x,y,r)in[(156.,270.,75.),(774.,269.,78.)]{
+        draw_layer(&self.under,rect,rect.center(),0.,true);
+        for (i,(x,y,r))in[(156.,270.,75.),(774.,269.,78.)].into_iter().enumerate(){
             let c=rect.min+Vec2::new(x*s,y*s);let wheel=Rect::from_center_size(c,Vec2::splat(2.*r*s));
-            draw_layer(&self.rotor,wheel,c,angle);draw_layer(&self.caliper,wheel,c,0.);draw_layer(if modified{&self.modified}else{&self.stock},wheel,c,angle);
+            draw_layer(&self.rotor,wheel,c,angles[i],false);draw_layer(&self.caliper,wheel,c,0.,false);draw_layer(if modified{&self.modified}else{&self.stock},wheel,c,angles[i],false);
         }
-        draw_layer(if title{&self.title}else{&self.active_texture},rect,rect.center(),0.);
+        draw_layer(body,rect,rect.center(),0.,true);
     }
+
 }
 #[cfg(test)] mod tests{
     use super::*;
