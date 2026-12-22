@@ -173,3 +173,19 @@ timing slip, and dyno chart/tooltip; compact gauge placement available.
 The original core advertises no optional boost instrument; preference is
 retained without fabricated sensor data. Visual standardization remains
 for the final global review; no physics/DSP/economy optimizations.
+
+
+### M4c: market, inventory, confirmation and session continuity
+
+Ported the original market/parts lists, categories, installed/reserve
+and compatible/new/used filters, finite listings, deliveries, original
+part illustrations, health disclosure, before/after specifications and
+transaction confirmation. Actions use the same core opcodes and reject
+a changed listing at confirmation. Browser seed 123 bought a 53%-health
+brake for 13 credits, fitted ID 5, retained the removed ID 2, and
+persisted the event journal; a core-journal test also resold the old brake
+and verified all identities after restoring. Original parts artwork is
+embedded from the existing WebP assets. Main/local save resume, locked
+difficulty/assistance summary and new-run seed/reset control verified in the offline browser (resume preserved action journal, resetting seed reset the journal and retained locked difficulty). Visual
+alignment and remaining corner cases are tracked in PARITY.md. No changes
+to prices, allocation, part behavior or physics.
