@@ -6,6 +6,7 @@ pub enum RewardKind {
     Credits,
     PartCards,
     Challenge,
+    Mystery,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +112,25 @@ pub(crate) fn seeded_tree(seed: u32, base: u16, shortcut_reputation: u32) -> Tre
             stages[stage][index].reward_kind=RewardKind::Challenge;
         }
     }
+    // Separate occasional non-race reward. Replacing a race may not force
+    // either the mystery tile or the existing challenge on any incoming path.
+    const MYSTERY_ONE_IN:usize=10;
+    if draw(&mut rng,MYSTERY_ONE_IN)==0 {
+        let ordinary=|node:&RaceNode|matches!(node.reward_kind,Credits|PartCards);
+        let mut candidates=Vec::new();
+        for stage in 1..stages.len(){
+            for (index,node) in stages[stage].iter().enumerate(){
+                if !ordinary(node){continue;}
+                let safe=stages[stage-1].iter().all(|from|
+                    stages[stage].iter().any(|to|to.id!=node.id && ordinary(to) && links.contains(&(from.id,to.id))));
+                if safe{candidates.push((stage,index));}
+            }
+        }
+        if !candidates.is_empty(){
+            let (stage,index)=candidates[draw(&mut rng,candidates.len())];
+            stages[stage][index].reward_kind=RewardKind::Mystery;
+        }
+    }
     TreeSpec {stages,links,rival_id:base+8,shortcut_reputation}
 }
 
@@ -198,8 +218,15 @@ impl FTree {
             && (self.path.len() == self.spec.stages.len() || reputation >= self.spec.shortcut_reputation)
     }
 
+    pub fn claim_mystery(&mut self,id:u16)->Result<(),TreeError>{
+        let node=self.options().into_iter().find(|n|n.id==id&&n.reward_kind==RewardKind::Mystery).ok_or(TreeError::Unavailable)?;
+        self.path.push(node);
+        Ok(())
+    }
+
     pub fn begin(&mut self, id: u16, reputation: u32) -> Result<(), TreeError> {
         if let Some(node) = self.options().into_iter().find(|n| n.id == id) {
+            if node.reward_kind==RewardKind::Mystery{return Err(TreeError::Unavailable);}
             self.active = Some(ActiveRace::Stage(node));
         } else if id == self.spec.rival_id && self.rival_available(reputation) {
             self.active = Some(ActiveRace::Rival(id));
@@ -333,6 +360,37 @@ mod tests {
         let blocked=right.iter().find(|n|n.id!=only).unwrap().id;
         assert_eq!(tree.begin(blocked,0),Err(TreeError::Unavailable));
         assert!(tree.begin(only,0).is_ok());
+    }
+
+    #[test]
+    fn rare_mystery_tiles_preserve_a_normal_route_and_never_start_a_race(){
+        let mut hits=0;
+        for seed in 0..10000{
+            let spec=seeded_tree(seed,0,50);
+            let mut n=0;
+            for (stage,nodes) in spec.stages.iter().enumerate(){
+                for node in nodes{
+                    if !matches!(node.reward_kind,RewardKind::Mystery|RewardKind::Challenge){continue;}
+                    assert!(stage>0);
+                    for from in &spec.stages[stage-1]{
+                        if !spec.links.contains(&(from.id,node.id)){continue;}
+                        assert!(nodes.iter().any(|sibling|matches!(sibling.reward_kind,C|P)&&spec.links.contains(&(from.id,sibling.id))));
+                    }
+                    if node.reward_kind==RewardKind::Mystery{n+=1;}
+                }
+            }
+            assert!(n<=1);hits+=n;
+        }
+        assert!((700..=1100).contains(&hits),"observed {hits}/10000 mystery trees");
+        // Explicit linked fixture confirms that only the non-racing action
+        // can advance the path, and no second collection is possible.
+        let mut s=spec();s.stages[1][0].reward_kind=RewardKind::Mystery;
+        let id=s.stages[1][0].id;
+        let mut t=FTree::new(s).unwrap();assert!(t.claim_mystery(id).is_err());
+        t.begin(1,0).unwrap();t.report(1,true).unwrap();
+        assert!(t.begin(id,0).is_err());t.claim_mystery(id).unwrap();
+        assert_eq!(t.path().len(),2);assert!(t.claim_mystery(id).is_err());
+        assert!(!t.options().is_empty());
     }
 
     #[test]

@@ -63,6 +63,11 @@ impl FRun {
         }
     }
 
+    pub fn claim_mystery(&mut self,id:u16)->Result<(),Error>{
+        if self.state!=State::Free{return Err(Error::WrongState);}
+        self.tree.claim_mystery(id).map_err(Error::Tree)
+    }
+
     pub fn begin_tree_pass(&mut self, race_id: u16, reputation: u32) -> Result<(), Error> {
         if self.state != State::Free {
             return Err(Error::WrongState);

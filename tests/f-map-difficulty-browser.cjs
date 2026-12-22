@@ -13,14 +13,14 @@ function fixture(){
  const available=Array.from({length:s(2)},(_,i)=>expected[s(3,i)]);
  assert(available.some(n=>n.level===1)&&available.some(n=>n.level===3));
  assert(available.find(n=>n.level===1).target>available.find(n=>n.level===3).target);
- const save={version:8,id:'level-branch',name:'Branch difficulty',seed,difficulty,assists,routeModel:2,rewardModel:2,updated:1,events};
+ const save={version:9,id:'level-branch',name:'Branch difficulty',seed,difficulty,assists,routeModel:2,rewardModel:2,updated:1,events};
  return {expected,save};
 }
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});try{
  const p=await browser.newPage({viewport:{width:1920,height:1080},offline:true,reducedMotion:'reduce'}),q=s=>p.locator(s),errors=[];
  p.on('pageerror',e=>errors.push(e.message));const {expected,save}=fixture();
  await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);await q('#open-create:enabled').waitFor();
- await p.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v8/'+save.id,JSON.stringify(save)),save);
+ await p.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v9/'+save.id,JSON.stringify(save)),save);
  async function load(){await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Branch difficulty/}).click();await q('#route-tree').waitFor();}
  await load();
  const levels=['','Facile','Normal','Difficile','Extrême'];

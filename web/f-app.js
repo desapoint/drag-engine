@@ -15,7 +15,7 @@ let finishView=null,rivalRunoff=null;
 let draftFocus=0,resultPhase="slip",blockMode=false,draftBusy=false,draftNotice="";
 const names = ['Vous', 'Pilote 1', 'Pilote 2', 'Pilote 3', 'Rival de l’arbre'];
 const parts = ['Moteur', 'Boîte', 'Embrayage', 'Pneus', 'Fluides'];
-const prizes = ['', 'Crédits', 'Cartes de pièces', 'Crédits + carte'];
+const prizes = ['', 'Crédits', 'Cartes de pièces', 'Crédits + carte','Récompense aléatoire'];
 const raceLevels=['','Facile','Normal','Difficile','Extrême'];
 const formats = [0,1,2,3].map(d => new Intl.NumberFormat('fr-CA',{minimumFractionDigits:d, maximumFractionDigits:d}));
 const number = (n, digits = 0) => formats[digits].format(n);
@@ -152,7 +152,7 @@ function goView(view) {
   if(view==='race'&&!passShown) view='map';
   if (!document.querySelector('[data-screen="'+view+'"]')) return;
   const previous=screenName,wasMenu=titleScreens.has(previous);
-  if(previous==='map'&&view!=='map'){cancelRouteDrive();hideMapDetail();}
+  if(previous==='map'&&view!=='map'){cancelRouteDrive();hideMapDetail();if($('mystery-dialog').open)$('mystery-dialog').close();}
   if(previous==='garage'&&view!=='garage')window.dragDyno?.leave();
   if(titleScreens.has(view) && !wasMenu){
     priorScreen=screenName;releaseAll();queue=0;
@@ -222,7 +222,8 @@ function pollController(){
   if(controllerView==='map'&&document.hasFocus()){
     const h=pad?.axes?.[0]||0,v=pad?.axes?.[1]||0;
     const direction=pad?.buttons[12]?.pressed||v<-.55?-1:pad?.buttons[13]?.pressed||v>.55?1:pad?.buttons[14]?.pressed||h<-.55?-2:pad?.buttons[15]?.pressed||h>.55?2:0;
-    if(edge(2))goView('hub');
+    if($('mystery-dialog').open){if(edge(0)||edge(2))$('mystery-dialog').close();}
+    else if(edge(2))goView('hub');
     else if(direction&&direction!==mapStick)stepMapSelection(direction);
     else if(edge(0)){
       const el=document.activeElement;
@@ -291,6 +292,20 @@ function standings() {
     }
   }
 }
+function mysteryRewardText(award){
+  return award===3?'Kit secours complet':award===4?status(142,2)+' crédits':award===1||award===2?status(142,award-1)+' crédits':'';
+}
+function completeMapNode(node){
+  if(node.kind!=='mystery')return choice(1,node.id);
+  if(!choice(34,node.id))return false;
+  const award=status(141,node.id),dialog=$('mystery-dialog');
+  dialog.dataset.rewardTier=award>=3?'jackpot':award===2?'normal':'modest';
+  setText('mystery-tier',award>=3?'JACKPOT':award===2?'RÉCOMPENSE':'PETIT BUTIN');
+  setText('mystery-reward',mysteryRewardText(award));
+  setText('mystery-message',award===3?'Ajouté à ton inventaire. Répare entièrement la voiture quand tu le souhaites.':'Ajoutés à ton solde.');
+  dialog.querySelector('.mystery-gift').dataset.kind=award===3?'kit':'credits';
+  dialog.showModal();$('mystery-continue').focus({preventScroll:true});return true;
+}
 let mapDetailNode=null;
 function hideMapDetail(){
   if(mapDetailNode){mapDetailNode.removeAttribute('aria-describedby');mapDetailNode.removeAttribute('data-map-focus');}
@@ -302,9 +317,9 @@ function showMapDetail(el,node,summary,focus=false){
   if(focus)el.dataset.mapFocus='true';
   const tip=$('map-node-detail'),rank='FEDCBAS'[Math.max(0,status(44)-1)]||'F';
   tip.querySelector('strong').textContent=node.name;
-  tip.querySelector('span').textContent='Rang '+rank+' · '+summary.toUpperCase()+' · '+raceLevels[node.level].toUpperCase();
+  tip.querySelector('span').textContent='Rang '+rank+' · '+summary.toUpperCase()+' · '+(node.kind==='mystery'?'SANS COURSE':raceLevels[node.level].toUpperCase());
   const common='Quart de mile · ';
-  tip.querySelector('p').textContent=common+(node.rival?
+  tip.querySelector('p').textContent=node.kind==='mystery'?(node.state==='done'?'Butin : '+mysteryRewardText(status(141,node.id)):'Récompense aléatoire. Avance une étape, sans course ni temps de jeu.') :common+(node.rival?
     'Termine le parcours. Accessible après les étapes ou avec assez de réputation. Défaite : fin de run.':
     node.kind==='challenge'?'Défi facultatif, rival plus rapide. Récompense : crédits + carte.':
     node.kind==='credits'?'Crédits en cas de victoire.':'Choix de cartes après la victoire.');
@@ -349,18 +364,18 @@ function cancelRouteDrive(){
 function beginMapRace(node,target){
   if(routeDrive||screenName!=='map'||!target.isConnected)return;
   hideMapDetail();
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches||!Element.prototype.animate){choice(1,node.id);return;}
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches||!Element.prototype.animate){completeMapNode(node);return;}
   const carSprite=window.dragCivicRouteCar?.(status(41));
-  if(!carSprite){choice(1,node.id);return;}
+  if(!carSprite){completeMapNode(node);return;}
   const map=$('route-tree'), layer=map.querySelector('.route-edges'), column=status(5);
   const origin=column?map.querySelector('[data-node-id="'+status(54,column-1)+'"]'):map.querySelector('[data-kind=start]');
-  if(!origin||!layer){choice(1,node.id);return;}
+  if(!origin||!layer){completeMapNode(node);return;}
   const norm=(el,k)=>parseFloat(el.style.getPropertyValue('--node-'+k));
   const ax=norm(origin,'x'),ay=norm(origin,'y'),bx=norm(target,'x'),by=norm(target,'y');
   let edge=[...layer.querySelectorAll('path[data-to]')].find(e=>e.dataset.to===String(node.id)&&
     e.dataset.from===origin.dataset.nodeId);
   const temporary=!edge;
-  if(temporary&&node.rival){choice(1,node.id);return;}
+  if(temporary&&node.rival){completeMapNode(node);return;}
   if(temporary){
     edge=document.createElementNS(layer.namespaceURI,'path');
     const width=layer.viewBox.baseVal.width;
@@ -402,9 +417,10 @@ function beginMapRace(node,target){
     if(routeDrive!==drive)return;
     cancelRouteDrive();
     if(screenName==='map'&&target.isConnected){
+      if(node.kind==='mystery'){completeMapNode(node);return;}
       const dialog=$('stage-dialog');
       dialog.classList.add('route-arrival');
-      if(!choice(1,node.id))dialog.classList.remove('route-arrival');
+      if(!completeMapNode(node))dialog.classList.remove('route-arrival');
     }
   }).catch(()=>{});
 }
@@ -417,8 +433,8 @@ function raceMap(count) {
     const n=status(49,i), completed=status(54,i);
     columns.push(Array.from({length:n},(_,j)=>{
       const index=i*4+j,id=status(64,index),rewardKind=status(65,index),level=status(139,index);
-      return {id,name:(rewardKind===3?'Défi ':'Course ')+(i+1)+(n===1?'':'ABCD'[j]),label:prizes[rewardKind],level,
-        kind:rewardKind===3?'challenge':rewardKind===1?'credits':'cards',y:[[50],[32,68],[14,50,86],[14,38,62,86]][n-1][j],
+      return {id,name:(rewardKind===4?'Mystère ':rewardKind===3?'Défi ':'Course ')+(i+1)+(n===1?'':'ABCD'[j]),label:prizes[rewardKind],level,
+        kind:rewardKind===4?'mystery':rewardKind===3?'challenge':rewardKind===1?'credits':'cards',y:[[50],[32,68],[14,50,86],[14,38,62,86]][n-1][j],
         state:id===completed?'done':i<current?'skipped':available.has(id)?'open':'locked'};
     }));
   }
@@ -460,10 +476,11 @@ function raceMap(count) {
     if(node.rival)el.id='challenge';
     if(node.state==='open'){
       el.type='button';
-      if(!node.rival)el.dataset.raceId=String(node.id);
+      if(node.kind==='mystery')el.dataset.mysteryId=String(node.id);
+      else if(!node.rival)el.dataset.raceId=String(node.id);
       el.onclick=()=>beginMapRace(node,el);
     }
-    if(node.id)el.setAttribute('aria-label',node.name+' · '+node.label+' · '+raceLevels[node.level]+' · '+summary[node.state]+(node.kind==='challenge'?' · Adversaire plus rapide':''));
+    if(node.id)el.setAttribute('aria-label',node.name+' · '+node.label+' · '+(node.kind==='mystery'?'Sans course':raceLevels[node.level])+' · '+summary[node.state]+(node.kind==='challenge'?' · Adversaire plus rapide':''));
     if(node.kind!=='start'){
       if(node.state!=='open'){el.tabIndex=0;el.setAttribute('role','group');}
       el.addEventListener('pointerenter',()=>showMapDetail(el,node,summary[node.state]));
@@ -478,6 +495,7 @@ function raceMap(count) {
       start:'M8 5l10 7-10 7z',
       rival:'M4 4l15 16m1-16L5 20M4 4v7l7-3m9-4v7l-7-3',
       challenge:'M12 2l9 5v10l-9 5-9-5V7zM13 5l-5 8h4l-1 6 5-8h-4z',
+      mystery:'M4 10h16v10H4zM3 6h18v4H3zM12 6v14M12 6C5 7 4 1 8 2c2 0 4 4 4 4Zm0 0c7 1 8-5 4-4-2 0-4 4-4 4Z',
       credits:'M4 8c0-2 3-4 8-4s8 2 8 4-3 4-8 4-8-2-8-4v4c0 2 3 4 8 4s8-2 8-4V8M4 12v4c0 2 3 4 8 4s8-2 8-4v-4',
       cards:'M9 4h10v15H9zM6 7l-3 1 3 13 7-1M12 9h4m-4 4h4',
     }[node.kind]);
@@ -486,9 +504,9 @@ function raceMap(count) {
     const detail=document.createElement('span');
     detail.textContent=node.state==='done'&&node.id?'✓ '+node.label:node.label;
     detail.className='route-reward';el.append(icon,name);if(node.label)el.append(detail);
-    if(node.level){
+    if(node.level||node.kind==='mystery'){
       const badge=document.createElement('span');badge.className='route-level';
-      badge.textContent=raceLevels[node.level];el.append(badge);
+      badge.textContent=node.kind==='mystery'?'Sans course':raceLevels[node.level];el.append(badge);
     }
     map.append(el);
   }));
@@ -1806,6 +1824,8 @@ async function boot() {
     $('advance').onclick=()=>choice(16);
     document.querySelector('.route-scroll').addEventListener('scroll',positionMapDetail,{passive:true});
     window.addEventListener('resize',positionMapDetail,{passive:true});
+    $('mystery-continue').onclick=()=>$('mystery-dialog').close();
+    $('mystery-dialog').addEventListener('cancel',e=>{e.preventDefault();$('mystery-dialog').close();});
     $('map-rank').onclick=e=>{
       const button=e.target.closest('[data-rank-pref]');
       if(button&&!button.disabled)choice(33,Number(button.dataset.rankPref));
@@ -1835,6 +1855,7 @@ async function boot() {
     $('new-run').onsubmit=e=>{e.preventDefault();restartRun(Number($('seed').value));};
     window.addEventListener('keydown',e=>{
       if($('delete-save-dialog').open)return;
+      if($('mystery-dialog').open){if(e.code==='Escape'){e.preventDefault();$('mystery-dialog').close();}return;}
       if($('loss-dialog').open){if(e.code==='Escape')e.preventDefault();return;}
       if($('race-result').open){
         if(e.code==='Escape'){e.preventDefault();if(blockMode&&!draftBusy)toggleBlock();}

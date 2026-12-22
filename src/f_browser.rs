@@ -22,6 +22,17 @@ const TREE_PACE_FACTOR:[f32;3]=[1.03,1.0,0.97];
 const TREE_RIVAL_GAP_SECONDS:f32=0.05;
 const CHALLENGE_ET_FACTOR:f32=0.92;
 const CHALLENGE_CREDITS:u32=25;
+// Mystery rewards are determined by a separate, frozen seeded draw.
+// Cash fallback preserves jackpot value if both rescue-kit slots are full.
+const MYSTERY_REWARD_CUTOFF:[u32;2]=[50,85];
+const MYSTERY_CREDITS:[u32;3]=[9,18,45];
+fn mystery_roll(seed:u32,tier:u32,number:u32,node:u16)->u32{
+    let mut z=seed ^ tier.wrapping_mul(0x9e37_79b9) ^ number.wrapping_mul(0x85eb_ca6b)
+        ^ u32::from(node).wrapping_mul(0xc2b2_ae35) ^ 0xa9df_02c1;
+    z=(z^(z>>16)).wrapping_mul(0x21f0_aaad);z=(z^(z>>15)).wrapping_mul(0x735a_2d97);z^=z>>15;
+    let roll=z%100;
+    if roll<MYSTERY_REWARD_CUTOFF[0]{1}else if roll<MYSTERY_REWARD_CUTOFF[1]{2}else{3}
+}
 const DIAG_COMPONENTS:[Component;3]=[Component::Tires,Component::Engine,Component::Clutch];
 const DIAG_TICKS:[u32;3]=[1,1,2];
 const DIAG_LIMITS:[u8;3]=[60,60,52];
@@ -54,12 +65,13 @@ struct Session {
     seed:u32, difficulty:u32, assists:u32, route_model:u32, green_wait:u32, launch_delay:u32, run:FRun, garage:Garage, draft:Draft, race:Race, active:Option<Active>,
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
     tier:u32, tree_number:u32, highest_tier:u32, rank_preference:u32, parked_tree:Option<ParkedTree>, race_tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
+    mystery_awards:Vec<(u32,u32,u16,u32)>,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32, runoff:Runoff, runoff_profile:[f32;5],
     revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
     State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5 } }
-fn prize(r:RewardKind)->u32 { match r {RewardKind::Credits=>1,RewardKind::PartCards=>2,RewardKind::Challenge=>3} }
+fn prize(r:RewardKind)->u32 { match r {RewardKind::Credits=>1,RewardKind::PartCards=>2,RewardKind::Challenge=>3,RewardKind::Mystery=>4} }
 fn time(s:f32)->PassTime { PassTime::from_seconds(s).unwrap_or(PassTime::NoTime) }
 fn expanded_tree(base:u16, forks:[RewardKind;2], upper:[RewardKind;2], shortcut_reputation:u32)->TreeSpec {
     use RewardKind::{Credits as C,PartCards as P};
@@ -87,7 +99,7 @@ impl Session {
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,tree_number:1,highest_tier:1,rank_preference:0,parked_tree:None,race_tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
-            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
+            mystery_awards:Vec::new(),second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
         };
         s.rate(); s
     }
@@ -259,8 +271,9 @@ impl Session {
         let nodes=self.run.stage(stage);
         let Some(node)=nodes.get(index) else {return 0};
         if node.reward_kind==RewardKind::Challenge{return 4;}
+        if node.reward_kind==RewardKind::Mystery{return 0;}
         if self.route_model!=2{return 2;}
-        let mut order:Vec<usize>=nodes.iter().enumerate().filter(|(_,n)|n.reward_kind!=RewardKind::Challenge).map(|(i,_)|i).collect();
+        let mut order:Vec<usize>=nodes.iter().enumerate().filter(|(_,n)|matches!(n.reward_kind,RewardKind::Credits|RewardKind::PartCards)).map(|(i,_)|i).collect();
         if order.len()<2{return 2;}
         let mut random=self.seed ^ self.tier.wrapping_mul(0x9e37_79b9)
             ^ self.tree_number.wrapping_mul(0x85eb_ca6b)
@@ -446,6 +459,21 @@ impl Session {
             17 if free && (arg==0 || (1_500..=self.build().redline as u32-100).contains(&arg))=>{
                 self.two_step[usize::from(self.modified)]=arg;true
             },
+            34 if free && (1..=u32::from(u16::MAX)).contains(&arg)=>{
+                let id=arg as u16;
+                if self.run.claim_mystery(id).is_err(){return false;}
+                let mut award=mystery_roll(self.seed,self.tier,self.tree_number,id);
+                match award {
+                    1|2=>self.garage.award(MYSTERY_CREDITS[(award-1)as usize]),
+                    3 if self.kits<2=>self.kits+=1,
+                    3=>{award=4;self.garage.award(MYSTERY_CREDITS[2]);},
+                    _=>unreachable!(),
+                }
+                self.mystery_awards.push((self.tier,self.tree_number,id,award));
+                // No race, market rotation, reputation, wear, diagnostic
+                // invalidation, or calendar advance.
+                self.reward=0;self.result=0;true
+            },
             1 if free && ready && (1..=u32::from(u16::MAX)).contains(&arg) => {
                 let et=self.tree_target_et(self.run.stages_done(),arg as u16);
                 if self.run.begin_tree_pass(arg as u16,self.reputation).is_err() {return false;}
@@ -597,14 +625,15 @@ impl Session {
         }
     }
     fn status(&self,k:u32,i:u32)->u32 {
-        let options=if matches!(k,2..=4) {self.run.tree_options()} else {Vec::new()};let j=i as usize;
         let ready=self.garage.can_start_pass();
+        let options=if matches!(k,2..=4) {self.run.tree_options().into_iter()
+            .filter(|n|ready||n.reward_kind==RewardKind::Mystery).collect::<Vec<_>>()} else {Vec::new()};let j=i as usize;
         let cards=self.draft.visible().unwrap_or(&[]);
         let standing=self.standings.get(j);
         let part=PARTS.get(j).copied();
         match k {
             0=>state(self.run.state()),1=>self.active.is_some().into(),
-            2=>if ready && cards.is_empty(){options.len() as u32}else{0},3=>options.get(j).map_or(0,|n|n.id.into()),
+            2=>if cards.is_empty(){options.len() as u32}else{0},3=>options.get(j).map_or(0,|n|n.id.into()),
             4=>options.get(j).map_or(0,|n|prize(n.reward_kind)),5=>self.run.stages_done() as u32,
             6=>(ready && cards.is_empty() && self.run.rival_available(self.reputation)).into(),7=>self.reward,8=>self.result,
             9=>self.standings.len() as u32,10=>standing.map_or(0,|s|1+s.driver as u32),
@@ -711,7 +740,9 @@ impl Session {
             133=>self.runoff.samples.len() as u32,134=>f_shutdown::pavement(if self.active.is_some()||self.result!=0{self.race_tier}else{self.tier}) as u32,
             135=>self.tree_number,136=>CHALLENGE_CREDITS,137=>self.highest_tier,138=>self.rank_preference,
             139=>self.tree_level(j/4,j%4),
-            140=>self.run.stage(j/4).get(j%4).map_or(0,|n|(self.tree_target_et(j/4,n.id)*1000.).round()as u32),
+            140=>self.run.stage(j/4).get(j%4).filter(|n|n.reward_kind!=RewardKind::Mystery).map_or(0,|n|(self.tree_target_et(j/4,n.id)*1000.).round()as u32),
+            141=>self.mystery_awards.iter().find(|&&(tier,number,id,_)|tier==self.tier&&number==self.tree_number&&u32::from(id)==i).map_or(0,|&(_,_,_,award)|award),
+            142=>MYSTERY_CREDITS.get(j).copied().unwrap_or(0),
             _=>0,
         }
     }
@@ -1002,7 +1033,7 @@ mod tree_loop_tests {
                 assert_eq!(s.tree_target_et(0,s.run.stage(0)[0].id),s.tree_base_et(1.));
                 for stage in 0..5{
                     let nodes=s.run.stage(stage);
-                    let normal:Vec<_>=nodes.iter().enumerate().filter(|(_,n)|n.reward_kind!=RewardKind::Challenge).collect();
+                    let normal:Vec<_>=nodes.iter().enumerate().filter(|(_,n)|matches!(n.reward_kind,RewardKind::Credits|RewardKind::PartCards)).collect();
                     let levels:Vec<_>=normal.iter().map(|(index,_)|s.tree_level(stage,*index)).collect();
                     if normal.len()>=2 {
                         assert!(levels.contains(&1)&&levels.contains(&3));saw_easy=true;saw_hard=true;
@@ -1014,7 +1045,8 @@ mod tree_loop_tests {
                         assert_eq!(s.status(139,(stage*4+i)as u32),s.tree_level(stage,i));
                         let target=s.tree_target_et(stage,node.id);
                         let local=[1.,2.5,4.,5.5,7.][stage];
-                        if node.reward_kind==RewardKind::Challenge {
+                        if node.reward_kind==RewardKind::Mystery {assert_eq!(s.tree_level(stage,i),0);assert_eq!(s.status(140,(stage*4+i)as u32),0);}
+                        else if node.reward_kind==RewardKind::Challenge {
                             assert_eq!(s.tree_level(stage,i),4);assert!((target-s.tree_base_et(local)*CHALLENGE_ET_FACTOR).abs()<0.001);
                         }else{assert!(target>rival);}
                     }
@@ -1031,6 +1063,41 @@ mod tree_loop_tests {
         // Actual rival timing slip comes from the same target selected above.
         s.step(1,1.);for _ in 0..12000{if s.active.is_none(){break;}s.step(0,1.);}
         let slip=s.race.frame().result.unwrap();assert!((slip.rival_et-expected).abs()<0.001);
+    }
+
+    #[test]
+    fn mystery_reward_is_seeded_atomic_and_free(){
+        let mut counts=[0;3];
+        for seed in 0..10000{counts[(mystery_roll(seed,1,1,210)-1)as usize]+=1;}
+        assert!((4700..5300).contains(&counts[0])&&(3200..3800).contains(&counts[1])&&(1300..1700).contains(&counts[2]),"{counts:?}");
+        let mut seen=[false;4];
+        for seed in 0..1000{
+            let mut s=Session::configured_route(seed,0,3,2);
+            let Some((stage,id))=(1..5).find_map(|i|s.run.stage(i).iter().find(|n|n.reward_kind==RewardKind::Mystery).map(|n|(i,n.id)))else{continue;};
+            // Find an actual connected prefix, complete it directly in the
+            // FRun fixture (the claim itself goes through the real API).
+            let mut path=vec![id];
+            for i in (0..stage).rev(){
+                let to=s.run.stage(i+1).iter().position(|n|n.id==*path.last().unwrap()).unwrap();
+                let from=s.run.stage(i).iter().enumerate().find(|(j,_)|s.run.linked(i,*j,to)).unwrap().1;
+                path.push(from.id);
+            }
+            path.reverse();
+            assert_eq!(s.status(141,id.into()),0);assert!(!s.action(34,id.into()));
+            for &prior in &path[..stage]{s.run.begin_tree_pass(prior,0).unwrap();s.run.report_tree_pass(prior,true).unwrap();}
+            assert!(!s.action(1,id.into()));
+            let roll=mystery_roll(seed,1,1,id);
+            if roll==3 && seen[2]{s.kits=2;}
+            let before=(s.garage.time(),s.garage.condition(Component::Tires),s.reputation,s.garage.credits(),s.kits,s.draft.bans_left(),s.draft.rerolls_left());
+            assert!(s.action(34,id.into()));let award=s.status(141,id.into());seen[(award-1)as usize]=true;
+            assert_eq!(s.run.stages_done(),stage+1);
+            assert_eq!((s.garage.time(),s.garage.condition(Component::Tires),s.reputation,s.draft.bans_left(),s.draft.rerolls_left()),(before.0,before.1,before.2,before.5,before.6));
+            assert_eq!(s.garage.credits()-before.3,match award{1=>9,2=>18,3=>0,4=>45,_=>panic!()});
+            assert_eq!(s.kits-before.4,u8::from(award==3));
+            assert!(!s.action(34,id.into()));assert!(s.active.is_none());assert!(s.draft.visible().is_none());
+            if seen.iter().all(|&v|v){break;}
+        }
+        assert!(seen.iter().all(|&v|v),"all reward paths exercised: {seen:?}");
     }
 
     #[test]

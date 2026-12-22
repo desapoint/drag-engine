@@ -1802,3 +1802,22 @@ img,svg,canvas{-webkit-user-drag:none}
 :focus{outline:none}
 :where(button,summary,a,select,input,[role="button"],[tabindex]):focus-visible{filter:brightness(1.18)}
 :where(input:not([type="checkbox"],[type="radio"],[type="range"],[type="button"],[type="submit"],[type="reset"]),textarea,[contenteditable]:not([contenteditable="false"])):focus-visible{outline:2px solid #c6d8a4;outline-offset:2px;filter:none}
+
+/* Rare reward-only map node; no race difficulty is implied. */
+#route-tree .route-node[data-kind=mystery] strong{color:#c9b3ed}
+#route-tree .route-node[data-kind=mystery] .route-icon{color:#c9b3ed;border-color:#8e76b5;background:#2b2339}
+#route-tree .route-node[data-kind=mystery][data-state=open] .route-icon{color:#ead9ff;border-color:#c9b3ed;background:#423456}
+#route-tree .route-node[data-kind=mystery][data-state=done] .route-icon{color:#acd2ca;border-color:#7c9c9e;background:#203237}
+#route-tree .route-node[data-kind=mystery] .route-level{color:#c9b3ed}
+#mystery-dialog{padding:0;border:1px solid #8e76b5;border-top:3px solid #c9b3ed;border-radius:.2rem;background:linear-gradient(150deg,#28223a,#111a26 70%);color:#eff2f5;width:min(27rem,calc(100vw - 2rem));text-align:center;box-shadow:0 15px 60px #0009}
+#mystery-dialog::backdrop{background:#070c12bb}
+.mystery-reveal{padding:1.8rem 1.5rem 1.5rem}
+.mystery-heading{font:800 .72rem ui-monospace,monospace;letter-spacing:.13em;color:#c9b3ed;margin:0 0 1rem}
+.mystery-gift{display:block;width:6rem;height:6rem;margin:.5rem auto;color:#c9b3ed}
+.mystery-kit{display:none}.mystery-gift[data-kind=kit] .mystery-coins{display:none}.mystery-gift[data-kind=kit] .mystery-kit{display:block}
+#mystery-tier{font:800 .72rem ui-monospace,monospace;letter-spacing:.13em;color:#c9b3ed;margin:.25rem}
+#mystery-dialog[data-reward-tier=jackpot]{border-top-color:#efc97e}#mystery-dialog[data-reward-tier=jackpot] :is(.mystery-gift,#mystery-tier){color:#efc97e}
+#mystery-reward{font-size:2rem;margin:.25rem 0 .6rem;line-height:1.1}
+#mystery-message{font-size:.85rem;min-height:2.5em;color:#b8c7d5}
+#mystery-continue{margin-top:.7rem;min-width:9rem;background:#c9b3ed;color:#221b31;border-color:#dcccfa;font-weight:800}
+@media(prefers-reduced-motion:no-preference){#mystery-dialog[open] .mystery-gift{animation:mystery-uncover 340ms cubic-bezier(.2,.8,.2,1) both}@keyframes mystery-uncover{from{opacity:0;transform:translateY(.5rem) scale(.86)}to{opacity:1;transform:none}}}

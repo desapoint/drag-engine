@@ -393,6 +393,17 @@
 <p id="map-guide" class="sr-only">Parcours de gauche à droite, vers le rival de fin de parcours. Les courses accessibles sont indiquées en clair. Survolez ou sélectionnez une étape pour découvrir ses détails.</p>
 <div class="route-scroll" tabindex="0" role="region" aria-label="Carte de course, de gauche à droite" aria-describedby="map-guide"><div id="route-tree"></div></div>
 <div id="map-node-detail" role="tooltip" hidden><strong></strong><span></span><p></p></div>
+<dialog id="mystery-dialog" aria-labelledby="mystery-reward" aria-describedby="mystery-message">
+ <div class="mystery-reveal">
+  <p class="mystery-heading">RÉCOMPENSE MYSTÈRE</p>
+  <svg class="mystery-gift" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+   <g class="mystery-coins"><ellipse cx="32" cy="19" rx="17" ry="8"/><path d="M15 19v12c0 5 8 8 17 8s17-3 17-8V19M15 31v12c0 5 8 8 17 8s17-3 17-8V31"/></g>
+   <g class="mystery-kit"><path d="M14 17h36l5 9v25H9V26zM24 17v-7h16v7M9 27h46"/><path d="M32 33v13m-6.5-6.5h13" stroke-width="5"/></g>
+  </svg>
+  <p id="mystery-tier"></p><h2 id="mystery-reward"></h2><p id="mystery-message"></p>
+  <button type="button" id="mystery-continue">Continuer</button>
+ </div>
+</dialog>
 </section>
 <section data-screen="champ" aria-labelledby="champ" hidden>
 <h2 id="champ">Championnats</h2>
