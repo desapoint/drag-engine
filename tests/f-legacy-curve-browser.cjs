@@ -12,7 +12,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  });
  await q('#open-slots').click();
  assert.equal(await q('.slot-entry').count(),0);
- assert.match(await q('#slots-error').innerText(),/Crée une nouvelle sauvegarde/);
+ assert.equal(await q('#slots-error').innerText(),'','no redundant warning');
+ assert.equal(await q('.slot-obsolete').count(),7);
+ for(const row of await q('.slot-obsolete').all())assert.match(await row.innerText(),/Ancienne version · incompatible/);
  await q('[data-screen=slots] .back-button').click();await q('#open-create').click();await q('#save-name').fill('Fresh alpha');
  await q('#create-start').click();
  assert(await q('[data-screen=map]').isVisible());

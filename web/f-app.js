@@ -68,7 +68,6 @@ function listSlots() {
       empty.innerHTML='<button type="button" class="slots-new"><span class="slot-copy"><strong>Nouvelle sauvegarde</strong></span><span class="slot-chevron" aria-hidden="true">›</span></button>';
       empty.querySelector('button').onclick=()=>goView('create');list.append(empty);
     }
-    if(window.dragSaves.hasObsolete())setText('slots-error','Anciennes sauvegardes incompatibles avec cette version alpha. Crée une nouvelle sauvegarde.');
     for(const item of [...entries,...obsolete]){
       const row=document.createElement('div');row.className='slot-row';
       const b=document.createElement(item.obsolete?'div':'button');b.className=item.obsolete?'slot-obsolete':'slot-entry';
