@@ -34,7 +34,7 @@ pub(super) fn button_frame(p:&Painter,l:Layout,r:Rect,spec:ControlSpec,state:Con
         ButtonRole::Segment=>(if selected{Color32::from_rgb(53,69,60)}else if hot{Color32::from_rgb(54,76,73)}else{Color32::from_rgb(21,35,45)},if selected||hot{GREEN}else{Color32::from_rgb(67,88,100)},if selected{GREEN}else{WHITE}),
         ButtonRole::Secondary=>(if hot{Color32::from_rgb(54,76,73)}else{Color32::from_rgb(21,35,45)},Color32::from_rgb(67,88,100),WHITE),
     };
-    let fg=if state.enabled{fg}else{DISABLED};let fill=if !state.enabled&&matches!(spec.role,ButtonRole::Primary|ButtonRole::Danger){Color32::from_rgb(28,40,49)}else if state.pressed&&fill!=Color32::TRANSPARENT{mix(fill,DARK,0.16)}else{fill};
+    let fg=if state.enabled||state.selected&&spec.role==ButtonRole::Segment{fg}else{DISABLED};let fill=if !state.enabled&&matches!(spec.role,ButtonRole::Primary|ButtonRole::Danger){Color32::from_rgb(28,40,49)}else if state.pressed&&fill!=Color32::TRANSPARENT{mix(fill,DARK,0.16)}else{fill};
     if fill!=Color32::TRANSPARENT{
         if spec.role==ButtonRole::Rail{gradient(p,r,fill,Color32::from_rgb(22,40,44),false);p.rect_filled(Rect::from_min_size(r.min,vec2(3.*l.scale,r.height())),0.,GREEN);}
         else{p.rect_filled(r,3.*l.scale,fill);if border!=Color32::TRANSPARENT{p.rect_stroke(r,3.*l.scale,Stroke::new(l.scale,border),StrokeKind::Inside);}}
@@ -225,7 +225,7 @@ pub(super) fn kit(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
         }
     }
     for (j,label) in ["Neutral","Hover / focus","Pressed","Selected","Disabled"].into_iter().enumerate(){p.text(l.row(315.,207.,245.,30.,25.,j).center(),Align2::CENTER_CENTER,label,ui_type::font(l,18.,ui_type::Role::Mono),DIM);}
-    let r=l.centered(960.,920.,470.,52.);let measured=ui_layout::ButtonSize::NORMAL.measure(l,p,"Automatic width",ui_type::font(l,20.,ui_type::Role::Strong));
+    let demo=ui_layout::Box2::new(60.,817.,1800.,200.).inset(8.);p.rect_stroke(demo.screen(l),4.*l.scale,Stroke::new(l.scale,Color32::from_rgb(49,67,80)),StrokeKind::Inside);let r=l.centered(960.,920.,470.,52.);let measured=ui_layout::ButtonSize::NORMAL.measure(l,p,"Automatic width",ui_type::font(l,20.,ui_type::Role::Strong));
     let _=button(ui,p,l,l.rect(68.,865.,measured.x,measured.y),"kit-auto","Automatic width",ControlSpec::new(ButtonRole::Primary));
     let _=toggle(ui,p,l,l.rect(448.,865.,240.,43.),Id::new("kit-radio"),"Radio",true,true);
     let _=toggle(ui,p,l,l.rect(448.,922.,240.,43.),Id::new("kit-check"),"Checkbox",true,false);

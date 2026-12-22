@@ -16,6 +16,28 @@ impl Layout {
     pub fn stack(self,x:f32,y:f32,w:f32,h:f32,gap:f32,index:usize)->Rect{self.rect(x,y+(h+gap)*index as f32,w,h)}
     pub fn centered(self,cx:f32,cy:f32,w:f32,h:f32)->Rect{Rect::from_center_size(self.pos(cx,cy),vec2(w,h)*self.scale)}
 }
+/// Reusable logical rectangle authoring primitives. These contain no GPU
+/// state, can be data-driven in the future, and compose without a per-screen
+/// pixel calculation.
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub(super) struct Box2{pub x:f32,pub y:f32,pub w:f32,pub h:f32}
+impl Box2{
+    pub const fn new(x:f32,y:f32,w:f32,h:f32)->Self{Self{x,y,w,h}}
+    pub fn screen(self,l:Layout)->Rect{l.rect(self.x,self.y,self.w,self.h)}
+    pub fn inset(self,pad:f32)->Self{Self::new(self.x+pad,self.y+pad,(self.w-2.*pad).max(0.),(self.h-2.*pad).max(0.))}
+    pub fn split_right(self,right:f32,gap:f32)->[Self;2]{let r=right.clamp(0.,self.w);let left=(self.w-r-gap).max(0.);[Self::new(self.x,self.y,left,self.h),Self::new(self.x+left+gap,self.y,r,self.h)]}
+    pub fn row(self,index:usize,height:f32,gap:f32)->Self{Self::new(self.x,self.y+index as f32*(height+gap),self.w,height)}
+    pub fn bottom_right(self,width:f32,height:f32)->Self{Self::new(self.x+self.w-width,self.y+self.h-height,width,height)}
+}
+/// Reference shell bounds and artwork/scroll separation. One edit changes
+/// every garage tab or market/inventory/delivery view consistently.
+pub(super) const GARAGE_CONTENT:Box2=Box2::new(68.,184.,1790.,854.);
+pub(super) fn garage_right()->Box2{GARAGE_CONTENT.split_right(600.,16.)[1]}
+pub(super) const PARTS_RAIL:Box2=Box2::new(52.,175.,290.,872.);
+pub(super) const PARTS_LIST:Box2=Box2::new(365.,415.,870.,562.);
+pub(super) const PARTS_DETAIL:Box2=Box2::new(1264.,175.,615.,872.);
+pub(super) const PARTS_ART:Box2=Box2::new(1283.,337.,578.,250.);
+pub(super) const PARTS_INFO:Box2=Box2::new(1283.,606.,578.,436.);
 /// Common measurement contract for freely laid-out buttons. Fixed-size variants
 /// (e.g. a card or a rank icon) still pass their authored rectangle.
 #[derive(Copy,Clone)]
@@ -55,5 +77,6 @@ impl TransformedRect{
  use super::*;
  #[test]fn geometry_at_reference_and_letterboxed(){let l=Layout::new(Rect::from_min_size(Pos2::ZERO,vec2(1920.,1080.)));assert_eq!(l.scale,1.);assert_eq!(l.row(10.,20.,100.,40.,8.,2).min,pos2(226.,20.));assert_eq!(l.stack(10.,20.,100.,40.,8.,2).min,pos2(10.,116.));let wide=Layout::new(Rect::from_min_size(Pos2::ZERO,vec2(2560.,1080.)));assert_eq!(wide.origin,pos2(320.,0.));assert_eq!(wide.centered(960.,540.,80.,40.).center(),pos2(1280.,540.));}
  #[test]fn rotated_card_hit_test_tracks_drawn_geometry(){let r=TransformedRect{center:pos2(300.,200.),half:vec2(104.,156.),angle:0.25,scale:1.095,corner:9.};assert!(r.contains(r.to_screen(vec2(101.,0.))));assert!(!r.contains(r.to_screen(vec2(105.,0.))));assert!(!r.contains(r.to_screen(vec2(104.,156.))));assert!(r.contains(r.center));}
+ #[test]fn shared_panel_geometry(){let p=Box2::new(20.,20.,1000.,500.);let [left,right]=p.split_right(300.,20.);assert_eq!(left.w,680.);assert_eq!(right.x,720.);assert_eq!(right.inset(8.).w,284.);assert_eq!(left.row(2,40.,8.).y,116.);assert_eq!(p.bottom_right(100.,40.),Box2::new(920.,480.,100.,40.));}
  #[test]fn clipped_controls_only(){let a=Rect::from_min_size(pos2(0.,0.),vec2(10.,10.));let b=Rect::from_min_size(pos2(3.,4.),vec2(10.,10.));assert_eq!(visible(a,b).unwrap().size(),vec2(7.,6.));assert!(visible(a,b.translate(vec2(30.,0.))).is_none());}
 }

@@ -50,7 +50,7 @@ impl Runtime{
             if small(ui,p,l,l.rect(303.,998.,200.,42.),"wait","Attendre une journée",free,false){self.run_action(frame,11,0);}
             ui_style::icon(p,l.rect(513.,1008.,23.,23.),ui_style::Icon::Clock,DIM);p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(17.,false),DIM);
         }else if self.garage_tab==2{label(p,l,68.,1019.,"La peinture ne change pas les performances.");}
-        let right=p.with_clip_rect(l.rect(1258.,184.,600.,854.));
+        let right=p.with_clip_rect(ui_layout::garage_right().screen(l));
         match self.garage_tab{
             0=>{
                 txt(&right,l,1270.,197.,17.,"APERÇU",GREEN,true);ui_type::subhead(&right,l,l.pos(1270.,220.),"Fiche technique",48.,WHITE);
@@ -75,7 +75,7 @@ impl Runtime{
             }
             1=>{
                 txt(&right,l,1270.,197.,17.,"VÉHICULES DISPONIBLES",GREEN,true);ui_type::subhead(&right,l,l.pos(1270.,220.),"Sélection",48.,WHITE);
-                for i in 0..=usize::from(status(40)!=0){let title=format!("Civic EK · {}{}",if i==0{"D’origine"}else{"Bricolée"},if i==trim{"  ·  Voiture active"}else{""});if small(ui,&right,l,l.rect(1270.,310.+i as f32*90.,560.,64.),("car",i),&title,free&&i!=trim,i==trim){self.run_action(frame,14,i as u32);}}
+                for i in 0..=usize::from(status(40)!=0){let title=format!("Civic EK · {}{}",if i==0{"D’origine"}else{"Bricolée"},if i==trim{"  ·  Voiture active"}else{""});if ui_style::button(ui,&right,l,l.stack(1270.,310.,560.,64.,26.,i),("car",i),&title,ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).enabled(free&&i!=trim).selected(i==trim)){self.run_action(frame,14,i as u32);}}
             }
             2=>{
                 txt(&right,l,1270.,197.,17.,"CARROSSERIE",GREEN,true);ui_type::subhead(&right,l,l.pos(1270.,220.),"Panneaux",48.,WHITE);

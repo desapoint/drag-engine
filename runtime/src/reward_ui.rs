@@ -42,7 +42,7 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     if !note.is_empty(){let message=clip.with_clip_rect(l.rect(x+20.,y+452.,w-40.,34.));let galley=message.layout(note,FontId::monospace(10.*l.scale),ink,(w-40.)*l.scale);message.galley(l.pos(x+20.,y+454.),galley,ink);}else if !result.is_empty(){label(20.,457.,10.,result);}
     if age>=0.83{let title=if status(8)==4{"Arbre suivant"}else{"Continuer"};
         let size=ui_layout::ButtonSize{min_width:145.,height:43.,..ui_layout::ButtonSize::NORMAL}.measure(l,p,title,ui_type::font(l,20.,ui_type::Role::Strong));
-        small(ui,p,l,l.rect(1856.-size.x,y+h+15.,size.x,size.y),"result-continue",title,true,true)}else{false}
+        small(ui,p,l,ui_layout::Box2::new(x,y+h+15.,w,size.y).bottom_right(size.x,size.y).screen(l),"result-continue",title,true,true)}else{false}
 }
 const PATHS:[&str;4]=["M8 31a16 16 0 1 1 32 0H8z M15 27l-3-1 M18 18l-2-3 M24 16v-4 M30 26l7-8 M14 36h20","M24 6a18 18 0 1 0 0 36 18 18 0 0 0 0-36Zm0 10a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z","M24 7a17 17 0 1 0 0 34 17 17 0 0 0 0-34Zm0 11a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM13 18h3m16-3h3m-3 20h3m-21-4h3","M6 16h36v23H6z M17 16v-6h14v6 M24 21v13m-6-6h12"];
 pub(super) struct RewardArt([TextureHandle;4],TextureHandle);

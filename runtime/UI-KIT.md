@@ -2,7 +2,7 @@
 The original deployed HTML/CSS alpha at main 5bd33e3 is the design reference. The Rust native and WASM runtimes share the same renderer, typefaces, input and layout system. These changes are limited to runtime presentation; engine timing, cars, physics, economy, seed, rules and save journals remain in the existing core.
 
 ## Authoring a screen
-Use 1920×1080 logical units. The Layout transforms them into the fitted viewport (no viewport-dependent physical simulation). Prefer `row`, `stack`, `centered`, `ButtonSize::measure` or anchored bounds instead of recreating calculations. Keep stable semantic IDs (e.g. `("garage", "vehicle", vehicle_id)`) across frames, not transient paint order. Use `ControlSpec::new(role).enabled(...).selected(...)`; an intentional style variation is a role rather than a new hit-test implementation.
+Use 1920×1080 logical units. The Layout transforms them into the fitted viewport (no viewport-dependent physical simulation). Prefer `Box2`, `row`, `stack`, `centered`, `ButtonSize::measure`, `split_right`, `inset`, or `bottom_right` anchored bounds instead of recreating calculations. Keep stable semantic IDs (e.g. `("garage", "vehicle", vehicle_id)`) across frames, not transient paint order. Use `ControlSpec::new(role).enabled(...).selected(...)`; an intentional style variation is a role rather than a new hit-test implementation.
 
 ```rust
 let size = ui_layout::ButtonSize::NORMAL.measure(
@@ -17,7 +17,7 @@ if ui_style::button(ui, painter, layout, r, "continue", "Continuer",
 ```
 
 Components:
-- `ui_layout`: reference scale, spacing/gutter, rows/stacks, auto button measurement, viewport clipping, bounded scrolling, rotated/rounded transformed rectangle.
+- `ui_layout`: reference scale, spacing/gutter, rows/stacks, split panels, shared garage/parts region constants, auto button measurement, viewport clipping, bounded scrolling, rotated/rounded transformed rectangle.
 - `ui_type`: bundled regular, bold, display italic and mono faces with legacy typography tokens; `TypeStyle` holds logical size and tracking. Common glyph fallback remains bundled for arbitrary save input. No external fonts at runtime.
 - `ui_style`: ControlSpec / ControlState, primary/secondary/danger/segment/nav/tab/rail roles, shared focus/hover/pressed/disabled behavior, measured label fitting, normalized icons, slider (continuous or commit-on-release), radio/checkbox, stat rows, shared modal surface. The three approved animated styles Gloss, Momentum and Launch retain distinct motion as explicit Sweep variants, with centralized enter/exit/shine timings.
 - `nav_ui`: the existing focused-target navigation; modal scope blocks background interaction, visible clipped areas alone register. Escape/B follows the same destination as explicit Back on championship and market.
