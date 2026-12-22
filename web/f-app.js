@@ -22,7 +22,7 @@ function setText(id, value) { const el=$(id), v=String(value); if(el.textContent
 let x, wasm, audio, context, masterGain, soundBusy = false, command = 0;
 const throttleKeys = new Set();
 let keyPedal=0, padPedal=0, padNeedsNeutral=true, padButtons=[false,false,false];
-let garageTab='overview';
+let garageTab='overview',titleSelection=null,titleStick=0;
 let screenName='title', slot=null, priorScreen='map', passLog=[], passShown=false, raceOrigin='map';
 const titleScreens=new Set(['title','create','slots']);
 const difficultyNames=['Accessible','Standard','Expert'];
@@ -108,7 +108,7 @@ function goView(view) {
   if(view==='market'||view==='garage')refreshPartsScreen();
   window.scrollTo(0,0);
   if(view==='create'||view==='slots') $(view+'-title').focus({preventScroll:true});
-  if(view==='title'&&(previous==='create'||previous==='slots')) $(previous==='create'?'open-create':'open-slots').focus({preventScroll:true});
+  if(view==='title')titleSelection?.enter(previous==='create'?'open-create':previous==='slots'?'open-slots':null);
 }
 let stamp = 0, queue = 0, seen = '', lastPhase = '', lastSoundTick = 0;
 
@@ -119,6 +119,13 @@ function pollController(){
   const buttons=[0,5,1,14,15,2,3].map(i=>Boolean(pad?.buttons[i]?.pressed));
   const edge=i=>buttons[i]&&!padButtons[i];
   const raw=Math.min(1,Math.max(0,pad?.buttons[7]?.value||0));
+  const axis=pad?.axes?.[1]||0,stick=axis<-.55?-1:axis>.55?1:Math.abs(axis)<.3?0:Math.sign(axis)*Math.abs(titleStick);
+  if(screenName==='title'&&document.hasFocus()){
+    const direction=pad?.buttons[12]?.pressed?-1:pad?.buttons[13]?.pressed?1:stick;
+    if(direction&&direction!==titleStick)titleSelection?.step(direction,'controller');
+    if(edge(0))titleSelection?.confirm('controller');
+    titleStick=direction;
+  }else titleStick=0;
   if(screenName==='race'&&document.hasFocus()){
     if(raw<0.06)padNeedsNeutral=false;
     padPedal=padNeedsNeutral||raw<0.06?0:raw;
@@ -1449,24 +1456,52 @@ function restartRun(seed) {
   if(audio)audio.port.postMessage({civicExhaust:0,silence:true});
   goView('map');render();
 }
-// Hover/focus selects a fixed hitbox; CSS owns the horizontal speed streak.
+// Pointer and navigation modes share stable hitboxes, not a default hover.
 function bindTitleSelection(){
   const menu=document.querySelector('.title-actions'),buttons=[...menu.querySelectorAll('button')];
+  let mode='pointer',current=null;
   const usable=b=>buttons.includes(b)&&!b.hidden&&!b.disabled;
+  const options=()=>buttons.filter(usable);
   const select=button=>{
-    if(!usable(button)||!menu.clientHeight)return;
-    for(const b of buttons)b.dataset.selected=String(b===button);
+    current=usable(button)?button:null;
+    for(const b of buttons)b.dataset.selected=String(b===current);
   };
-  const fallback=()=>usable(document.activeElement)?document.activeElement:buttons.find(usable);
+  const focus=button=>{select(button);current?.focus({preventScroll:true});};
+  const pointer=e=>{
+    if(screenName!=='title'||e.pointerType==='touch')return;
+    mode='pointer';
+    const b=e.target.closest?.('button');
+    if(document.activeElement!==b&&buttons.includes(document.activeElement))document.activeElement.blur();
+    select(b);
+  };
+  document.addEventListener('pointermove',pointer);
   for(const button of buttons){
-    button.addEventListener('pointerenter',()=>select(button));
-    button.addEventListener('focus',()=>select(button));
+    button.addEventListener('pointerenter',pointer);
+    button.addEventListener('pointerdown',()=>{mode='pointer';select(button);});
+    button.addEventListener('focus',()=>{if(mode!=='pointer')select(button);});
   }
-  menu.addEventListener('pointerleave',()=>select(fallback()));
-  const resize=()=>select(buttons.find(b=>usable(b)&&b.matches(':hover'))||fallback());
-  new ResizeObserver(resize).observe(menu);
-  window.addEventListener('resize',resize);
-  select(fallback());
+  menu.addEventListener('pointerleave',()=>{if(mode==='pointer')select(null);});
+  document.addEventListener('keydown',e=>{
+    if(screenName!=='title'||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(e.key==='Tab'){mode='keyboard';return;}
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+      e.preventDefault();titleSelection.step(e.key==='ArrowUp'?-1:1,'keyboard');
+    }else if((e.key==='Enter'||e.key===' ')&&!buttons.includes(document.activeElement)){
+      e.preventDefault();titleSelection.confirm('keyboard');
+    }
+  });
+  // A keyboard Tab can focus a button after pointer mode; nav focus is sticky.
+  document.addEventListener('focusin',e=>{
+    if(screenName==='title'&&mode!=='pointer'&&usable(e.target))select(e.target);
+  });
+  titleSelection={
+    step(direction,input){mode=input;const items=options();if(!items.length)return;
+      const i=items.indexOf(current);focus(items[i<0?0:(i+direction+items.length)%items.length]);},
+    confirm(input){mode=input;if(!usable(current)){focus(options()[0]);return;}current.click();},
+    enter(id){if(mode==='pointer'){select(null);if(buttons.includes(document.activeElement))document.activeElement.blur();}
+      else focus(buttons.find(b=>b.id===id&&usable(b))||options()[0]);}
+  };
+  select(null);
 }
 async function boot() {
   try {

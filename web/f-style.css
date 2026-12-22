@@ -84,7 +84,7 @@ body{min-height:100svh}
 #title-car canvas{width:100%;display:block;filter:drop-shadow(0 6px 8px #121a20)}
 .title-actions{display:grid;gap:.62rem;padding:1rem}
 .title-actions button{min-height:3rem;text-align:left;padding-inline:1rem;font-weight:700}
-#open-create,#create-start{background:var(--green);color:#142315;border-color:var(--green)}
+#create-start{background:var(--green);color:#142315;border-color:var(--green)}
 .title-screen #load{padding:0 1rem;margin:0 0 .65rem;font-size:.75rem}
 .save-form{display:grid;gap:.75rem;max-width:36rem}.save-form fieldset{border:1px solid var(--line);padding:.65rem;display:grid;gap:.55rem;min-width:0;border-radius:.4rem}
 .save-form label{display:block}.save-form>label>input,.save-form details input{display:block;max-width:100%;margin:.35rem 0}
@@ -109,7 +109,7 @@ section{border-radius:.25rem;background:linear-gradient(155deg,#1b293a,#101922)}
 #title-car{width:clamp(64%,62vw,81%);bottom:12%;right:5%}
 .title-issue{position:absolute;right:5%;bottom:4%;font:750 .73rem ui-monospace,monospace;letter-spacing:.13em;color:var(--cool)}
 .title-actions button,.menu-panel button{border-radius:.18rem;border-left:3px solid #93a3bc;letter-spacing:.025em;font-weight:790}
-.title-actions #open-create,.menu-panel #create-start{border-left-color:white;box-shadow:0 0 18px #b6f35425}
+.menu-panel #create-start{border-left-color:white;box-shadow:0 0 18px #b6f35425}
 .menu-panel{border-top:2px solid var(--green)}
 .menu-panel fieldset{border:1px solid #4a5769;background:#0f1824}
 .race-stage{margin:.55rem 0;border:1px solid #475463;border-radius:.2rem;overflow:hidden;background:#101720}
@@ -306,26 +306,24 @@ button.back-button:focus-visible{outline:2px solid #d2e4a2;outline-offset:2px}
   font-weight:850;text-transform:uppercase;letter-spacing:.085em;font-size:clamp(.69rem,1.2vw,.88rem)
 }
 .title-screen .title-actions button{position:relative;isolation:isolate;overflow:hidden;transition:color 70ms ease}
-.title-screen .title-actions #open-create{border-left-color:#687684;box-shadow:none}
 .title-screen .title-actions button span{position:relative;z-index:2}
 .title-screen .title-actions button[data-selected=true]{
   background:linear-gradient(100deg,#d5e5b2,#afc28a);border-left-color:#e6f4ca;color:#151e13
 }
 .title-screen .title-actions button:not([data-selected=true]){color:#d9e3ed}
-/* A fast, angled light streak sweeps horizontally across each fixed button. */
+/* Reveal the full selected strip with a broad, high-contrast speed gradient. */
 .title-screen .title-actions button::after{
-  content:'';position:absolute;top:0;bottom:0;left:0;width:56%;z-index:1;pointer-events:none;
-  background:linear-gradient(100deg,transparent 0%,#ffffff10 24%,#ffffff66 48%,#ffffff17 72%,transparent 100%);
-  transform:translateX(-115%) skewX(-16deg);opacity:0;
+  content:'';position:absolute;top:0;bottom:0;left:0;width:220%;z-index:1;pointer-events:none;
+  background:linear-gradient(100deg,transparent 0%,transparent 12%,#f1ffd2 24%,#c8dda2 30%,#869b6b 44%,#788b60 54%,#788b60 100%);
+  transform:translateX(-50%);opacity:0;
 }
-.title-screen .title-actions button[data-selected=true]:is(:hover,:focus-visible):not(:disabled)::after{
-  animation:title-speed-sweep 190ms cubic-bezier(.17,.65,.4,1) both;
+.title-screen .title-actions button[data-selected=true]:not(:disabled)::after{
+  animation:title-speed-sweep 340ms cubic-bezier(.25,.45,.6,1) both;
 }
 @keyframes title-speed-sweep{
-  0%{transform:translateX(-115%) skewX(-16deg);opacity:0}
-  15%{opacity:1}
-  82%{opacity:.9}
-  100%{transform:translateX(230%) skewX(-16deg);opacity:0}
+  0%{transform:translateX(-50%);opacity:1}
+  85%{opacity:1}
+  100%{transform:translateX(50%);opacity:0}
 }
 .title-screen #load{min-height:1.5em;padding:0;margin:.65rem 0 0;font:650 .64rem ui-monospace,monospace;color:#9aa8af}
 body[data-ui=title] .title-index{visibility:hidden}
@@ -726,7 +724,7 @@ body:is([data-ui=create],[data-ui=slots]) #front-end #title-car{transform:transl
 @media(prefers-reduced-motion:reduce){
   #front-end #title-car,#front-end [data-screen]>:not(.title-index),#front-end button{animation:none;transition:none}
   #front-end :is(.title-actions button,.slot-entry):is(:hover,:focus-visible){translate:none}
-  #front-end .title-actions button:is(:hover,:focus-visible)::after{animation:none}
+  #front-end .title-actions button[data-selected=true]:not(:disabled)::after{animation:none}
 }
 @media(max-height:790px) and (min-width:641px){
   #front-end .save-scene{padding-top:1.1rem;padding-bottom:2.5rem}

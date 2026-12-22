@@ -2,13 +2,17 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});try{
  for(const [width,height,reduced] of [[1920,1080,false],[390,844,true]]){
   const p=await b.newPage({viewport:{width,height},deviceScaleFactor:1,offline:true,reducedMotion:reduced?'reduce':'no-preference'}),q=s=>p.locator(s),errors=[];
-  p.on('pageerror',e=>errors.push(e.message));await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.addInitScript(()=>{window.testPad=null;Object.defineProperty(navigator,'getGamepads',{value:()=>window.testPad?[window.testPad]:[]});});
+  await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
   await q('#open-create:enabled').waitFor();await q('#title-car canvas').waitFor();
   await p.waitForFunction(()=>document.querySelector('#title-car canvas').getAnimations().length===0);
   assert.equal(await q('#load').textContent(),'');assert.equal(await q('.title-index').isVisible(),false);
-  const selected=()=>q('.title-actions [data-selected=true]').getAttribute('id');
+  const selected=()=>q('.title-actions').evaluate(el=>el.querySelector('[data-selected=true]')?.id||null);
   const bounds=()=>q('.title-actions').evaluate(el=>[...el.querySelectorAll('button:not([hidden])')].map(b=>b.getBoundingClientRect().toJSON()));
-  const initial=await bounds();assert.equal(await selected(),'open-create');
+  const initial=await bounds();assert.equal(await selected(),null,'mouse starts with no highlight');
+  const styles=()=>q('.title-actions').evaluate(el=>[...el.querySelectorAll('button:not([hidden])')].map(b=>{const s=getComputedStyle(b);return [s.backgroundImage,s.backgroundColor,s.color,s.borderLeftColor];}));
+  const neutral=await styles();assert.deepEqual(neutral[0],neutral[1],'both buttons actually have identical neutral styling');
   await q('#open-slots').hover();assert.equal(await selected(),'open-slots');
   if(reduced){
     assert.equal(await q('#open-slots').evaluate(el=>getComputedStyle(el,'::after').animationName),'none');
@@ -21,19 +25,32 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
       anim.finish();return {duration,points};
     });
     assert(sweep,'real CSS animation is running');
-    assert.equal(sweep.duration,190);
+    assert.equal(sweep.duration,340);
     assert(sweep.points[0][0]<0&&sweep.points[2][0]>0&&sweep.points[1][0]>sweep.points[0][0]);
     assert(sweep.points.every(v=>Math.abs(v[1])<.01),'movement is horizontal only');
   }
   assert.deepEqual(await bounds(),initial,'hover does not move hitbox');
   const box=await q('#open-slots').boundingBox();await p.mouse.move(box.x+1,box.y+box.height/2);
   await p.waitForTimeout(220);assert.equal(await selected(),'open-slots','edge hover stays selected');
-  await p.mouse.move(10,10);await p.waitForTimeout(220);assert.equal(await selected(),'open-create');
-  await q('#open-slots').focus();assert.equal(await selected(),'open-slots','keyboard focus drives highlight');
-  await q('#open-create').focus();await p.waitForTimeout(220);
+  await p.mouse.move(10,10);await p.waitForTimeout(220);assert.equal(await selected(),null,'leaving menu clears selection');assert.deepEqual(await styles(),neutral);
+  await p.keyboard.press('ArrowDown');assert.equal(await selected(),'open-create','keyboard selects default');
+  await p.keyboard.press('ArrowDown');assert.equal(await selected(),'open-slots','keyboard moves selection');
+  await p.keyboard.press('ArrowUp');assert.equal(await selected(),'open-create');
+  await p.mouse.move(11,11);assert.equal(await selected(),null,'mouse restores neutral state');
+  await p.evaluate(()=>{window.testPad={connected:true,mapping:'standard',axes:[0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};window.testPad.buttons[13].pressed=true;});
+  await p.waitForFunction(()=>document.querySelector('#open-create').dataset.selected==='true');
+  await p.evaluate(()=>window.testPad.buttons[13].pressed=false);await p.waitForTimeout(40);
+  await p.evaluate(()=>window.testPad.buttons[13].pressed=true);
+  await p.waitForFunction(()=>document.querySelector('#open-slots').dataset.selected==='true');
+  await p.evaluate(()=>window.testPad.buttons[13].pressed=false);await p.waitForTimeout(40);
+  await p.evaluate(()=>window.testPad.buttons[0].pressed=true);
+  await q('#slots-title').waitFor();await p.evaluate(()=>window.testPad=null);
+  await p.keyboard.press('Escape');await p.waitForFunction(()=>document.querySelector('#open-slots').dataset.selected==='true');
+  await p.mouse.move(12,12);assert.equal(await selected(),null);
+  await p.waitForTimeout(340);
   assert.deepEqual(await bounds(),initial);
   if(width===1920&&process.env.TITLE_PNG){await p.evaluate(()=>document.activeElement.blur());await p.mouse.move(10,10);await p.screenshot({path:process.env.TITLE_PNG});}
   assert.deepEqual(errors,[]);await p.close();
  }
- console.log('Title labels removed, fixed hitboxes, 190ms horizontal speed streak, keyboard and reduced motion verified.');
+ console.log('Title labels removed, fixed hitboxes, 340ms high-contrast horizontal gradient, pointer-neutral, keyboard, controller and reduced motion verified.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
