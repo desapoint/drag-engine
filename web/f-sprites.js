@@ -1,5 +1,42 @@
 /* Canvas compositor. Wheel and rotor rotate together; caliper and exterior never do. */
 (() => {
+  // Presentation-only longitudinal load. Speed comes from the fixed-step race
+  // and runoff; the suspension never feeds back into either physics model.
+  const newRaceSuspension=()=>({speed:null,acceleration:0,pitch:0,pitchRate:0,heave:0,heaveRate:0});
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+  function advanceRaceSuspension(s,speed,dt){
+    if(!Number.isFinite(speed)||!Number.isFinite(dt)||dt<=0)return;
+    dt=Math.min(dt,1/60);
+    speed=clamp(speed,0,150);
+    const measured=s.speed===null?0:clamp((speed-s.speed)/dt,-12,12);
+    s.speed=speed;
+    // Filter the initial derivative, then respond with damped chassis pitch.
+    // A torque cut can unload the suspension without an artificial shift jolt.
+    s.acceleration+=(measured-s.acceleration)*-Math.expm1(-dt*15);
+    const pitchTarget=clamp(-s.acceleration*.0027,-.023,.023);
+    const heaveTarget=clamp(-s.acceleration*.28,-2.5,2.5);
+    s.pitchRate+=(94*(pitchTarget-s.pitch)-14*s.pitchRate)*dt;
+    s.heaveRate+=(118*(heaveTarget-s.heave)-15*s.heaveRate)*dt;
+    s.pitch+=s.pitchRate*dt;
+    s.heave+=s.heaveRate*dt;
+    if(Math.abs(s.acceleration)<.003&&Math.abs(s.pitch)<.00008&&Math.abs(s.pitchRate)<.001&&
+        Math.abs(s.heave)<.025&&Math.abs(s.heaveRate)<.2){
+      s.pitch=s.heave=s.pitchRate=s.heaveRate=0;
+    }
+  }
+  if(typeof module!=='undefined'&&module.exports){
+    module.exports={newRaceSuspension,advanceRaceSuspension};
+    return;
+  }
+  const raceMotionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+  let raceSprings=[newRaceSuspension(),newRaceSuspension()];
+  window.dragCivicRaceMotion=Object.freeze({
+    step(playerSpeed,rivalSpeed,dt){
+      advanceRaceSuspension(raceSprings[0],playerSpeed,dt);
+      advanceRaceSuspension(raceSprings[1],rivalSpeed,dt);
+    },
+    reset(){raceSprings=[newRaceSuspension(),newRaceSuspension()];},
+  });
   const kit = window.dragCivicAssets;
   if (!kit) return;
   const { manifest:m, images:sources } = kit;
@@ -100,14 +137,14 @@
     // 288px buffer. Composite at the artwork's native resolution.
     return host.appendChild(graphics());
   }
-  function draw(canvas, modified, angle, colors, bench = null) {
+  function draw(canvas, modified, angle, colors, pose = null) {
     if(!canvas || !built) return;
     const ctx=canvas.getContext('2d');
     ctx.setTransform(canvas.width/m.width,0,0,canvas.height/m.height,0,0);
     ctx.clearRect(0,0,m.width,m.height);
     const chassis = img => {
-      if(bench && (bench.pitch || bench.heave)){
-        ctx.save();ctx.translate(480,220+bench.heave);ctx.rotate(bench.pitch);ctx.translate(-480,-220);
+      if(pose && (pose.pitch || pose.heave)){
+        ctx.save();ctx.translate(480,220+pose.heave);ctx.rotate(pose.pitch);ctx.translate(-480,-220);
         ctx.drawImage(img,0,0,m.width,m.height);ctx.restore();
       } else ctx.drawImage(img,0,0,m.width,m.height);
     };
@@ -118,7 +155,7 @@
         ctx.save();ctx.translate(x,y);ctx.rotate(a);
         ctx.drawImage(asset,-r,-r,r*2,r*2);ctx.restore();
       };
-      const wheelAngle=bench ? (bench.wheelAngles[i]??0) : angle;
+      const wheelAngle=pose?.wheelAngles?.[i]??angle;
       layer(all.rotor,wheelAngle);
       layer(all.caliper,0);
       layer(modified?all.modified:all.stock,wheelAngle);
@@ -128,7 +165,7 @@
   function showTitleCar(){
     const host=$('title-car'), canvas=canvasAt(host);
     if(!canvas)return;
-    const titlePaint=expand([3,0,0]), inTitle=()=>document.body.dataset.ui==='title'&&!$('front-end').hidden;
+    const titlePaint=panels.map(()=>3), inTitle=()=>document.body.dataset.ui==='title'&&!$('front-end').hidden;
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
     const parked=()=>draw(canvas,true,0,titlePaint);
     parked(); // Decode and composite the complete sprite before it can appear.
@@ -192,7 +229,13 @@
     canvas.style.setProperty('--route-tire-angle',(Math.atan2(front-rear,m.axles[1]-m.axles[0])*180/Math.PI)+'deg');
     return canvas;
   };
-  let last=[NaN,NaN,-1,''];
+  const lastRaceDrawing=['',''];
+  const rivalPaint=Array(8).fill(3);
+  function racePose(i){
+    if(raceMotionPreference.matches)return null;
+    const spring=raceSprings[i],pitch=Math.round(spring.pitch*10000)/10000,heave=Math.round(spring.heave*20)/20;
+    return pitch||heave?{pitch,heave}:null;
+  }
   window.dragCivicRender = (playerM,rivalM,mod) => {
     if(!built)return;
     if(configuration!==mod){
@@ -201,10 +244,14 @@
     }
     const phase = meters => Math.round(meters / .29 / (2*Math.PI) * 48) % 48 * (2*Math.PI/48);
     angles[0]=phase(playerM);angles[1]=phase(rivalM);
-    const colorKey=paint[mod].join(',');
-    if(last[0]!==angles[0]||last[2]!==mod||last[3]!==colorKey)draw(canvasAt($('player')),Boolean(mod),angles[0],paint[mod]);
-    if(last[1]!==angles[1])draw(canvasAt($('rival')),true,angles[1],Array(8).fill(3));
-    last=[...angles,mod,colorKey];
+    const player=racePose(0),rival=racePose(1);
+    const keys=[
+      [angles[0],mod,...paint[mod],player?.pitch??0,player?.heave??0].join(':'),
+      [angles[1],rival?.pitch??0,rival?.heave??0].join(':'),
+    ];
+    if(lastRaceDrawing[0]!==keys[0])draw(canvasAt($('player')),Boolean(mod),angles[0],paint[mod],player);
+    if(lastRaceDrawing[1]!==keys[1])draw(canvasAt($('rival')),true,angles[1],rivalPaint,rival);
+    lastRaceDrawing[0]=keys[0];lastRaceDrawing[1]=keys[1];
   };
   ready.then(()=>{
     buildPanelMap();built=true;

@@ -318,6 +318,7 @@ function raceMap(count) {
 }
 function resetResult(){
   finishView=null;rivalRunoff=null;
+  window.dragCivicRaceMotion?.reset();
   $('race-result').classList.remove('finish-receipt');
   $('finish-board').hidden=true;
   resetRaceGap();
@@ -356,6 +357,7 @@ function cardIcon(id){
 const stat=(id,key)=>x.de_f_vehicle_stat(id,key);
 function fullCarStats(table,after=null){
   const value=(id,key)=>{
+    if((key===11&&!status(74,3))||(key===12&&!status(74,2)))return -1;
     if(key==='hot')return stat(id,5)*(1-stat(id,7)*clamp01((.8-.32)/.67));
     return stat(id,key);
   };
@@ -515,7 +517,7 @@ function continueResult(){
 }
 function screen() {
   const state = status(0), active = status(1), count = status(2);
-  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),status(68),status(69),status(70),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
+  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),status(68),status(69),status(70),status(71),status(73),...Array.from({length:3},(_,i)=>status(72,i)),...parts.map((_,i)=>status(74,i)),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
     ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),
     ...Array.from({length:14},(_,i)=>status(35+i)), ...Array.from({length:4},(_,i)=>status(38,i)),
     ...Array.from({length:4},(_,i)=>[status(10,i),status(12,i),status(13,i),status(14,i)].join(':'))].join('|');
@@ -556,7 +558,7 @@ function screen() {
   let message = results[status(8)] || '';
   if (status(7) === 1) message += ' Récompense : 18 crédits de test.';
 
-  if (!status(27) && state === 0) message += ' Auto immobilisée : commande une pièce et travaille à l’atelier en attendant.';
+  if (!status(27) && state === 0) message += ' Auto immobilisée : consulte le diagnostic au garage.';
   if (state === 3) message += ' Égalité non résolue : aucun départage arbitraire.';
   if (state === 4) message += edition==='F' ?
     ' Championnat F validé. Tu peux maintenant ouvrir l’arbre E.' :
@@ -711,7 +713,54 @@ function bindGarage(){
     };
   }
   bindPaintPanels();
+  $('garage-open-diag').onclick=e=>{selectGarageTab('diagnostic',e);$('garage-tab-diagnostic').focus();};
+  $('diag-maintenance').onclick=e=>{selectGarageTab('maintenance',e);$('garage-tab-maintenance').focus();};
+  $('diag-findings').tabIndex=-1;
   selectGarageTab('overview');
+}
+const diagObserved=[
+  'Aucun symptôme notable rapporté.',
+  'Comportement dégradé signalé.',
+  'Véhicule immobilisé.',
+];
+const diagCatalog=[
+  ['Inspection des pneus','Vérifier l’état des surfaces de roulement.',
+    'Aucun écart notable sur la bande de roulement.','Usure de la bande de roulement observée.'],
+  ['Contrôle de la réponse moteur','Comparer la réponse du moteur à la référence d’atelier.',
+    'Réponse moteur dans la plage attendue.','La réponse moteur est sous la référence. La cause de l’écart n’est pas identifiée.'],
+  ['Contrôle de transmission du couple','Isoler la perte de transmission lors d’un essai statique.',
+    'Aucune perte anormale mesurée dans ce contrôle.','Perte de transmission mesurée au niveau de l’embrayage.'],
+];
+function diagnostics() {
+  const symptom=diagObserved[status(71)]||diagObserved[0];
+  setText('diag-observed',symptom);setText('garage-observed',symptom);
+  const panel=$('diag-tests'),oldFocus=panel.contains(document.activeElement)?document.activeElement.dataset.test:null;
+  panel.replaceChildren();
+  const enabled=Boolean(status(73)),day=status(30);
+  diagCatalog.forEach(([title,method,ok,issue],i)=>{
+    const result=status(72,i);
+    const row=document.createElement('div');row.className='garage-diag-test';
+    const copy=document.createElement('div'),heading=document.createElement('h4');heading.textContent=title;
+    const description=document.createElement('p');description.textContent=method;
+    copy.append(heading,description);
+    if(result){
+      const readout=document.createElement('small');readout.dataset.testResult=String(i);
+      readout.textContent=result===2?issue:ok;copy.append(readout);
+    }
+    const test=document.createElement('button');test.type='button';test.dataset.test=String(i);
+    test.textContent=result?'Mesuré':'Tester · '+status(75,i)+'/'+day+' j';
+    test.disabled=!enabled||Boolean(result);
+    test.onclick=()=>{if(choice(21,i))$('diag-findings').focus({preventScroll:true});};
+    row.append(copy,test);panel.append(row);
+  });
+  if(oldFocus!==null)panel.querySelector('[data-test="'+oldFocus+'"]:enabled')?.focus({preventScroll:true});
+  const confirmed=status(72,2)===2;
+  const incomplete=status(72,0)===2||status(72,1)===2;
+  const tested=diagCatalog.some((_,i)=>status(72,i)>0);
+  setText('diag-findings',confirmed?'Embrayage en cause. Tu peux choisir de le remplacer dans Entretien. D’autres défauts ne sont pas exclus.':
+    incomplete?'Un écart a été observé. Aucune pièce à remplacer n’a été confirmée.':
+    tested?'Les contrôles effectués n’ont pas confirmé de pièce à remplacer.':'Aucune cause confirmée. Choisis un contrôle.');
+  $('diag-maintenance').hidden=!confirmed;
 }
 function garage(free) {
   const make = (parent, label, op, arg, disabled = false) => {
@@ -723,6 +772,7 @@ function garage(free) {
   $('budget').textContent = credits + ' crédits · Jour ' + (1 + Math.floor(time/day)) + ' · ' + (time % day) + '/' + day;
   const label = status(41) ? 'Civic EK bricolée' : 'Civic EK d’origine';
   $('rating').textContent=label+' · Rang '+rewardRank(status(35));
+  diagnostics();
   fullCarStats($('garage-stats'));
   for(const id of ['garage-repair-kit','garage-maint-repair-kit'])
     repairKit(id,free||status(0)===2&&!status(1)&&!status(23));
@@ -733,8 +783,10 @@ function garage(free) {
     for(const i of [0,2,3]){
       const row=document.createElement('div');row.className='garage-health-row';
       const name=document.createElement('span');name.textContent=parts[i];
-      const meter=document.createElement('meter');meter.min=0;meter.max=100;meter.value=status(20,i);meter.setAttribute('aria-label',parts[i]);
-      const value=document.createElement('span');value.textContent=status(20,i)+' %';
+      const meter=document.createElement('meter');meter.min=0;meter.max=100;meter.setAttribute('aria-label',parts[i]);
+      const known=Boolean(status(74,i));
+      if(known)meter.value=status(20,i);else meter.hidden=true;
+      const value=document.createElement('span');value.textContent=known?status(20,i)+' %':'Non mesuré';
       row.append(name,meter,value);health.append(row);
     }
   }
@@ -772,7 +824,7 @@ function garage(free) {
   const body = $('parts').tBodies[0]; body.replaceChildren();
   parts.forEach((part,i)=>{
     const tr=body.insertRow(), due=status(29,i), stock=status(21,i);
-    for(const text of [part,status(20,i)+' %',stock+(due ? ' · arrive dans '+due+'/'+day+' j' : '')])
+    for(const text of [part,status(74,i)?status(20,i)+' %':'Non mesuré',stock+(due ? ' · arrive dans '+due+'/'+day+' j' : '')])
       tr.insertCell().textContent=text;
     const actions=tr.insertCell();
     make(actions,'Commander ('+status(22,i)+' cr)',6,i,!free||credits<status(22,i));
@@ -1035,11 +1087,16 @@ function planShutdown(car,target,grip,health,profile=null){
   const coast=search(0,18,t=>estimate(t,comfortable)<target);
   return {...limits,coast,service:comfortable};
 }
-function opponentAt(clock){
+function rivalApproachSpeed(clock) {
+  const rt=x.de_f_rival_timing(0),duration=Math.max(.001,x.de_f_rival_timing(8)-rt);
+  return 1.5*stripEnd*Math.sqrt(clamp01((clock-rt)/duration))/duration;
+}
+function opponentAt(clock,velocity=false){
   const end=x.de_f_rival_timing(8),rt=x.de_f_rival_timing(0);
   if(clock<end){
-    const p=clamp01((clock-rt)/Math.max(.001,end-rt));
-    return stripEnd*p*Math.sqrt(p); // Same approach and derivative as the race core.
+    const duration=Math.max(.001,end-rt),p=clamp01((clock-rt)/duration);
+    // Differentiate precisely the same approach drawn for the rival.
+    return velocity?rivalApproachSpeed(clock):stripEnd*p*Math.sqrt(p);
   }
   if(!rivalRunoff){
     const car=shutdownCar(stripEnd,1.5*stripEnd/(end-rt));
@@ -1050,7 +1107,7 @@ function opponentAt(clock){
     shutdownStep(rivalRunoff.car,rivalRunoff.plan,shutdownDt);
     rivalRunoff.tick++;
   }
-  return rivalRunoff.car.x;
+  return velocity?rivalRunoff.car.v:rivalRunoff.car.x;
 }
 function finishReceiptReady(parked,rivalCrossed){return parked&&rivalCrossed;}
 function beginFinish(restored=false){
@@ -1064,6 +1121,7 @@ function beginFinish(restored=false){
   if(restored||motion.matches){
     // Restore the completed scene or skip camera motion for reduced motion.
     for(let i=0;i<14400&&(!finishView.done||rivalRunoff?.car.v>0);i++)advanceFinish(shutdownDt);
+    if(restored)window.dragCivicRaceMotion?.reset();
   }
   const index=((slot.seed^Math.imul(slot.events.length,0x9e3779b1))>>>0)%paperEdges.length;
   $('result-paper').style.setProperty('--paper-edge',paperEdges[index]);
@@ -1075,6 +1133,7 @@ function advanceFinish(dt){
   f.clock+=dt;
   if(!f.parked)shutdownStep(f.player,f.playerPlan,dt);
   f.rivalX=opponentAt(f.clock);
+  window.dragCivicRaceMotion?.step(f.player.v,opponentAt(f.clock,true),dt);
   const idle=Math.max(650,Math.min(900,(status(58)||6500)*.12));
   const coupled=idle+Math.max(0,frame(2)-idle)*(f.player.v/Math.max(1,frame(4)));
   const target=f.player.v<3.5?idle:coupled;
@@ -1198,7 +1257,11 @@ function tick(now) {
     if (slot && status(1)) {
       const amber=frame(15), green=frame(1);
       x.de_f_tick(command,rememberTick(command,pedal())); command=0;stepped=true;
-      if(screenName==='race')recordGap();
+      if(screenName==='race'){
+        recordGap();
+        const rivalV=frame(0)>=2&&!frame(13)?rivalApproachSpeed(frame(7)):0;
+        window.dragCivicRaceMotion?.step(frame(4),rivalV,1/120);
+      }
       if(screenName==='race'&&status(1)&&!frame(13)){
         if(!green&&frame(1))playTreeCue(true);
         else if(!frame(1)&&frame(15)>amber)playTreeCue(false);

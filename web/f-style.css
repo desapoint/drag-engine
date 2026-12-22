@@ -284,8 +284,8 @@ button.back-button:focus-visible{outline:2px solid #d2e4a2;outline-offset:2px}
 }
 .title-screen .title-cover:before{z-index:-1;background:repeating-linear-gradient(-29deg,transparent 0 94px,#bcd8db10 95px 96px,transparent 97px 135px)}
 .title-screen .title-cover:after{
-  bottom:-24%;left:-12%;height:56%;width:142%;transform:rotate(-9deg);border-top:1px solid #aac07a;
-  background:linear-gradient(165deg,#11181a,#171f20 8%,#0b1119 59%)
+  bottom:-24%;left:-12%;height:56%;width:142%;transform:rotate(-9deg);border-top:0;
+  background:linear-gradient(180deg,transparent 0%,#192223a0 11%,#10191ded 26%,#0b1119 64%)
 }
 .title-identity{position:relative;z-index:2;max-width:100%;padding-top:1rem}
 .title-screen .title-kicker{display:flex;gap:.62rem;align-items:center;letter-spacing:.2em;color:#c4d2d3}
@@ -1445,3 +1445,20 @@ body[data-ui=garage] > main{
 @container paint-controls (max-width:15.5rem){
   .garage-paint-panels{grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* Diagnostics: observations on the right; explicit, time-priced checks on the left. */
+.garage-diag-main{grid-template-rows:auto minmax(0,1fr) auto}
+.garage-diag-checks{display:grid;align-content:start;gap:.42rem;min-width:0}
+.garage-diag-test{padding:.85rem 0;border-bottom:1px solid var(--garage-line);display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.85rem;align-items:start}
+.garage-diag-test h4,.garage-diag-test p,.garage-diag-side p,.garage-diag-findings h4,.garage-observation p{margin:0}
+.garage-diag-test h4{font-size:.98rem;color:var(--garage-ink)}
+.garage-diag-test p{font-size:.84rem;color:var(--garage-muted,#a5b4bf);margin-top:.25rem}
+.garage-diag-test small{display:block;margin-top:.35rem;color:#b1c5ce}
+.garage-diag-test button{align-self:center;white-space:nowrap}
+.garage-diag-findings,.garage-observation{border-top:1px solid var(--garage-line);padding:.65rem 0}
+.garage-diag-findings p,.garage-observation button{margin-top:.3rem}
+.garage-diag-side #diag-maintenance{justify-self:start}
+@media(max-width:600px){.garage-diag-test{grid-template-columns:1fr;gap:.32rem}.garage-diag-test button{justify-self:start;min-height:2rem}.garage-diag-test{padding:.48rem 0}}
+.garage-health-row{grid-template-columns:7rem minmax(1rem,1fr) minmax(2.75rem,auto)}
+.garage-health-row span:last-child{grid-column:3;white-space:nowrap}

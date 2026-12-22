@@ -19,7 +19,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   await q('#save-name').fill('Garage validation');await q('#create-start').click();
   await q('#map-back').click();await nav('garage');
   assert.equal(await q('#primary-nav').evaluate(el=>el.closest('header')?.id),'session-masthead');
-  assert.equal(await q('[data-garage-tab]').count(),5);
+  assert.equal(await q('[data-garage-tab]').count(),6);
   await q('#job').click();assert(await q('#job').isDisabled());
   await q('#wait').click();assert(await q('#job').isDisabled(),'passing a day does not refresh the contract');
   await tab('vehicles');assert(await q('#cars [aria-pressed=true]').isVisible());

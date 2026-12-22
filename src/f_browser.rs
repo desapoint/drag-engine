@@ -15,6 +15,12 @@ const PARTS: [Component; 5] = [Component::Engine,Component::Gearbox,Component::C
 const DECK: [u16; 8] = [1,2,3,4,5,6,7,8];
 const TRADEOFFS:[u16;9]=[9,10,11,12,13,14,15,16,17];
 const REPAIR_KIT:u16=18;
+const DIAG_COMPONENTS:[Component;3]=[Component::Tires,Component::Engine,Component::Clutch];
+const DIAG_TICKS:[u32;3]=[1,1,2];
+const DIAG_LIMITS:[u8;3]=[60,60,52];
+#[derive(Clone,Copy,Default)]
+struct Inspection { results:[u8;3], known:u8 }
+
 #[derive(Clone,Copy)]
 struct BrakeProfile{bite:f32,fade:f32,cooling:f32}
 fn brake_profile(pads:u16)->BrakeProfile{
@@ -41,7 +47,7 @@ struct Session {
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
     tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32,
-    revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool,
+    revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
     State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5 } }
@@ -73,7 +79,7 @@ impl Session {
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
-            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,
+            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
         };
         s.rate(); s
     }
@@ -214,6 +220,32 @@ impl Session {
         self.active.is_none()&&self.draft.visible().is_none()&&self.run.state()==State::Free
             &&(self.job_available||self.recovery_job())
     }
+    fn inspection(&self)->Inspection {self.inspection[usize::from(self.modified)]}
+    fn inspection_mut(&mut self)->&mut Inspection {&mut self.inspection[usize::from(self.modified)]}
+    fn clear_inspection(&mut self){*self.inspection_mut()=Inspection::default();}
+    fn service_inspection(&mut self,part:usize) {
+        let i=self.inspection_mut();
+        i.known|=1<<part;
+        for (test,c) in DIAG_COMPONENTS.iter().enumerate(){
+            if *c as usize==part {i.results[test]=0;}
+        }
+    }
+    fn inspect(&mut self,test:usize)->bool{
+        if test>=DIAG_COMPONENTS.len()||self.inspection().results[test]!=0{return false;}
+        if self.garage.inspect(DIAG_TICKS[test]).is_err(){return false;}
+        let part=DIAG_COMPONENTS[test];
+        let result=if self.garage.condition(part)<=DIAG_LIMITS[test] {2} else {1};
+        self.inspection_mut().results[test]=result;
+        // A response check is an indication, not a measurement of hidden engine wear.
+        if part!=Component::Engine {self.inspection_mut().known|=1<<(part as usize);}
+        true
+    }
+    fn observed_condition(&self)->u32 {
+        if !self.garage.can_start_pass(){return 2;}
+        let degraded=DIAG_COMPONENTS.iter().zip(DIAG_LIMITS).any(|(&c,limit)|self.garage.condition(c)<=limit)
+            || self.garage.condition(Component::Fluids)<=60 || self.garage.condition(Component::Gearbox)<=60;
+        u32::from(degraded)
+    }
     fn action(&mut self, op:u32,arg:u32)->bool {
         if self.active.is_some() { return false; }
         if matches!(op,8..=10) {
@@ -236,8 +268,10 @@ impl Session {
         let free=self.run.state()==State::Free;
         let ready=self.garage.can_start_pass();
         match op {
+            21 if free => self.inspect(arg as usize),
             19 if self.kits>0 && (free||state(self.run.state())==2) && arg==0=>{
                 if !self.garage.emergency_restore(){return false;}
+                *self.inspection_mut()=Inspection{results:[0;3],known:31};
                 self.kits-=1;self.rate();true
             },
             20 if arg==0 && self.limited_job_available()=>{
@@ -246,6 +280,7 @@ impl Session {
             },
             18 if self.kits>0 && (free||state(self.run.state())==2) && arg<=4=>{
                 if !self.garage.emergency_repair(PARTS[arg as usize]){return false;}
+                self.service_inspection(arg as usize);
                 self.kits-=1;self.rate();true
             },
             17 if free && (arg==0 || (1_500..=self.build().redline as u32-100).contains(&arg))=>{
@@ -288,6 +323,7 @@ impl Session {
             6 if free && (arg & !0x107)==0 => PARTS.get((arg&7) as usize).is_some_and(|&c|self.garage.place_order(c,arg&0x100!=0).is_ok()),
             7 if free => {
                 if !PARTS.get(arg as usize).is_some_and(|&c|self.garage.install(c).is_ok()) {return false;}
+                self.service_inspection(arg as usize);
                 self.rate();true
             },
             11 if free => self.garage.wait_day().is_ok(),
@@ -309,7 +345,7 @@ impl Session {
             15 if state(self.run.state())==2 && self.pit_ticks>0 => {
                 let Some(&part)=PARTS.get(arg as usize) else {return false;};
                 let Ok(left)=self.garage.pit_service(part,self.pit_ticks) else {return false;};
-                self.pit_ticks=left;self.rate();true
+                self.pit_ticks=left;self.service_inspection(arg as usize);self.rate();true
             },
             _=>false,
         }
@@ -339,6 +375,7 @@ impl Session {
         self.job_available=true;
         if self.reward_model==2{self.garage.record_pass_with(extra_wear(self.installed()));}
         else{self.garage.record_pass();}
+        self.clear_inspection();
         self.rate();
         let won=slip.foul==0 && slip.et<slip.rival_et;
         self.result=if slip.foul!=0 {3} else if won {1} else {2};
@@ -435,6 +472,11 @@ impl Session {
             66=>self.run.linked(j/16,(j%16)/4,j%4).into(),
             67=>self.route_model,
             68=>self.reward_model,69=>self.kits.into(),70=>self.limited_job_available().into(),
+            71=>self.observed_condition(),
+            72=>self.inspection().results.get(j).copied().unwrap_or(0).into(),
+            73=>(self.active.is_none()&&self.draft.visible().is_none()&&self.run.state()==State::Free).into(),
+            74=>if j<PARTS.len(){((self.inspection().known>>j)&1).into()}else{0},
+            75=>DIAG_TICKS.get(j).copied().unwrap_or(0),
             _=>0,
         }
     }
@@ -559,5 +601,54 @@ mod garage_release_tests {
         game.perks[0][0]=9;
         let tuned=game.garage.current_setup(game.build()).unwrap();
         assert!(crate::race::dyno_third(tuned,4500.).0>peak);
+    }
+}
+
+#[cfg(test)]
+mod diagnosis_tests {
+    use super::*;
+
+    #[test]
+    fn worn_clutch_is_hidden_until_a_specific_inspection_reveals_it() {
+        let mut session=Session::new(7);
+        for _ in 0..4{session.garage.record_pass();}
+        assert_eq!(session.status(71,0),1);
+        assert_eq!(session.status(72,2),0);
+        assert_eq!(session.status(74,2),0);
+        let start=session.garage.time();
+        let credits=session.garage.credits();
+        assert!(session.action(21,0));
+        assert_eq!(session.status(72,0),1);
+        assert_eq!(session.status(74,2),0);
+        assert!(session.action(21,1));
+        assert_eq!(session.status(74,0),0);
+        assert!(session.action(21,2));
+        assert_eq!(session.status(72,2),2);
+        assert_eq!(session.status(74,2),1);
+        assert_eq!(session.garage.time(),start+4);
+        assert_eq!(session.garage.credits(),credits);
+        assert_eq!(session.garage.condition(Component::Clutch),52);
+        assert!(!session.action(21,2));
+        assert_eq!(session.garage.time(),start+4);
+        session.kits=1;
+        assert!(session.action(19,0));
+        assert_eq!(session.status(71,0),0);
+        assert_eq!(session.status(72,2),0);
+        assert_eq!(session.garage.condition(Component::Clutch),100);
+    }
+
+    #[test]
+    fn diagnostic_results_belong_to_the_checked_car_and_cannot_spend_pit_time() {
+        let mut session=Session::new(7);
+        assert!(session.action(21,2));
+        assert_eq!(session.status(72,2),1);
+        session.second=true;
+        assert!(session.action(14,1));
+        assert_eq!(session.status(72,2),0);
+        assert!(session.action(14,0));
+        assert_eq!(session.status(72,2),1);
+        assert!(session.action(2,1));
+        assert!(!session.action(21,0));
+        assert_eq!(session.status(72,0),0);
     }
 }

@@ -182,3 +182,22 @@ Paint does not change the race event log, timing, rank or vehicle performance.
 Run `node tests/f-paint-saves.cjs` for save compatibility, and
 `node tests/f-panel-paint-art.cjs` after building the offline HTML for
 pixel-level separation checks.
+
+### Workshop diagnosis and race suspension
+
+The Overview reports observed symptoms rather than a replacement shopping
+list. Diagnostic checks take 1/8 day for tires or engine response and 2/8
+day for the static torque-transfer check. They require no run credits, do
+not repair anything, and cannot be repeated until the record is stale.
+An abnormal engine-response check is only a clue. A positive isolated
+clutch check identifies the failing component; the player still chooses
+whether to order or install a replacement. Results and confirmed condition
+readouts are vehicle-specific and refreshed after wear or relevant service.
+The saved event log replays diagnostic time and results.
+OBD tools and expertise-driven automation remain outside this first slice.
+
+Race chassis pitch and heave are presentation only: acceleration, release
+and runout braking move the sprung body over the planted wheel centers.
+The dashboard, camera and scored race dynamics are unchanged; reduced
+motion turns the body animation off. The dyno keeps its existing suspension
+behavior.

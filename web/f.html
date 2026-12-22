@@ -378,7 +378,7 @@
 </section>
 <section data-screen="garage" aria-labelledby="garage" class="garage-shell" hidden>
 <h2 id="garage" class="garage-a11y">Garage</h2>
-<div class="garage-tabbar"><div class="garage-tabs" role="tablist" aria-label="Atelier"><button type="button" role="tab" id="garage-tab-overview" data-garage-tab="overview" aria-controls="garage-overview" aria-selected="true" >Aperçu</button><button type="button" role="tab" id="garage-tab-vehicles" data-garage-tab="vehicles" aria-controls="garage-vehicles" aria-selected="false" tabindex="-1">Véhicules</button><button type="button" role="tab" id="garage-tab-paint" data-garage-tab="paint" aria-controls="garage-paint" aria-selected="false" tabindex="-1">Peinture</button><button type="button" role="tab" id="garage-tab-dyno" data-garage-tab="dyno" aria-controls="garage-dyno" aria-selected="false" tabindex="-1">Dyno</button><button type="button" role="tab" id="garage-tab-maintenance" data-garage-tab="maintenance" aria-controls="garage-maintenance" aria-selected="false" tabindex="-1">Entretien</button></div><p id="budget" class="garage-budget"></p></div>
+<div class="garage-tabbar"><div class="garage-tabs" role="tablist" aria-label="Atelier"><button type="button" role="tab" id="garage-tab-overview" data-garage-tab="overview" aria-controls="garage-overview" aria-selected="true" >Aperçu</button><button type="button" role="tab" id="garage-tab-vehicles" data-garage-tab="vehicles" aria-controls="garage-vehicles" aria-selected="false" tabindex="-1">Véhicules</button><button type="button" role="tab" id="garage-tab-paint" data-garage-tab="paint" aria-controls="garage-paint" aria-selected="false" tabindex="-1">Peinture</button><button type="button" role="tab" id="garage-tab-dyno" data-garage-tab="dyno" aria-controls="garage-dyno" aria-selected="false" tabindex="-1">Dyno</button><button type="button" role="tab" id="garage-tab-diagnostic" data-garage-tab="diagnostic" aria-controls="garage-diagnostic" aria-selected="false" tabindex="-1">Diagnostic</button><button type="button" role="tab" id="garage-tab-maintenance" data-garage-tab="maintenance" aria-controls="garage-maintenance" aria-selected="false" tabindex="-1">Entretien</button></div><p id="budget" class="garage-budget"></p></div>
 <div class="garage-workspace">
 <div id="garage-overview" class="garage-pane" role="tabpanel" aria-labelledby="garage-tab-overview">
   <div class="garage-bay">
@@ -391,6 +391,7 @@
       <div><p class="garage-kicker">Aperçu</p><h3 class="garage-subhead" id="vehicle-sheet-title">Fiche technique</h3></div>
       <table id="garage-quick-stats" aria-label="Résumé des performances"><tbody></tbody></table>
       <div id="garage-overview-health" class="garage-health"></div>
+      <div class="garage-observation"><p id="garage-observed"></p><button id="garage-open-diag" type="button">Ouvrir le diagnostic</button></div>
       <div id="garage-repair-kit" class="repair-kit garage-kit" hidden></div>
       <details class="garage-full-stats"><summary>Statistiques détaillées</summary><table id="garage-stats"><thead><tr><th scope="col">Statistique</th><th scope="col">Actuel</th></tr></thead><tbody></tbody></table></details>
     </aside>
@@ -527,6 +528,22 @@
       <div class="garage-dyno-chart"><svg id="dyno-chart" viewBox="0 0 1000 480" role="img" aria-label="Puissance et couple en fonction du régime"></svg></div>
       <div class="garage-dyno-legend"><span>Puissance</span><span>Couple</span></div>
       <p id="dyno-audio-status" class="garage-note"></p>
+    </aside>
+  </div>
+</div>
+<div id="garage-diagnostic" class="garage-pane" role="tabpanel" aria-labelledby="garage-tab-diagnostic" hidden>
+  <div class="garage-bay garage-diag-bay">
+    <div class="garage-hero garage-diag-main">
+      <div><p class="garage-kicker">Garage / Contrôles d’atelier</p><h3 class="garage-headline">Diagnostic</h3><p class="garage-subtitle">Des symptômes aux résultats, sans deviner la pièce.</p></div>
+      <div class="garage-diag-checks" id="diag-tests" aria-label="Tests disponibles"></div>
+      <div class="garage-footer"><p class="garage-note">Outillage de base · tests sans dépense de crédits</p></div>
+    </div>
+    <aside class="garage-side garage-diag-side" aria-labelledby="diag-state-title">
+      <div><p class="garage-kicker">État du véhicule</p><h3 id="diag-state-title" class="garage-subhead">Constat</h3></div>
+      <p id="diag-observed"></p>
+      <div class="garage-diag-findings" aria-live="polite"><h4>Conclusion</h4><p id="diag-findings"></p></div>
+      <button id="diag-maintenance" type="button" hidden>Ouvrir l’entretien</button>
+      <p class="garage-note">Une mesure peut orienter sans établir une panne. Rien n’est commandé automatiquement.</p>
     </aside>
   </div>
 </div>

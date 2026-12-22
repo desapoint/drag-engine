@@ -117,6 +117,11 @@ impl Garage {
         self.advance(self.policy.job_ticks);
         Ok(())
     }
+    pub(crate) fn inspect(&mut self, ticks: u32) -> Result<(), Error> {
+        self.ensure_free()?;
+        self.advance(ticks);
+        Ok(())
+    }
     pub fn wait_day(&mut self) -> Result<(), Error> {
         self.ensure_free()?;
         self.advance(self.policy.ticks_per_day);
