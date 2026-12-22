@@ -6,14 +6,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  await q('#open-create:enabled').click();await q('#save-name').fill('Artwork check');await q('#create-save summary').click();await q('#create-seed').fill('2');await q('#create-start').click();
  await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();await q('[data-garage-tab=parts]').click();
  const before=await p.evaluate(()=>window.dragSaves.list()[0]);
- const selected=[['installed-0','engine-art'],['installed-1','gearbox-art'],['fitted','clutch-art'],['installed-3','tire-art'],['installed-4','fluid-art']];
+ const selected=[['installed-0','engine-art'],['installed-1','gearbox-art'],['fitted','clutch-art'],['installed-3','tire-art'],['installed-4','fluid-art'],['installed-6','brake-art']];
  for(const [id,symbol] of selected){
   await q('#inventory-layout [data-part-key="'+id+'"]').click();
   const art=q('#inventory-layout [data-part-art="'+symbol+'"]');
   assert(await art.isVisible());
   const raster=art.locator('img');
   await raster.evaluate(image=>image.decode());
-  assert(await raster.evaluate(e=>e.naturalWidth>=300&&e.naturalHeight>=230));
+  assert(await raster.evaluate((e,isBrake)=>isBrake?(e.naturalWidth===262&&e.naturalHeight===167):(e.naturalWidth>=300&&e.naturalHeight>=230),symbol==='brake-art'));
   const exact='data:image/webp;base64,'+readFileSync(resolve(__dirname,'../web/parts-art',symbol.replace('-art','')+'.webp'),'base64');
   assert.equal(await raster.getAttribute('src'),exact,'built art matches the approved cutout byte-for-byte');
   assert.match(await q('#inventory-layout [data-part-key="'+id+'"] svg use').getAttribute('href'),/^#pi-/);
@@ -33,5 +33,5 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   await p.setViewportSize({width:w,height:h});
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));
  }
- assert.deepEqual(errors,[]);console.log('Real inventory and shop: all five category illustrations, scalable layout and immutable save verified.');
+ assert.deepEqual(errors,[]);console.log('Real inventory and shop: all six category illustrations, scalable layout and immutable save verified.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})

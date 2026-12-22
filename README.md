@@ -203,3 +203,9 @@ and runout braking move the sprung body over the planted wheel centers.
 The dashboard, camera and scored race dynamics are unchanged; reduced
 motion turns the body animation off. The dyno keeps its existing suspension
 behavior.
+
+### Playtest alpha: tires and brakes
+
+The three tire compounds trade longitudinal grip against wear; the three brake sets trade cold bite, heat fade, cooling and wear. These are gameplay models, not OEM ratings. New/used parts appear on the seeded rotating shelf and bought listings are consumed. Only the installed variant can be reordered, by standard or express delivery. Compatible tires can be fitted in the championship pit window; brakes require the workshop. Swapping returns the previously mounted part with its condition intact. Each car has independent fitted IDs and wear.
+
+Official drag timing ends at the finish beam. The visible runoff uses the pre-wear tire/brake snapshot, with tire adhesion, wear, brake force, heat and fade limits. Brake wear is estimated from stopping energy (trap speed squared, with nominal wear quoted at 162 km/h); a no-launch foul has no full-stop brake wear. This is not a calibrated thermal or stopping-distance prediction. Existing alpha v1/v2 slots are left untouched but are not playable in this build. Start a fresh v3 run.

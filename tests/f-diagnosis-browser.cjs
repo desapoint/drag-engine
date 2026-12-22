@@ -24,12 +24,12 @@ const fixture=()=>{
   }
  }
  assert.equal(s(71),1);assert.equal(s(72,2),0);assert.equal(s(74,2),0);
- return {version:2,id:'atelier-diag',name:'Atelier diagnostic',updated:Date.now(),routeModel:2,rewardModel:2,seed,difficulty,assists,events};
+ return {version:3,id:'atelier-diag',name:'Atelier diagnostic',updated:Date.now(),routeModel:2,rewardModel:2,seed,difficulty,assists,events};
 };
 (async()=>{const save=fixture(),browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});try{
  const p=await browser.newPage({viewport:{width:1920,height:1080},offline:true,reducedMotion:'reduce'}),q=s=>p.locator(s),errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
- await p.evaluate(s=>localStorage.setItem('drag-engine/f-e-save-v2/'+s.id,JSON.stringify(s)),save);
+ await p.evaluate(s=>localStorage.setItem('drag-engine/f-e-save-v3/'+s.id,JSON.stringify(s)),save);
  async function garage(){
    await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Atelier diagnostic/}).click();
    await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();

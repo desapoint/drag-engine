@@ -521,7 +521,7 @@ function continueResult(){
 function screen() {
   const state = status(0), active = status(1), count = status(2);
   const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),status(68),status(69),status(70),status(71),status(73),...Array.from({length:3},(_,i)=>status(72,i)),...parts.map((_,i)=>status(74,i)),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
-    ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),
+    ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),...Array.from({length:status(100)},(_,i)=>[status(101,i),status(103,i)]),status(104,0),status(104,1),status(106,0),status(106,1),status(117),status(107),
     ...Array.from({length:14},(_,i)=>status(35+i)), ...Array.from({length:4},(_,i)=>status(38,i)),
     ...Array.from({length:4},(_,i)=>[status(10,i),status(12,i),status(13,i),status(14,i)].join(':'))].join('|');
   if (key === seen) return;
@@ -590,7 +590,7 @@ function repairKit(id,usable){
   const detail=document.createElement('small');detail.textContent='Tout à 100 % · 0 crédit · 0 temps';
   summary.append(title,detail);
   const use=document.createElement('button');use.type='button';use.textContent='Restaurer';
-  use.disabled=!usable||parts.every((_,i)=>status(20,i)===100);
+  use.disabled=!usable||!status(125);
   use.onclick=()=>choice(19,0);
   panel.append(summary,use);
 }
@@ -758,14 +758,25 @@ function diagnostics() {
     test.onclick=()=>{if(choice(21,i))$('diag-findings').focus({preventScroll:true});};
     row.append(copy,test);panel.append(row);
   });
+  const brakeRow=document.createElement('div');brakeRow.className='garage-diag-test';
+  const brakeCopy=document.createElement('div'),brakeTitle=document.createElement('h4'),brakeInfo=document.createElement('p');
+  brakeTitle.textContent='Inspection des freins';brakeInfo.textContent='Contrôler l’état des surfaces de freinage.';
+  brakeCopy.append(brakeTitle,brakeInfo);
+  const brakesKnown=Boolean(status(117)),brakeHealth=status(106,1);
+  if(brakesKnown){const readout=document.createElement('small');readout.textContent='État mesuré : '+brakeHealth+' %.';brakeCopy.append(readout);}
+  const brakeTest=document.createElement('button');brakeTest.type='button';brakeTest.dataset.test='brakes';
+  brakeTest.disabled=!enabled||brakesKnown;brakeTest.textContent=brakesKnown?'Mesuré':'Tester · '+status(124)+'/'+day+' j';
+  brakeTest.onclick=()=>{if(choice(31,0))$('diag-findings').focus({preventScroll:true});};
+  brakeRow.append(brakeCopy,brakeTest);panel.append(brakeRow);
   if(oldFocus!==null)panel.querySelector('[data-test="'+oldFocus+'"]:enabled')?.focus({preventScroll:true});
   const confirmed=status(72,2)===2;
   const incomplete=status(72,0)===2||status(72,1)===2;
-  const tested=diagCatalog.some((_,i)=>status(72,i)>0);
+  const brakeIssue=brakesKnown&&brakeHealth<100;
+  const tested=brakesKnown||diagCatalog.some((_,i)=>status(72,i)>0);
   setText('diag-findings',confirmed?'Embrayage en cause. Tu peux choisir de le remplacer dans Entretien. D’autres défauts ne sont pas exclus.':
-    incomplete?'Un écart a été observé. Aucune pièce à remplacer n’a été confirmée.':
+    brakeIssue?'Usure des freins constatée lors du contrôle. Consulte l’entretien pour choisir un remplacement.':incomplete?'Un écart a été observé. Aucune pièce à remplacer n’a été confirmée.':
     tested?'Les contrôles effectués n’ont pas confirmé de pièce à remplacer.':'Aucune cause confirmée. Choisis un contrôle.');
-  $('diag-maintenance').hidden=!confirmed;
+  $('diag-maintenance').hidden=!(confirmed||brakeIssue);
 }
 function garage(free) {
   const make = (parent, label, op, arg, disabled = false) => {
@@ -785,20 +796,20 @@ function garage(free) {
   const health=$('garage-overview-health');
   if(health){
     health.replaceChildren();
-    for(const i of [0,2,3]){
+    for(const i of [0,2,3,6]){
       const row=document.createElement('div');row.className='garage-health-row';
-      const name=document.createElement('span');name.textContent=parts[i];
-      const meter=document.createElement('meter');meter.min=0;meter.max=100;meter.setAttribute('aria-label',parts[i]);
-      const known=Boolean(status(74,i));
-      if(known)meter.value=status(20,i);else meter.hidden=true;
-      const value=document.createElement('span');value.textContent=known?status(20,i)+' %':'Non mesuré';
+      const name=document.createElement('span');name.textContent=i===6?'Freins':parts[i];
+      const meter=document.createElement('meter');meter.min=0;meter.max=100;meter.setAttribute('aria-label',i===6?'Freins':parts[i]);
+      const known=Boolean(i===6?status(117):status(74,i)), condition=i===6?status(106,1):status(20,i);
+      if(known)meter.value=condition;else meter.hidden=true;
+      const value=document.createElement('span');value.textContent=known?condition+' %':'Non mesuré';
       row.append(name,meter,value);health.append(row);
     }
   }
   const summary=$('garage-quick-stats')?.tBodies[0];
   if(summary){
     summary.replaceChildren();
-    for(const [name,value] of [['Rang',rewardRank(status(35))],['Couple',number(stat(0,1),0)+' % réf.'],['Régime max.',number(status(58))+' tr/min'],['Patinage',stat(0,3)<0?'—':number(stat(0,3))+' %'],['Freins froids',number(stat(0,5),2)+' m/s²']]){
+    for(const [name,value] of [['Rang',rewardRank(status(35))],['Couple',number(stat(0,1),0)+' % réf.'],['Régime max.',number(status(58))+' tr/min'],['Patinage',stat(0,3)<0?'—':number(stat(0,3))+' %'],['Freins froids',status(117)?number(stat(0,5),2)+' m/s²':'Non mesuré']]){
       const tr=summary.insertRow(),th=document.createElement('th');th.scope='row';th.textContent=name;tr.append(th);tr.insertCell().textContent=value;
     }
   }
@@ -819,7 +830,20 @@ function garage(free) {
   $('wait').disabled = !free;
   if($('job-hint'))setText('job-hint',status(70)?'Contrat disponible':'Nouveau contrat après une passe');
   const body = $('parts').tBodies[0]; body.replaceChildren();
-  parts.forEach((part,i)=>{
+  [...parts,'Freins'].forEach((part,i)=>{
+    if(i===3||i===5){
+      const cat=i===5?6:3,current=installedRolling(cat),tr=body.insertRow();
+      const usable=inventoryParts().filter(p=>p.rolling&&p.where==='spare'&&p.cat===cat&&isCompatible(p)&&p.health>0);
+      const due=Math.min(...rollingOrders().filter(p=>p.cat===cat).map(p=>p.due));
+      for(const label of [part,partHealth(current),usable.length+(Number.isFinite(due)?' · arrive dans '+due+'/'+day+' j':'')])tr.insertCell().textContent=label;
+      const actions=tr.insertCell();
+      make(actions,'Commander ('+status(111,current.kind)+' cr)',28,current.kind,!free||credits<status(111,current.kind));
+      make(actions,'Express ('+status(112,current.kind)+' cr)',28,256+current.kind,!free||credits<status(112,current.kind));
+      if(i===5&&!status(117))make(actions,'Contrôler',31,0,!free);
+      const manage=document.createElement('button');manage.type='button';manage.textContent='Inventaire';manage.onclick=()=>{selectGarageTab('parts');partUi.category=String(cat);partUi.filter='all';partUi.key='';refreshPartsScreen();};actions.append(manage);
+      if(i===3&&status(43)&&!status(1))for(const spare of usable)make(actions,'Aux puits · '+spare.name,spare.legacy?15:30,spare.legacy?3:spare.id);
+      return;
+    }
     const tr=body.insertRow(), legacyDue=status(29,i), stock=status(21,i), realCount=i===2?Array.from({length:status(80)},(_,j)=>status(82,j)!==3&&status(83,j)>0?1:0).reduce((a,b)=>a+b,0):0, realDue=i===2?Array.from({length:status(86)},(_,j)=>status(88,j)).filter(t=>t>0):[], due=Math.min(...[legacyDue,...realDue].filter(t=>t>0));
     for(const text of [part,status(74,i)?status(20,i)+' %':'Non mesuré',(stock+realCount)+(Number.isFinite(due) ? ' · arrive dans '+due+'/'+day+' j' : '')])
       tr.insertCell().textContent=text;
@@ -828,7 +852,7 @@ function garage(free) {
     make(actions,'Express ('+status(28,i)+' cr)',6,256+i,!free||credits<status(28,i));
     if(i!==2||stock||!realCount)make(actions,'Installer',i===2?23:7,i===2?0:i,!free||!stock);
     if(i===2){const manage=document.createElement('button');manage.type='button';manage.textContent='Inventaire';manage.onclick=()=>{selectGarageTab('parts');partUi.category='2';partUi.filter='all';partUi.key='';refreshPartsScreen();};actions.append(manage);}
-    if (i >= 3 && status(43) && !status(1)) make(actions,'Aux puits',15,i,!stock);
+    if (i === 4 && status(43) && !status(1)) make(actions,'Aux puits',15,i,!stock);
   });
 }
 // A presentation preference, independent of save and race simulation.
@@ -1130,11 +1154,11 @@ function opponentAt(clock,velocity=false){
 function finishReceiptReady(parked,rivalCrossed){return parked&&rivalCrossed;}
 function beginFinish(restored=false){
   const player=shutdownCar(stripEnd,frame(4));
-  const modern=status(68)===2, grip=modern?stat(0,4):.48+.40*clamp01(status(20,3)/100);
-  // The alpha has aggregate fluids condition, not separate pad/disc health.
-  const brakeHealth=.16+.84*clamp01(status(20,4)/100);
+  const grip=stat(0,30);
+  // Read effective hardware from Rust without exposing condition before inspection.
+  const brakeHealth=stat(0,34);
   finishView={player,carry:0,playbackAge:0,clock:frame(7),
-    rivalX:opponentAt(frame(7)),playerPlan:planShutdown(player,finishBoardM,grip,brakeHealth,modern?{bite:stat(0,6),fade:stat(0,7),cooling:stat(0,8)}:null),
+    rivalX:opponentAt(frame(7)),playerPlan:planShutdown(player,finishBoardM,grip,brakeHealth,{bite:stat(0,31),fade:stat(0,32),cooling:stat(0,33)}),
     rpm:frame(2),gear:frame(9),done:false,parked:false,settle:0};
   if(restored||motion.matches){
     // Restore the completed scene or skip camera motion for reduced motion.
@@ -1494,12 +1518,12 @@ boot();
 
 // Parts views are projections of the Rust run state. No prices, stock or
 // wear are stored in the DOM or in an independent JavaScript inventory.
-const partCategories=[['all','Toutes','all'],['0','Moteur','engine'],['1','Boîte','gearbox'],['2','Embrayage','clutch'],['3','Pneus','tire'],['4','Fluides','fluid'],['5','Véhicules','all']];
+const partCategories=[['all','Toutes','all'],['0','Moteur','engine'],['1','Boîte','gearbox'],['2','Embrayage','clutch'],['3','Pneus','tire'],['4','Fluides','fluid'],['6','Freins','brake'],['5','Véhicules','all']];
 const clutchNames=['','Embrayage origine','Embrayage renforcé','Embrayage compétition'];
 const clutchTraits=[null,['Organique','Progressif'],['Organique renforcé','Plus ferme'],['Céramique · autre boîte','Brusque']];
 const partUi={category:'all',filter:'all',marketView:'market',selected:null,key:'',notice:'',pending:null};
 const partIcon=(cat)=>'<svg viewBox="0 0 64 64" aria-hidden="true"><use href="#pi-'+(partCategories.find(([id])=>id===String(cat))?.[2]||'all')+'"/></svg>';
-const partArtSymbols=['engine-art','gearbox-art','clutch-art','tire-art','fluid-art'];
+const partArtSymbols=['engine-art','gearbox-art','clutch-art','tire-art','fluid-art',null,'brake-art'];
 function partArt(p){
   const symbol=partArtSymbols[p.cat],image=window.dragPartsArt?.[symbol];
   if(image)return '<div class="parts-art parts-render" data-part-art="'+symbol+'"><img alt="" src="'+image+'"></div>';
@@ -1511,17 +1535,27 @@ function partArt(p){
 }
 const clutchArt=()=>partArt({cat:2});
 const partHealth=p=>p.health==null?'Non mesuré':p.health+' %';
-const partCompatibility=p=>p.kind===3?'Incompatible':'Montage direct';
+const rollingNames=['','Pneus route','Pneus drag tendres','Pneus endurance','Pneus · jante incompatible','Freins origine','Freins sprint','Freins endurance','Freins · fixation incompatible'];
+const rollingTraits=['','Gomme route · jeu complet','Gomme tendre · départs','Gomme durable · jeu complet','Diamètre de jante incompatible','Disques / plaquettes route','Mordant élevé · circuit court','Résistance thermique · longues sessions','Fixation incompatible'];
+const rollingPart=kind=>({rolling:true,kind,cat:kind<5?3:6,name:rollingNames[kind],spec:rollingTraits[kind]});
+const familyIndex=cat=>cat===6?1:0;
+const isCompatible=p=>p.rolling?Boolean(status(116,p.kind)):p.kind!==3;
+const partCompatibility=p=>isCompatible(p)?'Montage direct':'Incompatible';
+function installedRolling(cat){const f=familyIndex(cat),kind=status(105,f);return {...rollingPart(kind),id:status(104,f),key:'installed-'+cat,health:(f?status(117):status(74,3))?status(106,f):null,where:'installed',loc:'Véhicule'};}
+function rollingSpare(i){return {...rollingPart(status(102,i)),id:status(101,i),key:'rolling-spare-'+status(101,i),health:status(103,i),where:'spare',loc:'Atelier'};}
+function rollingOrders(){return Array.from({length:status(107)},(_,i)=>({...rollingPart(status(108,i)),key:'rolling-order-'+i,where:'delivery',health:100,due:status(109,i)}));}
+
 const dayText=t=>Math.floor(t/status(30))+' j'+(t%status(30)?' '+t%status(30)+'/'+status(30):'');
 const partDay=()=>status(18)+' crédits · Jour '+(1+Math.floor(status(19)/status(30)))+' · '+status(19)%status(30)+'/'+status(30);
 const partKind=(kind)=>({kind,name:clutchNames[kind],spec:clutchTraits[kind]?.[0]||'',cat:2});
 function inventoryParts(){
   const installed={...partKind(status(85)),key:'fitted',health:status(74,2)?status(20,2):null,where:'installed',loc:'Véhicule'};
-  const out=[installed,...Array.from({length:status(80)},(_,i)=>({...partKind(status(82,i)),id:status(81,i),key:'spare-'+status(81,i),health:status(83,i),where:'spare',loc:'Atelier'}))];
+  const out=[installed,installedRolling(3),installedRolling(6),...Array.from({length:status(100)},(_,i)=>rollingSpare(i)),...Array.from({length:status(80)},(_,i)=>({...partKind(status(82,i)),id:status(81,i),key:'spare-'+status(81,i),health:status(83,i),where:'spare',loc:'Atelier'}))];
   for(let i=0;i<5;i++){
-    if(i!==2)out.push({key:'installed-'+i,name:parts[i],spec:'Montage actuel',cat:i,health:status(74,i)?status(20,i):null,where:'installed',loc:'Véhicule'});
+    if(i!==2&&i!==3)out.push({key:'installed-'+i,name:parts[i],spec:'Montage actuel',cat:i,health:status(74,i)?status(20,i):null,where:'installed',loc:'Véhicule'});
     const count=status(21,i);
-    if(count)out.push({key:'legacy-'+i,name:i===2?clutchNames[1]:parts[i],spec:count+' × Remplacement neuf',cat:i,kind:i===2?1:0,id:0,health:100,where:'spare',loc:'Atelier',legacy:true,count});
+    if(count&&i===3)out.push({...rollingPart(1),key:'legacy-3',id:0,legacy:true,count,where:'spare',loc:'Atelier',health:100,spec:count+' × Jeu standard neuf'});
+    else if(count)out.push({key:'legacy-'+i,name:i===2?clutchNames[1]:parts[i],spec:count+' × Remplacement neuf',cat:i,kind:i===2?1:0,id:0,health:100,where:'spare',loc:'Atelier',legacy:true,count});
   }
   return out;
 }
@@ -1533,7 +1567,14 @@ function marketParts(){
     if(id===3){
       const kind=status(76,i);
       out.push({...partKind(kind),key:'offer-'+i,where:'stock',slot:i,health:status(77,i),price:status(78,i),spec:clutchTraits[kind][0]+' · '+(status(77,i)===100?'Neuf':'Usagé')});
+    }else if(id===4||id===7){
+      const p=rollingPart(status(113,i)),health=status(115,i);
+      out.push({...p,key:'offer-'+i,where:'stock',health,price:status(114,i),arg:i,spec:p.spec+' · '+(health===100?'Neuf':'Usagé')});
     }else out.push({key:'offer-'+i,name:parts[id-1]||'Civic EK bricolée',spec:id===6?'Véhicule complet':'Remplacement neuf',cat:id-1,health:100,where:'stock',price:status(39,i),slot:i,vehicle:id===6});
+  }
+  for(const cat of [3,6]){
+    const p=installedRolling(cat);
+    out.push({...p,key:'rolling-reorder-'+cat,where:'order',health:100,price:status(111,p.kind),express:status(112,p.kind),spec:'Même référence · Neuf'});
   }
   const kind=status(85);
   out.push({...partKind(kind),key:'order-current',where:'order',health:100,price:status(91),express:status(92),spec:'Même référence · Neuf'});
@@ -1542,13 +1583,13 @@ function marketParts(){
 function orderedParts(){
   const out=Array.from({length:status(86)},(_,i)=>({...partKind(status(87,i)),key:'delivery-'+i,where:'delivery',health:100,due:status(88,i)}));
   for(let i=0;i<5;i++)if(status(29,i))out.push({key:'legacy-order-'+i,name:parts[i],cat:i,spec:'Commande atelier · prochaine arrivée',where:'delivery',health:100,due:status(29,i)});
-  return out;
+  return [...out,...rollingOrders()];
 }
 function partsView(){return screenName==='market'?partUi.marketView:'inventory';}
 function allParts(v){return v==='inventory'?inventoryParts():v==='market'?marketParts():orderedParts();}
 function filteredParts(v){
   return allParts(v).filter(p=>(partUi.category==='all'||String(p.cat)===partUi.category)&&
-    (partUi.filter==='all'||(v==='inventory'?p.where===partUi.filter:partUi.filter==='compatible'?p.kind!==3:partUi.filter==='new'?p.health===100:partUi.filter==='used'?p.health<100:true)));
+    (partUi.filter==='all'||(v==='inventory'?p.where===partUi.filter:partUi.filter==='compatible'?isCompatible(p):partUi.filter==='new'?p.health===100:partUi.filter==='used'?p.health<100:true)));
 }
 function resetPartsUI(){partUi.category='all';partUi.filter='all';partUi.marketView='market';partUi.selected=null;partUi.notice='';partUi.key='';partUi.pending=null;}
 function navParts(view,compatible=false){
@@ -1562,7 +1603,7 @@ function partsAction(label,op,arg,enabled,css=''){
 }
 function partRow(p,v){
   const loc=v==='inventory'?(p.where==='installed'?'Installée':'En réserve'):v==='orders'?'En livraison':p.where==='stock'?'En stock':'Sur commande';
-  return '<button type="button" class="parts-row" data-part-key="'+p.key+'" aria-pressed="'+(p.key===partUi.selected)+'"><span class="desc">'+partIcon(p.cat)+'<span><strong>'+p.name+'</strong><small>'+p.spec+(v==='market'&&p.cat===2?' · '+partCompatibility(p):'')+'</small></span></span><span class="parts-state">'+loc+'</span><span class="'+(p.health!=null&&p.health<50?'parts-warn':'parts-state')+'">'+partHealth(p)+'</span><span class="parts-state">'+(v==='market'?p.price+' cr':v==='orders'?dayText(p.due):p.loc)+'</span></button>';
+  return '<button type="button" class="parts-row" data-part-key="'+p.key+'" aria-pressed="'+(p.key===partUi.selected)+'"><span class="desc">'+partIcon(p.cat)+'<span><strong>'+p.name+'</strong><small>'+p.spec+(v==='market'&&(p.cat===2||p.rolling)?' · '+partCompatibility(p):'')+'</small></span></span><span class="parts-state">'+loc+'</span><span class="'+(p.health!=null&&p.health<50?'parts-warn':'parts-state')+'">'+partHealth(p)+'</span><span class="parts-state">'+(v==='market'?p.price+' cr':v==='orders'?dayText(p.due):p.loc)+'</span></button>';
 }
 function clutchComparison(p){
   if(!p.kind)return '';
@@ -1572,11 +1613,28 @@ function clutchComparison(p){
   const fields=[['Couple nominal',nm(old),nm(p.kind)],['Engagement',a[1],b[1]],['Usure/passe',wear(old),wear(p.kind)],['Délai passage',lag(old),lag(p.kind)]];
   return '<div class="spec-grid spec-head"><span>Spécifications</span><span>Installée</span><span>Sélection</span></div>'+fields.map(([k,l,r])=>'<div class="spec-grid"><span>'+k+'</span><b>'+l+'</b><b '+(l===r?'':'class="parts-different"')+'>'+r+'</b></div>').join('');
 }
+function rollingComparison(p){
+  const current=installedRolling(p.cat);
+  const values=(q)=>q.cat===3?[
+    ['Montage',q.kind===4?'Jantes 17 po · autre diamètre':'Jantes 15 po · 195/55 R15'],['Gomme',['','Route','Tendre','Durable','Autre dimension'][q.kind]],
+    ['Adhérence nominale',isCompatible(q)?number(status(118,q.kind)/10)+' % réf.':'—'],
+    ['Usure par passe',isCompatible(q)?status(119,q.kind)+' pts':'—'],
+    ['Quantité','Jeu complet']
+  ]:[
+    ['Mordant nominal',isCompatible(q)?number(status(120,q.kind)/10)+' % réf.':'—'],
+    ['Perte thermique max.',isCompatible(q)?number(status(121,q.kind)/10)+' %':'—'],
+    ['Refroidissement',isCompatible(q)?number(status(122,q.kind)/10)+' % réf.':'—'],
+    ['Usure réf. (162 km/h)',isCompatible(q)?status(123,q.kind)+' pts':'—'],
+    ['Montage',q.kind===8?'Ø 300 mm · fixation 5 trous':'Ø 262 mm · fixation 4 trous']
+  ];
+  const a=values(current),b=values(p);
+  return '<div class="spec-grid spec-head"><span>Caractéristiques</span><span>Installée</span><span>Sélection</span></div>'+b.map(([k,v],i)=>'<div class="spec-grid"><span>'+k+'</span><b>'+a[i][1]+'</b><b>'+v+'</b></div>').join('');
+}
 function genericPartDetails(p){
   const mounted=p.where==='installed';
   const details=p.cat===0?[['Architecture','I4 atmosphérique'],['Cylindrée','1,6 L'],...(mounted?[['Régime limite',number(status(58))+' tr/min'],['Usure/passe',number(stat(0,13))+' pts']]:[])]:
     p.cat===1?[['Type','Manuelle'],['Rapports','5'],['Transmission','Traction'],...(mounted?[['Usure/passe',number(stat(0,14))+' pts']]:[])]:
-    p.cat===3?[['Montage','Jeu complet'],...(mounted?[['Usure/passe',number(stat(0,9))+' pts']]:[])]:
+    p.cat===3?[['Quantité','Jeu complet'],...(mounted?[['Usure/passe',number(stat(0,9))+' pts']]:[])]:
     p.cat===4?[['Service','Entretien des fluides'],['État','Agrégé']]:
     p.vehicle?[['Architecture','I4 · 1,6 L'],['Transmission','Traction'],['Boîte','5 rapports']]:[];
   if(p.cat<5)details.push(['Temps atelier',status(93)+'/'+status(30)+' j']);
@@ -1587,7 +1645,14 @@ function partsDetail(p,v){
   const enabled=Boolean(status(73)),credits=status(18);
   let actions='';
   if(v==='inventory'){
-    if(p.where==='spare'&&p.kind){
+    if(p.rolling&&p.where==='spare'){
+      actions=partsAction('Installer la pièce',p.legacy?7:27,p.legacy?3:p.id,enabled&&p.health>0&&isCompatible(p),'parts-primary');
+      if(!p.legacy)actions+=partsAction('Revendre · '+status(110,p.id)+' cr',29,p.id,enabled);
+      if(p.cat===3&&status(43)&&!status(1))actions+=partsAction('Installer aux puits',p.legacy?15:30,p.legacy?3:p.id,isCompatible(p)&&p.health>0);
+    }else if(p.rolling){
+      actions='<button type="button" class="parts-primary" data-parts-nav="market" data-category="'+p.cat+'">Voir les pièces compatibles</button>';
+      if(p.cat===6&&!status(117))actions+=partsAction('Contrôler les freins',31,0,enabled);
+    }else if(p.where==='spare'&&p.kind){
       actions=partsAction('Installer la pièce',23,p.id,enabled&&p.health>0&&p.kind!==3,'parts-primary');
       if(p.id>0)actions+=partsAction('Revendre · '+status(89,p.id)+' cr',25,p.id,enabled);
       actions+='<button type="button" data-parts-nav="market" data-compatible>Pièces compatibles</button>';
@@ -1596,16 +1661,16 @@ function partsDetail(p,v){
     }
   }else if(v==='market'){
     if(p.where==='order'){
-      actions=partsAction('Commander · '+p.price+' cr',24,p.kind,enabled&&credits>=p.price,'parts-primary')+
-        partsAction('Express · '+p.express+' cr',24,256+p.kind,enabled&&credits>=p.express);
-    }else actions=partsAction('Acheter '+p.name+' · '+p.price+' cr',p.kind?22:13,p.slot,enabled&&credits>=p.price&&!(p.vehicle&&status(40)),'parts-primary');
+      actions=partsAction('Commander · '+p.price+' cr',p.rolling?28:24,p.kind,enabled&&credits>=p.price,'parts-primary')+
+        partsAction('Express · '+p.express+' cr',p.rolling?28:24,256+p.kind,enabled&&credits>=p.express);
+    }else actions=partsAction('Acheter '+p.name+' · '+p.price+' cr',p.rolling?26:p.kind?22:13,p.rolling?p.arg:p.slot,enabled&&credits>=p.price&&!(p.vehicle&&status(40)),'parts-primary');
     actions+='<button type="button" data-parts-nav="inventory">Voir l’inventaire</button>';
   }else actions='<button type="button" data-parts-nav="overview">Aller à l’atelier</button>';
-  const chip=p.kind?'<span class="parts-chip '+(p.kind===3?'amber':'green')+'">'+partCompatibility(p)+'</span>':'';
+  const chip=p.kind?'<span class="parts-chip '+(!isCompatible(p)?'amber':'green')+'">'+partCompatibility(p)+'</span>':'';
   return '<div><p class="garage-kicker">Fiche / '+(p.cat===2?'Transmission':partCategories.find(([id])=>id===String(p.cat))?.[1]||'Pièce')+'</p><h3 class="garage-subhead">'+p.name+'</h3><p class="garage-subtitle">'+p.spec+'</p></div>'+
     '<div class="parts-chips">'+chip+'<span class="parts-chip">'+partHealth(p)+'</span></div>'+partArt(p)+
-    (p.kind?'<div>'+clutchComparison(p)+'</div>':genericPartDetails(p))+
-    '<p class="parts-muted parts-summary">'+(p.kind===3?'Achat possible, montage impossible sans adaptation compatible.':p.where==='delivery'?'Arrivée dans '+dayText(p.due)+'.':p.where==='order'?'Standard : '+dayText(status(33))+' · Express : '+dayText(status(34)):p.kind?'Caractéristiques nominales du modèle de jeu. Aucun chrono estimé.':p.vehicle?'Véhicule complet.':p.cat<5?'Remplacement d’entretien standard. Variantes détaillées à venir.':'')+'</p><div class="parts-actions">'+actions+'</div>';
+    (p.rolling?rollingComparison(p):p.kind?'<div>'+clutchComparison(p)+'</div>':genericPartDetails(p))+
+    '<p class="parts-muted parts-summary">'+(!isCompatible(p)?'Achat possible, montage impossible sans adaptation compatible.':p.where==='delivery'?'Arrivée dans '+dayText(p.due)+'.':p.where==='order'?'Standard : '+dayText(status(33))+' · Express : '+dayText(status(34)):p.kind?'Caractéristiques nominales du modèle de jeu. Aucun chrono estimé.':p.vehicle?'Véhicule complet.':p.cat<5?'Remplacement d’entretien standard. Variantes détaillées à venir.':'')+'</p><div class="parts-actions">'+actions+'</div>';
 }
 function refreshPartsScreen(){
   if(!slot||!x||!(screenName==='market'||(screenName==='garage'&&garageTab==='parts')))return;
@@ -1617,7 +1682,7 @@ function refreshPartsScreen(){
   const items=filteredParts(v);
   if(!items.some(p=>p.key===partUi.selected))partUi.selected=items[0]?.key??null;
   const selected=items.find(p=>p.key===partUi.selected);
-  const key=JSON.stringify([v,items,partUi.selected,partUi.filter,partUi.category,status(85),status(18),status(19),status(35),status(41),status(40),status(73),status(27),status(86),raceUnits.torque,partUi.notice]);
+  const key=JSON.stringify([v,items,partUi.selected,partUi.filter,partUi.category,status(85),status(18),status(19),status(35),status(41),status(40),status(73),status(27),status(86),status(104,0),status(104,1),status(106,0),status(106,1),status(117),raceUnits.torque,partUi.notice]);
   if(key===partUi.key&&root.childElementCount)return;
   partUi.key=key;
   const focus=root.contains(document.activeElement)?document.activeElement.dataset.partKey:null;
@@ -1630,16 +1695,18 @@ function refreshPartsScreen(){
 }
 function confirmPartAction(op,arg,p){
   const dialog=$('parts-confirm'),content=$('parts-confirm-content');
-  const current=inventoryParts().find(q=>q.key==='fitted');
+  const current=p.rolling?installedRolling(p.cat):inventoryParts().find(q=>q.key==='fitted');
   let title,body,button,price=0;
   const quote=(key,value)=>'<div>'+key+'<strong>'+value+'</strong></div>';
-  if(op===23){
-    title='Remplacer l’embrayage';button='Confirmer le montage';
-    body='<div class="parts-swap"><div><p class="parts-pill">PIÈCE DÉPOSÉE</p>'+clutchArt()+'<strong>'+current.name+'</strong><p>'+partHealth(current)+' · Retour en réserve</p></div><div class="swap-arrow">→</div><div><p class="parts-pill">PIÈCE INSTALLÉE</p>'+clutchArt()+'<strong>'+p.name+'</strong><p class="parts-good">'+partHealth(p)+' · Montage direct</p></div></div><div class="parts-quote">'+quote('Coût atelier','0 cr')+quote('Temps de travail',status(93)+'/'+status(30)+' j')+quote('Outillage','Disponible')+'</div><p class="parts-muted">La pièce déposée conserve son état.</p>';
-  }else if(op===25){title='Revendre la pièce';button='Revendre';price=status(89,arg);body='<p>'+p.name+' · '+partHealth(p)+'</p><div class="parts-quote">'+quote('Revente',price+' cr')+quote('Solde après vente',(status(18)+price)+' cr')+'</div>';}
+  if(op===23||op===27||op===30||op===7||op===15){
+    title=p.rolling?'Remplacer '+(p.cat===3?'les pneus':'les freins'):'Remplacer l’embrayage';button='Confirmer le montage';
+    body='<div class="parts-swap"><div><p class="parts-pill">PIÈCE DÉPOSÉE</p>'+partArt(current)+'<strong>'+current.name+'</strong><p>'+partHealth(current)+' · Retour en réserve</p></div><div class="swap-arrow">→</div><div><p class="parts-pill">PIÈCE INSTALLÉE</p>'+partArt(p)+'<strong>'+p.name+'</strong><p class="parts-good">'+partHealth(p)+' · Montage direct</p></div></div><div class="parts-quote">'+quote('Coût atelier','0 cr')+quote('Temps de travail',status(93)+'/'+status(30)+' j')+quote('Outillage','Disponible')+'</div><p class="parts-muted">La pièce déposée conserve son état.</p>';
+  }else if(op===25||op===29){title='Revendre la pièce';button='Revendre';price=status(op===29?110:89,arg);body='<p>'+p.name+' · '+partHealth(p)+'</p><div class="parts-quote">'+quote('Revente',price+' cr')+quote('Solde après vente',(status(18)+price)+' cr')+'</div>';}
+  else if(op===31){title='Contrôler les freins';button='Effectuer le contrôle';body='<p>Inspecter les freins montés pour mesurer leur condition.</p><div class="parts-quote">'+quote('Temps de contrôle',status(124)+'/'+status(30)+' j')+'</div>';}
   else{
-    title=op===24?'Commander la pièce':'Acheter la pièce';button=op===24?'Commander':'Acheter';price=op===24&&arg&256?p.express:p.price;
-    body='<p>'+p.name+' · '+partHealth(p)+'</p><div class="parts-quote">'+quote('Prix',price+' cr')+quote('Solde après achat',(status(18)-price)+' cr')+quote('Disponibilité',op===24?dayText(status(arg&256?34:33)):'Immédiate')+'</div><p class="parts-muted">'+(p.kind===3?'Incompatible avec ce véhicule. La pièce reste en réserve.':p.vehicle?'Le véhicule rejoint la collection.':'Aucun montage automatique.')+'</p>';
+    const order=op===24||op===28;
+    title=order?'Commander la pièce':'Acheter la pièce';button=order?'Commander':'Acheter';price=order&&arg&256?p.express:p.price;
+    body='<p>'+p.name+' · '+partHealth(p)+'</p><div class="parts-quote">'+quote('Prix',price+' cr')+quote('Solde après achat',(status(18)-price)+' cr')+quote('Disponibilité',order?dayText(status(arg&256?34:33)):'Immédiate')+'</div><p class="parts-muted">'+(!isCompatible(p)?'Incompatible avec ce véhicule. La pièce reste en réserve.':p.vehicle?'Le véhicule rejoint la collection.':'Aucun montage automatique.')+'</p>';
   }
   content.innerHTML='<p class="garage-kicker">Atelier / Confirmation</p><h2 id="parts-confirm-title">'+title+'</h2>'+body;
   dialog.setAttribute('aria-labelledby','parts-confirm-title');setText('parts-accept',button);
@@ -1650,7 +1717,7 @@ function bindPartsUI(){
   window.addEventListener('drag-civic-art-ready',()=>{partUi.key='';refreshPartsScreen()});
   for(const root of [$('inventory-layout'),$('market-layout')])root.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.disabled)return;
-    if(b.dataset.partsNav){const to=b.dataset.partsNav;if(to==='overview'||to==='maintenance'){goView('garage');selectGarageTab(to);}else navParts(to,b.hasAttribute('data-compatible'));return;}
+    if(b.dataset.partsNav){const to=b.dataset.partsNav;if(to==='overview'||to==='maintenance'){goView('garage');selectGarageTab(to);}else{navParts(to,b.hasAttribute('data-compatible'));if(b.dataset.category){partUi.category=b.dataset.category;partUi.filter='compatible';partUi.key='';refreshPartsScreen();}}return;}
     if(b.dataset.partCategory!==undefined){partUi.category=b.dataset.partCategory;partUi.selected=null;partUi.notice='';refreshPartsScreen();return;}
     if(b.dataset.partFilter!==undefined){partUi.filter=b.dataset.partFilter;partUi.selected=null;refreshPartsScreen();return;}
     if(b.dataset.partKey!==undefined){partUi.selected=b.dataset.partKey;refreshPartsScreen();return;}
@@ -1666,7 +1733,7 @@ function bindPartsUI(){
     $('parts-confirm').close();
     if(partsView()!==tx.view||JSON.stringify(current)!==tx.snapshot){partUi.notice='La sélection a changé. Vérifie la pièce.';refreshPartsScreen();return;}
     const ok=choice(tx.op,tx.arg);
-    partUi.notice=ok?(tx.op===23?'Installation terminée. Pièce déposée conservée.':tx.op===25?'Pièce revendue.':tx.op===24?'Commande enregistrée.':'Achat effectué.'):'Action indisponible.';
+    partUi.notice=ok?([7,15,23,27,30].includes(tx.op)?'Installation terminée. Pièce déposée conservée.':[25,29].includes(tx.op)?'Pièce revendue.':[24,28].includes(tx.op)?'Commande enregistrée.':tx.op===31?'Contrôle terminé.':'Achat effectué.'):'Action indisponible.';
     refreshPartsScreen();
   };
 }

@@ -1,24 +1,31 @@
 //! Seeded rolling shelf for the F playtest; all prices are illustrative.
 pub const SLOTS: usize = 4;
 pub const CAR_ID: u8 = 6;
+pub const BRAKE_ID:u8=7;
 pub const REFRESH_COST: u32 = 8;
-const PRICES: [u32; 6] = [49,38,23,18,10,96];
+const PRICES: [u32; 7] = [49,38,23,18,10,96,25];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Listing { pub id: u8, pub price: u32, pub clutch_kind:u8, pub clutch_health:u8 }
+pub struct Listing { pub id: u8, pub price: u32, pub clutch_kind:u8, pub clutch_health:u8, pub running_kind:u8, pub running_health:u8 }
 impl Listing {
     pub fn part_price(self)->u32{
+        if let Some(kind)=crate::f_garage::RunningPartKind::from_id(self.running_kind.into()) {
+            return (kind.price(self.price)*u32::from(self.running_health)/100).max(3);
+        }
         if self.id!=3{return self.price;}
         let kind=crate::f_garage::ClutchKind::from_id(self.clutch_kind.into()).unwrap();
         (kind.price(self.price)*u32::from(self.clutch_health)/100).max(3)
     }
 }
 
-pub struct Market { slots: [Option<Listing>; SLOTS], tick: usize, rng: u32 }
+pub struct Market { slots: [Option<Listing>; SLOTS], tick: usize, rng: u32, running:bool }
 
 impl Market {
     pub fn new(seed: u32) -> Self {
-        let mut m = Self {slots:[None;SLOTS],tick:0,rng:seed ^ 0xa511e9b3};
+        Self::for_model(seed,false)
+    }
+    pub fn for_model(seed:u32,running:bool)->Self {
+        let mut m = Self {slots:[None;SLOTS],tick:0,rng:seed ^ 0xa511e9b3,running};
         if m.rng == 0 {m.rng=1;}
         for _ in 0..SLOTS {m.rotate(None,false);}
         m
@@ -44,10 +51,10 @@ impl Market {
         let mut pool=Vec::new();
         for (i,&price) in PRICES.iter().enumerate() {
             let id=1+i as u8;
-            if (id==CAR_ID && owns_second) ||
+            if (id==BRAKE_ID&&!self.running) || (id==CAR_ID && owns_second) ||
                 self.slots.iter().flatten().any(|s|s.id==id) {continue;}
             let weight=if i==5 {1} else if weak==Some(i) {5} else {3};
-            pool.extend(std::iter::repeat_n(Listing{id,price,clutch_kind:1,clutch_health:100}, weight));
+            pool.extend(std::iter::repeat_n(Listing{id,price,clutch_kind:1,clutch_health:100,running_kind:0,running_health:100}, weight));
         }
         if !pool.is_empty() {
             let pick=self.rand() as usize%pool.len();
@@ -58,6 +65,12 @@ impl Market {
                 let detail=self.rng.rotate_left(13)^((self.tick as u32).wrapping_mul(0x9e3779b9));
                 listing.clutch_kind=match detail%8{0=>3,1..=3=>2,_=>1};
                 listing.clutch_health=if (detail>>8)%3==0{45+((detail>>16)%48) as u8}else{100};
+            }
+            if self.running && matches!(listing.id,4|BRAKE_ID){
+                let detail=self.rng.rotate_left(7)^((self.tick as u32).wrapping_mul(0x9e3779b9));
+                let variant=match detail%12{0=>3,1..=3=>2,4..=6=>1,_=>0};
+                listing.running_kind=if listing.id==BRAKE_ID{5}else{1}+variant;
+                listing.running_health=if (detail>>8)%3==0{48+((detail>>16)%45) as u8}else{100};
             }
             self.slots[slot]=Some(listing);
         }

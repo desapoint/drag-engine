@@ -1,10 +1,10 @@
 /* Offline prototype save slots. Short deterministic input runs let Rust restore
    canonical state without copying physics, market, or bracket rules into JS. */
 (() => {
-  const ROUTE_MODEL=2,REWARD_MODEL=2,SAVE_VERSION=2;
-  const prefix='drag-engine/f-e-save-v2/';
-  const obsoletePrefix='drag-engine/f-e-save-v1/';
-  const hasObsolete=()=>Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).some(k=>k?.startsWith(obsoletePrefix));
+  const ROUTE_MODEL=2,REWARD_MODEL=2,SAVE_VERSION=3;
+  const prefix='drag-engine/f-e-save-v3/';
+  const obsoletePrefixes=['drag-engine/f-e-save-v1/','drag-engine/f-e-save-v2/'];
+  const hasObsolete=()=>Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).some(k=>obsoletePrefixes.some(p=>k?.startsWith(p)));
   const validId=/^[0-9a-z]+-[0-9a-z]+$/;
   const uint=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
   // Cosmetic metadata is independent from deterministic race replays.
@@ -81,7 +81,7 @@
     for(const e of s.events){
       if(!Array.isArray(e))return false;
       if(e[0]==='m'&&e.length===2&&(e[1]===2||e[1]===3))continue;
-      if(e[0]==='a'&&e.length===3&&uint(e[1],25)&&uint(e[2],65535))continue;
+      if(e[0]==='a'&&e.length===3&&uint(e[1],31)&&uint(e[2],65535))continue;
       if(e[0]!=='t'||e.length!==4||!uint(e[1],12000)||e[1]<1||!uint(e[2],2)||!uint(e[3],100))return false;
       total+=e[1];if(total>1000000)return false;
     }

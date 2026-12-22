@@ -363,7 +363,7 @@ const {chromium}=require('playwright');
     assert(Number(opening)>20);
     await btn('[data-race-id]').first().click();await pass();
     await view('map'); assert.match(await btn('#progress').innerText(),/Arbre E · 1 \/ 5/);
-    await view('setup');await btn('#seed').fill('120');
+    await view('setup');await btn('#seed').fill('121');
     await btn('#reset').click();
     const modified=page.getByRole('button',{name:/Acheter Civic EK bricolée/});
     await view('market');await page.getByRole('button',{name:/Civic EK bricolée.*Véhicule complet/}).click();assert(await modified.isDisabled());

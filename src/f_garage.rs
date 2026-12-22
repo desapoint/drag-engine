@@ -46,6 +46,31 @@ pub struct ClutchOrder { pub part:ClutchPart, pub ready_at:u64 }
 const MAX_CLUTCH_INVENTORY:usize=512;
 
 
+/// Physical axle-set replacements: explicit fitment and behavior. These are
+/// alpha fixture parameters, not measured OEM tire or brake ratings.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum RunningPartKind { Street=1, Drag=2, EnduranceTire=3, OtherRim=4,
+    StandardBrake=5, SprintBrake=6, EnduranceBrake=7, OtherMount=8 }
+impl RunningPartKind {
+    pub fn from_id(id:u32)->Option<Self>{match id{1=>Some(Self::Street),2=>Some(Self::Drag),3=>Some(Self::EnduranceTire),4=>Some(Self::OtherRim),5=>Some(Self::StandardBrake),6=>Some(Self::SprintBrake),7=>Some(Self::EnduranceBrake),8=>Some(Self::OtherMount),_=>None}}
+    pub fn compatible(self)->bool{!matches!(self,Self::OtherRim|Self::OtherMount)}
+    pub fn brake(self)->bool{self as u8>=5}
+    pub fn price(self,base:u32)->u32{base.saturating_add(match self{Self::Street|Self::StandardBrake=>0,Self::Drag|Self::SprintBrake=>12,Self::EnduranceTire|Self::EnduranceBrake=>8,_=>18})}
+    /// Longitudinal grip multiplier (same tire grip for launch and shutdown).
+    pub fn grip_factor(self)->f32{match self{Self::Drag=>1.18,Self::EnduranceTire=>0.96,_=>1.0}}
+    /// Bite multiplier, maximum heat-fade loss fraction, cooling multiplier.
+    pub fn brake_profile(self)->(f32,f32,f32){match self{Self::SprintBrake=>(1.2,0.72,1.0),Self::EnduranceBrake=>(0.95,0.30,1.30),_=>(1.,0.60,1.)}}
+    pub fn brake_wear(self)->u8{match self{Self::SprintBrake=>5,Self::EnduranceBrake=>2,_=>3}}
+    pub fn tire_wear(self,base:u8)->u8{match self{Self::Drag=>base.saturating_add(3),Self::EnduranceTire=>base.saturating_sub(3),_=>base}}
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RunningPart { pub id:u16,pub kind:RunningPartKind,pub health:u8 }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RunningPartOrder { pub part:RunningPart,pub ready_at:u64 }
+const MAX_RUNNING_INVENTORY:usize=512;
+const BRAKE_BASE_PRICE:u32=30;
+
 #[derive(Debug, Eq, PartialEq)]
 pub enum Error { InvalidPolicy, InEvent, InsufficientCredits, NoReplacement, InventoryFull }
 
@@ -59,6 +84,8 @@ pub struct Garage {
     in_event: bool,
     fitted_clutch:ClutchPart, parked_clutch:ClutchPart,
     clutch_spares:Vec<ClutchPart>, clutch_orders:Vec<ClutchOrder>, next_clutch_id:u32,
+    fitted_running:[RunningPart;2], parked_running:[RunningPart;2],
+    running_spares:Vec<RunningPart>, running_orders:Vec<RunningPartOrder>, next_running_id:u32,
 
 }
 
@@ -74,7 +101,10 @@ impl Garage {
             stock: [0; COMPONENTS], orders: Vec::new(), in_event: false,
             fitted_clutch:ClutchPart{id:1,kind:ClutchKind::Standard,health:100},
             parked_clutch:ClutchPart{id:2,kind:ClutchKind::Standard,health:100},
-            clutch_spares:Vec::new(),clutch_orders:Vec::new(),next_clutch_id:3 })
+            clutch_spares:Vec::new(),clutch_orders:Vec::new(),next_clutch_id:3,
+            fitted_running:[RunningPart{id:1,kind:RunningPartKind::Street,health:100},RunningPart{id:2,kind:RunningPartKind::StandardBrake,health:100}],
+            parked_running:[RunningPart{id:3,kind:RunningPartKind::Street,health:100},RunningPart{id:4,kind:RunningPartKind::StandardBrake,health:100}],
+            running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5 })
     }
     pub fn credits(&self) -> u32 { self.credits }
     pub fn time(&self) -> u64 { self.now }
@@ -91,6 +121,7 @@ impl Garage {
     pub fn swap_condition(&mut self, other: &mut [u8; COMPONENTS]) {
         std::mem::swap(&mut self.health, other);
         std::mem::swap(&mut self.fitted_clutch,&mut self.parked_clutch);
+        std::mem::swap(&mut self.fitted_running,&mut self.parked_running);
     }
     pub fn buy_stock(&mut self, component: Component, price: u32) -> Result<(), Error> {
         let index=component as usize;
@@ -168,10 +199,93 @@ impl Garage {
         self.clutch_spares.retain(|p|p.id!=id);
         self.award(price);Ok(())
     }
+    pub fn fitted_running(&self,brake:bool)->RunningPart{
+        let p=self.fitted_running[usize::from(brake)];
+        RunningPart{health:if brake{p.health}else{self.condition(Component::Tires)},..p}
+    }
+    pub fn running_spares(&self)->&[RunningPart]{&self.running_spares}
+    pub fn running_orders(&self)->&[RunningPartOrder]{&self.running_orders}
+    pub fn has_usable_running(&self,brake:bool)->bool{
+        (!brake&&self.stock(Component::Tires)>0)
+            ||self.running_spares.iter().any(|p|p.kind.brake()==brake&&p.kind.compatible()&&p.health>0)
+            ||self.running_orders.iter().any(|o|o.part.kind.brake()==brake&&o.part.kind.compatible())
+    }
+    pub fn brake_health(&self)->u8{self.fitted_running[1].health}
+    pub fn parked_brake_health(&self)->u8{self.parked_running[1].health}
+    pub fn record_brake_wear(&mut self,extra:u8){self.fitted_running[1].health=self.brake_health().saturating_sub(extra);}
+    fn running_space(&self)->bool{
+        self.running_spares.len()+self.running_orders.len()<MAX_RUNNING_INVENTORY&&self.next_running_id<=u16::MAX as u32
+    }
+    fn new_running(&mut self,kind:RunningPartKind,health:u8)->RunningPart{
+        let p=RunningPart{id:self.next_running_id as u16,kind,health};self.next_running_id+=1;p
+    }
+    fn running_base(&self,kind:RunningPartKind)->u32{
+        if kind.brake(){BRAKE_BASE_PRICE}else{self.policy.prices[Component::Tires as usize]}
+    }
+    pub fn buy_running(&mut self,kind:RunningPartKind,health:u8,price:u32)->Result<(),Error>{
+        self.ensure_free()?;
+        if !self.running_space()||health>100{return Err(Error::InventoryFull);}
+        self.debit(price)?;
+        let p=self.new_running(kind,health);self.running_spares.push(p);Ok(())
+    }
+    pub fn running_quote(&self,kind:RunningPartKind,express:bool)->(u32,u32){
+        let delay=if express{self.policy.express_ticks}else{self.policy.standard_ticks};
+        let surcharge=if express{self.policy.express_cost}else{0};
+        (kind.price(self.running_base(kind)).saturating_add(surcharge),delay)
+    }
+    pub fn order_running(&mut self,kind:RunningPartKind,express:bool)->Result<(),Error>{
+        self.ensure_free()?;
+        if !self.running_space(){return Err(Error::InventoryFull);}
+        let (price,delay)=self.running_quote(kind,express);
+        self.debit(price)?;
+        let part=self.new_running(kind,100);
+        self.running_orders.push(RunningPartOrder{part,ready_at:self.now.saturating_add(u64::from(delay))});Ok(())
+    }
+    fn swap_running(&mut self,next:RunningPart){
+        let brake=next.kind.brake();
+        let removed=self.fitted_running(brake);
+        self.running_spares.push(removed);
+        self.fitted_running[usize::from(brake)]=next;
+        if !brake{self.health[Component::Tires as usize]=next.health;}
+        self.advance(self.policy.service_ticks);
+    }
+    fn do_fit_running(&mut self,id:u16,pit:bool)->Result<(),Error>{
+        let next=if id==0 {
+            if self.stock(Component::Tires)==0{return Err(Error::NoReplacement);}
+            if !self.running_space(){return Err(Error::InventoryFull);}
+            self.stock[Component::Tires as usize]-=1;
+            self.new_running(RunningPartKind::Street,100)
+        }else{
+            let pos=self.running_spares.iter().position(|p|p.id==id&&p.kind.compatible()&&p.health>0).ok_or(Error::NoReplacement)?;
+            if pit&&self.running_spares[pos].kind.brake(){return Err(Error::InEvent);}
+            self.running_spares.remove(pos)
+        };
+        self.swap_running(next);Ok(())
+    }
+    pub fn fit_running(&mut self,id:u16)->Result<(),Error>{self.ensure_free()?;self.do_fit_running(id,false)}
+    pub fn pit_fit_running(&mut self,id:u16,remaining:u32)->Result<u32,Error>{
+        if !self.in_event||remaining<self.policy.service_ticks{return Err(Error::InEvent);}
+        self.do_fit_running(id,true)?;Ok(remaining-self.policy.service_ticks)
+    }
+    pub fn running_resale(&self,id:u16)->Option<u32>{
+        self.running_spares.iter().find(|p|p.id==id).map(|p|{
+            let full=p.kind.price(self.running_base(p.kind))/2;
+            3+full.saturating_sub(3)*u32::from(p.health)/100
+        })
+    }
+    pub fn sell_running(&mut self,id:u16)->Result<(),Error>{
+        self.ensure_free()?;
+        let price=self.running_resale(id).ok_or(Error::NoReplacement)?;
+        self.running_spares.retain(|p|p.id!=id);self.award(price);Ok(())
+    }
+    pub fn emergency_brake_repair(&mut self)->bool{
+        if self.brake_health()==100{return false;}self.fitted_running[1].health=100;true
+    }
     pub fn healthy_clutch_lag(&self)->f32 {self.fitted_clutch.kind.engagement_lag()}
     pub fn clutch_wear(&self)->u8{self.policy.wear_per_pass[Component::Clutch as usize].saturating_sub(self.fitted_clutch.kind.wear_reduction())}
     pub fn service_ticks(&self)->u32{self.policy.service_ticks}
-    pub fn can_start_pass(&self) -> bool { self.health.iter().all(|&x| x > 0) }
+    pub fn can_start_pass(&self) -> bool { self.health.iter().all(|&x| x > 0) && self.brake_health()>0 }
+    pub fn nominal_tire_grip(&self,base:f32)->f32 {base+(self.fitted_running(false).kind.grip_factor()-1.)}
     pub fn current_setup(&self, healthy: CarSpec) -> Option<CarSpec> {
         if !self.can_start_pass() { return None; }
         let wear = |c| 1. - self.condition(c) as f32 / 100.;
@@ -179,7 +293,7 @@ impl Garage {
         Some(CarSpec {
             drive: healthy.drive * (1. - 0.20 * wear(Component::Engine)
                 - 0.12 * wear(Component::Clutch) * self.fitted_clutch.kind.loss_scale() - 0.07 * wear(Component::Fluids)),
-            grip: healthy.grip - 0.10 * wear(Component::Tires),
+            grip: self.nominal_tire_grip(healthy.grip) - 0.10 * wear(Component::Tires),
             shift_lag: healthy.shift_lag + 0.10 * wear(Component::Gearbox),
             ..healthy
         })
@@ -188,8 +302,14 @@ impl Garage {
         self.record_pass_with([0;COMPONENTS]);
     }
     pub fn record_pass_with(&mut self, extra:[u8;COMPONENTS]) {
+        let reference=self.fitted_running(true).kind.brake_wear();
+        self.record_pass_with_brakes(extra,reference);
+    }
+    pub fn record_pass_with_brakes(&mut self, extra:[u8;COMPONENTS], brake_wear:u8) {
         let mut policy_wear=self.policy.wear_per_pass;
         policy_wear[Component::Clutch as usize]=self.clutch_wear();
+        policy_wear[Component::Tires as usize]=self.fitted_running(false).kind.tire_wear(policy_wear[Component::Tires as usize]);
+        self.record_brake_wear(brake_wear);
         for (i,(state, wear)) in self.health.iter_mut().zip(policy_wear).enumerate() {
             let wear=wear.saturating_add(extra[i]);
             *state = state.saturating_sub(wear);
@@ -206,8 +326,8 @@ impl Garage {
     }
     /// One rescue kit restores all components without touching supplies or time.
     pub fn emergency_restore(&mut self) -> bool {
-        if self.health.iter().all(|&v|v==100) {return false;}
-        self.health.fill(100);
+        if self.health.iter().all(|&v|v==100)&&self.brake_health()==100 {return false;}
+        self.health.fill(100);self.emergency_brake_repair();
         true
     }
     pub fn shop_job(&mut self) -> Result<(), Error> {
@@ -242,6 +362,7 @@ impl Garage {
         Ok(order)
     }
     pub fn install(&mut self, component: Component) -> Result<(), Error> {
+        if component==Component::Tires{return self.fit_running(0);}
         self.ensure_free()?;
         let i = component as usize;
         self.stock[i] = self.stock[i].checked_sub(1).ok_or(Error::NoReplacement)?;
@@ -253,6 +374,7 @@ impl Garage {
     pub fn pit_service(&mut self, component: Component, remaining: u32) -> Result<u32,Error> {
         if !self.in_event || !matches!(component,Component::Tires|Component::Fluids) ||
             remaining < self.policy.service_ticks {return Err(Error::InEvent);}
+        if component==Component::Tires{return self.pit_fit_running(0,remaining);}
         let i=component as usize;
         self.stock[i]=self.stock[i].checked_sub(1).ok_or(Error::NoReplacement)?;
         self.health[i]=100;
@@ -264,6 +386,10 @@ impl Garage {
     }
     fn advance(&mut self, ticks: u32) {
         self.now = self.now.saturating_add(u64::from(ticks));
+        self.running_orders.retain(|o|{
+            if o.ready_at>self.now{return true;}
+            self.running_spares.push(o.part);false
+        });
         self.clutch_orders.retain(|o|{
             if o.ready_at>self.now{return true;}
             self.clutch_spares.push(o.part);false
@@ -377,5 +503,99 @@ mod fitted_parts_tests {
         g.fit_clutch(ordered.id).unwrap();assert_eq!(g.fitted_clutch(),ordered);
         assert!(g.fit_clutch(ordered.id).is_err());
         assert_eq!(g.credits(),paid);
+    }
+}
+
+#[cfg(test)]
+mod running_parts_tests {
+    use super::*;
+    fn garage()->Garage{
+        Garage::new(Policy{starting_credits:200,job_credits:12,job_ticks:2,ticks_per_day:8,service_ticks:1,prices:[55,42,26,22,12],standard_ticks:16,express_ticks:8,express_cost:10,wear_per_pass:[7,5,12,8,6]}).unwrap()
+    }
+    #[test]
+    fn running_identity_wear_grip_and_active_swap() {
+        let mut g=garage();
+        let base=crate::civic::STOCK;
+        g.record_pass();
+        assert_eq!(g.brake_health(),97);
+        assert_eq!(g.condition(Component::Fluids),94);
+        let initial=g.current_setup(base).unwrap();
+        g.buy_running(RunningPartKind::Drag,80,24).unwrap();
+        let tire=g.running_spares()[0];
+        g.fit_running(tire.id).unwrap();
+        assert!(g.current_setup(base).unwrap().grip>initial.grip);
+        assert_eq!(g.running_spares()[0].health,92);
+        g.buy_running(RunningPartKind::SprintBrake,75,25).unwrap();
+        let brake=g.running_spares()[1];
+        g.fit_running(brake.id).unwrap();
+        assert_eq!(g.brake_health(),75);
+        assert_eq!(g.condition(Component::Fluids),94);
+        let mut parked=[100;5];
+        g.swap_condition(&mut parked);
+        assert_eq!(g.fitted_running(false).id,3);assert_eq!(g.fitted_running(true).id,4);
+        assert_eq!(g.brake_health(),100);
+        g.swap_condition(&mut parked);
+        assert_eq!(g.fitted_running(false),tire);assert_eq!(g.fitted_running(true),brake);
+        let pre=g.current_setup(base).unwrap().grip;
+        g.record_pass();
+        assert_eq!(g.fitted_running(false).health,69);
+        assert_eq!(g.brake_health(),70);
+        assert!(g.current_setup(base).unwrap().grip<pre);
+        g.emergency_restore();assert_eq!(g.brake_health(),100);assert_eq!(g.fitted_running(false).health,100);
+        assert_eq!(g.fitted_running(true).id,brake.id);
+    }
+    #[test]
+    fn running_atomic_order_fit_restriction_and_resale(){
+        let mut g=garage();
+        let (q,delay)=g.running_quote(RunningPartKind::EnduranceBrake,true);
+        assert_eq!((q,delay),(48,8));
+        let cash=g.credits();
+        g.order_running(RunningPartKind::EnduranceBrake,true).unwrap();
+        let ordered=g.running_orders()[0].part;
+        assert_eq!(g.credits(),cash-q);
+        assert_eq!(g.fit_running(ordered.id),Err(Error::NoReplacement));
+        g.wait_day().unwrap();
+        assert_eq!(g.running_spares(),&[ordered]);assert!(g.running_orders().is_empty());
+        assert_eq!(g.credits(),cash-q);
+        g.buy_running(RunningPartKind::OtherMount,100,12).unwrap();
+        let bad=g.running_spares()[1].id;
+        assert_eq!(g.fit_running(bad),Err(Error::NoReplacement));
+        let t=g.time();let c=g.credits();
+        assert_eq!(g.buy_running(RunningPartKind::Drag,100,c+1),Err(Error::InsufficientCredits));
+        assert_eq!((g.time(),g.credits()),(t,c));assert_eq!(g.running_spares().len(),2);
+        g.buy_running(RunningPartKind::Street,53,8).unwrap();
+        let tire=g.running_spares()[2];
+        g.set_in_event(true);
+        assert_eq!(g.pit_fit_running(ordered.id,1),Err(Error::InEvent));
+        assert_eq!(g.pit_fit_running(tire.id,0),Err(Error::InEvent));
+        assert_eq!(g.pit_fit_running(tire.id,1),Ok(0));
+        assert_eq!(g.fitted_running(false),tire);
+        g.set_in_event(false);
+        g.fit_running(ordered.id).unwrap();
+        assert_eq!(g.fitted_running(true),ordered);
+        let resale=g.running_resale(bad).unwrap();let cash=g.credits();
+        g.sell_running(bad).unwrap();assert_eq!(g.credits(),cash+resale);
+        assert_eq!(g.sell_running(bad),Err(Error::NoReplacement));
+    }
+    #[test]
+    fn tire_legacy_install_is_identity_safe_and_brake_wear_independent(){
+        let mut g=garage();
+        let healthy=g.current_setup(crate::civic::STOCK).unwrap();
+        g.record_brake_wear(27);
+        assert_eq!(g.current_setup(crate::civic::STOCK),Some(healthy)); // no official ET impact
+        assert_eq!(g.condition(Component::Fluids),100);
+        g.emergency_repair(Component::Fluids);
+        assert_eq!(g.brake_health(),73);
+        g.record_brake_wear(73);assert!(!g.can_start_pass());
+        assert_eq!(g.condition(Component::Fluids),100);
+        g.emergency_restore();assert_eq!(g.brake_health(),100);assert!(g.can_start_pass());
+        g.record_pass();
+        let old=g.fitted_running(false);
+        g.buy_stock(Component::Tires,20).unwrap();
+        g.install(Component::Tires).unwrap();
+        assert_eq!(g.stock(Component::Tires),0);
+        assert!(g.running_spares().contains(&old));
+        assert_ne!(g.fitted_running(false).id,old.id);
+        assert_eq!(g.fitted_running(false).health,100);
     }
 }
