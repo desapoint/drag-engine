@@ -21,7 +21,7 @@ function fixture(){
     if(s(20,2)<35){if(s(69))a(19);else{a(6,2);a(11);a(11);a(7,2);}}
   }
   assert.equal(s(6),1);
-  return {version:6,id:'loop-test',name:'Loop check',seed,difficulty,assists,routeModel:2,rewardModel:2,updated:1,events};
+  return {version:7,id:'loop-test',name:'Loop check',seed,difficulty,assists,routeModel:2,rewardModel:2,updated:1,events};
 }
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
@@ -30,25 +30,25 @@ function fixture(){
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{let next,t=1;window.requestAnimationFrame=fn=>{next=fn;return 1;};window.testAdvance=n=>{for(let i=0;next&&i<n;i++){const fn=next;next=null;fn(t+=1000/120);}};});
   await page.goto(url);await q('#open-create:enabled').waitFor();
-  await page.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v6/'+save.id,JSON.stringify(save)),fixture());
+  await page.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v7/'+save.id,JSON.stringify(save)),fixture());
   async function open(){await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Loop check/}).click();await q('#route-tree').waitFor();}
   const graph=()=>q('#route-tree').evaluate(el=>[...el.querySelectorAll('[data-node-id]')].map(n=>[n.dataset.nodeId,n.dataset.kind,n.dataset.state]));
   await open();
   const original=await graph();assert(original.some(n=>n[1]==='challenge'));
-  assert.match(await q('#progress').innerText(),/#1/);
+  assert.match(await q('#hub-progress').textContent(),/#1/);
   await q('button#challenge').click();await q('#stage-dialog').waitFor();await q('#shift').click();await page.keyboard.down('w');
   await page.evaluate(()=>window.testAdvance(5000));await page.keyboard.up('w');
   await q('#race-result').waitFor();
   assert.match(await q('#result-title').innerText(),/Rival battu/i);
   assert.match(await q('#result-continue').innerText(),/Arbre suivant/i);
   await q('#result-continue').click();await q('#route-tree').waitFor();
-  assert.match(await q('#progress').innerText(),/#2.*0 \/ 5/);
+  assert.match(await q('#hub-progress').textContent(),/#2.*0 \/ 5/);
   const fresh=await graph();assert.notDeepEqual(fresh,original);
   assert.equal(await q('button[data-race-id]').count(),1);
   assert.equal(await q('button#challenge').count(),0);
   if(process.env.TREE_LOOP_PNG)await page.screenshot({path:process.env.TREE_LOOP_PNG});
   await page.reload();await open();assert.deepEqual(await graph(),fresh);
-  assert.match(await q('#progress').innerText(),/#2/);
+  assert.match(await q('#hub-progress').textContent(),/#2/);
   assert.deepEqual(errors,[]);
   console.log('Actual browser: challenge marked, rival timing slip, next-tree button, fresh map, and saved/reloaded map verified.');
  }finally{await browser.close();}

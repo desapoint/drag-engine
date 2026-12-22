@@ -82,7 +82,14 @@ pub(crate) fn seeded_tree(seed: u32, base: u16, shortcut_reputation: u32) -> Tre
             for k in 0..r {
                 let adjacent=k>0&&current[k-1]||k+1<r&&current[k+1];
                 if !current[k] && adjacent && draw(&mut rng,10)<density {
-                    edge[j][k]=true;
+                    // With fixed top-to-bottom order in both columns, two
+                    // straight edges cross exactly when their endpoints invert.
+                    // Shared endpoints are allowed. The monotone base cover
+                    // already connects every node; only noncrossing extras
+                    // can be added, so rejecting one cannot strand a node.
+                    let crosses=(0..l).any(|a| (0..r).any(|b|
+                        edge[a][b] && ((a<j && b>k) || (a>j && b<k))));
+                    if !crosses { edge[j][k]=true; }
                 }
             }
         }
@@ -288,6 +295,17 @@ mod tests {
                 widths_seen.extend(widths.iter().copied());
                 if base==0 {layouts.entry(widths).or_default().insert(s.links.clone());}
                 for pair in s.stages.windows(2) {
+                    // Exhaustively compare every pair of actual links. The
+                    // test uses the same column order as the renderer.
+                    let mut links=Vec::new();
+                    for (a,from) in pair[0].iter().enumerate() {
+                        for (b,to) in pair[1].iter().enumerate() {
+                            if s.links.contains(&(from.id,to.id)){links.push((a,b));}
+                        }
+                    }
+                    for &(a,b) in &links { for &(c,d) in &links {
+                        assert!(!(a<c && b>d), "crossing seed={seed} base={base}: {a}->{b} vs {c}->{d}");
+                    }}
                     let exits:Vec<_>=pair[0].iter().map(|n|s.links.iter().filter(|&&(from,_)|from==n.id).count()).collect();
                     forced_branch|=pair[1].len()>1 && exits.contains(&1) && exits.iter().any(|&n|n>1);
                 }

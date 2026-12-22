@@ -22,7 +22,7 @@ function setText(id, value) { const el=$(id), v=String(value); if(el.textContent
 let x, wasm, audio, context, masterGain, soundBusy = false, command = 0;
 const throttleKeys = new Set();
 let keyPedal=0, padPedal=0, padNeedsNeutral=true, padButtons=[false,false,false];
-let garageTab='overview',titleSelection=null,saveSelection=null,createSelection=null,titleStick=0,saveStick=0,createStick=0;
+let garageTab='overview',titleSelection=null,saveSelection=null,createSelection=null,titleStick=0,saveStick=0,createStick=0,mapStick=0;
 let screenName='title', slot=null, priorScreen='map', passLog=[], passShown=false, raceOrigin='map';
 const titleScreens=new Set(['title','create','slots']);
 const difficultyNames=['Facile','Moyen','Difficile'];
@@ -151,7 +151,7 @@ function goView(view) {
   if(view==='race'&&!passShown) view='map';
   if (!document.querySelector('[data-screen="'+view+'"]')) return;
   const previous=screenName,wasMenu=titleScreens.has(previous);
-  if(previous==='map'&&view!=='map')cancelRouteDrive();
+  if(previous==='map'&&view!=='map'){cancelRouteDrive();hideMapDetail();}
   if(previous==='garage'&&view!=='garage')window.dragDyno?.leave();
   if(titleScreens.has(view) && !wasMenu){
     priorScreen=screenName;releaseAll();queue=0;
@@ -218,6 +218,18 @@ function pollController(){
     else if(edge(0))createSelection?.confirm();
     createStick=direction;
   }else createStick=0;
+  if(controllerView==='map'&&document.hasFocus()){
+    const h=pad?.axes?.[0]||0,v=pad?.axes?.[1]||0;
+    const direction=pad?.buttons[12]?.pressed||v<-.55?-1:pad?.buttons[13]?.pressed||v>.55?1:pad?.buttons[14]?.pressed||h<-.55?-2:pad?.buttons[15]?.pressed||h>.55?2:0;
+    if(edge(2))goView('hub');
+    else if(direction&&direction!==mapStick)stepMapSelection(direction);
+    else if(edge(0)){
+      const el=document.activeElement;
+      if(el?.closest('[data-screen=map]')&&el.matches('button:not(:disabled)'))el.click();
+      else if(!el?.closest('[data-screen=map]'))stepMapSelection(2);
+    }
+    mapStick=direction;
+  }else mapStick=0;
   if(controllerView==='race'&&document.hasFocus()){
     if(raw<0.06)padNeedsNeutral=false;
     padPedal=padNeedsNeutral||raw<0.06?0:raw;
@@ -278,6 +290,53 @@ function standings() {
     }
   }
 }
+let mapDetailNode=null;
+function hideMapDetail(){
+  if(mapDetailNode){mapDetailNode.removeAttribute('aria-describedby');mapDetailNode.removeAttribute('data-map-focus');}
+  mapDetailNode=null;$('map-node-detail').hidden=true;
+}
+function showMapDetail(el,node,summary,focus=false){
+  if(screenName!=='map'||routeDrive||node.kind==='start')return;
+  hideMapDetail();mapDetailNode=el;
+  if(focus)el.dataset.mapFocus='true';
+  const tip=$('map-node-detail'),rank='FEDCBAS'[Math.max(0,status(44)-1)]||'F';
+  tip.querySelector('strong').textContent=node.name;
+  tip.querySelector('span').textContent='Rang '+rank+' · '+summary.toUpperCase();
+  const common='Quart de mile · ';
+  tip.querySelector('p').textContent=common+(node.rival?
+    'Termine le parcours. Accessible après les étapes ou avec assez de réputation. Défaite : fin de run.':
+    node.kind==='challenge'?'Défi facultatif, rival plus rapide. Récompense : crédits + carte.':
+    node.kind==='credits'?'Crédits en cas de victoire.':'Choix de cartes après la victoire.');
+  tip.hidden=false;
+  el.setAttribute('aria-describedby','map-node-detail');
+  positionMapDetail();
+}
+function positionMapDetail(){
+  const el=mapDetailNode,tip=$('map-node-detail');
+  if(!el||tip.hidden)return;
+  const r=el.getBoundingClientRect(),box=tip.getBoundingClientRect();
+  if(!el.isConnected||r.right<=0||r.left>=innerWidth||r.bottom<=0||r.top>=innerHeight){hideMapDetail();return;}
+  const left=Math.max(12,Math.min(innerWidth-box.width-12,(r.left+r.right-box.width)/2));
+  const top=r.top-box.height-9>=12?r.top-box.height-9:Math.min(innerHeight-box.height-12,r.bottom+9);
+  tip.style.left=left+'px';tip.style.top=Math.max(12,top)+'px';
+}
+function stepMapSelection(direction){
+  if(screenName!=='map'||routeDrive)return;
+  const items=[...document.querySelectorAll('[data-screen=map] button:not(:disabled),#route-tree .route-node[tabindex="0"]')].filter(e=>e.getClientRects().length);
+  const current=document.activeElement;
+  const center=e=>{const r=e.getBoundingClientRect();return{x:(r.left+r.right)/2,y:(r.top+r.bottom)/2}};
+  if(!items.includes(current)){
+    const first=items.find(e=>e.matches('.route-node[data-state=open]'))||items[0];first?.focus({preventScroll:true});if(first===mapDetailNode)first.dataset.mapFocus='true';return;
+  }
+  const a=center(current),horizontal=Math.abs(direction)===2,sign=Math.sign(direction);
+  const candidates=items.filter(e=>e!==current).map(e=>{
+    const b=center(e),primary=(horizontal?b.x-a.x:b.y-a.y)*sign,secondary=Math.abs(horizontal?b.y-a.y:b.x-a.x);
+    return {e,primary,score:primary+secondary*2.4};
+  }).filter(c=>c.primary>8).sort((a,b)=>a.score-b.score);
+  candidates[0]?.e.scrollIntoView({block:'nearest',inline:'nearest'});
+  candidates[0]?.e.focus({preventScroll:true});
+  if(candidates[0]?.e===mapDetailNode)mapDetailNode.dataset.mapFocus='true';
+}
 let routeDrive=null;
 function cancelRouteDrive(){
   const drive=routeDrive;if(!drive)return;
@@ -288,6 +347,7 @@ function cancelRouteDrive(){
 }
 function beginMapRace(node,target){
   if(routeDrive||screenName!=='map'||!target.isConnected)return;
+  hideMapDetail();
   if(matchMedia('(prefers-reduced-motion: reduce)').matches||!Element.prototype.animate){choice(1,node.id);return;}
   const carSprite=window.dragCivicRouteCar?.(status(41));
   if(!carSprite){choice(1,node.id);return;}
@@ -299,12 +359,13 @@ function beginMapRace(node,target){
   let edge=[...layer.querySelectorAll('path[data-to]')].find(e=>e.dataset.to===String(node.id)&&
     e.dataset.from===origin.dataset.nodeId);
   const temporary=!edge;
+  if(temporary&&node.rival){choice(1,node.id);return;}
   if(temporary){
     edge=document.createElementNS(layer.namespaceURI,'path');
     const width=layer.viewBox.baseVal.width;
     edge.setAttribute('d','M '+ax*width/100+' '+ay+' L '+bx*width/100+' '+by);
     edge.setAttribute('vector-effect','non-scaling-stroke');
-    layer.append(edge); // An explicitly available early rival has no ordinary stage edge.
+    layer.append(edge); // Legacy/nonstandard origin without an ordinary stage edge.
   }
   const marker=document.createElement('div');
   marker.className='route-car';marker.setAttribute('aria-hidden','true');
@@ -347,7 +408,7 @@ function beginMapRace(node,target){
   }).catch(()=>{});
 }
 function raceMap(count) {
-  cancelRouteDrive();
+  cancelRouteDrive();hideMapDetail();
   const map=$('route-tree'), steps=status(48), current=status(5);
   const available=new Set(Array.from({length:count},(_,i)=>status(3,i)));
   const columns=[[{name:'Départ',label:'',state:'done',kind:'start',y:50}]];
@@ -360,7 +421,7 @@ function raceMap(count) {
         state:id===completed?'done':i<current?'skipped':available.has(id)?'open':'locked'};
     }));
   }
-  columns.push([{id:status(47),name:'Rival '+status(47),label:'Facultatif',y:50,rival:true,kind:'rival',
+  columns.push([{id:status(47),name:'Rival '+status(47),label:'Fin du parcours',y:50,rival:true,kind:'rival',
     state:status(55)?'done':status(6)?'open':'locked'}]);
   const width=100*columns.length;
   const x=i=>50+i*100;
@@ -401,7 +462,13 @@ function raceMap(count) {
       el.onclick=()=>beginMapRace(node,el);
     }
     if(node.id)el.setAttribute('aria-label',node.name+' · '+node.label+' · '+summary[node.state]+(node.kind==='challenge'?' · Adversaire plus rapide':''));
-    if(node.kind==='challenge')el.title='Adversaire plus rapide · '+status(136)+' crédits et une carte en cas de victoire';
+    if(node.kind!=='start'){
+      if(node.state!=='open'){el.tabIndex=0;el.setAttribute('role','group');}
+      el.addEventListener('pointerenter',()=>showMapDetail(el,node,summary[node.state]));
+      el.addEventListener('pointerleave',()=>{if(mapDetailNode===el&&el.dataset.mapFocus!=='true')hideMapDetail();});
+      el.addEventListener('focus',()=>showMapDetail(el,node,summary[node.state],el.matches(':focus-visible')||mapStick!==0));
+      el.addEventListener('blur',hideMapDetail);
+    }
     const icon=document.createElementNS(svg.namespaceURI,'svg');icon.classList.add('route-icon');
     icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
     const mark=document.createElementNS(svg.namespaceURI,'path');
@@ -646,7 +713,7 @@ function screen() {
   raceMap(count);
   const tier=status(44)===2?'E':'F', edition=status(45)===2?'E':'F', medals=status(46);
   const p='Arbre '+tier+' #'+status(135)+' · '+status(5)+' / '+status(48)+' étapes · '+status(17)+' rép.';
-  setText('progress',p);setText('hub-progress',p);
+  setText('progress','Rang '+tier);setText('hub-progress',p);
   const rankPicker=$('map-rank'),highest=status(137),pref=status(138);
   const rankBusy=state!==0||Boolean(active)||Boolean(status(23));
   for(const button of rankPicker.querySelectorAll('[data-rank-pref]')){
@@ -1731,6 +1798,8 @@ async function boot() {
     $('enter').onclick=()=>choice(2,1);
     $('enter-e').onclick=()=>choice(2,2);
     $('advance').onclick=()=>choice(16);
+    document.querySelector('.route-scroll').addEventListener('scroll',positionMapDetail,{passive:true});
+    window.addEventListener('resize',positionMapDetail,{passive:true});
     $('map-rank').onclick=e=>{
       const button=e.target.closest('[data-rank-pref]');
       if(button&&!button.disabled)choice(33,Number(button.dataset.rankPref));
@@ -1771,6 +1840,9 @@ async function boot() {
       if(e.code==='Escape'&&!titleScreens.has(screenName)){
         e.preventDefault();
         if(screenName==='race')leaveTrack();else goView(screenName==='map'?'hub':'title');return;
+      }
+      if(screenName==='map'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
+        e.preventDefault();stepMapSelection({ArrowUp:-1,ArrowDown:1,ArrowLeft:-2,ArrowRight:2}[e.code]);return;
       }
       if(screenName!=='race'||e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input,select,textarea,[contenteditable=true]'))return;
       const key=e.key.toLowerCase();

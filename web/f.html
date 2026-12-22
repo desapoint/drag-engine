@@ -388,11 +388,11 @@
   <p id="progress"></p>
   <div id="map-rank" class="map-rank-picker" role="group" aria-label="Choix du rang"><button type="button" class="map-rank-button" data-rank-pref="1" aria-label="Rang F" aria-pressed="false" disabled><span>F</span></button><button type="button" class="map-rank-button" data-rank-pref="2" aria-label="Rang E" aria-pressed="false" disabled><span>E</span></button><button type="button" class="map-rank-button" data-rank-pref="3" aria-label="Rang D" aria-pressed="false" disabled><span>D</span></button><button type="button" class="map-rank-button" data-rank-pref="4" aria-label="Rang C" aria-pressed="false" disabled><span>C</span></button><button type="button" class="map-rank-button" data-rank-pref="5" aria-label="Rang B" aria-pressed="false" disabled><span>B</span></button><button type="button" class="map-rank-button" data-rank-pref="6" aria-label="Rang A" aria-pressed="false" disabled><span>A</span></button><button type="button" class="map-rank-button" data-rank-pref="7" aria-label="Rang S" aria-pressed="false" disabled><span>S</span></button><button type="button" class="map-rank-button map-rank-auto" data-rank-pref="0" aria-pressed="true"><span>Auto</span></button></div>
   </div>
-  <div class="map-key" aria-hidden="true"><span><i class="key-open"></i> Disponible</span><span><i class="key-done"></i> Parcouru</span><span><i></i> Verrouillé</span></div>
 </div>
 <button id="map-resume-race" type="button" data-view="race" hidden>Reprendre la passe</button>
-<p id="map-guide" class="sr-only">Parcours de gauche à droite, vers le rival facultatif. Les courses accessibles sont indiquées en clair.</p>
+<p id="map-guide" class="sr-only">Parcours de gauche à droite, vers le rival de fin de parcours. Les courses accessibles sont indiquées en clair. Survolez ou sélectionnez une étape pour découvrir ses détails.</p>
 <div class="route-scroll" tabindex="0" role="region" aria-label="Carte de course, de gauche à droite" aria-describedby="map-guide"><div id="route-tree"></div></div>
+<div id="map-node-detail" role="tooltip" hidden><strong></strong><span></span><p></p></div>
 </section>
 <section data-screen="champ" aria-labelledby="champ" hidden>
 <h2 id="champ">Championnats</h2>
