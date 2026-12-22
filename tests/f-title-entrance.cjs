@@ -32,10 +32,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
     await page.waitForFunction(()=>document.querySelector('#title-car canvas')?.getAnimations().length===0);
    }else assert.equal(await car.evaluate(e=>e.getAnimations().length),0);
    assert.equal((await car.boundingBox()).x,parked.x);
-   // The hero Civic is a fixed one-color showcase, not a loaded palette.
+   // The hero Civic uses the same eight physical masks, not a loaded palette.
    assert(await car.evaluate(el=>{
-     const solid=Array(8).fill(3);
-     window.dragCivicPaint([Array(8).fill(0),solid]);
+     const showcase=[4,3,0,3,2,4,3,3];
+     window.dragCivicPaint([Array(8).fill(0),showcase]);
      return el.toDataURL()===window.dragCivicRouteCar(1).toDataURL();
    }));
    await q('#open-create').click();await q('#create-title').waitFor();

@@ -1449,6 +1449,28 @@ function restartRun(seed) {
   if(audio)audio.port.postMessage({civicExhaust:0,silence:true});
   goView('map');render();
 }
+// The highlight travels between fixed hitboxes, rather than translating
+// the hovered button (which can move out from under the pointer).
+function bindTitleSelection(){
+  const menu=document.querySelector('.title-actions'),buttons=[...menu.querySelectorAll('button')];
+  const usable=b=>buttons.includes(b)&&!b.hidden&&!b.disabled;
+  const select=button=>{
+    if(!usable(button)||!menu.clientHeight)return;
+    menu.style.setProperty('--selection-y',button.offsetTop+'px');
+    menu.style.setProperty('--selection-height',button.offsetHeight+'px');
+    for(const b of buttons)b.dataset.selected=String(b===button);
+  };
+  const fallback=()=>usable(document.activeElement)?document.activeElement:buttons.find(usable);
+  for(const button of buttons){
+    button.addEventListener('pointerenter',()=>select(button));
+    button.addEventListener('focus',()=>select(button));
+  }
+  menu.addEventListener('pointerleave',()=>select(fallback()));
+  const resize=()=>select(buttons.find(b=>usable(b)&&b.matches(':hover'))||fallback());
+  new ResizeObserver(resize).observe(menu);
+  window.addEventListener('resize',resize);
+  select(fallback());
+}
 async function boot() {
   try {
     const inline=$('wasm-source');
@@ -1463,6 +1485,7 @@ async function boot() {
     x = new WebAssembly.Instance(wasm).exports;
     $('shift').onclick=shift;
     $('open-create').disabled=$('open-slots').disabled=false;
+    bindTitleSelection();
     $('race-back').onclick=leaveTrack;
     $('resume-session').onclick=()=>{if(slot)goView(priorScreen);};
     $('create-save').onsubmit=e=>{
@@ -1555,7 +1578,7 @@ async function boot() {
       if(document.hidden){releaseAll();window.dragDyno?.leave();if(audio)audio.port.postMessage({silence:true});}
       else if(screenName==='garage'&&garageTab==='dyno')window.dragDyno?.enter();
     });
-    $('load').textContent='Prototype prêt.';
+    $('load').textContent='';
     render(); requestAnimationFrame(tick);
   } catch(e) { $('load').textContent='La simulation n’a pas chargé. Lancez le dossier dist avec un serveur HTTP local.'; console.error(e); }
 }
