@@ -5,12 +5,17 @@ use super::*;
 /// delivery. Render role is distinct from the persistent selected value.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum ButtonRole{Primary,Secondary,Segment,Navigation,Tab,Rail,Danger}
+impl ButtonRole{
+    /// Actions are momentary, while these roles represent a persistent choice.
+    pub(super) fn selectable(self)->bool{matches!(self,Self::Segment|Self::Navigation|Self::Tab|Self::Rail)}
+    fn label_role(self)->ui_type::Role{if matches!(self,Self::Primary|Self::Danger|Self::Navigation){ui_type::Role::Strong}else{ui_type::Role::Body}}
+}
 #[derive(Clone,Copy,Debug)]
 pub(super) struct ControlSpec{pub role:ButtonRole,pub enabled:bool,pub selected:bool}
 impl ControlSpec{
     pub fn new(role:ButtonRole)->Self{Self{role,enabled:true,selected:false}}
     pub fn enabled(mut self,v:bool)->Self{self.enabled=v;self}
-    pub fn selected(mut self,v:bool)->Self{self.selected=v;self}
+    pub fn selected(mut self,v:bool)->Self{self.selected=v&&self.role.selectable();self}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct ControlState{pub enabled:bool,pub hot:bool,pub pressed:bool,pub selected:bool}
@@ -24,22 +29,34 @@ pub(super) fn control(ui:&mut Ui,p:&Painter,r:Rect,id:Id,spec:ControlSpec)->Opti
 }
 const DISABLED:Color32=Color32::from_rgb(95,110,122);
 pub(super) fn button_frame(p:&Painter,l:Layout,r:Rect,spec:ControlSpec,state:ControlState)->Color32{
-    let hot=state.hot||state.pressed;let selected=state.selected;
+    let hot=state.enabled&&(state.hot||state.pressed);
+    let selected=state.selected&&spec.role.selectable();
+    // Hover/focus is a transient blue-green fill. Only an active choice
+    // receives the permanent lime indicator; it survives hover elsewhere.
+    let hover_fill=Color32::from_rgb(44,65,75);
+    let selected_fill=if hot{Color32::from_rgb(81,104,73)}else{Color32::from_rgb(62,83,57)};
     let (fill,border,fg)=match spec.role{
-        ButtonRole::Navigation=>(if hot{Color32::from_rgb(53,69,60)}else if selected{Color32::from_rgb(45,61,48)}else{Color32::TRANSPARENT},if hot{GREEN}else{Color32::from_rgb(81,105,78)},if selected||hot{GREEN}else{DIM}),
-        ButtonRole::Tab=>(Color32::TRANSPARENT,Color32::TRANSPARENT,if selected{WHITE}else if hot{GREEN}else{DIM}),
-        ButtonRole::Rail=>(if hot||selected{Color32::from_rgb(56,74,58)}else{Color32::TRANSPARENT},Color32::TRANSPARENT,if hot||selected{GREEN}else{DIM}),
+        ButtonRole::Navigation=>(if selected{selected_fill}else if hot{hover_fill}else{Color32::TRANSPARENT},Color32::TRANSPARENT,if selected{GREEN}else if hot{WHITE}else{DIM}),
+        ButtonRole::Tab=>(if selected{if hot{Color32::from_rgb(49,68,56)}else{Color32::from_rgb(31,46,42)}}else if hot{hover_fill}else{Color32::TRANSPARENT},Color32::TRANSPARENT,if selected{GREEN}else if hot{WHITE}else{DIM}),
+        ButtonRole::Rail=>(if selected{selected_fill}else if hot{hover_fill}else{Color32::TRANSPARENT},Color32::TRANSPARENT,if selected{GREEN}else if hot{WHITE}else{DIM}),
         ButtonRole::Primary=>(if hot{mix(GREEN,WHITE,0.14)}else{GREEN},GREEN,DARK),
         ButtonRole::Danger=>(if hot{Color32::from_rgb(153,69,66)}else{Color32::from_rgb(112,51,51)},Color32::from_rgb(212,142,130),WHITE),
-        ButtonRole::Segment=>(if selected{Color32::from_rgb(53,69,60)}else if hot{Color32::from_rgb(54,76,73)}else{Color32::from_rgb(21,35,45)},if selected||hot{GREEN}else{Color32::from_rgb(67,88,100)},if selected{GREEN}else{WHITE}),
-        ButtonRole::Secondary=>(if hot{Color32::from_rgb(54,76,73)}else{Color32::from_rgb(21,35,45)},Color32::from_rgb(67,88,100),WHITE),
+        ButtonRole::Segment=>(if selected{selected_fill}else if hot{hover_fill}else{Color32::from_rgb(21,35,45)},if selected{GREEN}else{Color32::from_rgb(67,88,100)},if selected{GREEN}else{WHITE}),
+        ButtonRole::Secondary=>(if hot{hover_fill}else{Color32::from_rgb(21,35,45)},Color32::from_rgb(67,88,100),WHITE),
     };
-    let fg=if state.enabled||state.selected&&spec.role==ButtonRole::Segment{fg}else{DISABLED};let fill=if !state.enabled&&matches!(spec.role,ButtonRole::Primary|ButtonRole::Danger){Color32::from_rgb(28,40,49)}else if state.pressed&&fill!=Color32::TRANSPARENT{mix(fill,DARK,0.16)}else{fill};
+    let fg=if state.enabled||selected{fg}else{DISABLED};
+    let (fill,border)=if !state.enabled&&matches!(spec.role,ButtonRole::Primary|ButtonRole::Danger){(Color32::from_rgb(28,40,49),Color32::from_rgb(67,88,100))}else{(if state.enabled&&state.pressed&&fill!=Color32::TRANSPARENT{mix(fill,DARK,0.16)}else{fill},border)};
     if fill!=Color32::TRANSPARENT{
-        if spec.role==ButtonRole::Rail{gradient(p,r,fill,Color32::from_rgb(22,40,44),false);p.rect_filled(Rect::from_min_size(r.min,vec2(3.*l.scale,r.height())),0.,GREEN);}
+        if spec.role==ButtonRole::Rail{gradient(p,r,fill,if selected{Color32::from_rgb(35,53,40)}else{Color32::from_rgb(22,40,44)},false);}
         else{p.rect_filled(r,3.*l.scale,fill);if border!=Color32::TRANSPARENT{p.rect_stroke(r,3.*l.scale,Stroke::new(l.scale,border),StrokeKind::Inside);}}
     }
-    if spec.role==ButtonRole::Tab&&selected{p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(3.*l.scale,GREEN));}
+    if selected{
+        match spec.role{
+            ButtonRole::Rail|ButtonRole::Segment=>{p.rect_filled(Rect::from_min_size(r.min,vec2(4.*l.scale,r.height())),0.,GREEN);}
+            ButtonRole::Tab|ButtonRole::Navigation=>{p.line_segment([r.left_bottom()+vec2(3.*l.scale,-2.*l.scale),r.right_bottom()+vec2(-3.*l.scale,-2.*l.scale)],Stroke::new(3.*l.scale,GREEN));}
+            _=>{}
+        }
+    }
     fg
 }
 /// Measure text, then fit it to the authored rectangle (never overflow into
@@ -53,7 +70,7 @@ pub(super) fn control_text(p:&Painter,l:Layout,r:Rect,label:&str,size:f32,role:u
 pub(super) fn button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,label:&str,spec:ControlSpec)->bool{
     let Some(c)=control(ui,p,r,Id::new(id),spec)else{return false};
     let fg=button_frame(p,l,r,spec,c.state);
-    let role=if matches!(spec.role,ButtonRole::Primary|ButtonRole::Danger){ui_type::Role::Strong}else{ui_type::Role::Body};
+    let role=spec.role.label_role();
     control_text(p,l,r,label,20.,role,fg);c.clicked()
 }
 pub(super) fn slider(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,value:f32,enabled:bool,step:f32,commit_on_release:bool)->Option<f32>{
@@ -218,13 +235,18 @@ pub(super) fn kit(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
     for (i,(role,label)) in roles.into_iter().enumerate(){
         let y=250.+i as f32*80.;
         txt(p,l,68.,y+10.,20.,label,WHITE,false);
-        for (j,(enabled,hot,pressed,selected)) in [(true,false,false,false),(true,true,false,false),(true,true,true,false),(true,false,false,true),(false,false,false,false)].into_iter().enumerate(){
-            let r=l.row(315.,y,245.,52.,25.,j);let spec=ControlSpec::new(role).enabled(enabled).selected(selected);
+        for (j,(enabled,hot,pressed,selected)) in [(true,false,false,false),(true,true,false,false),(true,true,true,false),(true,false,false,true),(true,true,false,true),(false,false,false,false)].into_iter().enumerate(){
+            let r=l.row(315.,y,225.,52.,24.,j);
+            if selected&&!role.selectable(){
+                p.text(r.center(),Align2::CENTER_CENTER,"—",ui_type::font(l,19.,ui_type::Role::Body),DIM);
+                continue;
+            }
+            let spec=ControlSpec::new(role).enabled(enabled).selected(selected);
             let fg=button_frame(p,l,r,spec,ControlState{enabled,hot,pressed,selected});
-            control_text(p,l,r,label,20.,ui_type::Role::Strong,fg);
+            control_text(p,l,r,label,20.,role.label_role(),fg);
         }
     }
-    for (j,label) in ["Neutral","Hover / focus","Pressed","Selected","Disabled"].into_iter().enumerate(){p.text(l.row(315.,207.,245.,30.,25.,j).center(),Align2::CENTER_CENTER,label,ui_type::font(l,18.,ui_type::Role::Mono),DIM);}
+    for (j,label) in ["Neutral","Hover / focus","Pressed","Selected","Selected + focus","Disabled"].into_iter().enumerate(){p.text(l.row(315.,207.,225.,30.,24.,j).center(),Align2::CENTER_CENTER,label,ui_type::font(l,18.,ui_type::Role::Mono),DIM);}
     let demo=ui_layout::Box2::new(60.,817.,1800.,200.).inset(8.);p.rect_stroke(demo.screen(l),4.*l.scale,Stroke::new(l.scale,Color32::from_rgb(49,67,80)),StrokeKind::Inside);let r=l.centered(960.,920.,470.,52.);let measured=ui_layout::ButtonSize::NORMAL.measure(l,p,"Automatic width",ui_type::font(l,20.,ui_type::Role::Strong));
     let _=button(ui,p,l,l.rect(68.,865.,measured.x,measured.y),"kit-auto","Automatic width",ControlSpec::new(ButtonRole::Primary));
     let _=toggle(ui,p,l,l.rect(448.,865.,240.,43.),Id::new("kit-radio"),"Radio",true,true);
@@ -233,4 +255,19 @@ pub(super) fn kit(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
     let _=Runtime::back_at(ui,p,l,l.rect(1400.,865.,64.,52.),true);
     p.text(l.pos(1480.,890.),Align2::LEFT_CENTER,"Back icon",ui_type::font(l,20.,ui_type::Role::Body),DIM);
     let _=ctx;
+}
+
+
+#[cfg(test)]
+mod role_tests{
+    use super::*;
+    #[test]fn selection_is_persistent_only_for_choice_roles(){
+        for role in [ButtonRole::Primary,ButtonRole::Secondary,ButtonRole::Danger]{
+            assert!(!ControlSpec::new(role).selected(true).selected);
+        }
+        for role in [ButtonRole::Segment,ButtonRole::Navigation,ButtonRole::Tab,ButtonRole::Rail]{
+            assert!(ControlSpec::new(role).selected(true).selected);
+            assert!(ControlSpec::new(role).enabled(false).selected(true).selected);
+        }
+    }
 }
