@@ -305,18 +305,28 @@ button.back-button:focus-visible{outline:2px solid #d2e4a2;outline-offset:2px}
   border:0;border-left:2px solid #687684;border-radius:0;box-shadow:none;color:#d9e3ed;min-height:2.75rem;padding:.35rem 1rem;
   font-weight:850;text-transform:uppercase;letter-spacing:.085em;font-size:clamp(.69rem,1.2vw,.88rem)
 }
-.title-screen .title-actions{isolation:isolate;--selection-y:0px;--selection-height:2.75rem}
-.title-screen .title-actions::before{
-  content:'';position:absolute;left:0;right:0;top:0;height:var(--selection-height);
-  transform:translateY(var(--selection-y));background:linear-gradient(100deg,#d5e5b2,#afc28a);
-  border-left:2px solid #e6f4ca;z-index:1;pointer-events:none;
-  transition:transform 110ms cubic-bezier(.2,.8,.35,1),height 110ms ease;
-}
-.title-screen .title-actions button{position:relative;transition:color 90ms ease}
+.title-screen .title-actions button{position:relative;isolation:isolate;overflow:hidden;transition:color 70ms ease}
 .title-screen .title-actions #open-create{border-left-color:#687684;box-shadow:none}
 .title-screen .title-actions button span{position:relative;z-index:2}
-.title-screen .title-actions button[data-selected=true]{color:#151e13}
+.title-screen .title-actions button[data-selected=true]{
+  background:linear-gradient(100deg,#d5e5b2,#afc28a);border-left-color:#e6f4ca;color:#151e13
+}
 .title-screen .title-actions button:not([data-selected=true]){color:#d9e3ed}
+/* A fast, angled light streak sweeps horizontally across each fixed button. */
+.title-screen .title-actions button::after{
+  content:'';position:absolute;top:0;bottom:0;left:0;width:56%;z-index:1;pointer-events:none;
+  background:linear-gradient(100deg,transparent 0%,#ffffff10 24%,#ffffff66 48%,#ffffff17 72%,transparent 100%);
+  transform:translateX(-115%) skewX(-16deg);opacity:0;
+}
+.title-screen .title-actions button[data-selected=true]:is(:hover,:focus-visible):not(:disabled)::after{
+  animation:title-speed-sweep 190ms cubic-bezier(.17,.65,.4,1) both;
+}
+@keyframes title-speed-sweep{
+  0%{transform:translateX(-115%) skewX(-16deg);opacity:0}
+  15%{opacity:1}
+  82%{opacity:.9}
+  100%{transform:translateX(230%) skewX(-16deg);opacity:0}
+}
 .title-screen #load{min-height:1.5em;padding:0;margin:.65rem 0 0;font:650 .64rem ui-monospace,monospace;color:#9aa8af}
 body[data-ui=title] .title-index{visibility:hidden}
 .title-index{position:absolute;right:clamp(1rem,4vw,4rem);bottom:1.25rem;display:flex;gap:1.1rem;color:#c3cbcd7a;font:730 .69rem ui-monospace,monospace;letter-spacing:.16em}
@@ -716,7 +726,7 @@ body:is([data-ui=create],[data-ui=slots]) #front-end #title-car{transform:transl
 @media(prefers-reduced-motion:reduce){
   #front-end #title-car,#front-end [data-screen]>:not(.title-index),#front-end button{animation:none;transition:none}
   #front-end :is(.title-actions button,.slot-entry):is(:hover,:focus-visible){translate:none}
-  #front-end .title-actions::before{transition:none}
+  #front-end .title-actions button:is(:hover,:focus-visible)::after{animation:none}
 }
 @media(max-height:790px) and (min-width:641px){
   #front-end .save-scene{padding-top:1.1rem;padding-bottom:2.5rem}

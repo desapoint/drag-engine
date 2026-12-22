@@ -7,24 +7,33 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   await p.waitForFunction(()=>document.querySelector('#title-car canvas').getAnimations().length===0);
   assert.equal(await q('#load').textContent(),'');assert.equal(await q('.title-index').isVisible(),false);
   const selected=()=>q('.title-actions [data-selected=true]').getAttribute('id');
-  const position=()=>q('.title-actions').evaluate(el=>{
-   const css=getComputedStyle(el,'::before'),m=new DOMMatrix(css.transform),target=el.querySelector('[data-selected=true]');
-   return {x:m.m41,y:m.m42,target:target.offsetTop,height:Number.parseFloat(css.height),duration:css.transitionDuration,
-      bounds:[...el.querySelectorAll('button:not([hidden])')].map(b=>b.getBoundingClientRect().toJSON())};
-  });
-  const initial=await position();assert.equal(await selected(),'open-create');
-  await q('#open-slots').hover();await p.waitForTimeout(150);assert.equal(await selected(),'open-slots');
-  const hovered=await position();assert(Math.abs(hovered.y-hovered.target)<1);assert.deepEqual(hovered.bounds,initial.bounds,'hover does not move hitbox');
+  const bounds=()=>q('.title-actions').evaluate(el=>[...el.querySelectorAll('button:not([hidden])')].map(b=>b.getBoundingClientRect().toJSON()));
+  const initial=await bounds();assert.equal(await selected(),'open-create');
+  await q('#open-slots').hover();assert.equal(await selected(),'open-slots');
+  if(reduced){
+    assert.equal(await q('#open-slots').evaluate(el=>getComputedStyle(el,'::after').animationName),'none');
+  }else{
+    const sweep=await q('#open-slots').evaluate(el=>{
+      const anim=document.getAnimations().find(a=>a.animationName==='title-speed-sweep');
+      if(!anim)return null;
+      anim.pause();const duration=anim.effect.getTiming().duration;
+      const points=[0,duration*.5,duration].map(t=>{anim.currentTime=t;const m=new DOMMatrix(getComputedStyle(el,'::after').transform);return [m.m41,m.m42]});
+      anim.finish();return {duration,points};
+    });
+    assert(sweep,'real CSS animation is running');
+    assert.equal(sweep.duration,190);
+    assert(sweep.points[0][0]<0&&sweep.points[2][0]>0&&sweep.points[1][0]>sweep.points[0][0]);
+    assert(sweep.points.every(v=>Math.abs(v[1])<.01),'movement is horizontal only');
+  }
+  assert.deepEqual(await bounds(),initial,'hover does not move hitbox');
   const box=await q('#open-slots').boundingBox();await p.mouse.move(box.x+1,box.y+box.height/2);
-  await p.waitForTimeout(150);assert.equal(await selected(),'open-slots','edge hover stays selected');
-  await p.mouse.move(10,10);await p.waitForTimeout(150);assert.equal(await selected(),'open-create');
-  await q('#open-slots').focus();await p.waitForTimeout(150);assert.equal(await selected(),'open-slots','keyboard focus drives highlight');
-  await q('#open-create').focus();await p.waitForTimeout(150);
-  if(reduced)assert.equal((await position()).duration,'0s');
-  else assert.match((await position()).duration,/0\.11s/);
-  assert.deepEqual((await position()).bounds,initial.bounds);
+  await p.waitForTimeout(220);assert.equal(await selected(),'open-slots','edge hover stays selected');
+  await p.mouse.move(10,10);await p.waitForTimeout(220);assert.equal(await selected(),'open-create');
+  await q('#open-slots').focus();assert.equal(await selected(),'open-slots','keyboard focus drives highlight');
+  await q('#open-create').focus();await p.waitForTimeout(220);
+  assert.deepEqual(await bounds(),initial);
   if(width===1920&&process.env.TITLE_PNG){await p.evaluate(()=>document.activeElement.blur());await p.mouse.move(10,10);await p.screenshot({path:process.env.TITLE_PNG});}
   assert.deepEqual(errors,[]);await p.close();
  }
- console.log('Title labels removed, fixed button hitboxes, 110ms sliding indicator, keyboard and reduced motion verified.');
+ console.log('Title labels removed, fixed hitboxes, 190ms horizontal speed streak, keyboard and reduced motion verified.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});

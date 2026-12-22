@@ -187,7 +187,7 @@
   function showTitleCar(){
     const host=$('title-car'), canvas=canvasAt(host);
     if(!canvas)return;
-    const titlePaint=[4,3,0,3,2,4,3,3], inTitle=()=>document.body.dataset.ui==='title'&&!$('front-end').hidden;
+    const titlePaint=[3,3,0,3,3,3,3,3], inTitle=()=>document.body.dataset.ui==='title'&&!$('front-end').hidden;
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
     const parked=()=>draw(canvas,true,0,titlePaint);
     parked(); // Decode and composite the complete sprite before it can appear.

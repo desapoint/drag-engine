@@ -1449,15 +1449,12 @@ function restartRun(seed) {
   if(audio)audio.port.postMessage({civicExhaust:0,silence:true});
   goView('map');render();
 }
-// The highlight travels between fixed hitboxes, rather than translating
-// the hovered button (which can move out from under the pointer).
+// Hover/focus selects a fixed hitbox; CSS owns the horizontal speed streak.
 function bindTitleSelection(){
   const menu=document.querySelector('.title-actions'),buttons=[...menu.querySelectorAll('button')];
   const usable=b=>buttons.includes(b)&&!b.hidden&&!b.disabled;
   const select=button=>{
     if(!usable(button)||!menu.clientHeight)return;
-    menu.style.setProperty('--selection-y',button.offsetTop+'px');
-    menu.style.setProperty('--selection-height',button.offsetHeight+'px');
     for(const b of buttons)b.dataset.selected=String(b===button);
   };
   const fallback=()=>usable(document.activeElement)?document.activeElement:buttons.find(usable);
