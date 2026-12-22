@@ -271,25 +271,26 @@ for(let seed=0;seed<300;seed++){
 assert(withChallenge>40&&withChallenge<150);
 console.log('Optional challenge distribution: '+withChallenge+'/300 seeded trees.');
 
-// Rank selector is an additive action: v5 replays keep their current rank
-// unless the player explicitly switches or opts into Auto.
+// Rank selector allows only a lower rank. Auto cannot instantly switch
+// or reroll; the next actual rival victory determines which rank to open.
 x.de_f_configure_route(6,0,3,2);x.de_f_reward_model(2);x.de_f_launch_model(3);
 assert.equal(a(33,2),0,'locked rank unavailable');
+assert.equal(a(33,1),0,'starting rank is not manually selectable');
 assert.equal(a(1,s(3)),1);assert.equal(drive(),1);
 const snapshotRoute=()=>[s(44),s(135),s(47),s(5),s(17),...Array.from({length:20},(_,i)=>[s(64,i),s(65,i)]),...Array.from({length:80},(_,i)=>s(66,i))];
 const fBefore=snapshotRoute();
 assert.equal(a(2,1),1);assert.equal(a(33,0),0,'cannot change rank in championship');
 for(let i=0;i<3;i++){assert.equal(a(3),1);drive();}
 assert.equal(s(46),1);assert.equal(a(16),1);
-assert.equal(s(44),2);assert.equal(s(137),2);assert.equal(s(138),2);
-const eRoute=snapshotRoute(),shared=[s(18),s(19),s(20,2),s(25),s(26),s(46)];
+assert.equal(s(44),2);assert.equal(s(137),2);assert.equal(s(138),0);
+const shared=[s(18),s(19),s(20,2),s(25),s(26),s(46)];
 assert.equal(a(33,1),1);const fRoute=snapshotRoute();
 assert.deepEqual(fRoute.map((v,i)=>i===4?fBefore[i]:v),fBefore,'F tree and completed nodes survive promotion');
 assert.equal(fRoute[4],fBefore[4]+35,'championship reputation remains with its rank');
-assert.equal(a(33,2),1);assert.deepEqual(snapshotRoute(),eRoute,'E layout is not rerolled');
-assert.equal(a(33,1),1);assert.deepEqual(snapshotRoute(),fRoute);
+assert.equal(a(33,2),0,'cannot force highest unlocked rank');
+assert.deepEqual(snapshotRoute(),fRoute,'rejected selection leaves the map unchanged');
 assert.deepEqual([s(18),s(19),s(20,2),s(25),s(26),s(46)],shared);
 assert.equal(a(33,3),0,'unimplemented rank unavailable');
 assert.equal(a(33,0),1);assert.deepEqual(snapshotRoute(),fRoute);
 assert.equal(s(138),0);
-console.log('Unlocked-rank selector preserves independent routes, rank reputation, shared garage and Auto opt-in.');
+console.log('Lower-rank selector preserves the route and shared garage; highest rank cannot be forced and Auto does not reroll.');

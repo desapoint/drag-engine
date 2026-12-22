@@ -549,10 +549,12 @@ function screen() {
   const p='Arbre '+tier+' #'+status(135)+' · '+status(5)+' / '+status(48)+' étapes · '+status(17)+' rép.';
   setText('progress',p);setText('hub-progress',p);
   const rankPicker=$('map-rank');
+  for(const option of rankPicker.options){
+    const rank=Number(option.value);
+    option.hidden=option.disabled=rank!==0&&rank>=status(137);
+  }
   rankPicker.value=String(status(138));
   rankPicker.disabled=state!==0||Boolean(active)||Boolean(status(23))||status(137)<2;
-  rankPicker.querySelector('[value="2"]').disabled=status(137)<2;
-  rankPicker.querySelector('[value="0"]').disabled=status(137)<2;
   $('rank-log').textContent = medals ?
     'Championnats validés : '+[medals&1?'F':'',medals&2?'E':''].filter(Boolean).join(', ') :
     'Aucun championnat validé.';

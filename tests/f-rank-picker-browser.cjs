@@ -10,27 +10,31 @@ function fixture(){
  }assert.equal(s(1),0);}
  a(1,s(3));drive();assert.equal(s(8),1);
  a(2,1);for(let i=0;i<3;i++){a(3);drive();}assert.equal(s(46),1);a(16);
- return {version:5,id:'rank-picker',name:'Rank picker',seed:6,difficulty:0,assists:3,routeModel:2,rewardModel:2,updated:1,events};
+ return {version:6,id:'rank-picker',name:'Rank picker',seed:6,difficulty:0,assists:3,routeModel:2,rewardModel:2,updated:1,events};
 }
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
  try{
   const p=await b.newPage({viewport:{width:1920,height:1080},offline:true,reducedMotion:'reduce'}),q=s=>p.locator(s),errors=[];
   p.on('pageerror',e=>errors.push(e.message));await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
   await q('#open-create:enabled').waitFor();
-  await p.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v5/'+save.id,JSON.stringify(save)),fixture());
+  await p.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v6/'+save.id,JSON.stringify(save)),fixture());
   async function open(){await q('#open-slots:enabled').click();await p.getByRole('button',{name:/Rank picker/}).click();await q('#route-tree').waitFor();}
   const graph=()=>q('#route-tree').evaluate(el=>[...el.querySelectorAll('[data-node-id]')].map(n=>[n.dataset.nodeId,n.dataset.kind,n.dataset.state]));
-  await open();assert.equal(await q('#map-rank').inputValue(),'2');assert.match(await q('#progress').innerText(),/Arbre E/);
+  await open();assert.equal(await q('#map-rank').inputValue(),'0');assert.match(await q('#progress').innerText(),/Arbre E/);
   const e=await graph();
   await q('#map-rank').selectOption('1');assert.match(await q('#progress').innerText(),/Arbre F.*1 \/ 5/);
   const f=await graph();assert.notDeepEqual(f,e);
-  await q('#map-rank').selectOption('2');assert.deepEqual(await graph(),e);
-  await q('#map-rank').selectOption('1');assert.deepEqual(await graph(),f);
+  assert(await q('#map-rank option[value="2"]').isDisabled());
+  assert.equal(await q('#map-rank option[value="2"]').getAttribute('hidden'),'');
+  await q('#map-rank').evaluate(el=>{el.value='2';el.dispatchEvent(new Event('change'));});
+  assert.equal(await q('#map-rank').inputValue(),'1');assert.deepEqual(await graph(),f);
   await q('#map-rank').selectOption('0');assert.deepEqual(await graph(),f);
   if(process.env.RANK_PNG)await p.screenshot({path:process.env.RANK_PNG});
   await p.reload();await open();assert.equal(await q('#map-rank').inputValue(),'0');assert.deepEqual(await graph(),f);
-  await q('#map-rank').selectOption('2');assert.deepEqual(await graph(),e);
+  assert(await q('#map-rank option[value="2"]').isDisabled());
+  await q('#map-rank').evaluate(el=>{el.value='2';el.dispatchEvent(new Event('change'));});
+  assert.equal(await q('#map-rank').inputValue(),'0');assert.deepEqual(await graph(),f);
   await p.setViewportSize({width:390,height:844});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  assert.deepEqual(errors,[]);console.log('Rank selector keeps both paths on switch/reload, existing v5 save accepted, Auto and narrow layout verified.');
+  assert.deepEqual(errors,[]);console.log('Lower rank selection preserves the tree on reload; highest-rank option hidden and rejected, Auto never rerolls.');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

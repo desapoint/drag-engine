@@ -82,7 +82,7 @@ impl Session {
             seed,difficulty,assists,route_model,green_wait:0,launch_delay:0,run:FRun::new(tree).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
-            standings:vec![],reward:0,result:0,reputation:0,tier:1,tree_number:1,highest_tier:1,rank_preference:1,parked_tree:None,race_tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
+            standings:vec![],reward:0,result:0,reputation:0,tier:1,tree_number:1,highest_tier:1,rank_preference:0,parked_tree:None,race_tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
             second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
         };
         s.rate(); s
@@ -199,7 +199,7 @@ impl Session {
         self.run.resume_after_qualification().unwrap();
         let old=std::mem::replace(&mut self.run,FRun::new(tree).expect("valid E fixture"));
         self.parked_tree=Some(ParkedTree{tier:self.tier,run:old,number:self.tree_number,reputation:self.reputation});
-        self.tier=2;self.highest_tier=2;self.rank_preference=2;self.tree_number=1;self.reputation=0;self.standings.clear();
+        self.tier=2;self.highest_tier=2;self.rank_preference=0;self.tree_number=1;self.reputation=0;self.standings.clear();
         self.result=0;self.reward=0;
         true
     }
@@ -216,7 +216,7 @@ impl Session {
         true
     }
     fn set_rank_preference(&mut self,rank:u32)->bool {
-        if self.run.state()!=State::Free || rank>self.highest_tier || rank==self.rank_preference{return false;}
+        if self.run.state()!=State::Free || (rank!=0 && rank>=self.highest_tier) || rank==self.rank_preference{return false;}
         if rank!=0 && !self.switch_tree(rank){return false;}
         self.rank_preference=rank;
         self.result=0;self.reward=0;
@@ -239,7 +239,7 @@ impl Session {
         let tree=if self.route_model==2 {seeded_tree(variant,base,shortcut)}
             else {expanded_tree(base,forks,[forks[1],forks[0]],shortcut)};
         self.run=FRun::new(tree).expect("valid repeated tree");
-        // Opt-in Auto mode chooses a rank only on a real rival victory.
+        // Default Auto mode chooses a rank only on a real rival victory.
         // Existing trees in both ranks are retained, including partial paths.
         if self.rank_preference==0 && self.highest_tier==2 {
             let mixed=variant ^ (variant>>16);
@@ -989,9 +989,10 @@ mod tree_loop_tests {
             s.reward_model=2;
             s.highest_tier=2;
             s.parked_tree=Some(ParkedTree{tier:2,run:FRun::new(seeded_tree(seed,20,65)).unwrap(),number:1,reputation:0});
-            assert!(s.action(33,2));
-            let e=s.run.stage(1).to_vec();
+            assert!(!s.action(33,2),"the API rejects forcing the current highest rank");
+            let e=s.parked_tree.as_ref().unwrap().run.stage(1).to_vec();
             assert!(s.action(33,1));assert!(s.action(33,0));
+            assert_eq!(s.tier,1,"returning to Auto cannot force E");
             s.reputation=50;
             let rival=s.run.rival_id();
             drive(&mut s,rival);
@@ -1006,8 +1007,8 @@ mod tree_loop_tests {
                 assert_ne!(s.run.rival_id(),rival);
             }else{
                 assert_eq!(s.tree_number,2);
-                assert!(s.action(33,2));
-                assert_eq!(s.run.stage(1),e);
+                assert!(!s.action(33,2));
+                assert_eq!(s.parked_tree.as_ref().unwrap().run.stage(1),e);
             }
         }
         assert!((55..=85).contains(&higher),"observed {higher}/100 highest-rank routes");

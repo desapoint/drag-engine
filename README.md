@@ -12,7 +12,7 @@ python3 -m http.server 8000 --directory dist
 
 Open http://localhost:8000. Enable sound if wanted. Stage, launch on green, and shift in the yellow band with the main button or Space (when focus is outside an interactive control). Choose one reward after a win: a fitted part, extra permanent chips, or an eligible reroll refill. Four districts, 24 rounds, and seeded one-race forks within the same ladder. A loss resets the next run to rival one and removes run-only parts; chips and garage ranks carry over. Browser storage retains the draft and fork checkpoints; reloading a partially driven race restarts that race. Save export/import is explicit and versioned; there is no cloud sync.
 
-**Alpha F/E save reset:** this build requires a new save (schema 5). Earlier slots cannot be loaded; there is no migration or legacy torque option. Race, rank estimates and dyno always use the same smooth torque envelope. Cosmetic/audio settings remain independent. During alpha development breaking changes can require new saves; backward compatibility is not promised.
+**Alpha F/E save reset:** this build requires a new save (schema 6). Earlier slots cannot be loaded; there is no migration or legacy torque option. Race, rank estimates and dyno always use the same smooth torque envelope. Cosmetic/audio settings remain independent. During alpha development breaking changes can require new saves; backward compatibility is not promised.
 
 ## Native engine and audit tools
 
@@ -221,3 +221,7 @@ The deterministic Rust model applies thermal fade, fluid-related pedal loss and 
 Winning an optional tree rival grants its reward and automatically generates a new seeded route at the same rank. The timing slip remains visible and its Continue button opens the fresh map. Cash, calendar, car condition, inventory, installed parts, draft limits, championship medals and accumulated reputation remain intact; the next shortcut requires additional reputation earned since the route was generated. A completed route remains frozen until the rival is beaten. Rank promotion remains a separate championship action. Losses still end the run. New saves are required because the deterministic progression rules changed.
 
 Some seeded trees contain an optional challenge branch (alpha tuning: a one-in-three generation roll where an eligible alternative exists). Every incoming route has a non-challenge choice. The opponent targets an 8% shorter ET; a win grants 25 run credits and the normal card offer. Losing retains the ordinary run-loss rule. No permanent currency is minted until the meta-progression economy exists.
+
+### Rank selection (alpha v6)
+
+Auto is the default, with a seeded 70% chance of the highest supported unlocked rank after a rival victory. Only previously unlocked lower ranks may be chosen manually; highest and locked ranks are rejected by the core. Selecting Auto again leaves the current tree unchanged until the next rival victory. Each unlocked rank retains its own fixed tree, completed path and reputation; garage and run resources are shared. New alpha saves are required because previous ranked-map replay actions can contradict this rule.

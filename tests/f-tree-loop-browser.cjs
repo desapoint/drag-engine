@@ -21,7 +21,7 @@ function fixture(){
     if(s(20,2)<35){if(s(69))a(19);else{a(6,2);a(11);a(11);a(7,2);}}
   }
   assert.equal(s(6),1);
-  return {version:5,id:'loop-test',name:'Loop check',seed,difficulty,assists,routeModel:2,rewardModel:2,updated:1,events};
+  return {version:6,id:'loop-test',name:'Loop check',seed,difficulty,assists,routeModel:2,rewardModel:2,updated:1,events};
 }
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
@@ -30,7 +30,7 @@ function fixture(){
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{let next,t=1;window.requestAnimationFrame=fn=>{next=fn;return 1;};window.testAdvance=n=>{for(let i=0;next&&i<n;i++){const fn=next;next=null;fn(t+=1000/120);}};});
   await page.goto(url);await q('#open-create:enabled').waitFor();
-  await page.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v5/'+save.id,JSON.stringify(save)),fixture());
+  await page.evaluate(save=>localStorage.setItem('drag-engine/f-e-save-v6/'+save.id,JSON.stringify(save)),fixture());
   async function open(){await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Loop check/}).click();await q('#route-tree').waitFor();}
   const graph=()=>q('#route-tree').evaluate(el=>[...el.querySelectorAll('[data-node-id]')].map(n=>[n.dataset.nodeId,n.dataset.kind,n.dataset.state]));
   await open();

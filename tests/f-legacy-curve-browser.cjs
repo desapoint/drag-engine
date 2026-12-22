@@ -4,8 +4,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);await q('#open-create:enabled').waitFor();
  await p.evaluate(()=>{
-   for(const [id,name,torqueModel,events] of [['shutdown-alpha','Shutdown alpha',2,[['m',3]]],['tire-alpha','Tire alpha',1,[['m',3]]],['previous-alpha','Previous alpha',1,[['m',3]]],['old-curve','Legacy curve',1,[['m',3]]],['opt-in','Opted in',1,[['m',3],['a',26,2]]],['new-curve','New curve v1',2,[['m',3]]]]){
-     const old={version:id==='shutdown-alpha'?4:id==='tire-alpha'?3:id==='previous-alpha'?2:1,id,name,seed:2,difficulty:1,assists:0,updated:Date.now(),routeModel:2,rewardModel:2,torqueModel,events};
+   for(const [id,name,torqueModel,events] of [['rank-alpha','Rank alpha',2,[['m',3]]],['shutdown-alpha','Shutdown alpha',2,[['m',3]]],['tire-alpha','Tire alpha',1,[['m',3]]],['previous-alpha','Previous alpha',1,[['m',3]]],['old-curve','Legacy curve',1,[['m',3]]],['opt-in','Opted in',1,[['m',3],['a',26,2]]],['new-curve','New curve v1',2,[['m',3]]]]){
+     const old={version:id==='rank-alpha'?5:id==='shutdown-alpha'?4:id==='tire-alpha'?3:id==='previous-alpha'?2:1,id,name,seed:2,difficulty:1,assists:0,updated:Date.now(),routeModel:2,rewardModel:2,torqueModel,events};
      localStorage.setItem('drag-engine/f-e-save-v'+old.version+'/'+id,JSON.stringify(old));
      if(window.dragSaves.start({},old)||window.dragSaves.replay({},old))throw Error('obsolete save accepted');
    }
@@ -16,12 +16,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  await q('[data-screen=slots] .back-button').click();await q('#open-create').click();await q('#save-name').fill('Fresh alpha');
  await q('#create-start').click();
  assert(await q('[data-screen=map]').isVisible());
- assert.equal((await p.evaluate(()=>window.dragSaves.list()[0])).version,5);
+ assert.equal((await p.evaluate(()=>window.dragSaves.list()[0])).version,6);
  await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();await q('[data-garage-tab=dyno]').click();
  assert.equal(await q('#dyno-upgrade-curve,#dyno-curve-dialog').count(),0);
  assert.doesNotMatch(await q('#dyno-audio-status').innerText(),/ancienne/);
  await p.reload();await q('#open-slots:enabled').click();
  assert.equal(await q('.slot-entry').count(),1);
  await p.getByRole('button',{name:/Fresh alpha/}).click();assert(await q('[data-screen=map]').isVisible());
- assert.deepEqual(errors,[]);console.log('Alpha save reset: every v1 through v4 save is rejected; fresh v5 save loads; no legacy upgrade UI remains.');
+ assert.deepEqual(errors,[]);console.log('Alpha save reset: every v1 through v5 save is rejected; fresh v6 save loads; no legacy upgrade UI remains.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})
