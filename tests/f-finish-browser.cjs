@@ -46,6 +46,8 @@ try{
      boardDigits:[el('finish-player-et').dataset.digits,el('finish-rival-et').dataset.digits]};
  });
  await run(6);
+ const checker=await q('#track-finish').evaluate(e=>({width:e.getBoundingClientRect().width,tile:parseFloat(getComputedStyle(e).backgroundSize)}));
+ assert(checker.width>=35&&Math.abs(checker.tile-checker.width)<1,'finish stripe uses two large checkers across');
  const cross=await item();assert.equal(cross.phase,'braking');assert(cross.speed>90&&!cross.open,JSON.stringify(cross));
  assert(!cross.board,'board is offscreen at the finish line');
  assert.match(cross.boardDigits[0],/^\d+\.\d{3}$/,'offscreen board already has the player E.T.');

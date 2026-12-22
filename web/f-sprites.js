@@ -2,7 +2,7 @@
 (() => {
   // Presentation-only longitudinal load. Speed comes from the fixed-step race
   // and runoff; the suspension never feeds back into either physics model.
-  const newRaceSuspension=()=>({speed:null,acceleration:0,pitch:0,pitchRate:0,heave:0,heaveRate:0});
+  const newRaceSuspension=()=>({speed:null,acceleration:0,pitch:0,pitchRate:0,heave:0,heaveRate:0,spinTravel:0});
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
   function advanceRaceSuspension(s,speed,dt){
     if(!Number.isFinite(speed)||!Number.isFinite(dt)||dt<=0)return;
@@ -24,17 +24,40 @@
       s.pitch=s.heave=s.pitchRate=s.heaveRate=0;
     }
   }
+  // The Rust alpha supplies normalized slip intensity, not a measured angular
+  // tire velocity. Translate it to bounded visual excess tread travel only.
+  function advanceDrivenWheelSpin(s,speed,slip,dt){
+    if(!Number.isFinite(speed)||!Number.isFinite(slip)||!Number.isFinite(dt)||dt<=0)return;
+    s.spinTravel+=clamp(slip,0,1)*(5+Math.min(clamp(speed,0,150),20)*.6)*Math.min(dt,1/60);
+  }
+  function drivenContactPoints(m,rect){
+    if(!m||!rect||!(rect.width>0&&rect.height>0&&m.width>0&&m.height>0))return [];
+    return m.axles.flatMap((x,i)=>m.drivenAxles?.[i]?[{
+      axle:i,x:rect.left+x/m.width*rect.width,
+      y:rect.top+(m.axleY[i]+m.radii[i])/m.height*rect.height,
+    }]:[]);
+  }
+  function wheelAnglesForTravel(m,travel,spinTravel=0){
+    return m.axles.map((_,i)=>{
+      const radius=m.tireRadiiMetres?.[i]||.29;
+      const metres=travel+(m.drivenAxles?.[i]?spinTravel:0);
+      const turns=metres/(radius*2*Math.PI);
+      return ((Math.round(turns*96)%96+96)%96)*(2*Math.PI/96);
+    });
+  }
   if(typeof module!=='undefined'&&module.exports){
-    module.exports={newRaceSuspension,advanceRaceSuspension};
+    module.exports={newRaceSuspension,advanceRaceSuspension,advanceDrivenWheelSpin,drivenContactPoints,wheelAnglesForTravel};
     return;
   }
   const raceMotionPreference=matchMedia('(prefers-reduced-motion: reduce)');
   let raceSprings=[newRaceSuspension(),newRaceSuspension()];
   window.dragCivicRaceMotion=Object.freeze({
-    step(playerSpeed,rivalSpeed,dt){
+    step(playerSpeed,rivalSpeed,dt,playerSlip=0){
       advanceRaceSuspension(raceSprings[0],playerSpeed,dt);
       advanceRaceSuspension(raceSprings[1],rivalSpeed,dt);
+      if(!raceMotionPreference.matches)advanceDrivenWheelSpin(raceSprings[0],playerSpeed,playerSlip,dt);
     },
+    contacts(rect){return drivenContactPoints(window.dragCivicAssets?.manifest,rect);},
     reset(){raceSprings=[newRaceSuspension(),newRaceSuspension()];},
   });
   const kit = window.dragCivicAssets;
@@ -42,7 +65,6 @@
   const { manifest:m, images:sources } = kit;
   const all = Object.fromEntries(Object.entries(sources).map(([key,url])=>[key,new Image()]));
   const colors = ['#22b4b6','#e07543','#b3a26b','#a786dc','#d7e1ea'];
-  const angles = [0,0];
   const legacyGroups=[0,0,1,1,2,2,2,0];
   const expand=old=>legacyGroups.map(i=>old[i]);
   const defaultPaint=[expand([0,0,0]),expand([2,0,1])];
@@ -231,10 +253,11 @@
   };
   const lastRaceDrawing=['',''];
   const rivalPaint=Array(8).fill(3);
-  function racePose(i){
-    if(raceMotionPreference.matches)return null;
-    const spring=raceSprings[i],pitch=Math.round(spring.pitch*10000)/10000,heave=Math.round(spring.heave*20)/20;
-    return pitch||heave?{pitch,heave}:null;
+  function racePose(i,travel){
+    const spring=raceSprings[i],reduced=raceMotionPreference.matches;
+    const pitch=reduced?0:Math.round(spring.pitch*10000)/10000,heave=reduced?0:Math.round(spring.heave*20)/20;
+    const wheelAngles=wheelAnglesForTravel(m,travel,reduced?0:spring.spinTravel);
+    return {pitch,heave,wheelAngles};
   }
   window.dragCivicRender = (playerM,rivalM,mod) => {
     if(!built)return;
@@ -242,15 +265,13 @@
       configuration=mod;
       refreshPreview();
     }
-    const phase = meters => Math.round(meters / .29 / (2*Math.PI) * 48) % 48 * (2*Math.PI/48);
-    angles[0]=phase(playerM);angles[1]=phase(rivalM);
-    const player=racePose(0),rival=racePose(1);
+    const player=racePose(0,playerM),rival=racePose(1,rivalM);
     const keys=[
-      [angles[0],mod,...paint[mod],player?.pitch??0,player?.heave??0].join(':'),
-      [angles[1],rival?.pitch??0,rival?.heave??0].join(':'),
+      [...player.wheelAngles,mod,...paint[mod],player.pitch,player.heave].join(':'),
+      [...rival.wheelAngles,rival.pitch,rival.heave].join(':'),
     ];
-    if(lastRaceDrawing[0]!==keys[0])draw(canvasAt($('player')),Boolean(mod),angles[0],paint[mod],player);
-    if(lastRaceDrawing[1]!==keys[1])draw(canvasAt($('rival')),true,angles[1],rivalPaint,rival);
+    if(lastRaceDrawing[0]!==keys[0])draw(canvasAt($('player')),Boolean(mod),0,paint[mod],player);
+    if(lastRaceDrawing[1]!==keys[1])draw(canvasAt($('rival')),true,0,rivalPaint,rival);
     lastRaceDrawing[0]=keys[0];lastRaceDrawing[1]=keys[1];
   };
   ready.then(()=>{

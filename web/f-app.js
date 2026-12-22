@@ -923,7 +923,7 @@ const vaporCtx=vapor.getContext('2d'), plume=vaporCtx.createRadialGradient(24,24
 plume.addColorStop(0,'#d0d8d9c4');plume.addColorStop(.45,'#d5dcdf65');plume.addColorStop(1,'#bcc8d000');
 vaporCtx.fillStyle=plume;vaporCtx.fillRect(0,0,48,48);
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let puffs=[],puffClock=0,lastCam=0,worldMoved=0;
+let puffs=[],puffClock=0,puffAxle=0,lastCam=0,worldMoved=0;
 function tractionSlip(){
   return frame(9)>0&&status(1)?Math.min(1,frame(17)*Math.min(1,pedal()*1.5)):0;
 }
@@ -931,20 +931,26 @@ function raceFeedback(dt){
   const running=screenName==='race'&&status(1)&&!document.hidden;
   const shift=Math.min(.05,Math.max(0,dt));
   const slip=running&&!motion.matches?tractionSlip():0;
-  if(!running||motion.matches){puffs=[];puffClock=0;}
+  if(!running||motion.matches){puffs=[];puffClock=0;puffAxle=0;}
   if(!slip&&!puffs.length){
     if(smoke.dataset.active==='true'){smokeCtx.clearRect(0,0,smoke.width,smoke.height);smoke.dataset.active='false';}
     worldMoved=0;return;
   }
-  const lane=$('lanes').getBoundingClientRect(),car=$('player').getBoundingClientRect();
+  const lane=$('lanes').getBoundingClientRect(),car=$('player').querySelector('canvas')?.getBoundingClientRect();
+  const contacts=window.dragCivicRaceMotion?.contacts(car)??[];
   const w=Math.ceil(lane.width/2),h=Math.ceil(lane.height/2);
   if(!w||!h)return;
   if(smoke.width!==w||smoke.height!==h){smoke.width=w;smoke.height=h;puffs=[];}
   smoke.dataset.active='true';
-  puffClock+=shift*slip*70;
-  while(puffClock>=1&&puffs.length<65){
+  // Older puffs stay on the asphalt as the camera chases the car.
+  // New puffs start at the actual driven-tire contact, not the rear
+  // hard-coded fraction or the bottom of the sprite box.
+  for(const p of puffs)p.x-=worldMoved/2;
+  puffClock=contacts.length?puffClock+shift*slip*70:0;
+  while(contacts.length&&puffClock>=1&&puffs.length<65){
     puffClock--;
-    puffs.push({x:(car.x-lane.x+car.width*.16)/2,y:(car.bottom-lane.y-4)/2,
+    const contact=contacts[puffAxle++%contacts.length];
+    puffs.push({x:(contact.x-lane.left)/2,y:(contact.y-lane.top)/2,
       age:0,life:.38+Math.random()*.42,size:3+car.width*.014,
       dx:-6-Math.random()*13,dy:-6-Math.random()*12,alpha:.22+slip*.38});
   }
@@ -952,7 +958,7 @@ function raceFeedback(dt){
   smokeCtx.clearRect(0,0,w,h);
   puffs=puffs.filter(p=>p.age<p.life);
   for(const p of puffs){
-    p.age+=shift;p.x+=p.dx*shift-worldMoved/2;p.y+=p.dy*shift;
+    p.age+=shift;p.x+=p.dx*shift;p.y+=p.dy*shift;
     const ease=p.age/p.life,r=p.size*(1+ease*2);
     smokeCtx.globalAlpha=p.alpha*Math.max(0,1-ease);
     smokeCtx.drawImage(vapor,p.x-r,p.y-r,r*2,r*2);
@@ -1265,7 +1271,7 @@ function tick(now) {
       if(screenName==='race'){
         recordGap();
         const rivalV=frame(0)>=2&&!frame(13)?rivalApproachSpeed(frame(7)):0;
-        window.dragCivicRaceMotion?.step(frame(4),rivalV,1/120);
+        window.dragCivicRaceMotion?.step(frame(4),rivalV,1/120,tractionSlip());
       }
       if(screenName==='race'&&status(1)&&!frame(13)){
         if(!green&&frame(1))playTreeCue(true);
