@@ -32,3 +32,9 @@ pub fn career_car(c: &progression::Campaign) -> CarSpec {
     car.launch += tune[3];
     car
 }
+
+/// Existing alpha session entry points, shared by the legacy bridge and native client.
+pub mod session {
+    pub use crate::f_browser::{de_f_configure_route, de_f_launch_model, de_f_reward_model,
+        de_f_status, de_f_action, de_f_tick, de_f_frame};
+}

@@ -3,3 +3,6 @@
 
 /desktop/node_modules/
 /desktop/index.html
+
+/runtime/target/
+/runtime/dist/

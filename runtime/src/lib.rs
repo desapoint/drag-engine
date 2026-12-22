@@ -1,0 +1,233 @@
+mod sprite;
+use drag_engine::session::*;
+use eframe::egui::*;
+use serde::{Serialize, Deserialize};
+use sprite::CarArt;
+
+const WHITE:Color32=Color32::from_rgb(239,246,250);
+const GREEN:Color32=Color32::from_rgb(201,222,158);
+const DIM:Color32=Color32::from_rgb(163,183,190);
+const DARK:Color32=Color32::from_rgb(12,22,29);
+const SAVE_KEY:&str="drag-runtime-preview-v1";
+const DESIGN:Vec2=Vec2::new(1920.,1080.);
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
+struct Save { name:String, seed:u32, difficulty:u32, assists:u32 }
+fn default_name(saves:&[Save])->String {
+    let mut n=saves.len()+1;
+    loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
+}
+fn random_seed()->u32 {let mut b=[0u8;4];getrandom::fill(&mut b).expect("OS or browser entropy");u32::from_le_bytes(b)}
+fn start_save(s:&Save)->bool {
+    if de_f_configure_route(s.seed,s.difficulty,s.assists,2)==0 {return false}
+    de_f_launch_model(3)==1 && de_f_reward_model(2)==1
+}
+#[derive(Copy,Clone,PartialEq,Eq)] enum Scene { Title, Slots, Create, Garage }
+#[derive(Copy,Clone)]
+struct Layout { origin:Pos2, scale:f32 }
+impl Layout {
+    fn new(r:Rect)->Self {let scale=(r.width()/DESIGN.x).min(r.height()/DESIGN.y).max(0.001);Self{origin:r.center()-DESIGN*scale/2.,scale}}
+    fn pos(self,x:f32,y:f32)->Pos2{self.origin+vec2(x,y)*self.scale}
+    fn rect(self,x:f32,y:f32,w:f32,h:f32)->Rect{Rect::from_min_size(self.pos(x,y),vec2(w,h)*self.scale)}
+    fn font(self,size:f32,bold:bool)->FontId {FontId::new(size*self.scale,if bold{FontFamily::Name("title".into())}else{FontFamily::Proportional})}
+}
+fn txt(p:&Painter,l:Layout,x:f32,y:f32,size:f32,value:impl ToString,color:Color32,bold:bool) {p.text(l.pos(x,y),Align2::LEFT_TOP,value,l.font(size,bold),color);}
+fn mix(a:Color32,b:Color32,t:f32)->Color32{let t=t.clamp(0.,1.);let f=|a:u8,b:u8| (a as f32+(b as f32-a as f32)*t).round() as u8;Color32::from_rgb(f(a.r(),b.r()),f(a.g(),b.g()),f(a.b(),b.b()))}
+fn gradient(p:&Painter,r:Rect,a:Color32,b:Color32,vertical:bool){let mut m=Mesh::default();let colors=if vertical{[a,a,b,b]}else{[a,b,b,a]};for (pos,c) in [r.left_top(),r.right_top(),r.right_bottom(),r.left_bottom()].into_iter().zip(colors){m.colored_vertex(pos,c);} m.add_triangle(0,1,2);m.add_triangle(0,2,3);p.add(Shape::mesh(m));}
+fn smooth(x:f32)->f32{let x=x.clamp(0.,1.);x*x*(3.-2.*x)}
+fn background(p:&Painter,l:Layout) {
+    let mut m=Mesh::default(); let (cols,rows)=(24,14);
+    for y in 0..=rows {for x in 0..=cols {
+        let u=x as f32/cols as f32;let v=y as f32/rows as f32;
+        let g=(1.-(((u-0.72)/0.79).powi(2)+((v-0.49)/0.80).powi(2)).sqrt()).clamp(0.,1.);
+        let floor=smooth((v-0.64)*2.8);
+        let c=mix(mix(Color32::from_rgb(10,17,26),Color32::from_rgb(74,93,90),g*g),DARK,floor);
+        m.colored_vertex(l.pos(u*1920.,v*1080.),c);
+    }}
+    for y in 0..rows {for x in 0..cols {let a=(y*(cols+1)+x) as u32;let b=a+cols as u32+1;m.add_triangle(a,a+1,b);m.add_triangle(a+1,b+1,b);}}
+    p.add(Shape::mesh(m));
+    for n in -2..12 {let x=n as f32*280.;p.line_segment([l.pos(x,1080.),l.pos(x+1870.,0.)],Stroke::new(l.scale,Color32::from_white_alpha(13)));}
+}
+#[derive(Default)] struct Motion{value:f32,shine:f32,selected:bool}
+impl Motion{
+    fn step(&mut self,selected:bool,dt:f32){
+        if selected&&!self.selected {self.shine=0.;} self.selected=selected;
+        self.value=(self.value+if selected{dt/0.315}else{-dt/0.235}).clamp(0.,1.);
+        self.shine=(self.shine+dt/0.555).min(1.);
+    }
+}
+pub struct Runtime {
+    art:CarArt, scene:Scene, saves:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,
+    nav:Option<usize>, motion:Vec<Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize,
+}
+impl Runtime {
+    pub fn new(cc:&eframe::CreationContext<'_>)->Self {
+        let mut fonts=FontDefinitions::default();
+        fonts.font_data.insert("title".to_owned(),FontData::from_static(include_bytes!("../assets/title.ttf")).into());
+        fonts.families.insert(FontFamily::Name("title".into()),vec!["title".to_owned()]);
+        cc.egui_ctx.set_fonts(fonts);
+        let saves=cc.storage.and_then(|s|s.get_string(SAVE_KEY)).and_then(|s|serde_json::from_str(&s).ok()).unwrap_or_default();
+        Self {art:CarArt::new(&cc.egui_ctx),scene:Scene::Title,saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,nav:None,motion:(0..80).map(|_| Motion::default()).collect(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0}
+    }
+    fn change(&mut self,scene:Scene){
+        self.scene=scene;self.scene_time=0.;self.nav=None;self.message.clear();self.delete=None;self.slot_page=0;for m in &mut self.motion {*m=Motion::default();}
+        if scene==Scene::Create{self.name=default_name(&self.saves);self.seed=random_seed().to_string();self.difficulty=1;self.assists=0;}
+    }
+    fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.current=Some(index);self.change(Scene::Garage);}else{self.message="Paramètres invalides".into();}}}
+    fn store(&self,frame:&mut eframe::Frame){if let Some(s)=frame.storage_mut(){s.set_string(SAVE_KEY,serde_json::to_string(&self.saves).unwrap());s.flush();}}
+    fn create(&mut self,frame:&mut eframe::Frame) {
+        let Ok(seed)=self.seed.parse::<u32>() else{self.message="Seed invalide (0–4294967295)".into();return};
+        let name=self.name.trim();if name.is_empty() || name.chars().count()>32 {self.message="Nom requis (32 caractères maximum)".into();return}
+        let s=Save{name:name.into(),seed,difficulty:self.difficulty,assists:self.assists};
+        if !start_save(&s){self.message="Impossible de créer la sauvegarde".into();return}
+        self.saves.push(s);self.current=Some(self.saves.len()-1);self.store(frame);self.change(Scene::Garage);
+    }
+    fn button(&mut self,ui:&mut Ui,p:&Painter,l:Layout,id:usize,r:Rect,label:&str,dt:f32,keyboard:bool)->bool {
+        let response=ui.interact(r,Id::new(("game-button",id)),Sense::click());
+        let selected=response.hovered()||self.nav==Some(id);
+        let m=&mut self.motion[id.min(79)];m.step(selected,dt);
+        gradient(p,r,Color32::from_rgb(18,29,38),Color32::from_rgb(35,50,56),false);
+        p.rect_filled(Rect::from_min_size(r.min,vec2(3.*l.scale,r.height())),0.,DIM);
+        let k=smooth(m.value);if k>0. {
+            let right=r.left()+r.width()*k;let fill=Rect::from_min_max(r.min,pos2(right,r.bottom()));
+            gradient(p,fill,GREEN,Color32::from_rgb(166,189,126),false);
+            let shine=(m.shine-0.44).max(0.)/0.56;let x=r.left()+r.width()*shine;
+            let clip=p.with_clip_rect(fill);let edge=Rect::from_min_max(pos2(x-55.*l.scale,r.top()),pos2(x+10.*l.scale,r.bottom()));
+            gradient(&clip,edge,Color32::TRANSPARENT,Color32::from_white_alpha(92),false);
+        }
+        let col=mix(WHITE,DARK,k);
+        p.text(r.left_center()+vec2(20.*l.scale,0.),Align2::LEFT_CENTER,label,l.font(28.,true),col);
+        response.clicked()||(keyboard&&self.nav==Some(id))
+    }
+    fn back(&mut self,ui:&mut Ui,p:&Painter,l:Layout)->bool{
+        let r=l.rect(95.,58.,73.,60.);let b=ui.interact(r,Id::new("back"),Sense::click());
+        p.rect_filled(r,4.,if b.hovered(){GREEN}else{DARK});p.rect_stroke(r,4.,Stroke::new(2.*l.scale,DIM),StrokeKind::Inside);
+        let q=r.center();let s=l.scale;let c=if b.hovered(){DARK}else{WHITE};
+        p.add(Shape::convex_polygon(vec![q+vec2(-24.,0.)*s,q+vec2(-4.,-19.)*s,q+vec2(-4.,-8.)*s,q+vec2(24.,-8.)*s,q+vec2(24.,8.)*s,q+vec2(-4.,8.)*s,q+vec2(-4.,19.)*s],c,Stroke::NONE));b.clicked()
+    }
+    fn car(&self,p:&Painter,l:Layout){
+        let intro=1.-(1.-(self.time/1.42).clamp(0.,1.)).powi(3);
+        let distance=(1.-intro)*2300.;
+        let w=if self.scene==Scene::Title{1080.}else{970.};let x=if self.scene==Scene::Title{785.}else{890.};let r=l.rect(x-distance,500.,w,w*357./963.);
+        let tint=if self.scene==Scene::Title{WHITE}else{Color32::from_gray(195)};
+        let shadow=Rect::from_center_size(r.center_bottom()+vec2(0.,-18.*l.scale),vec2(r.width()*0.89,38.*l.scale));
+        for i in (0..10).rev(){p.add(Shape::ellipse_filled(shadow.center(),shadow.size()/2.+Vec2::splat(i as f32*l.scale*4.),Color32::from_black_alpha(12)));}
+        self.art.paint(p,r,true,-distance/(w/963.*76.5),tint);
+    }
+    fn draw(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui) {
+        let r=ui.max_rect();let l=Layout::new(r);let p=ui.painter().with_clip_rect(l.rect(0.,0.,1920.,1080.));
+        let dt=ctx.input(|i|i.stable_dt).clamp(0.,0.05);self.time+=dt;self.scene_time+=dt;self.copied=(self.copied-dt).max(0.);
+        let (mouse,up,down,enter,esc)=ctx.input(|i|(i.pointer.hover_pos(),i.key_pressed(Key::ArrowUp),i.key_pressed(Key::ArrowDown),i.key_pressed(Key::Enter),i.key_pressed(Key::Escape)));
+        if mouse!=self.last_mouse && mouse.is_some(){self.nav=None;} self.last_mouse=mouse;
+        let keys=match self.scene{Scene::Title=>vec![0,1],Scene::Slots=>(0..self.saves.len().saturating_sub(self.slot_page*8).min(8)+1).collect(),Scene::Create=>vec![0,1,2,3,4,5],Scene::Garage=>vec![0]};
+        if (up||down)&&!ctx.wants_keyboard_input() {
+            let index=self.nav.and_then(|n|keys.iter().position(|k|*k==n));
+            self.nav=Some(keys[match index{None=>0,Some(i) if up=>(i+keys.len()-1)%keys.len(),Some(i)=>(i+1)%keys.len()}]);
+        }
+        let enter=enter&&!ctx.wants_keyboard_input();
+        p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
+        background(&p,l);
+        if self.scene!=Scene::Garage {self.car(&p,l);}
+        if esc&&self.scene!=Scene::Title{self.change(Scene::Title);return}
+        let scene_p=p.clone();
+        match self.scene{
+            Scene::Title=>{
+                txt(&p,l,125.,315.,19.,"—  QUART DE MILLE / SOLO",DIM,true);
+                txt(&p,l,132.,323.,204.,"DRAG",DARK,true);txt(&p,l,125.,316.,204.,"DRAG",WHITE,true);
+                txt(&p,l,132.,489.,204.,"ENGINE",DARK,true);txt(&p,l,125.,482.,204.,"ENGINE",GREEN,true);
+                if self.button(ui,&p,l,0,l.rect(125.,660.,440.,57.),"NOUVELLE SAUVEGARDE",dt,enter){self.change(Scene::Create);}
+                if self.button(ui,&p,l,1,l.rect(125.,724.,440.,57.),"CHARGER UNE SAUVEGARDE",dt,enter){self.change(Scene::Slots);}
+            }
+            Scene::Create=>{
+                if self.back(ui,&p,l){self.change(Scene::Title);return}
+                txt(&p,l,190.,75.,26.,"DRAG ENGINE / CARRIÈRE",DIM,true);
+                txt(&p,l,125.,151.,76.,"NOUVELLE SAUVEGARDE",WHITE,true);
+                txt(&p,l,125.,278.,25.,"Nom de la sauvegarde",WHITE,false);
+                ui.put(l.rect(125.,315.,520.,50.),TextEdit::singleline(&mut self.name).font(l.font(26.,false)).char_limit(32).frame(true));
+                txt(&p,l,125.,399.,25.,"Difficulté des rivaux",WHITE,false);
+                for (i,label) in ["Facile","Moyen","Difficile"].iter().enumerate(){
+                    let r=l.rect(125.,441.+i as f32*48.,500.,43.);let res=ui.interact(r,Id::new(("difficulty",i)),Sense::click());
+                    let c=r.left_center()+vec2(17.*l.scale,0.);
+                    p.circle_filled(c,15.*l.scale,DARK);p.circle_stroke(c,15.*l.scale,Stroke::new(2.*l.scale,DIM));
+                    if self.difficulty==i as u32{p.circle_filled(c,8.*l.scale,GREEN);}
+                    if self.nav==Some(i)||res.hovered(){p.circle_stroke(c,15.*l.scale,Stroke::new(3.*l.scale,GREEN));}
+                    p.text(c+vec2(40.*l.scale,0.),Align2::LEFT_CENTER,*label,l.font(26.,false),WHITE);
+                    if res.clicked()||enter&&self.nav==Some(i){self.difficulty=i as u32;}
+                }
+                txt(&p,l,125.,605.,25.,"Aides au pilotage",WHITE,false);
+                for(i,label)in ["Départ automatique","Changement de vitesse automatique"].iter().enumerate(){
+                    let r=l.rect(125.,645.+i as f32*45.,540.,40.);let res=ui.interact(r,Id::new(("assist",i)),Sense::click());
+                    let q=Rect::from_center_size(r.left_center()+vec2(17.*l.scale,0.),Vec2::splat(29.*l.scale));
+                    p.rect_filled(q,2.,if self.assists&(1<<i)!=0{GREEN}else{DARK});
+                    p.rect_stroke(q,2.,Stroke::new(2.*l.scale,if res.hovered()||self.nav==Some(i+3){GREEN}else{DIM}),StrokeKind::Inside);
+                    if self.assists&(1<<i)!=0{p.line_segment([q.left_center()+vec2(5.,0.)*l.scale,q.center()+vec2(-1.,6.)*l.scale],Stroke::new(3.*l.scale,DARK));p.line_segment([q.center()+vec2(-1.,6.)*l.scale,q.right_top()+vec2(-5.,7.)*l.scale],Stroke::new(3.*l.scale,DARK));}
+                    p.text(r.left_center()+vec2(56.*l.scale,0.),Align2::LEFT_CENTER,*label,l.font(24.,false),WHITE);
+                    if res.clicked()||enter&&self.nav==Some(i+3){self.assists^=1<<i;}
+                }
+                txt(&p,l,125.,748.,25.,"Seed du parcours",WHITE,false);
+                ui.put(l.rect(125.,786.,440.,50.),TextEdit::singleline(&mut self.seed).font(l.font(26.,false)).char_limit(10).frame(true));
+                if self.button(ui,&p,l,12,l.rect(580.,786.,65.,50.),if self.copied>0.{"✓"}else{"▣"},dt,false){ctx.copy_text(self.seed.clone());self.copied=1.5;}
+                if self.button(ui,&p,l,5,l.rect(125.,862.,520.,64.),"CRÉER ET JOUER   →",dt,enter){self.create(frame);}
+                txt(&p,l,125.,940.,25.,&self.message,Color32::LIGHT_RED,false);
+            }
+            Scene::Slots=>{
+                if self.back(ui,&p,l){self.change(Scene::Title);return}
+                txt(&p,l,190.,75.,26.,"DRAG ENGINE / CARRIÈRE",DIM,true);
+                txt(&p,l,125.,151.,85.,"SAUVEGARDES",WHITE,true);
+                let offset=self.slot_page*8;let n=self.saves.len().saturating_sub(offset).min(8);
+                let modal=self.delete.is_some();
+                for i in 0..n {
+                    let s=&self.saves[offset+i];let label=format!("{}  /  {}",s.name,s.seed);let y=285.+i as f32*56.;
+                    if self.button(ui,&p,l,i,l.rect(125.,y,610.,50.),&label,dt,enter&&!modal)&&!modal{self.open(offset+i);return}
+                    if self.button(ui,&p,l,20+i,l.rect(745.,y,66.,50.),"×",dt,false)&&!modal{self.delete=Some(offset+i);}
+                }
+                if self.button(ui,&p,l,n,l.rect(125.,285.+n as f32*56.,610.,54.),"NOUVELLE SAUVEGARDE",dt,enter&&!modal)&&!modal{self.change(Scene::Create);return}
+                if self.slot_page>0 && self.button(ui,&p,l,40,l.rect(125.,815.,300.,50.),"← PRÉCÉDENT",dt,false)&&!modal{self.slot_page-=1;self.nav=None;}
+                if offset+n<self.saves.len() && self.button(ui,&p,l,41,l.rect(435.,815.,300.,50.),"SUIVANT →",dt,false)&&!modal{self.slot_page+=1;self.nav=None;}
+                if let Some(i)=self.delete{
+                    p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(184));
+                    p.rect_filled(l.rect(590.,360.,740.,320.),5.,DARK);
+                    txt(&p,l,640.,410.,48.,"SUPPRIMER LA SAUVEGARDE ?",WHITE,true);
+                    if self.button(ui,&p,l,50,l.rect(640.,560.,290.,64.),"ANNULER",dt,false){self.delete=None;}
+                    if self.button(ui,&p,l,51,l.rect(970.,560.,290.,64.),"SUPPRIMER",dt,false){self.saves.remove(i);self.slot_page=self.slot_page.min(self.saves.len().saturating_sub(1)/8);self.store(frame);self.delete=None;self.nav=None;}
+                }
+            }
+            Scene::Garage=>{
+                if self.back(ui,&p,l)||enter&&self.nav==Some(0){self.change(Scene::Title);return}
+                txt(&p,l,190.,66.,53.,"GARAGE",WHITE,true);
+                let s=self.current.and_then(|i|self.saves.get(i));
+                if let Some(s)=s{txt(&p,l,125.,190.,40.,&s.name,WHITE,true);txt(&p,l,125.,252.,25.,format!("Seed  {}  /  {}",s.seed,["Facile","Moyen","Difficile"][s.difficulty as usize]),DIM,false);}
+                self.art.paint(&p,l.rect(130.,420.,1030.,1030.*357./963.),false,0.,WHITE);
+                txt(&p,l,1250.,200.,52.,"VÉHICULE",GREEN,true);
+                for (i,(k,v)) in [("Rang",["–","F","E","D","C","B","A","S"].get(de_f_status(35,0) as usize).unwrap_or(&"–").to_string()),("Crédits",de_f_status(18,0).to_string()),("Réputation",de_f_status(17,0).to_string()),("Blocages",de_f_status(25,0).to_string()),("Relances",de_f_status(26,0).to_string())].iter().enumerate(){txt(&p,l,1250.,285.+i as f32*72.,29.,k,DIM,false);txt(&p,l,1600.,285.+i as f32*72.,29.,v,WHITE,true);}
+                txt(&p,l,125.,900.,27.,"APERÇU RUNTIME RUST — COURSES ET ATELIER À MIGRER",DIM,true);
+            }
+        }
+        // Fade-in scene content, not a DOM transition. A consistent GPU overlay
+        // eases away at every navigation and never changes the hitboxes.
+        if self.scene_time<0.2 {scene_p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(((1.-smooth(self.scene_time/0.2))*110.) as u8));}
+        ctx.request_repaint(); 
+    }
+}
+impl eframe::App for Runtime {
+    fn update(&mut self,ctx:&Context,frame:&mut eframe::Frame){
+        CentralPanel::default().frame(Frame::NONE.fill(Color32::BLACK)).show(ctx,|ui|self.draw(ctx,frame,ui));
+    }
+    fn save(&mut self,s:&mut dyn eframe::Storage){s.set_string(SAVE_KEY,serde_json::to_string(&self.saves).unwrap());}
+}
+#[cfg(target_arch="wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub async fn start(canvas:web_sys::HtmlCanvasElement)->Result<(),wasm_bindgen::JsValue>{
+    let runner=eframe::WebRunner::new();
+    let options=eframe::WebOptions::default();
+    runner.start(canvas,options,Box::new(|cc|Ok(Box::new(Runtime::new(cc))))).await?;
+    // The browser owns the long-lived event loop for this single game canvas.
+    std::mem::forget(runner);Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]fn default_names_skip_collision(){let s=Save{name:"Sauvegarde 2".into(),seed:450,difficulty:1,assists:0};assert_eq!(default_name(&[s]),"Sauvegarde 3");}
+    #[test]fn start_core_is_deterministic(){let s=Save{name:"Test".into(),seed:450,difficulty:1,assists:0};assert!(start_save(&s));let a=(de_f_status(18,0),de_f_status(3,0),de_f_status(35,0));assert!(start_save(&s));assert_eq!(a,(de_f_status(18,0),de_f_status(3,0),de_f_status(35,0)));}
+    #[test]fn aspect_fit(){let l=Layout::new(Rect::from_min_size(Pos2::ZERO,vec2(1280.,720.)));assert!((l.scale-2./3.).abs()<1e-6);assert_eq!(l.origin,Pos2::ZERO);}
+    #[test]fn reversible_animation(){let mut m=Motion::default();m.step(true,0.315);assert_eq!(m.value,1.);m.step(false,0.235);assert_eq!(m.value,0.);}
+}

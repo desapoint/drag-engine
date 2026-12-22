@@ -1,0 +1,50 @@
+name: Rust runtime preview
+on:
+  push:
+    branches: [rust-runtime]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo test --locked
+      - run: cargo test --manifest-path runtime/Cargo.toml --locked
+      - run: cargo build --manifest-path runtime/Cargo.toml --locked --release
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path out
+          Copy-Item runtime/target/release/drag-runtime.exe out/Drag-Engine-Rust.exe
+          Copy-Item runtime/assets/OFL.txt out/FONT-LICENSE.txt
+          Copy-Item runtime/README.md out/README.txt
+          Compress-Archive -Path out/* -DestinationPath Drag-Engine-Rust-Windows-Portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Drag-Engine-Rust-Windows
+          path: |
+            out/Drag-Engine-Rust.exe
+            Drag-Engine-Rust-Windows-Portable.zip
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --manifest-path runtime/Cargo.toml --locked --release --target wasm32-unknown-unknown --lib
+      - name: Install locked wasm-bindgen CLI
+        run: |
+          version=$(awk '/^name = "wasm-bindgen"$/{getline;gsub(/"/,"",$3);print $3;exit}' runtime/Cargo.lock)
+          curl --fail --location --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" -o /tmp/bindgen.tar.gz
+          tar -xzf /tmp/bindgen.tar.gz -C /tmp
+          echo "/tmp/wasm-bindgen-${version}-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+      - run: |
+          mkdir -p out
+          wasm-bindgen --target no-modules --out-dir out runtime/target/wasm32-unknown-unknown/release/drag_runtime.wasm
+          cp runtime/web/index.html out
+          cp runtime/assets/OFL.txt out/FONT-LICENSE.txt
+          python3 runtime/web/bundle.py out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Drag-Engine-Rust-Web
+          path: out/

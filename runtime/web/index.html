@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Drag Engine — Rust runtime preview</title>
+<style>html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#0c161d; } canvas { display:block;width:100%;height:100%;outline:none;touch-action:none; } #boot { position:absolute;inset:0;display:grid;place-items:center;color:#d5e6b2;font:18px sans-serif;pointer-events:none; }</style></head>
+<body><canvas id="game" aria-label="Drag Engine"></canvas><div id="boot">Chargement du moteur Rust…</div>
+<script src="drag_runtime.js"></script>
+<script>
+(async()=>{try {await wasm_bindgen();await wasm_bindgen.start(document.getElementById("game"));document.getElementById("boot").remove();}catch(e){document.getElementById("boot").textContent="Impossible de démarrer le moteur graphique : "+e;console.error(e);}})();
+</script></body></html>
