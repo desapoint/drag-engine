@@ -1,5 +1,5 @@
 //! Classify a vehicle using a reference quarter mile, not a player's record.
-use crate::{civic::reference_pass_with_traction, race::CarSpec};
+use crate::{civic::reference_pass_with_rules, race::CarSpec};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rank { F, E, D, C, B, A, S }
@@ -44,12 +44,12 @@ pub fn estimate(
     forward_gears: u32,
     thresholds: Thresholds,
 ) -> Option<Rating> {
-    estimate_for_rules(healthy,current,forward_gears,thresholds,false)
+    estimate_for_rules(healthy,current,forward_gears,thresholds,false,false)
 }
 
-pub(crate) fn estimate_for_rules(healthy:CarSpec,current:CarSpec,forward_gears:u32,thresholds:Thresholds,traction:bool)->Option<Rating>{
+pub(crate) fn estimate_for_rules(healthy:CarSpec,current:CarSpec,forward_gears:u32,thresholds:Thresholds,traction:bool,smooth:bool)->Option<Rating>{
     let et = |car| {
-        let r = reference_pass_with_traction(crate::civic::SEED,car,forward_gears,traction)?.result;
+        let r = reference_pass_with_rules(crate::civic::SEED,car,forward_gears,traction,smooth)?.result;
         (r.foul == 0).then_some(r.et - r.reaction)
     };
     let healthy_et_seconds = et(healthy)?;

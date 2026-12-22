@@ -1550,3 +1550,13 @@ body[data-ui=market]>main{width:100%;max-width:none;flex:1;min-height:0;margin:0
 #parts-confirm .actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem}
 #parts-confirm .actions button{min-height:3rem;flex:0 1 220px}
 @media(max-width:900px){.parts-market .garage-workspace{overflow:auto}.parts-layout{display:grid;grid-template-columns:minmax(0,1fr);height:auto;gap:12px}.parts-layout .parts-rail{grid-row:auto;display:block;border-right:0;padding-right:0;overflow:visible}.parts-layout .parts-rail .parts-vehicle{margin:8px 0;padding:0;border:0}.parts-layout .parts-rail .parts-vehicle p{display:inline;margin-left:9px}.parts-layout .parts-rail h4,.parts-layout .parts-rail .sub{display:none}.parts-layout .parts-categories{display:flex;overflow:auto;scrollbar-width:thin;gap:.2rem}.parts-layout .parts-categories button{flex:none;width:auto;padding:8px 12px}.parts-layout .parts-categories svg{width:18px;height:18px}.parts-layout .parts-detail{grid-column:auto;padding:12px 0}.parts-layout .parts-list{overflow:visible;min-height:0}.parts-layout .parts-filter{overflow:auto;margin-top:12px}.parts-layout .parts-table-head,.parts-layout .parts-row{grid-template-columns:minmax(0,1fr) 76px 68px 60px;gap:4px}.parts-layout .parts-row{font-size:12px;padding:12px 4px;min-height:65px}.parts-layout .parts-row strong{font-size:13px}.parts-layout .parts-row small{font-size:11px}.parts-layout .parts-art{max-height:160px}.parts-layout .garage-headline{font-size:42px}.parts-layout .parts-footer{align-items:start;flex-wrap:wrap}.parts-layout .parts-detail .parts-actions{margin-top:6px}#parts-confirm{padding:18px}#parts-confirm .parts-swap{grid-template-columns:1fr 30px 1fr}#parts-confirm .parts-swap .parts-art{height:75px;min-height:75px}#parts-confirm .parts-quote{gap:5px}}
+
+.parts-vehicle-art img{display:block;width:auto;height:auto;max-width:min(100%,26rem);max-height:100%;object-fit:contain;filter:drop-shadow(0 10px 12px #0b1119)}
+
+.parts-generic-details>.garage-kicker{margin-bottom:.6rem}
+.parts-generic-stat{display:flex;justify-content:space-between;align-items:center;gap:1rem;border-bottom:1px solid var(--garage-line);padding:.7rem 0;font-size:.94rem}
+.parts-generic-stat span{color:var(--garage-sub)}.parts-generic-stat strong{text-align:right;color:var(--garage-ink);font-variant-numeric:tabular-nums}
+.parts-art[data-part-art]:not([data-part-art="clutch-art"]){height:min(26vh,245px)}
+
+#dyno-chart[data-inspectable="true"]{cursor:crosshair}
+#dyno-chart:focus-visible{outline:2px solid #c6d8a4;outline-offset:-3px}

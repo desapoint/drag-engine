@@ -9,9 +9,28 @@
   const smooth = (a,b,h) => a+(b-a)*(1-Math.exp(-h));
   const pick = (value, fallback) => Number.isFinite(value) ? value : fallback;
   const RPM = TAU / 60;
+  // Store SI/engine-RPM-referenced samples. Units are pure display settings.
+  function units(prefs={}){
+    return {
+      torque:prefs.torque==='lbft'?{scale:.737562149,label:'lb·pi'}:{scale:1,label:'N·m'},
+      power:prefs.power==='kw'?{scale:WATTS_PER_HP/1000,label:'kW'}:prefs.power==='ps'?{scale:WATTS_PER_HP/735.49875,label:'ch'}:{scale:1,label:'hp'},
+      boost:prefs.boost==='bar'?{scale:.0689475729,label:'bar'}:prefs.boost==='kpa'?{scale:6.89475729,label:'kPa'}:{scale:1,label:'psi'},
+    };
+  }
+  function sampleAtRpm(samples,rpm){
+    if(!samples.length||!Number.isFinite(rpm)||rpm<samples[0].rpm||rpm>samples.at(-1).rpm)return null;
+    let lo=0,hi=samples.length-1;
+    while(hi-lo>1){const mid=(lo+hi)>>1;if(samples[mid].rpm<=rpm)lo=mid;else hi=mid;}
+    const a=samples[lo],b=samples[hi],t=a===b?0:(rpm-a.rpm)/(b.rpm-a.rpm);
+    return {rpm,nm:a.nm+(b.nm-a.nm)*t,hp:a.hp+(b.hp-a.hp)*t};
+  }
+  function chartMaximum(value){
+    const target=Math.max(5,value*1.08/5),pow=10**Math.floor(Math.log10(target));
+    return 5*Math.ceil(target/pow)*pow;
+  }
   const newState = car => ({
     phase:'idle', rpm:car.idle, rollers:0, wheelAngle:0, rollerAngle:0, load:.05,
-    surfaceTravel:0, pitch:0, pitchV:0, heave:0, heaveV:0, wheelNm:0, hp:0, time:0, outcome:'', samples:[],
+    surfaceTravel:0, pitch:0, pitchV:0, heave:0, heaveV:0, wheelNm:0, engineEqNm:0, hp:0, time:0, outcome:'', samples:[],
   });
   const stepBench = (s, car, throttle) => {
     const gear = car.reduction;
@@ -31,9 +50,12 @@
       s.rpm = clamp((omega+(motor-motorCoupling-3)/ENGINE_INERTIA*STEP)/RPM, car.idle, car.redline);
       s.wheelNm = motorCoupling * gear;
       s.hp = s.wheelNm * s.rollers / rollRatio / WATTS_PER_HP;
+      // Wheel power is measured at the rollers. Reference the torque to
+      // engine RPM, not wheel angular speed (which includes gear multiplication).
+      s.engineEqNm=s.hp*WATTS_PER_HP/Math.max(1,s.rpm*RPM);
       const last = s.samples.at(-1);
       if (clutch>=1 && s.rpm>=car.firstSample && (!last || s.rpm>last.rpm+32 || s.rpm>=car.redline)) {
-        s.samples.push({rpm:s.rpm, nm:s.wheelNm, hp:s.hp});
+        s.samples.push({rpm:s.rpm, nm:s.engineEqNm, hp:s.hp});
       }
       if (s.rpm>=car.redline) coast(s,true);
     } else if (s.phase==='coast') {
@@ -46,7 +68,7 @@
       s.rollers = Math.max(0, s.rollers-brake/ROTOR_INERTIA*STEP);
       s.rpm = smooth(omega,Math.max(idleOmega,s.rollers*gear/rollRatio),STEP*5)/RPM;
       s.wheelNm = smooth(s.wheelNm,0,STEP*13);
-      s.hp = 0;
+      s.hp = 0;s.engineEqNm=0;
       s.load = smooth(s.load,.05,STEP*9);
       if (s.rollers===0 && s.rpm<car.idle+2 && Math.abs(s.pitch)<.0006) {
         s.rpm=car.idle; s.wheelNm=0; s.hp=0; s.load=.05;
@@ -113,7 +135,7 @@
   }
   // Physical conversions are testable without DOM, canvas, or audio.
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports={newState,stepBench,coast,fitRig,rigAngles};
+    module.exports={newState,stepBench,coast,fitRig,rigAngles,units,sampleAtRpm,chartMaximum};
     return;
   }
   const qs = id => document.getElementById(id);
@@ -124,7 +146,7 @@
     'rpm-out':'dyno-rpm-out','gas-out':'dyno-load-out','hp-out':'dyno-hp-out','tq-out':'dyno-tq-out',
     pull:'dyno-pull',stop:'dyno-stop'};
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let inputs, dom, currentCar, state, present=false, raf=0, previous=0, carry=0, lastChart=0;
+  let inputs, dom, currentCar, state, present=false, raf=0, previous=0, carry=0, lastChart=0,hoverRpm=null,plot=null,lastSweep=null;
   const n=v=>Number(v.toFixed(2));
   function drawRig(rig){
     const frame=qs('dyno-car-frame'),base=qs('dyno-rig'),chocks=qs('dyno-chocks');
@@ -208,11 +230,12 @@
     const firstSample=Math.min(redline-50,Math.max(1500,idle+180));
     const estimates=Array.from({length:41},(_,i)=>{
       const rpm=firstSample+(redline-firstSample)*i/40,nm=Math.max(0,pick(wheelTorque(rpm),0));
-      return [nm,nm*rpm*RPM/reduction/WATTS_PER_HP];
+      return [nm/reduction,nm*rpm*RPM/reduction/WATTS_PER_HP];
     });
     const maximum=(i,step,min)=>Math.max(min,Math.ceil(Math.max(...estimates.map(e=>e[i]))*1.06/step)*step);
     return {redline,idle,reduction,wheelTorque,operable,rig,firstSample,engineOperable:a.engineOperable!==false,
-      modified:Boolean(a.modified),maxNm:maximum(0,100,200),maxHp:maximum(1,20,40),
+      signature:JSON.stringify([a.key,redline,reduction,a.modified,a.torqueModel,operable,a.geometry?.drivenAxles,estimates]),
+      modified:Boolean(a.modified),torqueModel:a.torqueModel??1,maxNm:maximum(0,20,40),maxHp:maximum(1,20,40),
       plotStart:Math.floor(Math.max(0,firstSample-80)/500)*500,
       plotEnd:Math.ceil((redline+80)/500)*500};
   }
@@ -224,30 +247,71 @@
   }
   function chart(){
     const {maxNm,maxHp,plotStart,plotEnd} = currentCar;
-    const {samples,phase,rpm,load,wheelNm,hp}=state;
-    const running=phase==='pull', parked=phase==='idle';
+    const {samples,phase,rpm,load,engineEqNm,hp}=state;
+    const running=phase==='pull', has=samples.length>0;
+    const u=units(inputs.getUnits?.());
     text(dom['rpm-out'],currentCar.engineOperable?fmt(rpm):'—');
     text(dom['gas-out'],currentCar.engineOperable?fmt(load*100)+' %':'—');
+    text(dom['hp-out'].previousElementSibling,running||!has?'Puissance aux roues':'Puissance max. aux roues');
+    text(dom['tq-out'].previousElementSibling,running||!has?'Couple équiv. moteur':'Couple max. équiv. moteur');
     const peak=key=>samples.reduce((m,p)=>Math.max(m,p[key]),0);
-    text(dom['hp-out'],running?fmt(hp)+' hp':parked&&samples.length?fmt(peak('hp'))+' hp':'—');
-    text(dom['tq-out'],running?fmt(wheelNm)+' N·m':parked&&samples.length?fmt(peak('nm'))+' N·m':'—');
+    text(dom['hp-out'],running?fmt(hp*u.power.scale)+' '+u.power.label:has?fmt(peak('hp')*u.power.scale)+' '+u.power.label:'—');
+    text(dom['tq-out'],running?fmt(engineEqNm*u.torque.scale)+' '+u.torque.label:has?fmt(peak('nm')*u.torque.scale)+' '+u.torque.label:'—');
+    const topNm=chartMaximum((running||!has?maxNm:peak('nm'))*u.torque.scale);
+    const topHp=chartMaximum((running||!has?maxHp:peak('hp'))*u.power.scale);
     const plotX=r=>80+846*(r-plotStart)/(plotEnd-plotStart);
     const plotY=(v,max)=>417-370*v/max;
+    const torqueY=nm=>plotY(nm*u.torque.scale,topNm),powerY=hp=>plotY(hp*u.power.scale,topHp);
+    plot={plotStart,plotEnd,plotX,torqueY,powerY,u};
     let grid='';
     for(let i=0;i<=5;i++){
       const y=plotY(i,5);
-      grid+='<path d="M80 '+y+'H926" stroke="#304653"/><text x="66" y="'+(y+5)+'" text-anchor="end">'+fmt(maxNm*i/5)+'</text><text x="940" y="'+(y+5)+'">'+fmt(maxHp*i/5)+'</text>';
+      grid+='<path d="M80 '+y+'H926" stroke="#304653"/><text x="66" y="'+(y+5)+'" text-anchor="end">'+fmt(topNm*i/5)+'</text><text x="940" y="'+(y+5)+'">'+fmt(topHp*i/5)+'</text>';
     }
     const xTick=plotEnd-plotStart>9000?2000:1000;
     for(let r=Math.ceil(plotStart/xTick)*xTick;r<=plotEnd;r+=xTick){
       const x=plotX(r);
       grid+='<path d="M'+x+' 47V417" stroke="#293d4a"/><text x="'+x+'" y="446" text-anchor="middle">'+fmt(r)+'</text>';
     }
-    const line=(key,max)=>samples.map((p,i)=>(i?'L':'M')+plotX(p.rpm).toFixed(1)+' '+plotY(p[key],max).toFixed(1)).join(' ');
-    const p=samples.at(-1);
-    const marker=p?'<path d="M'+plotX(p.rpm)+' 47V417" stroke="#aabbc3" stroke-dasharray="4 5"/><circle r="5" fill="#aee2f5" cx="'+plotX(p.rpm)+'" cy="'+plotY(p.nm,maxNm)+'"/><circle r="5" fill="#d3e4aa" cx="'+plotX(p.rpm)+'" cy="'+plotY(p.hp,maxHp)+'"/>':'';
+    const line=(key,y)=>samples.map((p,i)=>(i?'L':'M')+plotX(p.rpm).toFixed(1)+' '+y(p[key]).toFixed(1)).join(' ');
+    const p=running?samples.at(-1):null;
+    const marker=p?'<path d="M'+plotX(p.rpm)+' 47V417" stroke="#aabbc3" stroke-dasharray="4 5"/><circle r="5" fill="#aee2f5" cx="'+plotX(p.rpm)+'" cy="'+torqueY(p.nm)+'"/><circle r="5" fill="#d3e4aa" cx="'+plotX(p.rpm)+'" cy="'+powerY(p.hp)+'"/>':'';
     dom['dyno-chart'].innerHTML='<g fill="#acbec8" font-family="monospace" font-weight="600" font-size="19">'+grid+
-      '<text x="46" y="28" fill="#aee2f5">N·m</text><text x="940" y="28" fill="#d3e4aa">hp</text><text x="504" y="474" text-anchor="middle">tr/min</text></g><g fill="none"><path d="'+line('nm',maxNm)+'" stroke="#aee2f5" stroke-width="4"/><path d="'+line('hp',maxHp)+'" stroke="#d3e4aa" stroke-width="4"/>'+marker+'</g>';
+      '<text x="46" y="28" fill="#aee2f5">'+u.torque.label+'</text><text x="940" y="28" fill="#d3e4aa">'+u.power.label+'</text><text x="504" y="474" text-anchor="middle">tr/min</text></g><g fill="none"><path d="'+line('nm',torqueY)+'" stroke="#aee2f5" stroke-width="4"/><path d="'+line('hp',powerY)+'" stroke="#d3e4aa" stroke-width="4"/>'+marker+'</g><g id="dyno-hover" pointer-events="none"></g>';
+    dom['dyno-chart'].dataset.inspectable=String(!running&&samples.length>=2);
+    drawHover();
+  }
+  function drawHover(){
+    const svg=dom?.['dyno-chart'],g=svg?.querySelector('#dyno-hover');
+    if(!g)return;
+    const p=state.phase==='pull'||hoverRpm===null?null:sampleAtRpm(state.samples,hoverRpm);
+    if(!p||!plot){g.replaceChildren();svg.setAttribute('aria-label','Puissance et couple en fonction du régime. Utiliser les flèches après une passe.');return;}
+    const {plotX,torqueY,powerY,u}=plot,x=plotX(p.rpm),left=x+250>926?x-252:x+12;
+    const torque=fmt(p.nm*u.torque.scale)+' '+u.torque.label,power=fmt(p.hp*u.power.scale)+' '+u.power.label,rpm=fmt(p.rpm)+' tr/min';
+    g.innerHTML='<path d="M'+x+' 47V417" stroke="#dce7ec" stroke-width="1.5" stroke-dasharray="4 5"/>'+
+      '<circle r="6" cx="'+x+'" cy="'+torqueY(p.nm)+'" fill="#aee2f5" stroke="#17242d" stroke-width="2"/>'+
+      '<circle r="6" cx="'+x+'" cy="'+powerY(p.hp)+'" fill="#d3e4aa" stroke="#17242d" stroke-width="2"/>'+
+      '<g transform="translate('+left+' 59)" font-family="system-ui" font-size="20" font-weight="650"><rect width="240" height="103" rx="3" fill="#101b25" stroke="#6c818d" stroke-width="1.5"/>'+
+      '<text x="12" y="27" fill="#e7eef3">'+rpm+'</text><text x="12" y="58" fill="#d3e4aa">Puissance</text><text x="228" y="58" text-anchor="end" fill="#d3e4aa">'+power+'</text>'+
+      '<text x="12" y="86" fill="#aee2f5">Couple</text><text x="228" y="86" text-anchor="end" fill="#aee2f5">'+torque+'</text></g>';
+    svg.setAttribute('aria-label',rpm+' · '+power+' · '+torque);
+  }
+  function hoverAt(event){
+    if(!present||!plot||state.phase==='pull'||state.samples.length<2)return;
+    const svg=dom['dyno-chart'],transform=svg.getScreenCTM();
+    if(!transform)return;
+    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(transform.inverse());
+    hoverRpm=point.x>=80&&point.x<=926&&point.y>=47&&point.y<=417?
+      plot.plotStart+(point.x-80)/846*(plot.plotEnd-plot.plotStart):null;
+    drawHover();
+  }
+  function stepHover(event){
+    if(!present||state.phase==='pull'||state.samples.length<2||!['ArrowLeft','ArrowRight','Home','End','Escape'].includes(event.key))return;
+    event.preventDefault();
+    if(event.key==='Escape'){hoverRpm=null;drawHover();return;}
+    const first=state.samples[0].rpm,last=state.samples.at(-1).rpm;
+    hoverRpm=event.key==='Home'?first:event.key==='End'?last:clamp((hoverRpm??first)+(event.key==='ArrowLeft'?-100:100),first,last);
+    drawHover();
   }
   function audioFrame(){
     if(present&&!document.hidden&&currentCar.engineOperable)
@@ -274,29 +338,38 @@
   function enter(event){
     if(!inputs||!dom)return;
     if(present){unlock(event);return;}
-    present=true;currentCar=setup();state=newState(currentCar);
+    present=true;currentCar=setup();state=newState(currentCar);hoverRpm=null;plot=null;
+    if(lastSweep?.signature===currentCar.signature){state.samples=lastSweep.samples.map(p=>({...p}));state.outcome=lastSweep.outcome;}
+    else lastSweep=null;
     previous=carry=lastChart=0;
     drawRig(currentCar.rig);
     const axle=currentCar.rig?.axles;
     text(qs('dyno-layout-label'),!axle?'Banc à rouleaux':axle.every(a=>a.drums)?'Banc synchronisé · Intégrale':axle[0].drums?'Banc à rouleaux · Propulsion':'Banc à rouleaux · Traction avant');
     text(qs('dyno-name'),(currentCar.modified?'Civic EK bricolée':'Civic EK d’origine')+' · 3e rapport');
     const note=qs('dyno-audio-status');
-    text(note,'Estimations aux roues · modèle du jeu');
+    text(note,'Puissance aux roues · couple rapporté au régime moteur · modèle du jeu'+(currentCar.torqueModel===1?' · ancienne courbe (nouvelle run pour la courbe révisée)':''));
     drawCar();setPhase();chart();unlock(event);
     raf=requestAnimationFrame(tick);
   }
   function leave(){
     if(!present)return;
-    present=false;cancelAnimationFrame(raf);raf=0;inputs.sendAudio?.(null);
+    if(state?.samples.length&&state.outcome==='PASSE TERMINÉE')lastSweep={signature:currentCar.signature,samples:state.samples.map(p=>({...p})),outcome:state.outcome};
+    else lastSweep=null;
+    present=false;hoverRpm=null;plot=null;cancelAnimationFrame(raf);raf=0;inputs.sendAudio?.(null);
   }
   function init(options){
     if(inputs)return;
     const els=Object.fromEntries(Object.entries(ids).map(([k,id])=>[k,qs(id)]));
     if(Object.values(els).some(el=>!el))return;
     inputs=options;dom=els;
+    const svg=dom['dyno-chart'];svg.setAttribute('tabindex','0');
+    svg.addEventListener('pointermove',hoverAt);
+    svg.addEventListener('pointerleave',()=>{hoverRpm=null;if(present)drawHover();});
+    svg.addEventListener('keydown',stepHover);
+    svg.addEventListener('blur',()=>{hoverRpm=null;if(present)drawHover();});
     dom.pull.addEventListener('click',e=>{
       if(!present||state.phase!=='idle'||!currentCar.operable)return;
-      state.phase='pull';state.time=0;state.samples=[];state.outcome='';
+      hoverRpm=null;lastSweep=null;state.phase='pull';state.time=0;state.samples=[];state.outcome='';
       setPhase();chart();unlock(e);
     });
     dom.stop.addEventListener('click',()=>{
@@ -311,5 +384,5 @@
     motion.addEventListener?.('change',()=>{if(present)drawCar()});
     window.addEventListener('drag-civic-art-ready',()=>{if(present)drawCar()});
   }
-  window.dragDyno=Object.freeze({init,enter,leave,get active(){return present}});
+  window.dragDyno=Object.freeze({init,enter,leave,units,refreshUnits(){if(present)chart();},get active(){return present}});
 })();

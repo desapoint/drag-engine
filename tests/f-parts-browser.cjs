@@ -3,7 +3,7 @@ const wasm=new WebAssembly.Module(fs.readFileSync(resolve(__dirname,'../dist/dra
 function replay(save){
  const x=new WebAssembly.Instance(wasm).exports;
  assert.equal(x.de_f_configure_route(save.seed,save.difficulty,save.assists,save.routeModel),1);
- assert.equal(x.de_f_reward_model(save.rewardModel),1);assert.equal(x.de_f_launch_model(1),1);
+ assert.equal(x.de_f_reward_model(save.rewardModel),1);assert.equal(x.de_f_torque_model(save.torqueModel??1),1);assert.equal(x.de_f_launch_model(1),1);
  for(const e of save.events){if(e[0]==='m')assert.equal(x.de_f_launch_model(e[1]),1);else if(e[0]==='a')assert.equal(x.de_f_action(e[1],e[2]),1,JSON.stringify(e));else for(let i=0;i<e[1];i++)x.de_f_tick(e[2],e[3]/100);}
  return x;
 }

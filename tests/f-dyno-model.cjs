@@ -59,3 +59,34 @@ assert.equal(fitRig({...geometry.long,radii:[0,91]},{kind:'awd'}),null);
 const repeat=()=>{const s=start();for(let i=0;i<4000&&s.phase==='pull';i++)stepBench(s,car,1);return s.samples;};
 assert.deepEqual(repeat(),repeat());
 console.log('Rig: short/long wheelbases, unequal tire radii, FWD/RWD/AWD/4×4, tangent contact and equal surface speed verified; repeated pulls match.');
+
+const {units,sampleAtRpm,chartMaximum}=require('../web/f-dyno.js');
+assert.equal(units({torque:'lbft'}).torque.label,'lb·pi');
+assert(Math.abs(units({power:'kw'}).power.scale-.745699872)<1e-9);
+assert.equal(units({boost:'bar'}).boost.label,'bar');
+assert.equal(units({torque:'lbft',power:'ps',boost:'kpa'}).power.label,'ch');
+assert(Math.abs(units({boost:'kpa'}).boost.scale-6.89475729)<1e-8);
+assert.equal(sampleAtRpm([{rpm:1500,nm:100,hp:25},{rpm:1600,nm:110,hp:31}],1550).nm,105);
+assert.equal(sampleAtRpm([{rpm:1500,nm:100,hp:25}],1400),null);
+assert(chartMaximum(142)>142);
+function sweepVersion(version){
+ const m=new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(path.resolve(__dirname,'../dist/drag_engine.wasm')))).exports;
+ assert.equal(m.de_f_configure_route(2,1,0,2),1);
+ assert.equal(m.de_f_reward_model(2),1);
+ assert.equal(m.de_f_torque_model(version),1);
+ const c={redline:m.de_f_dyno(0,0),idle:828,firstSample:1500,reduction:m.de_f_dyno(1,0),wheelTorque:r=>m.de_f_dyno(2,r)};
+ const t={...newState(c),phase:'pull'};for(let i=0;i<6000&&t.phase==='pull';i++)stepBench(t,c,1);
+ assert.equal(t.phase,'coast');
+ assert.equal(m.de_f_status(35,0),1,'free starter remains rank F');
+ assert.equal(m.de_f_status(96,0),version);
+ assert(t.samples.every(p=>Math.abs(p.nm*p.rpm*2*Math.PI/60/745.699872-p.hp)<1e-7),'power and engine-RPM-referenced torque must satisfy P=Tω');
+ return t.samples;
+}
+const old=sweepVersion(1),modern=sweepVersion(2);
+const jump=arr=>Math.max(...arr.slice(1).map((p,i)=>Math.abs(p.nm-arr[i].nm)));
+assert(jump(modern)<2&&jump(old)>10,'new model smoothly varies rather than hard jumping between bands');
+const tq=modern.reduce((a,b)=>a.nm>b.nm?a:b),hp=modern.reduce((a,b)=>a.hp>b.hp?a:b);
+assert(tq.rpm>4000&&tq.rpm<6000&&tq.nm>120&&tq.nm<160);
+assert(hp.hp>95&&hp.hp<135);
+assert.deepEqual(modern,sweepVersion(2));
+console.log('Versioned smooth I4 envelope, equivalent torque and power identity, unit conversions and sample interpolation verified.');
