@@ -727,17 +727,43 @@ input[type=checkbox]:checked{background-color:#d2e4a2;border-color:#d2e4a2;backg
 input:is([type=checkbox],[type=radio]):is(:hover,:focus-visible){border-color:#eff9ca;filter:brightness(1.13)}
 input:is([type=checkbox],[type=radio]):disabled{opacity:.45;cursor:default}
 @media(prefers-reduced-motion:reduce){input:is([type=checkbox],[type=radio]){transition:none}}
+/* New Save selectors: larger machined controls, centered vector marks.
+   Focus and checked states are deliberately distinct, without browser outlines. */
+#front-end .save-form input:is([type=radio],[type=checkbox]){
+  width:1.375rem;height:1.375rem;min-width:1.375rem;
+  margin:0 .36rem 0 .18rem;border:2px solid #8398a1;
+  background-color:#111f2a;background-position:center;background-size:100% 100%;
+  background-repeat:no-repeat;box-shadow:inset 0 1px 2px #070c12aa;
+}
+#front-end .save-form input[type=radio]{border-radius:50%}
+#front-end .save-form input[type=checkbox]{border-radius:.2rem .06rem .2rem .06rem}
+#front-end .save-form input[type=radio]:checked{
+  border-color:#d2e4a2;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Ccircle cx='9' cy='9' r='5.5' fill='%23d2e4a2'/%3E%3C/svg%3E");
+}
+#front-end .save-form input[type=checkbox]:checked{
+  border-color:#d2e4a2;background-color:#d2e4a2;box-shadow:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M3.5 9l3.5 3.5 7.5-7.5' fill='none' stroke='%23192420' stroke-width='2.8' stroke-linecap='square' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+#front-end .save-form fieldset label:has(input:is(:hover,:focus-visible,[data-nav-selected=true])){color:#e8f6cc}
+#front-end .save-form input:is([type=radio],[type=checkbox]):is(:hover,:focus-visible,[data-nav-selected=true]){
+  border-color:#f1fbd9;background-color:#25372e;box-shadow:inset 0 0 0 1px #aac28b66;filter:none;
+}
+#front-end .save-form input[type=checkbox]:checked:is(:hover,:focus-visible,[data-nav-selected=true]){background-color:#e4f4bf;box-shadow:none}
+
 #front-end .seed-field{width:min(100%,24rem)}
 #front-end .seed-field>label{display:block;font-weight:780;letter-spacing:.035em;margin-bottom:.3rem}
 #front-end .seed-input-row{display:grid;grid-template-columns:minmax(0,1fr) 2.7rem;gap:.35rem;align-items:stretch}
 #front-end .seed-input-row input{width:100%;min-width:0;color:#f0f5fa;font-variant-numeric:tabular-nums;font-weight:700}
-#front-end #copy-create-seed{display:grid;place-items:center;min-width:0;padding:.36rem;border:0;border-bottom:1px solid #b2c6c3a1;border-radius:0;background:#1a2c3acc;color:#adbfca}
-#front-end #copy-create-seed svg{height:1.12rem;width:1.12rem}
+#front-end #copy-create-seed{display:grid;place-items:center;min-width:0;padding:.36rem;border:1px solid #70848b;border-radius:0;background:#1a2c3acc;color:#b7c9d0;transition:background-color 145ms cubic-bezier(.2,.75,.3,1),color 145ms ease,border-color 145ms ease}
+#front-end #copy-create-seed svg{height:1.28rem;width:1.28rem;stroke-width:2}
 #front-end #copy-create-seed .seed-check-icon{display:none}
-#front-end #copy-create-seed[data-copied=true]{color:#d2e4a2}
+#front-end #copy-create-seed:is(:hover,:focus-visible,[data-nav-selected=true]){color:#18261b;background-color:#d2e4a2;border-color:#eef9d6;filter:none}
+#front-end #copy-create-seed[data-copied=true]{color:#13291d;background-color:#9fdfa7;border-color:#d9ffd2}
 #front-end #copy-create-seed[data-copied=true] .seed-copy-icon{display:none}
 #front-end #copy-create-seed[data-copied=true] .seed-check-icon{display:block}
-#front-end #copy-create-seed:is(:hover,:focus-visible){color:#e5f2cf;background:linear-gradient(90deg,#91ad7330,transparent);filter:none}
+#front-end #copy-create-seed:active{color:#eff9df;background-color:#526e41;border-color:#a5c68a;filter:none}
+@media(prefers-reduced-motion:reduce){#front-end #copy-create-seed{transition:none}}
 #front-end .save-form .hint{font-size:.75rem;margin:.35rem 0 0}
 /* Quick Launch (E): primary action remains visibly green at rest. */
 @property --launch-fill{syntax:"<percentage>";inherits:true;initial-value:0%}
@@ -764,7 +790,7 @@ input:is([type=checkbox],[type=radio]):disabled{opacity:.45;cursor:default}
 #front-end #create-start[data-selected=true] .launch-arrow{transform:translateX(.19rem);color:#151e13}
 #front-end #create-start:focus-visible{outline:none;filter:none}
 #front-end #create-start:active{filter:brightness(.85)}
-#front-end .save-form :is(input,button):not(#create-start)[data-nav-selected=true]{border-color:#eff9ca;filter:brightness(1.13)}
+#front-end .save-form :is(input,button):not(#create-start,#copy-create-seed,[type=checkbox],[type=radio])[data-nav-selected=true]{border-color:#eff9ca;filter:brightness(1.13)}
 @media(prefers-reduced-motion:reduce){
  #front-end .save-form #create-start,#front-end .save-form #create-start[data-selected=true],#front-end #create-start .launch-arrow{transition:none}
  #front-end #create-start[data-selected=true]::before{animation:none}
