@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="civic-rim" aria-hidden="true" viewBox="0 -15 800 270" preserveAspectRatio="xMidYMax meet">
+    <defs>
+      <linearGradient id="civic-rim-rubber" x2=".13" y2="1">
+        <stop stop-color="#58626c"/><stop offset=".09" stop-color="#414b54"/><stop offset=".36" stop-color="#2e3841"/><stop offset=".73" stop-color="#1d262e"/><stop offset="1" stop-color="#121a20"/>
+      </linearGradient>
+      <linearGradient id="civic-rim-side" x2=".16" y2="1">
+        <stop stop-color="#333e48"/><stop offset=".27" stop-color="#2d3740"/><stop offset=".64" stop-color="#202930"/><stop offset="1" stop-color="#141b22"/>
+      </linearGradient>
+      <radialGradient id="civic-hub" cx=".34" cy=".19" r=".86">
+        <stop stop-color="#3b454d"/><stop offset=".43" stop-color="#303a43"/><stop offset=".82" stop-color="#222b33"/><stop offset="1" stop-color="#192128"/>
+      </radialGradient>
+      <filter id="civic-rim-grain" x="-3%" y="-3%" width="106%" height="106%">
+        <feTurbulence type="fractalNoise" baseFrequency=".88 .57" numOctaves="2" seed="29" stitchTiles="stitch" result="t"/>
+        <feColorMatrix in="t" type="matrix" values="0.49 .99 .17 0 -.325  .49 .99 .17 0 -.325  .49 .99 .17 0 -.325  0 0 0 1 0"/>
+        <feComposite in2="SourceAlpha" operator="in"/>
+      </filter>
+      <clipPath id="civic-wheel-envelope"><path d="M28 340A372 327 0 0 1 772 340Z"/></clipPath>
+      <path id="civic-wheel-spoke" d="M57 188C100 192 141 207 177 214C226 223 274 222 331 207L358 238L328 277C263 261 217 255 174 253C117 251 86 249 46 235Z"/>
+      <g id="civic-wheel-arm">
+        <use href="#civic-wheel-spoke" fill="url(#civic-rim-side)" stroke="#131b22" stroke-width="2"/>
+        <path d="M80 192C117 198 151 211 179 216C231 225 279 224 329 209" fill="none" stroke="#8b99a3" stroke-opacity=".25" stroke-width="1.7"/>
+        <path d="M55 226C94 238 129 241 174 242C217 244 270 250 323 265L328 277C263 261 217 255 174 253C117 251 86 249 46 235Z" fill="#0d141a" opacity=".46"/>
+      </g>
+    </defs>
+    <!-- A molded rim, joined to the arms at both sides. No stitched overlay. -->
+    <g clip-path="url(#civic-wheel-envelope)">
+      <use href="#civic-wheel-arm"/>
+      <use href="#civic-wheel-arm" transform="translate(800 0) scale(-1 1)"/>
+    </g>
+    <path d="M362 234Q400 219 438 234L460 311Q400 329 340 311Z" fill="url(#civic-rim-side)" stroke="#141e27" stroke-width="2"/>
+    <path id="civic-rim-band" d="M11 340A389 346 0 0 1 789 340L736 340A336 300 0 0 0 64 340Z" fill="url(#civic-rim-rubber)"/>
+    <use href="#civic-rim-band" filter="url(#civic-rim-grain)" opacity=".41" style="mix-blend-mode:overlay"/>
+    <path d="M12 340A388 345 0 0 1 788 340" fill="none" stroke="#141d25" stroke-width="2.1"/>
+    <path d="M17 340A383 340 0 0 1 783 340" fill="none" stroke="#919ea6" stroke-opacity=".28" stroke-width="1.55"/>
+    <path d="M60.4 340A339.6 303.8 0 0 1 739.6 340" fill="none" stroke="#090f15" stroke-opacity=".68" stroke-width="2.15"/>
+    <path d="M64 340A336 300 0 0 1 736 340" fill="none" stroke="#070d13" stroke-width="1.6"/>
+    <!-- The padded horn is inset into the central housing and remains blank. -->
+    <path d="M279 251C287 228 306 217 326 210Q400 186 474 210C494 217 513 228 521 251L509 293Q400 314 291 293Z" fill="#151e25"/>
+    <path id="civic-horn-pad" d="M291 246C300 225 314 215 336 208Q400 191 464 208C486 215 500 225 509 246L496 284Q400 302 304 284Z" fill="url(#civic-hub)" stroke="#131a21" stroke-width="2.2"/>
+    <path d="M299 241C307 224 321 216 338 211Q400 195 462 211C479 216 493 224 501 241" fill="none" stroke="#9cabb3" stroke-opacity=".28" stroke-width="1.45"/>
+    <use href="#civic-horn-pad" filter="url(#civic-rim-grain)" opacity=".16" style="mix-blend-mode:soft-light"/>
+  </svg>

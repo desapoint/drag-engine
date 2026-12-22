@@ -9,7 +9,7 @@ const W:u32=963;const H:u32=357;
 const COLORS:[[f32;3];5]=[[34.,180.,182.],[224.,117.,67.],[179.,162.,107.],[167.,134.,220.],[215.,225.,234.]];
 pub const TITLE_PAINT:[u8;8]=[3,3,0,3,3,3,3,3];
 pub const PANEL_NAMES:[&str;8]=["Pare-chocs arrière","Carrosserie","Porte","Bas de caisse","Aile avant","Capot","Pare-chocs avant","Aileron"];
-fn svg(data:&[u8],width:u32,height:u32)->RgbaImage{
+pub(crate) fn svg(data:&[u8],width:u32,height:u32)->RgbaImage{
     let tree=usvg::Tree::from_data(data,&usvg::Options::default()).expect("authored SVG");
     let mut pix=tiny_skia::Pixmap::new(width,height).unwrap();
     let t=tiny_skia::Transform::from_scale(width as f32/tree.size().width(),height as f32/tree.size().height());
@@ -62,7 +62,7 @@ impl Material{
         body
     }
 }
-fn texture(ctx:&egui::Context,label:&str,im:RgbaImage)->TextureHandle{
+pub(crate) fn texture(ctx:&egui::Context,label:&str,im:RgbaImage)->TextureHandle{
     ctx.load_texture(label,ColorImage::from_rgba_unmultiplied([im.width()as usize,im.height()as usize],im.as_raw()),TextureOptions::LINEAR)
 }
 pub struct CarArt{
@@ -97,6 +97,7 @@ impl CarArt{
         p.image(self.shadow.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::WHITE);
     }
     pub fn paint(&self,p:&egui::Painter,rect:Rect,title:bool,angle:f32,tint:Color32){self.draw(p,rect,title,title,angle,0.,tint);}
+    pub fn rival(&self,p:&egui::Painter,rect:Rect,angle:f32,tint:Color32){self.draw(p,rect,true,true,angle,0.,tint);}
     pub fn vehicle(&self,p:&egui::Painter,rect:Rect,modified:bool,angle:f32,heading:f32,tint:Color32){self.draw(p,rect,false,modified,angle,heading,tint);}
     fn draw(&self,p:&egui::Painter,rect:Rect,title:bool,modified:bool,angle:f32,heading:f32,tint:Color32){
         let uv=Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.));let s=rect.width()/W as f32;

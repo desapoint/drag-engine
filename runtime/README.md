@@ -79,3 +79,23 @@ pass on opaque Garage/Map scenes. The prior title/stock pixel algorithm is
 compared byte-for-byte in tests. Route snapshots are reused (Arc) until an
 authoritative state change. Bench actual timing before claiming speedup;
 this is a reduction in work and uploads, not a measured FPS claim.
+
+### M3a: race entry and first playable race presentation
+
+The route selection now invokes the canonical action to begin the pass, after
+the route-car animation. The race view uses the actual existing session at
+120 Hz, original W/up/digit throttle and E/Space stage/shift controls,
+canonical timing and player runoff samples, and the existing rival
+presentation-only coast integration. The original cockpit, rim, horizon,
+grandstand, start island and asphalt visual assets are embedded and rasterized
+once; wheel layers still use the shared sprite renderer. Results, loss/retry
+and card selection/ban/reroll call the existing engine. Event replay tests
+check an entire pass against the same core after restoration.
+
+This is M3a, not the completed race interface. Remaining M3b: match all
+approved track and timing-board details (seven-segment display, tire smoke,
+suspension presentation, changing race gaps, paper animation, complete reward
+art/preview/stat treatments), native/Web procedural audio adapter and tree cues
+using unchanged existing DSP, complete controller and focus/leave/resume
+behavior and test a full race-to-next-rival loop. No gameplay changes
+or non-rendering optimization. M4 and M5 remain as above.

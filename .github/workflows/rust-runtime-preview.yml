@@ -62,7 +62,7 @@ jobs:
           New-Item -ItemType Directory -Path native
           $exe = (Get-ChildItem bundle -Recurse -Filter Drag-Engine-Rust.exe | Select-Object -First 1).FullName
           if (!$exe) { throw "Native executable not in artifact" }
-          foreach ($scene in @("title", "create", "garage", "map")) {
+          foreach ($scene in @("title", "create", "garage", "map", "race")) {
             $out = Join-Path $PWD "native/$scene.png"
             $p = Start-Process -FilePath $exe -ArgumentList @("--capture-parity", $scene, "`"$out`"") -PassThru
             if (!$p.WaitForExit(60000)) { $p.Kill(); throw "Native capture timed out: $scene" }

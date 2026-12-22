@@ -58,5 +58,14 @@ impl Save {
         let copy:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert!(copy.restore());assert_eq!(expected,(de_f_status(18,0),de_f_status(19,0),de_f_status(3,0)));
     }
+    #[test]fn race_event_replay_preserves_core_result(){
+        let mut s=Save::new("Pass".into(),450,0,3);
+        assert!(s.restore());let node=de_f_status(3,0);assert!(s.action(1,node));assert!(s.tick(1,100));
+        for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}
+        assert_eq!(de_f_status(1,0),0);assert!(de_f_status(8,0)>0);
+        let expected=(de_f_status(8,0),de_f_status(18,0),de_f_status(5,0),de_f_status(17,0),de_f_slip(5,0).to_bits());
+        let restored:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();assert!(restored.restore());
+        assert_eq!(expected,(de_f_status(8,0),de_f_status(18,0),de_f_status(5,0),de_f_status(17,0),de_f_slip(5,0).to_bits()));
+    }
     #[test]fn old_preview_loads(){let s:Save=serde_json::from_str(r#"{"name":"Old","seed":450,"difficulty":1,"assists":0}"#).unwrap();assert!(s.restore());assert_eq!(s.paint,DEFAULT_PAINT);}
 }

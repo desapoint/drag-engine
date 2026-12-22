@@ -36,7 +36,7 @@ impl Runtime{
             let (x,w)=[(1210.,88.),(1305.,151.),(1465.,105.),(1581.,101.),(1707.,96.)][i];
             let r=l.rect(x,30.,w,42.);
             if small(ui,p,l,r,("nav",i),label,matches!(i,0|2|4),i==2){
-                match i{0=>{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));self.change(Scene::Map);return},4=>{self.change(Scene::Title);return},_=>{}}
+                match i{0=>{if status(1)!=0||status(23)!=0||status(0)==5{self.enter_race(ctx);}else{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));self.change(Scene::Map);}return},4=>{self.change(Scene::Title);return},_=>{}}
             }
         }
         let day=status(30).max(1);let time=status(19);

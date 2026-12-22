@@ -96,7 +96,12 @@ impl Runtime{
             self.art.vehicle(p,Rect::from_center_size(pos,size),status(41)==1,t*6.28,heading,Color32::from_white_alpha((alpha*255.)as u8));
             if t>=1.{arrive=Some(d.to);}else{ctx.request_repaint();}
         }
-        if let Some(i)=arrive{self.drive=None;self.map_modal=Some(i);}
+        if let Some(i)=arrive{
+            self.drive=None;
+            let n=&route.nodes[i];
+            if n.reward==4{self.map_modal=Some(i);}
+            else if self.run_action(frame,1,n.id){self.enter_race(ctx);return}
+        }
         let mut hovered=None;
         for (i,n)in route.nodes.iter().enumerate(){
             let c=route.point(l,i);let r=Rect::from_center_size(c,vec2(43.,43.)*l.scale);
@@ -114,7 +119,7 @@ impl Runtime{
                 p.text(c+vec2(0.,50.*l.scale),Align2::CENTER_TOP,reward(n),l.font(15.,false),DIM);
                 let (label,cc)=difficulty(n.level);if !label.is_empty(){let badge=Rect::from_center_size(c+vec2(0.,73.*l.scale),vec2(78.,19.)*l.scale);p.rect_filled(badge,1.,DARK);p.rect_stroke(badge,1.,Stroke::new(l.scale,cc),StrokeKind::Inside);p.text(badge.center(),Align2::CENTER_CENTER,label,l.font(14.,true),cc);}
             }
-            if response.clicked()&&can{if n.rival&&!route.links.contains(&(route.last,i)){self.map_modal=Some(i);}else{let span=(route.point(l,i)-route.point(l,route.last)).length()/l.scale;self.drive=Some(Drive{from:route.last,to:i,elapsed:0.,duration:(0.465+span*0.00093).clamp(0.55,0.92)});ctx.request_repaint();}}
+            if response.clicked()&&can{if n.rival&&!route.links.contains(&(route.last,i)){if self.run_action(frame,1,n.id){self.enter_race(ctx);return}}else{let span=(route.point(l,i)-route.point(l,route.last)).length()/l.scale;self.drive=Some(Drive{from:route.last,to:i,elapsed:0.,duration:(0.465+span*0.00093).clamp(0.55,0.92)});ctx.request_repaint();}}
         }
         if let Some(i)=hovered{
             let n=&route.nodes[i];let point=route.point(l,i);let x=((point.x-l.origin.x)/l.scale-145.).clamp(12.,1595.);let y=((point.y-l.origin.y)/l.scale-151.).max(72.);
@@ -131,7 +136,7 @@ impl Runtime{
                     if self.run_action(frame,34,n.id){let award=de_f_status(141,n.id);self.message=match award{1|2=>format!("+{} crédits",de_f_status(142,award-1)),3=>"Kit de réparation complet".into(),4=>format!("+{} crédits",de_f_status(142,2)),_=>"Récompense reçue".into()};self.route=Some(std::sync::Arc::new(Route::read()));self.map_modal=None;self.mystery_reveal=true;}
                 }
             }else{
-                txt(p,l,660.,537.,21.,"La piste et le HUD sont le prochain jalon de migration.",DIM,false);
+                if small(ui,p,l,l.rect(660.,610.,280.,55.),"launch-race","Engager",true,true)&&self.run_action(frame,1,n.id){self.enter_race(ctx);return}
             }
             if small(ui,p,l,l.rect(990.,610.,265.,55.),"map-close","Retour",true,false){self.map_modal=None;}
         }

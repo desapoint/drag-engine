@@ -7,7 +7,7 @@ const fs=require('node:fs');
   fs.mkdirSync(destination,{recursive:true});
   const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:["--enable-unsafe-swiftshader","--use-angle=swiftshader","--enable-webgl"]});
   try{
-    for(const scene of ["title","create","garage","map"]){
+    for(const scene of ["title","create","garage","map","race"]){
       const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});
       const errors=[];p.on("pageerror",e=>errors.push(e.message));
       const url=pathToFileURL(path.resolve(file));url.searchParams.set("parity",scene);
