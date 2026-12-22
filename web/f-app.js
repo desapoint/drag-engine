@@ -484,8 +484,21 @@ function rerollReward(){
   draftNotice='Nouvelle sélection.';
   if(choice(10,0))previewReward(draftFocus,true);
 }
+function runoffText(){
+  if(!status(133)||frame(13))return '';
+  const flags=status(126),notes=[];
+  if(flags&8){
+    notes.push('Entrée dans le bac de gravier à '+number(speedValue(status(129)/10))+' '+speedUnits()+'.');
+    const tires=status(127),chassis=status(128);
+    if(tires||chassis)notes.push('Dégâts observés : '+[tires?'pneus −'+tires+' pts':'',chassis?'châssis −'+chassis+' pts':''].filter(Boolean).join(', ')+'.');
+  }else if(flags&1)notes.push('Repère dépassé, arrêt sur la piste. Aucun dégât de sortie.');
+  if(flags&4)notes.push('Pédale spongieuse pendant le freinage.');
+  else if(flags&2)notes.push('Freinage affaibli à chaud.');
+  return notes.join(' ');
+}
 function pulseResult(){
   const dialog=$('race-result');
+  const runoff=runoffText();setText('runoff-note',runoff);$('runoff-note').hidden=!runoff;
   const show=screenName==='race'&&passShown&&!status(1)&&resultPhase!=='loss'&&Boolean(status(8))&&
     (finishView?finishView.done:status(0)!==5);
   dialog.classList.toggle('finish-receipt',Boolean(finishView&&resultPhase==='slip'));
@@ -495,6 +508,7 @@ function pulseResult(){
 }
 function pulseLoss(){
   const dialog=$('loss-dialog');
+  const runoff=runoffText();setText('loss-runoff-note',runoff);$('loss-runoff-note').hidden=!runoff;
   const show=screenName==='race'&&status(0)===5&&(!finishView||resultPhase==='loss');
   if(show&&!dialog.open){
     releaseAll();
@@ -521,7 +535,7 @@ function continueResult(){
 function screen() {
   const state = status(0), active = status(1), count = status(2);
   const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),status(68),status(69),status(70),status(71),status(73),...Array.from({length:3},(_,i)=>status(72,i)),...parts.map((_,i)=>status(74,i)),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
-    ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),...Array.from({length:status(100)},(_,i)=>[status(101,i),status(103,i)]),status(104,0),status(104,1),status(106,0),status(106,1),status(117),status(107),
+    ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),...Array.from({length:status(100)},(_,i)=>[status(101,i),status(103,i)]),status(104,0),status(104,1),status(106,0),status(106,1),status(117),status(107),status(126),status(130),status(131),
     ...Array.from({length:14},(_,i)=>status(35+i)), ...Array.from({length:4},(_,i)=>status(38,i)),
     ...Array.from({length:4},(_,i)=>[status(10,i),status(12,i),status(13,i),status(14,i)].join(':'))].join('|');
   if (key === seen) return;
@@ -762,6 +776,9 @@ function diagnostics() {
   const brakeCopy=document.createElement('div'),brakeTitle=document.createElement('h4'),brakeInfo=document.createElement('p');
   brakeTitle.textContent='Inspection des freins';brakeInfo.textContent='Contrôler l’état des surfaces de freinage.';
   brakeCopy.append(brakeTitle,brakeInfo);
+  const thermal=document.createElement('small');thermal.dataset.brakeThermal=String(status(130));
+  thermal.textContent=status(130)===2?'Freins très chauds. Laisse refroidir avant la prochaine passe.':status(130)===1?'Freins encore chauds.':'Freins refroidis.';
+  brakeCopy.append(thermal);
   const brakesKnown=Boolean(status(117)),brakeHealth=status(106,1);
   if(brakesKnown){const readout=document.createElement('small');readout.textContent='État mesuré : '+brakeHealth+' %.';brakeCopy.append(readout);}
   const brakeTest=document.createElement('button');brakeTest.type='button';brakeTest.dataset.test='brakes';
@@ -809,7 +826,7 @@ function garage(free) {
   const summary=$('garage-quick-stats')?.tBodies[0];
   if(summary){
     summary.replaceChildren();
-    for(const [name,value] of [['Rang',rewardRank(status(35))],['Couple',number(stat(0,1),0)+' % réf.'],['Régime max.',number(status(58))+' tr/min'],['Patinage',stat(0,3)<0?'—':number(stat(0,3))+' %'],['Freins froids',status(117)?number(stat(0,5),2)+' m/s²':'Non mesuré']]){
+    for(const [name,value] of [['Rang',rewardRank(status(35))],['Couple',number(stat(0,1),0)+' % réf.'],['Régime max.',number(status(58))+' tr/min'],['Patinage',stat(0,3)<0?'—':number(stat(0,3))+' %'],['Température des freins',status(130)===2?'Très chauds':status(130)===1?'Chauds':'Refroidis'],['Freins froids',status(117)?number(stat(0,5),2)+' m/s²':'Non mesuré']]){
       const tr=summary.insertRow(),th=document.createElement('th');th.scope='row';th.textContent=name;tr.append(th);tr.insertCell().textContent=value;
     }
   }
@@ -854,6 +871,11 @@ function garage(free) {
     if(i===2){const manage=document.createElement('button');manage.type='button';manage.textContent='Inventaire';manage.onclick=()=>{selectGarageTab('parts');partUi.category='2';partUi.filter='all';partUi.key='';refreshPartsScreen();};actions.append(manage);}
     if (i === 4 && status(43) && !status(1)) make(actions,'Aux puits',15,i,!stock);
   });
+  if(status(131)<100){
+    const row=body.insertRow();row.dataset.chassis='true';
+    for(const item of ['Châssis (sortie de piste)',status(131)+' %','Atelier'])row.insertCell().textContent=item;
+    make(row.insertCell(),'Réparer · '+status(132)+' cr',32,0,!free||credits<status(132));
+  }
 }
 // A presentation preference, independent of save and race simulation.
 const cockpitPrefKey='drag-engine/cockpit-v1';
@@ -1023,8 +1045,7 @@ const asphaltAggregate=(()=> {
   return 'url("data:image/svg+xml;base64,'+btoa(svg)+'")';
 })();
 $('lanes').style.setProperty('--asphalt-aggregate',asphaltAggregate);
-// Presentation-only shutdown lane. The official Rust pass has already been
-// scored and saved; these metres and energy estimates never affect rewards.
+// Rival presentation-only runoff. The player follows canonical Rust samples.
 const finishBoardM=stripEnd+198;
 const clamp01=v=>Math.max(0,Math.min(1,v));
 const paperEdges=[
@@ -1084,7 +1105,7 @@ function shutdownStep(car,plan,dt){
   if(car.v<=0)return;
   const {coast,service,gripLimit,hardware}=plan;
   // Leave a tire grip margin. Estimated heat can only reduce the available
-  // brake force. Swapping the presentation model does not alter scored wear.
+  // brake force. This path is only used for the rival.
   const fade=1-(plan.fade??.6)*clamp01((car.heat-.32)/.67);
   const limit=Math.min(gripLimit,hardware*fade);
   const drag=.075+.00045*car.v*car.v;
@@ -1154,11 +1175,8 @@ function opponentAt(clock,velocity=false){
 function finishReceiptReady(parked,rivalCrossed){return parked&&rivalCrossed;}
 function beginFinish(restored=false){
   const player=shutdownCar(stripEnd,frame(4));
-  const grip=stat(0,30);
-  // Read effective hardware from Rust without exposing condition before inspection.
-  const brakeHealth=stat(0,34);
-  finishView={player,carry:0,playbackAge:0,clock:frame(7),
-    rivalX:opponentAt(frame(7)),playerPlan:planShutdown(player,finishBoardM,grip,brakeHealth,{bite:stat(0,31),fade:stat(0,32),cooling:stat(0,33)}),
+  finishView={player,carry:0,playbackAge:0,clock:frame(7),runoffTick:0,
+    rivalX:opponentAt(frame(7)),
     rpm:frame(2),gear:frame(9),done:false,parked:false,settle:0};
   if(restored||motion.matches){
     // Restore the completed scene or skip camera motion for reduced motion.
@@ -1173,7 +1191,11 @@ function advanceFinish(dt){
   const f=finishView;
   if(!f)return;
   f.clock+=dt;
-  if(!f.parked)shutdownStep(f.player,f.playerPlan,dt);
+  if(!f.parked){
+    f.runoffTick++;
+    f.player.x=stripEnd+x.de_f_runoff(f.runoffTick,0);
+    f.player.v=x.de_f_runoff(f.runoffTick,1);
+  }
   f.rivalX=opponentAt(f.clock);
   window.dragCivicRaceMotion?.step(f.player.v,opponentAt(f.clock,true),dt);
   const idle=Math.max(650,Math.min(900,(status(58)||6500)*.12));
@@ -1220,6 +1242,10 @@ function drawTrack(player,rival,signal,ambers,phase,rollout){
   position('rubber-start',(156/963-.5)*4.35-camera);
   worldMoved=(camera-lastCam)*ppm;lastCam=camera;
   position('track-finish',stripEnd-player);
+  const limit=stripEnd+status(134),gravel=$('track-arrestor'),edge=(limit-camera)*ppm;
+  gravel.style.setProperty('--arrestor-start',Math.max(0,edge+stripWidth*.34)+'px');
+  gravel.hidden=edge+stripWidth*.34>=stripWidth;
+  lane.dataset.surface=player>=limit?'gravel':'paved';
   const nearBoard=Math.abs(finishBoardM-player)*ppm<stripWidth;
   $('finish-board').hidden=!nearBoard;
   if(nearBoard)position('finish-board',finishBoardM-player);
@@ -1326,7 +1352,7 @@ function tick(now) {
   const afterFinish=screenName==='race'&&finishView&&resultPhase!=='loss'&&!document.hidden;
   if (screenName==='garage'&&!garageArtKey)refreshGaragePaint();
   if ((stepped||afterFinish) && audio&&!window.dragDyno?.active && now-lastSoundTick>=12) {
-    audio.port.postMessage({frame:afterFinish?[finishView.rpm,.10,0,1,0,finishView.player.v]:
+    audio.port.postMessage({frame:afterFinish?[finishView.rpm,.10*clamp01(finishView.player.v/12),0,1,0,finishView.player.v]:
       [frame(2),frame(3),tractionSlip(),frame(10),0,frame(4)]});
     lastSoundTick = now;
   }

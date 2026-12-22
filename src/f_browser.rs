@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use crate::{
     championship::{PassTime, Standing},
     civic::STOCK,
+    f_shutdown::{self,Hardware,Runoff},
     f_draft::{Draft, BASE_LIMITS},
     f_garage::{ClutchKind,RunningPartKind,Component, Garage, Policy},
     f_run::{FRun, State},
@@ -46,7 +47,7 @@ struct Session {
     seed:u32, difficulty:u32, assists:u32, route_model:u32, green_wait:u32, launch_delay:u32, run:FRun, garage:Garage, draft:Draft, race:Race, active:Option<Active>,
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
     tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
-    second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32, runoff:[f32;5],
+    second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32, runoff:Runoff, runoff_profile:[f32;5],
     revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
@@ -79,7 +80,7 @@ impl Session {
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
-            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
+            second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
         };
         s.rate(); s
     }
@@ -120,7 +121,7 @@ impl Session {
     fn vehicle_stat(&self,id:u16,key:u32)->f32{
         if id!=0 && !self.draft.visible().is_some_and(|v|v.contains(&id)){return -1.;}
         let Some((p,healthy))=self.projected(id) else{return -1.;};
-        if id==0 && (30..35).contains(&key){return self.runoff[(key-30) as usize];}
+        if id==0 && (30..35).contains(&key){return self.runoff_profile[(key-30) as usize];}
         let current=self.garage.current_setup(healthy);
         let hardware=self.garage.fitted_running(true).kind;
         let (bite,fade,cooling)=hardware.brake_profile();
@@ -128,7 +129,7 @@ impl Session {
         let brake=BrakeProfile{bite:bite*tuned.bite,fade:(fade+tuned.fade-0.60).clamp(0.,0.96),cooling:cooling*tuned.cooling};
         let wear=extra_wear(p);
         let condition=|part|self.garage.condition(part) as f32;
-        let grip=0.88+healthy.grip-self.build_for_points(0).grip + (self.garage.fitted_running(false).kind.grip_factor()-1.) - 0.10*(1.-condition(Component::Tires)/100.);
+        let grip=0.88+healthy.grip-self.build_for_points(0).grip + (self.garage.fitted_running(false).kind.grip_factor()-1.) - 0.10*(1.-condition(Component::Tires)/100.) - 0.09*(1.-f32::from(self.garage.chassis())/100.);
         let health=0.16+0.84*self.garage.brake_health() as f32/100.;
         let brake_force=8.5*(0.21+0.79*health)*brake.bite;
         match key{
@@ -215,7 +216,7 @@ impl Session {
         if state(self.run.state()) != 2 { self.garage.set_in_event(false); }
     }
     fn recovery_job(&self)->bool {
-        if self.garage.can_start_pass() || (self.second && self.parked_health.iter().all(|&v|v>0) && self.garage.parked_brake_health()>0) {return false;}
+        if self.garage.can_start_pass() || (self.second && self.parked_health.iter().all(|&v|v>0) && self.garage.parked_brake_health()>0 && self.garage.parked_chassis()>0) {return false;}
         let missing_cost:u32=PARTS.into_iter().filter(|&p|
             self.garage.condition(p)==0 && self.garage.stock(p)==0 &&
             !(p==Component::Clutch&&self.garage.has_usable_clutch()) &&
@@ -224,7 +225,7 @@ impl Session {
             .map(|p|self.garage.quote_order(p,false).0).sum::<u32>()
             + if self.garage.brake_health()==0 && !self.garage.has_usable_running(true) {
                 self.garage.running_quote(self.garage.fitted_running(true).kind,false).0
-            }else{0};
+            }else{0}+if self.garage.chassis()==0{self.garage.chassis_quote()}else{0};
         self.garage.credits()<missing_cost
     }
     fn limited_job_available(&self)->bool {
@@ -254,7 +255,7 @@ impl Session {
     fn observed_condition(&self)->u32 {
         if !self.garage.can_start_pass(){return 2;}
         let degraded=DIAG_COMPONENTS.iter().zip(DIAG_LIMITS).any(|(&c,limit)|self.garage.condition(c)<=limit)
-            || self.garage.brake_health()<=60 || self.garage.condition(Component::Fluids)<=60 || self.garage.condition(Component::Gearbox)<=60;
+            || self.garage.brake_health()<=60 || self.garage.chassis()<=65 || self.garage.condition(Component::Fluids)<=60 || self.garage.condition(Component::Gearbox)<=60;
         u32::from(degraded)
     }
     fn action(&mut self, op:u32,arg:u32)->bool {
@@ -321,6 +322,7 @@ impl Session {
                 let Ok(left)=self.garage.pit_fit_running(arg as u16,self.pit_ticks)else{return false;};
                 self.pit_ticks=left;self.service_inspection(3);self.rate();true
             },
+            32 if free && arg==0=>{if self.garage.repair_chassis().is_err(){return false;}self.rate();true},
             31 if free && arg==0 && self.inspection().known&(1<<6)==0=>{
                 if self.garage.inspect(1).is_err(){return false;}
                 self.inspection_mut().known|=1<<6;true
@@ -364,6 +366,7 @@ impl Session {
             },
             3 => {
                 let Some((0,b))=self.run.next_pairing() else {return false;};
+                self.garage.idle_pit(self.pit_ticks);
                 self.pit_ticks=0;
                 if ready {self.prepare(Active::Heat(b),self.driver_times[b]);}
                 else {self.run.report_next_heat(PassTime::NoTime,time(self.driver_times[b])).unwrap();
@@ -431,17 +434,27 @@ impl Session {
         };
         let Some(slip)=self.race.step_controlled(input,throttle).result else {return;};
         let pass=PassTime::from_slip(slip).unwrap_or(PassTime::NoTime);
-        self.runoff=[self.vehicle_stat(0,4),self.vehicle_stat(0,6),self.vehicle_stat(0,7),self.vehicle_stat(0,8),0.16+0.84*self.garage.brake_health() as f32/100.];
+        let [grip,bite,fade,cooling]=[4,6,7,8].map(|key|self.vehicle_stat(0,key));
+        let health=0.16+0.84*self.garage.brake_health() as f32/100.;
+        self.runoff_profile=[grip,bite,fade,cooling,health];
+        let input=Hardware{grip,health,bite,fade,cooling,wear:self.garage.fitted_running(true).kind.brake_wear(),
+            fluid_health:self.garage.condition(Component::Fluids) as f32/100.};
+        self.runoff=f_shutdown::simulate(slip.trap,self.garage.thermal(),input,f_shutdown::pavement(self.tier));
         self.active=None;
         self.job_available=true;
-        if self.reward_model==2{
-            // Alpha estimate: baseline wear at 45 m/s, proportional to energy.
-            // A red light never runs the full stop, so it does not cost pad wear.
-            let stop_energy=(slip.trap/45.).powi(2).clamp(0.,3.);
-            let wear=(self.garage.fitted_running(true).kind.brake_wear() as f32*stop_energy).round() as u8;
-            self.garage.record_pass_with_brakes(extra_wear(self.installed()),wear);
+        if slip.foul==0 {
+            let mut extra=if self.reward_model==2{extra_wear(self.installed())}else{[0;5]};
+            extra[3]=extra[3].saturating_add(self.runoff.tires);
+            self.garage.record_pass_with_brakes(extra,self.runoff.wear);
+            // The race consumed its calendar day; the car is still hot NOW.
+            // Parked cars and deliveries did advance, but this stop just ended.
+            self.garage.apply_runoff(&self.runoff);
+        }else{
+            let heat=self.garage.thermal();
+            self.garage.no_launch();
+            self.runoff.thermal=heat;
+            self.garage.apply_runoff(&self.runoff);
         }
-        else{self.garage.record_pass();}
         self.clear_inspection();
         self.rate();
         let won=slip.foul==0 && slip.et<slip.rival_et;
@@ -589,7 +602,13 @@ impl Session {
                 120=>(bite*1000.).round() as u32,121=>(fade*1000.).round() as u32,122=>(cooling*1000.).round() as u32,_=>kind.brake_wear().into()}
             }),
             124=>1,
-            125=>(self.garage.brake_health()<100 || PARTS.into_iter().any(|c|self.garage.condition(c)<100)).into(),
+            125=>(self.garage.chassis()<100 || self.garage.brake_health()<100 || PARTS.into_iter().any(|c|self.garage.condition(c)<100)).into(),
+            126=>u32::from(self.runoff.missed) | (u32::from(self.runoff.hot)<<1) | (u32::from(self.runoff.boil)<<2) | (u32::from(self.runoff.entry>0.)<<3),
+            127=>self.runoff.tires.into(),128=>self.runoff.chassis.into(),
+            129=>((self.runoff.entry*10.).round()) as u32,
+            130=>if self.garage.thermal().fluid>=0.66{2}else{u32::from(self.garage.thermal().rotor>=0.17)},
+            131=>self.garage.chassis().into(),132=>self.garage.chassis_quote(),
+            133=>self.runoff.samples.len() as u32,134=>f_shutdown::pavement(self.tier) as u32,
             _=>0,
         }
     }
@@ -646,6 +665,17 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
         h.draft=Draft::new(h.seed.into(),BASE_LIMITS);
         if version==2{h.draft.prefer_families();}
         h.rate();1
+    })
+}
+#[no_mangle] pub extern "C" fn de_f_runoff(tick:u32,key:u32)->f32 {
+    HOST.with(|host|{
+        let h=host.borrow();let n=h.runoff.samples.len();
+        if n==0{return 0.;}
+        let i=(tick/f_shutdown::SAMPLE_EVERY) as usize;
+        let a=h.runoff.samples[i.min(n-1)];
+        let b=h.runoff.samples[(i+1).min(n-1)];
+        let f=(tick%f_shutdown::SAMPLE_EVERY) as f32/f_shutdown::SAMPLE_EVERY as f32;
+        if key==0{a.x+(b.x-a.x)*f}else{a.v+(b.v-a.v)*f}
     })
 }
 #[no_mangle] pub extern "C" fn de_f_vehicle_stat(card:u32,key:u32)->f32 {
@@ -812,5 +842,34 @@ mod running_integration_tests {
         assert_eq!(s.garage.credits(),before-offer.part_price());
         assert_eq!(s.garage.running_spares()[0].health,offer.running_health);
         assert_eq!(s.status(106,1),101);
+    }
+}
+
+#[cfg(test)]
+mod shutdown_session_tests {
+    use super::*;
+    #[test]
+    fn no_launch_never_wears_parts_and_close_heats_accumulate() {
+        let mut foul=Session::configured_route(6,0,0,2);
+        foul.reward_model=2;
+        assert!(foul.action(1,1));
+        foul.step(1,1.);foul.step(2,1.);
+        for _ in 0..2000 {if foul.active.is_none(){break;}foul.step(0,0.);}
+        assert_ne!(foul.race.frame().result.unwrap().foul,0);
+        assert_eq!(foul.garage.brake_health(),100);
+        assert!(PARTS.into_iter().all(|c|foul.garage.condition(c)==100));
+        assert_eq!(foul.runoff.entry,0.);
+        let mut event=Session::configured_route(6,0,3,2);
+        event.reward_model=2;
+        assert!(event.action(2,1));
+        let heat=|s:&mut Session| {
+            assert!(s.action(3,0));s.step(1,1.);
+            for _ in 0..12000{if s.active.is_none(){break;}s.step(0,1.);}
+            assert_eq!(s.race.frame().result.unwrap().foul,0);
+            s.garage.thermal().rotor
+        };
+        let first=heat(&mut event);
+        let second=heat(&mut event);
+        assert!(first>0.16&&second>first);
     }
 }

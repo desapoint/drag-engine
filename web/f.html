@@ -104,7 +104,7 @@
 <div class="race-stage"><div id="lanes" aria-hidden="true">
 <div class="lane lane-player"><span class="car-ground" id="player-ground"></span><canvas id="tire-smoke" aria-hidden="true"></canvas><span id="player" class="car"></span></div>
 <div class="lane lane-rival"><span class="car-ground" id="rival-ground"></span><span id="rival" class="car"></span></div>
-<div class="track-parallax"></div><div class="track-aggregate"></div><div class="track-world" id="track-grid"></div><div class="track-fence"></div><div class="track-barrier"></div>
+<div class="track-parallax"></div><div class="track-aggregate"></div><div class="track-world" id="track-grid"></div><div id="track-arrestor" hidden></div><div class="track-fence"></div><div class="track-barrier"></div>
 <div class="track-object" id="rubber-start"><i></i><i></i><i></i><i></i></div>
 <div class="track-object" id="track-finish"></div>
 <div class="track-object" id="finish-board" hidden>
@@ -335,7 +335,7 @@
       <p class="slip-distance">Duel · 1/4 mille · 1 320 pi</p>
       <table class="slip-board"><thead><tr><th scope="col">MESURE</th><th scope="col">VOUS</th><th scope="col">RIVAL</th></tr></thead><tbody id="slip-rows"></tbody></table>
       <p class="slip-note">E.T. : du faisceau de départ à l’arrivée. Temps total : depuis le vert. Rival simulé.</p>
-      <p id="result"></p>
+      <p id="result"></p><p id="runoff-note" class="slip-note" hidden></p>
     </header></div>
     <div id="reward-area" class="reward-area" hidden>
       <div class="reward-deck">
@@ -358,7 +358,7 @@
 <p class="eyebrow">BILAN DE LA RUN</p>
 <h2 id="loss-title" tabindex="-1">Run terminée</h2>
 <p id="loss-reason" class="loss-reason"></p>
-<p id="loss-progress"></p>
+<p id="loss-progress"></p><p id="loss-runoff-note" hidden></p>
 <div class="actions"><button type="button" id="retry-run">Recommencer la run</button><button type="button" data-view="title">Menu principal</button></div>
 <p class="hint">Même sauvegarde et même seed. Tu repars à la première course.</p>
 </dialog>

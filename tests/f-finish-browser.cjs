@@ -77,6 +77,30 @@ try{
  const rivalAfter=await q('#rival').boundingBox();
  assert(rivalAfter.x>rivalBefore.x,'rival keeps moving under the open receipt');
  await q('#result-continue').click();assert(await q('#route-tree').isVisible());
+ if(process.env.DRAG_RUNOFF_GARAGE_PNG){
+  await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();
+  await q('[data-garage-tab=diagnostic]').click();
+  const diagnostic=q('[data-brake-thermal]');
+  assert.equal(await diagnostic.getAttribute('data-brake-thermal'),'1','successful finish stays warm on garage return');
+  await page.screenshot({path:process.env.DRAG_RUNOFF_GARAGE_PNG});
+  const bytes=Array.from(fs.readFileSync(resolve(__dirname,'../dist/drag_engine.wasm')));
+  const snapshot=()=>page.evaluate(bytes=>{
+    const s=window.dragSaves.list().find(s=>s.name==='Finish lane 6');
+    const x=new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array(bytes))).exports;
+    if(!window.dragSaves.replay(x,s))throw Error('event log failed');
+    const count=x.de_f_status(133,0);
+    return {heat:x.de_f_status(130,0),count,x:x.de_f_runoff(count*4,0),v:x.de_f_runoff(count*4,1),
+        slip:[x.de_f_frame(7),x.de_f_frame(8)],symptom:x.de_f_status(126,0),chassis:x.de_f_status(131,0)};
+  },bytes);
+  const hot=await snapshot();assert(hot.count>90&&hot.x>195&&hot.x<201&&hot.v===0&&hot.chassis===100);
+  await page.reload();await q('#open-slots:enabled').click();await page.getByRole('button',{name:/Finish lane 6/}).click();
+  assert.deepEqual(await snapshot(),hot,'reopening reconstructs identical runoff once');
+  await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();
+  await q('#wait').click();await q('[data-garage-tab=diagnostic]').click();
+  assert.equal(await diagnostic.getAttribute('data-brake-thermal'),'0','skip day cools brakes');
+  const cooled=await snapshot();assert.deepEqual(cooled,{...hot,heat:0});
+ }
+
  await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:390,height:844});
  await run(6,65);
  assert.equal((await item()).phase,'stopped','reduced motion skips camera travel');
@@ -84,6 +108,6 @@ try{
  assert.match(await q('#result-title').textContent(),/perdue/i);
  await q('#result-continue').click();assert(await q('#loss-dialog').isVisible());
  assert.deepEqual(errors,[]);
- console.log('Finish rollout, speed/RPM, board and right-side receipt, victory and loss verified.');
+ console.log('Finish rollout, speed/RPM, board and right-side receipt, victory and loss verified. Garage scenario also checks retained heat, replay and day-wait cooling when enabled.');
 }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

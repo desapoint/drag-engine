@@ -1,5 +1,5 @@
 //! Run-local garage rules. All balance values are supplied by the caller.
-use crate::race::CarSpec;
+use crate::{race::CarSpec,f_shutdown::{Runoff,Thermal}};
 
 pub const COMPONENTS: usize = 5;
 
@@ -85,6 +85,7 @@ pub struct Garage {
     fitted_clutch:ClutchPart, parked_clutch:ClutchPart,
     clutch_spares:Vec<ClutchPart>, clutch_orders:Vec<ClutchOrder>, next_clutch_id:u32,
     fitted_running:[RunningPart;2], parked_running:[RunningPart;2],
+    thermal:[Thermal;2], chassis:[u8;2],
     running_spares:Vec<RunningPart>, running_orders:Vec<RunningPartOrder>, next_running_id:u32,
 
 }
@@ -102,6 +103,7 @@ impl Garage {
             fitted_clutch:ClutchPart{id:1,kind:ClutchKind::Standard,health:100},
             parked_clutch:ClutchPart{id:2,kind:ClutchKind::Standard,health:100},
             clutch_spares:Vec::new(),clutch_orders:Vec::new(),next_clutch_id:3,
+            thermal:[Thermal::default();2],chassis:[100;2],
             fitted_running:[RunningPart{id:1,kind:RunningPartKind::Street,health:100},RunningPart{id:2,kind:RunningPartKind::StandardBrake,health:100}],
             parked_running:[RunningPart{id:3,kind:RunningPartKind::Street,health:100},RunningPart{id:4,kind:RunningPartKind::StandardBrake,health:100}],
             running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5 })
@@ -122,6 +124,7 @@ impl Garage {
         std::mem::swap(&mut self.health, other);
         std::mem::swap(&mut self.fitted_clutch,&mut self.parked_clutch);
         std::mem::swap(&mut self.fitted_running,&mut self.parked_running);
+        self.thermal.swap(0,1);self.chassis.swap(0,1);
     }
     pub fn buy_stock(&mut self, component: Component, price: u32) -> Result<(), Error> {
         let index=component as usize;
@@ -210,6 +213,21 @@ impl Garage {
             ||self.running_spares.iter().any(|p|p.kind.brake()==brake&&p.kind.compatible()&&p.health>0)
             ||self.running_orders.iter().any(|o|o.part.kind.brake()==brake&&o.part.kind.compatible())
     }
+    pub fn thermal(&self)->Thermal {self.thermal[0]}
+    pub fn chassis(&self)->u8 {self.chassis[0]}
+    pub fn parked_chassis(&self)->u8 {self.chassis[1]}
+    pub fn chassis_quote(&self)->u32 {u32::from(100-self.chassis[0]).div_ceil(3)}
+    pub fn repair_chassis(&mut self)->Result<(),Error> {
+        if self.chassis[0]==100{return Err(Error::NoReplacement);}
+        self.debit(self.chassis_quote())?;
+        self.chassis[0]=100;self.advance(self.policy.service_ticks);Ok(())
+    }
+    pub fn idle_pit(&mut self,remaining:u32) { if self.in_event { self.advance(remaining); } }
+    pub fn apply_runoff(&mut self,r:&Runoff) {
+        self.thermal[0]=r.thermal;
+        self.chassis[0]=self.chassis[0].saturating_sub(r.chassis);
+    }
+    pub fn no_launch(&mut self) {if !self.in_event {self.advance(self.policy.ticks_per_day);}}
     pub fn brake_health(&self)->u8{self.fitted_running[1].health}
     pub fn parked_brake_health(&self)->u8{self.parked_running[1].health}
     pub fn record_brake_wear(&mut self,extra:u8){self.fitted_running[1].health=self.brake_health().saturating_sub(extra);}
@@ -247,6 +265,7 @@ impl Garage {
         self.running_spares.push(removed);
         self.fitted_running[usize::from(brake)]=next;
         if !brake{self.health[Component::Tires as usize]=next.health;}
+        else{self.thermal[0].rotor=0.;} // Replacement discs start cold; the hydraulic fluid does not.
         self.advance(self.policy.service_ticks);
     }
     fn do_fit_running(&mut self,id:u16,pit:bool)->Result<(),Error>{
@@ -284,7 +303,7 @@ impl Garage {
     pub fn healthy_clutch_lag(&self)->f32 {self.fitted_clutch.kind.engagement_lag()}
     pub fn clutch_wear(&self)->u8{self.policy.wear_per_pass[Component::Clutch as usize].saturating_sub(self.fitted_clutch.kind.wear_reduction())}
     pub fn service_ticks(&self)->u32{self.policy.service_ticks}
-    pub fn can_start_pass(&self) -> bool { self.health.iter().all(|&x| x > 0) && self.brake_health()>0 }
+    pub fn can_start_pass(&self) -> bool { self.health.iter().all(|&x| x > 0) && self.brake_health()>0 && self.chassis()>0 }
     pub fn nominal_tire_grip(&self,base:f32)->f32 {base+(self.fitted_running(false).kind.grip_factor()-1.)}
     pub fn current_setup(&self, healthy: CarSpec) -> Option<CarSpec> {
         if !self.can_start_pass() { return None; }
@@ -293,7 +312,7 @@ impl Garage {
         Some(CarSpec {
             drive: healthy.drive * (1. - 0.20 * wear(Component::Engine)
                 - 0.12 * wear(Component::Clutch) * self.fitted_clutch.kind.loss_scale() - 0.07 * wear(Component::Fluids)),
-            grip: self.nominal_tire_grip(healthy.grip) - 0.10 * wear(Component::Tires),
+            grip: self.nominal_tire_grip(healthy.grip) - 0.10 * wear(Component::Tires) - 0.09*(1.-f32::from(self.chassis())/100.),
             shift_lag: healthy.shift_lag + 0.10 * wear(Component::Gearbox),
             ..healthy
         })
@@ -326,8 +345,8 @@ impl Garage {
     }
     /// One rescue kit restores all components without touching supplies or time.
     pub fn emergency_restore(&mut self) -> bool {
-        if self.health.iter().all(|&v|v==100)&&self.brake_health()==100 {return false;}
-        self.health.fill(100);self.emergency_brake_repair();
+        if self.health.iter().all(|&v|v==100)&&self.brake_health()==100&&self.chassis()==100 {return false;}
+        self.health.fill(100);self.emergency_brake_repair();self.chassis[0]=100;
         true
     }
     pub fn shop_job(&mut self) -> Result<(), Error> {
@@ -386,6 +405,10 @@ impl Garage {
     }
     fn advance(&mut self, ticks: u32) {
         self.now = self.now.saturating_add(u64::from(ticks));
+        // Championship service windows are minutes, not the fraction of a
+        // calendar day their abstract tick value represents outside an event.
+        let factor=if self.in_event{0.84_f32}else{0.40_f32}.powi(ticks.min(64) as i32);
+        for heat in &mut self.thermal{heat.cool(factor);}
         self.running_orders.retain(|o|{
             if o.ready_at>self.now{return true;}
             self.running_spares.push(o.part);false
@@ -406,7 +429,7 @@ impl Garage {
 mod tests {
     use super::*;
     use Component::*;
-    fn fixture() -> Garage {
+    pub(super) fn fixture() -> Garage {
         Garage::new(Policy { starting_credits: 20, job_credits: 15, job_ticks: 2,
             ticks_per_day: 8, service_ticks: 1, prices: [60, 50, 25, 20, 10],
             standard_ticks: 16, express_ticks: 8, express_cost: 15,
@@ -597,5 +620,31 @@ mod running_parts_tests {
         assert!(g.running_spares().contains(&old));
         assert_ne!(g.fitted_running(false).id,old.id);
         assert_eq!(g.fitted_running(false).health,100);
+    }
+}
+
+#[cfg(test)]
+mod runoff_maintenance_tests {
+    use super::*;
+    #[test]
+    fn heat_is_per_car_and_only_real_idle_intervals_cool_new_heat() {
+        let mut g=super::tests::fixture();
+        let t=Thermal{rotor:0.56,fluid:0.43};
+        g.record_pass_with_brakes([0;COMPONENTS],4);
+        g.apply_runoff(&Runoff{thermal:t,chassis:20,..Runoff::default()});
+        assert_eq!(g.thermal(),t);assert_eq!(g.brake_health(),96);assert_eq!(g.chassis(),80);
+        let mut other=[100;COMPONENTS];
+        g.swap_condition(&mut other);assert_eq!(g.thermal(),Thermal::default());assert_eq!(g.chassis(),100);
+        g.swap_condition(&mut other);assert_eq!(g.thermal(),t);
+        g.set_in_event(true);
+        assert_eq!(g.wait_day(),Err(Error::InEvent));
+        g.idle_pit(1);let after=g.thermal();assert!(after.rotor<t.rotor&&after.rotor>0.4);
+        g.idle_pit(0);assert_eq!(g.thermal(),after); // no double cooling after service
+        g.set_in_event(false);
+        g.wait_day().unwrap();assert!(g.thermal().rotor<0.002&&g.thermal().fluid<0.02);
+        assert_eq!(g.brake_health(),96);assert_eq!(g.chassis(),80);
+        let credits=g.credits();let quote=g.chassis_quote();
+        g.repair_chassis().unwrap();assert_eq!(g.credits(),credits-quote);
+        assert_eq!(g.chassis(),100);assert_eq!(g.brake_health(),96);
     }
 }

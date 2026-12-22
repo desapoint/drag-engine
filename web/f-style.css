@@ -1564,3 +1564,10 @@ body[data-ui=market]>main{width:100%;max-width:none;flex:1;min-height:0;margin:0
 
 #dyno-chart[data-inspectable="true"]{cursor:crosshair}
 #dyno-chart:focus-visible{outline:2px solid #c6d8a4;outline-offset:-3px}
+
+/* The bed is anchored to the physical end of the asphalt, not the board. */
+#track-arrestor{position:absolute;inset:58% 0 0 var(--arrestor-start,100%);pointer-events:none;
+ background:radial-gradient(ellipse at 33% 40%,#d1b89a88 0 1px,transparent 2px) 0 0/8px 5px,
+ repeating-linear-gradient(170deg,#76624e 0 3px,#896f55 4px 9px,#6a5644 10px 11px);
+ border-left:4px dashed #d0c3a4}
+#runoff-note:not([hidden]){padding:.35rem .45rem;border:1px solid #5555;font-weight:650}
