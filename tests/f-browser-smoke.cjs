@@ -397,7 +397,7 @@ const {chromium}=require('playwright');
     await btn('#assist-launch').check();await btn('#assist-shift').check();
     if(!await btn('#create-seed').isVisible()) await btn('#create-save summary').click();await btn('#create-seed').fill('123');await btn('#create-start').click();
     assert.equal(await btn('#route-tree').getAttribute('data-route-model'),'2');
-    await view('setup');assert.match(await btn('#locked-settings').textContent(),/Expert · Aides : départ automatique et vitesses automatiques \(verrouillées\)/);
+    await view('setup');assert.match(await btn('#locked-settings').textContent(),/Difficile · Aides : départ automatique et vitesses automatiques \(verrouillées\)/);
     assert.equal(await page.locator('[data-screen=setup] [name=difficulty]').count(),0);
     await view('map');await btn('[data-race-id="1"]').click();
     await btn('#shift').click();await page.evaluate(()=>window.testAdvance(30));

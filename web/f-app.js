@@ -25,7 +25,7 @@ let keyPedal=0, padPedal=0, padNeedsNeutral=true, padButtons=[false,false,false]
 let garageTab='overview',titleSelection=null,saveSelection=null,titleStick=0,saveStick=0;
 let screenName='title', slot=null, priorScreen='map', passLog=[], passShown=false, raceOrigin='map';
 const titleScreens=new Set(['title','create','slots']);
-const difficultyNames=['Accessible','Standard','Expert'];
+const difficultyNames=['Facile','Moyen','Difficile'];
 const assistSummary=bits=>[bits&1?'départ automatique':null,bits&2?'vitesses automatiques':null].filter(Boolean).join(' et ')||'aucune';
 function saveCheckpoint() {
   if(!slot)return;
@@ -89,6 +89,15 @@ function listSlots() {
     }
   } catch {setText('slots-error','Ce navigateur ne permet pas l’accès aux sauvegardes locales.');}
 }
+function defaultSaveName(){
+  try {
+    const entries=[...window.dragSaves.list(),...window.dragSaves.obsoleteEntries()];
+    const names=new Set(entries.map(s=>s.name.trim().toLocaleLowerCase('fr')));
+    let n=entries.length+1;
+    while(names.has(('Sauvegarde '+n).toLocaleLowerCase('fr')))n++;
+    return 'Sauvegarde '+n;
+  }catch{return 'Sauvegarde 1';}
+}
 function openSave(item) {
   passShown=Boolean(status(1)||status(23)||status(0)===5);raceOrigin=status(0)===2?'champ':'map';
   slot=item;resetPartsUI();garageTab='overview';resetPaintPreview();window.dragCivicPaint?.(window.dragSaves.panelColors(slot));selectGarageTab('overview');resetResult();passLog=[];seen='';queue=0;releaseAll();
@@ -127,6 +136,7 @@ function goView(view) {
   $('front-end').hidden=!titleScreens.has(view);
   $('resume-session').hidden=!slot;
   if(view==='slots')listSlots();
+  if(view==='create'&&previous!=='create'){$('save-name').value=defaultSaveName();setText('create-error','');}
   for (const panel of document.querySelectorAll('[data-screen]')) panel.hidden = panel.dataset.screen !== view;
   for (const b of document.querySelectorAll('.primary [data-view], .setup-link')) {
     if (b.dataset.view === view) b.setAttribute('aria-current','page');

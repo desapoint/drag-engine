@@ -63,17 +63,15 @@
 <section data-screen="create" aria-labelledby="create-title" class="save-scene" hidden>
 <div class="save-crumb"><button type="button" class="back-button" data-view="title" aria-label="Retour au menu principal"><svg class="back-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-arrow-back"/></svg></button><span>Drag Engine / Carrière</span></div>
 <h2 tabindex="-1" id="create-title">Nouvelle sauvegarde</h2>
-<p>La difficulté et les aides restent fixes après la création.</p>
 <form id="create-save" class="save-form">
-<label>Nom de la sauvegarde <input id="save-name" maxlength="32" required placeholder="Ex. Première run"></label>
+<label>Nom de la sauvegarde <input id="save-name" maxlength="32" required placeholder="Sauvegarde 1"></label>
 <fieldset><legend>Difficulté des rivaux</legend>
-<label><input type="radio" name="difficulty" value="0"> <span>Accessible <small>Rivaux plus lents</small></span></label>
-<label><input type="radio" name="difficulty" value="1" checked> <span>Standard <small>Rythme de référence</small></span></label>
-<label><input type="radio" name="difficulty" value="2"> <span>Expert <small>Rivaux plus rapides</small></span></label></fieldset>
+<label><input type="radio" name="difficulty" value="0"> <span>Facile</span></label>
+<label><input type="radio" name="difficulty" value="1" checked> <span>Moyen</span></label>
+<label><input type="radio" name="difficulty" value="2"> <span>Difficile</span></label></fieldset>
 <fieldset><legend>Aides au pilotage</legend>
 <label><input id="assist-launch" type="checkbox"> Départ automatique</label>
 <label><input id="assist-shift" type="checkbox"> Changement de vitesse automatique</label>
-<p class="hint">Sans aide, tu commandes le départ et les rapports. Même avec les aides, tu contrôles l’accélérateur.</p>
 </fieldset>
 <details><summary>Seed du parcours</summary><label>Seed facultative <input id="create-seed" type="number" min="0" max="4294967295" step="1" placeholder="Aléatoire si vide"></label></details>
 <div class="actions"><button type="submit" id="create-start">Créer et jouer <span aria-hidden="true">→</span></button></div>
