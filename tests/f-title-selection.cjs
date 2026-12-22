@@ -15,19 +15,21 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   const neutral=await styles();assert.deepEqual(neutral[0],neutral[1],'both buttons actually have identical neutral styling');
   await q('#open-slots').hover();assert.equal(await selected(),'open-slots');
   if(reduced){
-    assert.equal(await q('#open-slots').evaluate(el=>getComputedStyle(el,'::after').animationName),'none');
+    assert.equal(await q('#open-slots').evaluate(el=>getComputedStyle(el).animationName),'none');
   }else{
     const sweep=await q('#open-slots').evaluate(el=>{
       const anim=document.getAnimations().find(a=>a.animationName==='title-speed-sweep');
       if(!anim)return null;
       anim.pause();const duration=anim.effect.getTiming().duration;
-      const points=[0,duration*.5,duration].map(t=>{anim.currentTime=t;const m=new DOMMatrix(getComputedStyle(el,'::after').transform);return [m.m41,m.m42]});
+      const points=[0,duration*.5,duration].map(t=>{anim.currentTime=t;return parseFloat(getComputedStyle(el).getPropertyValue('--title-fill'))});
       anim.finish();return {duration,points};
     });
     assert(sweep,'real CSS animation is running');
     assert.equal(sweep.duration,340);
-    assert(sweep.points[0][0]<0&&sweep.points[2][0]>0&&sweep.points[1][0]>sweep.points[0][0]);
-    assert(sweep.points.every(v=>Math.abs(v[1])<.01),'movement is horizontal only');
+    assert.equal(sweep.points[0],0,'no green ahead of shine initially');
+    assert(sweep.points[1]>0&&sweep.points[1]<100,'partial fill during sweep');
+    assert.equal(sweep.points[2],120,'fully revealed at end');
+    assert.equal(await q('#open-slots').evaluate(el=>getComputedStyle(el).backgroundImage),neutral[1][0],'base stays neutral; overlay reveals selection');
   }
   assert.deepEqual(await bounds(),initial,'hover does not move hitbox');
   const box=await q('#open-slots').boundingBox();await p.mouse.move(box.x+1,box.y+box.height/2);
@@ -52,5 +54,5 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
   if(width===1920&&process.env.TITLE_PNG){await p.evaluate(()=>document.activeElement.blur());await p.mouse.move(10,10);await p.screenshot({path:process.env.TITLE_PNG});}
   assert.deepEqual(errors,[]);await p.close();
  }
- console.log('Title labels removed, fixed hitboxes, 340ms high-contrast horizontal gradient, pointer-neutral, keyboard, controller and reduced motion verified.');
+ console.log('Title labels removed, fixed hitboxes, 340ms synchronized green fill and leading shine, pointer-neutral, keyboard, controller and reduced motion verified.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});

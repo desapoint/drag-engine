@@ -305,25 +305,26 @@ button.back-button:focus-visible{outline:2px solid #d2e4a2;outline-offset:2px}
   border:0;border-left:2px solid #687684;border-radius:0;box-shadow:none;color:#d9e3ed;min-height:2.75rem;padding:.35rem 1rem;
   font-weight:850;text-transform:uppercase;letter-spacing:.085em;font-size:clamp(.69rem,1.2vw,.88rem)
 }
-.title-screen .title-actions button{position:relative;isolation:isolate;overflow:hidden;transition:color 70ms ease}
-.title-screen .title-actions button span{position:relative;z-index:2}
-.title-screen .title-actions button[data-selected=true]{
-  background:linear-gradient(100deg,#d5e5b2,#afc28a);border-left-color:#e6f4ca;color:#151e13
+@property --title-fill{syntax:"<percentage>";inherits:true;initial-value:0%}
+.title-screen .title-actions button{position:relative;isolation:isolate;overflow:hidden;--title-fill:0%}
+.title-screen .title-actions button span{position:relative;z-index:2;display:block;margin-inline:-1rem;padding-inline:1rem}
+.title-screen .title-actions button[data-selected=true]:not(:disabled){
+  --title-fill:120%;animation:title-speed-sweep 340ms cubic-bezier(.25,.45,.6,1) both;
 }
-.title-screen .title-actions button:not([data-selected=true]){color:#d9e3ed}
-/* Reveal the full selected strip with a broad, high-contrast speed gradient. */
+/* The bright leading edge reveals the actual selected fill, leaving the
+   original neutral background ahead of it and the full green strip behind. */
 .title-screen .title-actions button::after{
-  content:'';position:absolute;top:0;bottom:0;left:0;width:220%;z-index:1;pointer-events:none;
-  background:linear-gradient(100deg,transparent 0%,transparent 12%,#f1ffd2 24%,#c8dda2 30%,#869b6b 44%,#788b60 54%,#788b60 100%);
-  transform:translateX(-50%);opacity:0;
+  content:'';position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,transparent calc(var(--title-fill) - 19%),#f1ffd2 calc(var(--title-fill) - 6%),transparent var(--title-fill)),linear-gradient(100deg,#d5e5b2,#afc28a);
+  mask-image:linear-gradient(90deg,#000 calc(var(--title-fill) - 6%),transparent var(--title-fill));
 }
-.title-screen .title-actions button[data-selected=true]:not(:disabled)::after{
-  animation:title-speed-sweep 340ms cubic-bezier(.25,.45,.6,1) both;
+.title-screen .title-actions button[data-selected=true] span{
+  background:linear-gradient(90deg,#151e13 calc(var(--title-fill) - 6%),#d9e3ed var(--title-fill));
+  background-clip:text;color:transparent;
 }
 @keyframes title-speed-sweep{
-  0%{transform:translateX(-50%);opacity:1}
-  85%{opacity:1}
-  100%{transform:translateX(50%);opacity:0}
+  from{--title-fill:0%}
+  to{--title-fill:120%}
 }
 .title-screen #load{min-height:1.5em;padding:0;margin:.65rem 0 0;font:650 .64rem ui-monospace,monospace;color:#9aa8af}
 body[data-ui=title] .title-index{visibility:hidden}
@@ -724,7 +725,7 @@ body:is([data-ui=create],[data-ui=slots]) #front-end #title-car{transform:transl
 @media(prefers-reduced-motion:reduce){
   #front-end #title-car,#front-end [data-screen]>:not(.title-index),#front-end button{animation:none;transition:none}
   #front-end :is(.title-actions button,.slot-entry):is(:hover,:focus-visible){translate:none}
-  #front-end .title-actions button[data-selected=true]:not(:disabled)::after{animation:none}
+  #front-end .title-actions button[data-selected=true]:not(:disabled){animation:none;--title-fill:120%}
 }
 @media(max-height:790px) and (min-width:641px){
   #front-end .save-scene{padding-top:1.1rem;padding-bottom:2.5rem}
