@@ -68,7 +68,7 @@ const {chromium}=require('playwright');
       if(await q('#reward-area').isVisible())await q('.reward-pick').first().click();
       await q('#route-tree').waitFor();
     }
-    const a=await fresh(6);await repaintStock();assert.deepEqual(a.widths,[1,4,3,2,1]);assert(a.labels.includes('Course 2D'));
+    const a=await fresh(6);await repaintStock();assert.deepEqual(a.widths,[1,4,3,2,1]);assert(a.labels.some(label=>/(Course|Défi) 2D/.test(label)));
     // Vertical space for four races at normal desktop height.
     const nodes=q('#route-tree [data-column="2"]');
     const bounds=await nodes.evaluateAll(ns=>ns.map(n=>n.getBoundingClientRect().toJSON()));
@@ -167,11 +167,11 @@ const {chromium}=require('playwright');
     assert(await q('[data-race-id="1"]').isVisible());
     assert(await q('[data-screen=race]').isHidden());
     await page.emulateMedia({reducedMotion:'reduce'});
-    await fresh(120);
+    await fresh(95);
     await q('#map-back').click();await q('.primary [data-view=garage]').click();
     // Import an earned budget from an older save; legacy job events remain replayable.
     await page.evaluate(()=>{const old=window.dragSaves.list()[0];old.events.push(...Array.from({length:6},()=>['a',5,0]));window.dragSaves.save(old);});
-    await q('#open-menu').click();await q('#open-slots').click();await page.getByRole('button',{name:/^Route 120/}).click();await q('#map-back').click();
+    await q('#open-menu').click();await q('#open-slots').click();await page.getByRole('button',{name:/^Route 95/}).click();await q('#map-back').click();
     await q('.primary [data-view=market]').click();
     await page.getByRole('button',{name:/Civic EK bricolée.*Véhicule complet/}).click();
     await page.getByRole('button',{name:/Acheter Civic EK bricolée/}).click();await q('#parts-accept').click();

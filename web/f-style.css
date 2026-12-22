@@ -1571,3 +1571,8 @@ body[data-ui=market]>main{width:100%;max-width:none;flex:1;min-height:0;margin:0
  repeating-linear-gradient(170deg,#76624e 0 3px,#896f55 4px 9px,#6a5644 10px 11px);
  border-left:4px dashed #d0c3a4}
 #runoff-note:not([hidden]){padding:.35rem .45rem;border:1px solid #5555;font-weight:650}
+
+/* A challenge is a deliberate higher-risk branch, not another rival gate. */
+#route-tree .route-node[data-kind=challenge] strong{color:#edb878}
+#route-tree .route-node[data-kind=challenge][data-state=open] .route-icon{color:#ffca88;border-color:#d89148;background:#392719}
+#route-tree .route-node[data-kind=challenge][data-state=locked] .route-icon{color:#a27c58;border-color:#695746}

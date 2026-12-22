@@ -204,3 +204,69 @@ assert.equal(s(46),1);assert.equal(a(16),1);assert.equal(s(67),2);assert.equal(s
 assert.notDeepEqual(graph(),map6);
 assert.equal(a(1,1),0);
 console.log('Seeded route v2: four choices, forced follow-up, replay stability, and F→E generation verified.');
+
+// Actual complete seeded route, optional challenge, rival, automatic
+// next-tree handoff. Same input events must recreate the fresh map.
+function playLoop(seed){
+  assert.equal(x.de_f_configure_route(seed,0,3,2),1);
+  assert.equal(x.de_f_reward_model(2),1);
+  assert.equal(x.de_f_launch_model(3),1);
+  const graph=()=>[s(47),...Array.from({length:20},(_,i)=>[s(64,i),s(65,i)]),...Array.from({length:80},(_,i)=>s(66,i))];
+  let challenges=0;
+  const original=graph();
+  for(let stage=0;stage<5;stage++){
+    const options=Array.from({length:s(2)},(_,i)=>[s(3,i),s(4,i)]);
+    const [id,kind]=options.find(n=>n[1]===3)||options.find(n=>n[1]===2)||options[0];
+    const cash=s(18);
+    assert.equal(a(1,id),1);
+    assert.equal(drive(),1);
+    assert.deepEqual(graph(),original,'map never changes mid-tree');
+    if(kind===3){
+      challenges++;
+      assert.equal(s(7),3);
+      assert.equal(s(18),cash+s(136),'challenge pays credits once');
+      assert.equal(s(23),3,'challenge also offers cards');
+      assert.equal(a(1,id),0,'reward cannot be collected by replaying the node');
+    }
+    if(s(23)){
+      const cards=Array.from({length:s(23)},(_,i)=>s(24,i));
+      assert.equal(a(8,cards.find(c=>[9,10,11].includes(c))||cards[0]),1);
+    }
+    if(s(20,2)<35){
+      if(s(69))assert.equal(a(19),1);
+      else if(a(6,2)){assert.equal(a(11),1);assert.equal(a(11),1);assert.equal(a(7,2),1);}
+    }
+  }
+  assert.equal(challenges,1,'seed 6 includes a challenge');
+  const old=s(47),cash=s(18),rep=s(17),draft=[s(25),s(26)],wear=s(20,2);
+  assert.equal(s(6),1);
+  assert.equal(a(1,old),1);assert.equal(drive(),4);
+  assert.equal(s(135),2);assert.equal(s(44),1);assert.equal(s(5),0);
+  assert.notEqual(s(47),old);assert.equal(s(2),1);assert.equal(s(6),0);
+  assert.equal(s(18),cash+25);assert.equal(s(17),rep);
+  assert.deepEqual([s(25),s(26)],draft);assert(s(20,2)<wear);
+  const fresh=graph();assert.notDeepEqual(fresh,original);
+  assert.equal(a(11),1);assert.deepEqual(graph(),fresh);
+  assert.equal(a(1,old),0);
+  assert.equal(a(1,s(3)),1);
+  assert.equal(drive(),1,'new tree is playable');
+  return fresh;
+}
+assert.deepEqual(playLoop(6),playLoop(6));
+console.log('Seeded challenge pays cash and cards; rival opens a new playable tree with deterministic state.');
+// Across many seeds, no challenge is forced by the incoming route.
+let withChallenge=0;
+for(let seed=0;seed<300;seed++){
+  assert.equal(x.de_f_configure_route(seed,0,3,2),1);
+  let n=0;
+  for(let stage=1;stage<5;stage++)for(let i=0;i<s(49,stage);i++)if(s(65,stage*4+i)===3){
+    n++;
+    for(let p=0;p<s(49,stage-1);p++)if(s(66,(stage-1)*16+p*4+i)){
+      assert(Array.from({length:s(49,stage)},(_,j)=>j).some(j=>j!==i&&s(66,(stage-1)*16+p*4+j)&&s(65,stage*4+j)!==3),'challenge must have normal alternative');
+    }
+  }
+  assert(n<=1);
+  withChallenge+=n;
+}
+assert(withChallenge>40&&withChallenge<150);
+console.log('Optional challenge distribution: '+withChallenge+'/300 seeded trees.');

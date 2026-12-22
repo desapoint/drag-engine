@@ -15,7 +15,7 @@ let finishView=null,rivalRunoff=null;
 let draftFocus=0,resultPhase="slip",blockMode=false,draftBusy=false,draftNotice="";
 const names = ['Vous', 'Pilote 1', 'Pilote 2', 'Pilote 3', 'Rival de l’arbre'];
 const parts = ['Moteur', 'Boîte', 'Embrayage', 'Pneus', 'Fluides'];
-const prizes = ['', 'Crédits', 'Cartes de pièces'];
+const prizes = ['', 'Crédits', 'Cartes de pièces', 'Crédits + carte'];
 const formats = [0,1,2,3].map(d => new Intl.NumberFormat('fr-CA',{minimumFractionDigits:d, maximumFractionDigits:d}));
 const number = (n, digits = 0) => formats[digits].format(n);
 function setText(id, value) { const el=$(id), v=String(value); if(el.textContent!==v) el.textContent=v; }
@@ -256,8 +256,8 @@ function raceMap(count) {
     const n=status(49,i), completed=status(54,i);
     columns.push(Array.from({length:n},(_,j)=>{
       const index=i*4+j,id=status(64,index),rewardKind=status(65,index);
-      return {id,name:'Course '+(i+1)+(n===1?'':'ABCD'[j]),label:prizes[rewardKind],
-        kind:rewardKind===1?'credits':'cards',y:[[50],[32,68],[14,50,86],[14,38,62,86]][n-1][j],
+      return {id,name:(rewardKind===3?'Défi ':'Course ')+(i+1)+(n===1?'':'ABCD'[j]),label:prizes[rewardKind],
+        kind:rewardKind===3?'challenge':rewardKind===1?'credits':'cards',y:[[50],[32,68],[14,50,86],[14,38,62,86]][n-1][j],
         state:id===completed?'done':i<current?'skipped':available.has(id)?'open':'locked'};
     }));
   }
@@ -301,13 +301,15 @@ function raceMap(count) {
       if(!node.rival)el.dataset.raceId=String(node.id);
       el.onclick=()=>beginMapRace(node,el);
     }
-    if(node.id)el.setAttribute('aria-label',node.name+' · '+node.label+' · '+summary[node.state]);
+    if(node.id)el.setAttribute('aria-label',node.name+' · '+node.label+' · '+summary[node.state]+(node.kind==='challenge'?' · Adversaire plus rapide':''));
+    if(node.kind==='challenge')el.title='Adversaire plus rapide · '+status(136)+' crédits et une carte en cas de victoire';
     const icon=document.createElementNS(svg.namespaceURI,'svg');icon.classList.add('route-icon');
     icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
     const mark=document.createElementNS(svg.namespaceURI,'path');
     mark.setAttribute('d',{
       start:'M8 5l10 7-10 7z',
       rival:'M4 4l15 16m1-16L5 20M4 4v7l7-3m9-4v7l-7-3',
+      challenge:'M12 2l9 5v10l-9 5-9-5V7zM13 5l-5 8h4l-1 6 5-8h-4z',
       credits:'M4 8c0-2 3-4 8-4s8 2 8 4-3 4-8 4-8-2-8-4v4c0 2 3 4 8 4s8-2 8-4V8M4 12v4c0 2 3 4 8 4s8-2 8-4v-4',
       cards:'M9 4h10v15H9zM6 7l-3 1 3 13 7-1M12 9h4m-4 4h4',
     }[node.kind]);
@@ -429,6 +431,7 @@ function renderRewardOffer(){
   $('race-result').setAttribute('aria-labelledby',show?'draft-title':'result-title');
   $('slip-feed').hidden=Boolean(show);
   $('result-continue').hidden=Boolean(show);
+  setText('result-continue',status(8)===4?'Arbre suivant':'Continuer');
   $('race-result').scrollTop=show&&returnFocus?$('race-result').scrollTop:0;
   if(!show){cards.replaceChildren();return;}
   if(!offer.includes(draftFocus))draftFocus=offer[0];
@@ -534,7 +537,7 @@ function continueResult(){
 }
 function screen() {
   const state = status(0), active = status(1), count = status(2);
-  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(57),status(60),status(68),status(69),status(70),status(71),status(73),...Array.from({length:3},(_,i)=>status(72,i)),...parts.map((_,i)=>status(74,i)),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
+  const key = [state,active,count,status(3,0),status(3,1),status(3,2),status(3,3),status(5),status(6),status(7),status(8),status(9),status(15),status(17),status(55),status(135),status(57),status(60),status(68),status(69),status(70),status(71),status(73),...Array.from({length:3},(_,i)=>status(72,i)),...parts.map((_,i)=>status(74,i)),...rewardOffer(),...Array.from({length:6},(_,i)=>status(54,i)),...Array.from({length:10},(_,i)=>status(18+i)),
     ...parts.flatMap((_,i)=>[status(20,i),status(21,i),status(29,i),status(24,i)]),...Array.from({length:status(100)},(_,i)=>[status(101,i),status(103,i)]),status(104,0),status(104,1),status(106,0),status(106,1),status(117),status(107),status(126),status(130),status(131),
     ...Array.from({length:14},(_,i)=>status(35+i)), ...Array.from({length:4},(_,i)=>status(38,i)),
     ...Array.from({length:4},(_,i)=>[status(10,i),status(12,i),status(13,i),status(14,i)].join(':'))].join('|');
@@ -543,7 +546,7 @@ function screen() {
   chrome();
   raceMap(count);
   const tier=status(44)===2?'E':'F', edition=status(45)===2?'E':'F', medals=status(46);
-  const p='Arbre '+tier+' · '+status(5)+' / '+status(48)+' étapes · '+status(17)+' rép.';
+  const p='Arbre '+tier+' #'+status(135)+' · '+status(5)+' / '+status(48)+' étapes · '+status(17)+' rép.';
   setText('progress',p);setText('hub-progress',p);
   $('rank-log').textContent = medals ?
     'Championnats validés : '+[medals&1?'F':'',medals&2?'E':''].filter(Boolean).join(', ') :
@@ -571,9 +574,10 @@ function screen() {
   repairKit('champ-repair-kit',state===2&&!active);
   const foul = Math.round(frame(13));
   const foulText = ['', 'Faux départ : ta voiture a bougé avant le vert.', 'Départ manqué : tu n’as pas lancé la voiture à temps.', 'Passe non terminée : ta voiture n’a pas franchi l’arrivée.'][foul] || 'Passe non terminée.';
-  const results = ['', 'Passe gagnée.', 'Passe perdue.', foulText, 'Rival battu.'];
+  const results = ['', 'Passe gagnée.', 'Passe perdue.', foulText, 'Rival battu. Nouvel arbre disponible.'];
   let message = results[status(8)] || '';
   if (status(7) === 1) message += ' Récompense : 18 crédits de test.';
+  if (status(7) === 3) message += ' Défi réussi : '+status(136)+' crédits et une carte.';
 
   if (!status(27) && state === 0) message += ' Auto immobilisée : consulte le diagnostic au garage.';
   if (state === 3) message += ' Égalité non résolue : aucun départage arbitraire.';
@@ -583,7 +587,7 @@ function screen() {
   if (state === 5) {
     setText('loss-reason',foul ? foulText :
       'Ton adversaire a franchi l’arrivée en premier. '+number(frame(7),3)+' s pour toi · '+number(frame(14),3)+' s pour ton adversaire.');
-    setText('loss-progress','Arbre '+tier+' · '+status(5)+' / '+status(48)+' étapes terminées');
+    setText('loss-progress','Arbre '+tier+' #'+status(135)+' · '+status(5)+' / '+status(48)+' étapes terminées');
   }
   if (state === 0 && status(9) && status(8)) message += ' Le championnat ne termine pas la run.';
   const titles=['Passe terminée','Passe gagnée','Passe perdue','Passe invalide','Rival battu'];

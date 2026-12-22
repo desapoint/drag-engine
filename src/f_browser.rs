@@ -16,6 +16,8 @@ const PARTS: [Component; 5] = [Component::Engine,Component::Gearbox,Component::C
 const DECK: [u16; 8] = [1,2,3,4,5,6,7,8];
 const TRADEOFFS:[u16;9]=[9,10,11,12,13,14,15,16,17];
 const REPAIR_KIT:u16=18;
+const CHALLENGE_ET_FACTOR:f32=0.92;
+const CHALLENGE_CREDITS:u32=25;
 const DIAG_COMPONENTS:[Component;3]=[Component::Tires,Component::Engine,Component::Clutch];
 const DIAG_TICKS:[u32;3]=[1,1,2];
 const DIAG_LIMITS:[u8;3]=[60,60,52];
@@ -46,13 +48,13 @@ enum Active { Tree(u16), Heat(usize) }
 struct Session {
     seed:u32, difficulty:u32, assists:u32, route_model:u32, green_wait:u32, launch_delay:u32, run:FRun, garage:Garage, draft:Draft, race:Race, active:Option<Active>,
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
-    tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
+    tier:u32, tree_number:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32, runoff:Runoff, runoff_profile:[f32;5],
     revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
     State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5 } }
-fn prize(r:RewardKind)->u32 { match r {RewardKind::Credits=>1,RewardKind::PartCards=>2} }
+fn prize(r:RewardKind)->u32 { match r {RewardKind::Credits=>1,RewardKind::PartCards=>2,RewardKind::Challenge=>3} }
 fn time(s:f32)->PassTime { PassTime::from_seconds(s).unwrap_or(PassTime::NoTime) }
 fn expanded_tree(base:u16, forks:[RewardKind;2], upper:[RewardKind;2], shortcut_reputation:u32)->TreeSpec {
     use RewardKind::{Credits as C,PartCards as P};
@@ -79,7 +81,7 @@ impl Session {
             seed,difficulty,assists,route_model,green_wait:0,launch_delay:0,run:FRun::new(tree).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
-            standings:vec![],reward:0,result:0,reputation:0,tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
+            standings:vec![],reward:0,result:0,reputation:0,tier:1,tree_number:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
             second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
         };
         s.rate(); s
@@ -188,9 +190,27 @@ impl Session {
         let forks=if variant&4==0 { [C,P] } else { [P,C] };
         let tree=if self.route_model==2 {seeded_tree(variant,base,65)}else{expanded_tree(base,forks,[forks[1],forks[0]],65)};
         self.run=FRun::new(tree).expect("valid E fixture");
-        self.tier=2;self.reputation=0;self.standings.clear();
+        self.tier=2;self.tree_number=1;self.reputation=0;self.standings.clear();
         self.result=0;self.reward=0;
         true
+    }
+    /// A won optional rival closes only the current route, not the run.
+    /// Keep the garage, calendar, market, draft and rank intact. The next
+    /// route is frozen here, before saving the completed pass.
+    fn loop_tree(&mut self) {
+        let salt=self.run.path_signature(self.garage.time());
+        self.tree_number=self.tree_number.saturating_add(1);
+        let variant=self.seed ^ salt.wrapping_mul(0x9e37_79b9)
+            ^ self.tree_number.wrapping_mul(0x85eb_ca6b) ^ self.tier.wrapping_mul(0xc2b2_ae35);
+        // Bound the node identifier namespace (seeded_tree uses base*20).
+        // Adjacent loops have different IDs, without limiting run length.
+        let base=100+((self.tree_number-2)%3000) as u16;
+        let shortcut=self.reputation.saturating_add(if self.tier==1 {50}else{65});
+        use RewardKind::{Credits as C,PartCards as P};
+        let forks=if variant&4==0 {[C,P]}else{[P,C]};
+        let tree=if self.route_model==2 {seeded_tree(variant,base,shortcut)}
+            else {expanded_tree(base,forks,[forks[1],forks[0]],shortcut)};
+        self.run=FRun::new(tree).expect("valid repeated tree");
     }
     fn rival_scale(&self)->f32 { [1.08,1.,0.92][self.difficulty as usize] }
     fn prepare(&mut self, a:Active, et:f32) {
@@ -345,12 +365,13 @@ impl Session {
                 self.two_step[usize::from(self.modified)]=arg;true
             },
             1 if free && ready && (1..=u32::from(u16::MAX)).contains(&arg) => {
+                let challenge=self.run.tree_options().iter().any(|n|u32::from(n.id)==arg && n.reward_kind==RewardKind::Challenge);
                 if self.run.begin_tree_pass(arg as u16,self.reputation).is_err() {return false;}
-                let local=if self.route_model==2 && arg!=u32::from(self.run.rival_id()) {
+                let local=if arg==u32::from(self.run.rival_id()) {8.} else if self.route_model==2 {
                     [1.,2.5,4.,5.5,7.][self.run.stages_done().min(4)]
                 }else if arg>=100 {match arg%10 {1|2=>4.,3=>6.,_=>7.}} else {(arg%10) as f32};
                 let et=if self.tier==1 {20.8-local*0.13} else {20.7-local*0.45};
-                self.prepare(Active::Tree(arg as u16),et*self.rival_scale());true
+                self.prepare(Active::Tree(arg as u16),et*self.rival_scale()*if challenge{CHALLENGE_ET_FACTOR}else{1.});true
             },
             2 if free && ready => {
                 let (edition,rank,times) = match arg {
@@ -467,6 +488,7 @@ impl Session {
                     self.reputation=self.reputation.saturating_add(10);
                     if kind==RewardKind::Credits {self.garage.award(18);}
                     else {
+                        if kind==RewardKind::Challenge {self.garage.award(CHALLENGE_CREDITS);}
                         if self.reward_model==1 {self.draft.open(&DECK).expect("legacy pool");}
                         else{
                             let equipped=self.installed();
@@ -478,7 +500,7 @@ impl Session {
                         }
                     }
                 },
-                Outcome::RivalWon=>{self.rotate_market();self.result=4;self.garage.award(25);},
+                Outcome::RivalWon=>{self.rotate_market();self.result=4;self.garage.award(25);self.loop_tree();},
                 Outcome::RunLost=>{},
             },
             Active::Heat(b)=>{
@@ -609,6 +631,7 @@ impl Session {
             130=>if self.garage.thermal().fluid>=0.66{2}else{u32::from(self.garage.thermal().rotor>=0.17)},
             131=>self.garage.chassis().into(),132=>self.garage.chassis_quote(),
             133=>self.runoff.samples.len() as u32,134=>f_shutdown::pavement(self.tier) as u32,
+            135=>self.tree_number,136=>CHALLENGE_CREDITS,
             _=>0,
         }
     }
@@ -871,5 +894,96 @@ mod shutdown_session_tests {
         let first=heat(&mut event);
         let second=heat(&mut event);
         assert!(first>0.16&&second>first);
+    }
+}
+
+#[cfg(test)]
+mod tree_loop_tests {
+    use super::*;
+    fn drive(s:&mut Session,id:u16) {
+        assert!(s.action(1,id.into()));
+        s.step(1,1.);
+        for _ in 0..12000 {
+            if s.active.is_none(){break;}
+            s.step(0,1.);
+        }
+        assert!(s.active.is_none());
+    }
+
+    #[test]
+    fn challenge_loss_does_not_award_either_reward() {
+        let mut game=Session::configured_route(6,0,3,2);
+        game.reward_model=2;
+        drive(&mut game,1);
+        let node=game.run.tree_options().into_iter().find(|n|n.reward_kind==RewardKind::Challenge).unwrap();
+        let cash=game.garage.credits();
+        assert!(game.action(1,node.id.into()));
+        game.step(1,0.);
+        for _ in 0..12000 {if game.active.is_none(){break;}game.step(0,0.);}
+        assert_eq!(game.run.state(),State::RunLost);
+        assert_eq!(game.garage.credits(),cash);
+        assert!(game.draft.visible().is_none());
+        assert_eq!(game.tree_number,1);
+    }
+
+    #[test]
+    fn e_rival_renews_same_rank_and_keeps_medal() {
+        let mut game=Session::configured_route(6,0,3,2);
+        game.reward_model=2;
+        game.tier=2;
+        game.medals=1;
+        game.reputation=65;
+        let rival=game.run.rival_id();
+        drive(&mut game,rival);
+        assert_eq!(game.result,4);
+        assert_eq!((game.tier,game.medals,game.tree_number),(2,1,2));
+        assert_eq!(game.run.stages_done(),0);
+        assert!(!game.run.rival_available(65));
+        assert!(game.run.rival_available(130));
+    }
+
+    #[test]
+    fn repeated_tree_win_preserves_run_and_opens_fresh_frozen_route() {
+        fn scenario(seed:u32)->Vec<(u16,Vec<Vec<RaceNode>>)>{
+            let mut s=Session::configured_route(seed,0,3,2);
+            s.reward_model=2;
+            let mut graphs=Vec::new();
+            for number in 1..=3 {
+                // Prime the shortcut using fixture reputation; the passes
+                // themselves use the real race and automatic outcome handling.
+                s.reputation=50*number;
+                let rival=s.run.rival_id();
+                let before=(s.garage.credits(),s.garage.time(),s.garage.condition(Component::Clutch),
+                    s.draft.bans_left(),s.draft.rerolls_left(),s.medals,s.reputation);
+                assert!(s.run.rival_available(s.reputation));
+                drive(&mut s,rival);
+                assert_eq!(s.result,4);
+                assert_eq!(s.tree_number,number+1);
+                assert_eq!(s.tier,1);
+                assert_eq!(s.run.stages_done(),0);
+                assert_eq!(s.run.tree_options().len(),1);
+                assert!(!s.run.rival_available(s.reputation));
+                assert_ne!(s.run.rival_id(),rival);
+                assert_eq!(s.garage.credits(),before.0+25);
+                assert!(s.garage.time()>before.1);
+                assert!(s.garage.condition(Component::Clutch)<before.2);
+                assert_eq!((s.draft.bans_left(),s.draft.rerolls_left(),s.medals,s.reputation),(before.3,before.4,before.5,before.6));
+                let graph=(s.run.rival_id(),(0..s.run.stage_count()).map(|i|s.run.stage(i).to_vec()).collect());
+                assert!(s.action(11,0));
+                assert_eq!(graph.0,s.run.rival_id());
+                assert_eq!(graph.1,(0..s.run.stage_count()).map(|i|s.run.stage(i).to_vec()).collect::<Vec<_>>());
+                assert!(!s.action(1,rival.into()));
+                graphs.push(graph);
+            }
+            // A loss on the next tree is still terminal.
+            let id=s.run.tree_options()[0].id;
+            assert!(s.action(1,id.into()));
+            for _ in 0..12000{if s.active.is_none(){break;}s.step(if s.race.frame().phase==Phase::Ready{1}else{0},0.);}
+            assert_eq!(s.run.state(),State::RunLost);
+            assert_eq!(s.tree_number,4);
+            graphs
+        }
+        assert_eq!(scenario(6),scenario(6));
+        assert_ne!(scenario(6),scenario(95));
     }
 }

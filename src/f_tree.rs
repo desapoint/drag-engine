@@ -5,6 +5,7 @@
 pub enum RewardKind {
     Credits,
     PartCards,
+    Challenge,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,7 +46,7 @@ pub(crate) fn seeded_tree(seed: u32, base: u16, shortcut_reputation: u32) -> Tre
         let i=eligible[draw(&mut rng,eligible.len())];
         widths[i]=2 + draw(&mut rng,3);
     }
-    let stages:Vec<Vec<RaceNode>> = widths.into_iter().enumerate().map(|(i,n)| {
+    let mut stages:Vec<Vec<RaceNode>> = widths.into_iter().enumerate().map(|(i,n)| {
         let first_cards=draw(&mut rng,2)==0;
         (0..n).map(|j| {
             let cards = i!=0 && match j {0=>first_cards,1=>!first_cards,_=>draw(&mut rng,2)==0};
@@ -88,6 +89,20 @@ pub(crate) fn seeded_tree(seed: u32, base: u16, shortcut_reputation: u32) -> Tre
         for j in 0..l {for k in 0..r {
             if edge[j][k] {links.push((left[j].id,right[k].id));}
         }}
+    }
+    // One occasional challenge, only where every incoming path also has
+    // a normal alternative. No forced challenge on a single-link branch.
+    const CHALLENGE_ONE_IN:usize=3;
+    if draw(&mut rng,CHALLENGE_ONE_IN)==0 {
+        let candidates:Vec<_>=stages.iter().enumerate().skip(1).flat_map(|(stage,nodes)|
+            nodes.iter().enumerate().map(move |(index,node)|(stage,index,node.id)))
+            .filter(|&(_,_,id)|links.iter().filter(|&&(_,to)|to==id)
+                .all(|&(from,_)|links.iter().filter(|&&(f,_)|f==from).count()>1))
+            .collect();
+        if !candidates.is_empty(){
+            let (stage,index,_)=candidates[draw(&mut rng,candidates.len())];
+            stages[stage][index].reward_kind=RewardKind::Challenge;
+        }
     }
     TreeSpec {stages,links,rival_id:base+8,shortcut_reputation}
 }
