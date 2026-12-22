@@ -82,18 +82,18 @@ fn card(p:&Painter,l:Layout,art:&RewardArt,id:u32,center:Pos2,angle:f32,scale:f3
     p.add(Shape::closed_line(pts,Stroke::new(if selected{2.7*sc}else{1.7*sc},alpha(border))));
     let a=points(-89.,-119.,178.,211.);quad(p,a,[alpha(mix(hi,col,0.08)),alpha(hi),alpha(lo),alpha(lo)],None);p.add(Shape::closed_line(a.to_vec(),Stroke::new(sc,alpha(mix(hi,col,0.25)))));
     quad(p,points(-45.,-63.,90.,90.),[alpha(col);4],Some(art.0[index(id)].id()));
-    let text_at=|x,y,s:&str,size:f32,color:Color32,width:f32|{let galley=p.layout(s.into(),l.font(size,false),alpha(color),width*sc/l.scale);p.add(eframe::egui::epaint::TextShape::new(tr(x,y),galley,alpha(color)).with_angle(angle));};
-    text_at(-89.,-144.,rarity(id).0,13.*scale,col,180.);text_at(-89.,104.,NAMES.get(id as usize).copied().unwrap_or("Pièce"),20.*scale,WHITE,178.);
+    let text_at=|x,y,s:&str,size:f32,color:Color32,width:f32,role:TextRole|{let galley=p.layout(s.into(),l.font(size,role),alpha(color),width*sc/l.scale);p.add(eframe::egui::epaint::TextShape::new(tr(x,y),galley,alpha(color)).with_angle(angle));};
+    text_at(-89.,-144.,rarity(id).0,12.*scale,col,180.,TextRole::Mono);text_at(-89.,104.,NAMES.get(id as usize).copied().unwrap_or("Pièce"),18.3*scale,WHITE,178.,TextRole::Strong);
 }
 fn value(id:u32,k:u32)->f32{if k==11&&de_f_status(74,3)==0||k==12&&de_f_status(74,2)==0{-1.}else if k==17{de_f_vehicle_stat(id,5)*(1.-de_f_vehicle_stat(id,7)*((0.8_f32-0.32)/0.67).clamp(0.,1.))}else{de_f_vehicle_stat(id,k)}}
 fn format_value(v:f32,k:u32)->String{if v<0.{return "—".into()}match k{0=>rank(v as u32).into(),1|15=>format!("{} % réf.",number(v,0)),2=>{let n=v.round()as u32;format!("{} {} tr/min",n/1000,format!("{:03}",n%1000))},3|11|12=>format!("{} %",number(v,0)),5|17=>format!("{} m/s²",number(v,2)),8=>format!("{} % réf.",number(v*100.,0)),16=>number(v,0),_=>format!("{} pts",number(v,0))}}
 fn stats(p:&Painter,l:Layout,id:u32){
     p.rect_filled(l.rect(1266.,0.,654.,1080.),0.,Color32::from_rgb(17,28,37));p.line_segment([l.pos(1266.,0.),l.pos(1266.,1080.)],Stroke::new(l.scale,DIM.gamma_multiply(0.4)));
-    txt(p,l,1298.,152.,13.,"MONTAGE",GREEN,true);txt(p,l,1298.,176.,34.,NAMES.get(id as usize).copied().unwrap_or("Récompense"),rarity(id).1,false);
-    txt(p,l,1298.,232.,12.,"STATISTIQUE",DIM,true);p.text(l.pos(1710.,232.),Align2::RIGHT_TOP,"ACTUEL",l.font(12.,true),DIM);p.text(l.pos(1885.,232.),Align2::RIGHT_TOP,"APERÇU",l.font(12.,true),DIM);
+    txt(p,l,1298.,152.,13.,"MONTAGE",GREEN,TextRole::Kicker);txt(p,l,1298.,176.,34.,NAMES.get(id as usize).copied().unwrap_or("Récompense"),rarity(id).1,TextRole::Heavy);
+    txt(p,l,1298.,232.,12.,"STATISTIQUE",DIM,TextRole::Kicker);p.text(l.pos(1710.,232.),Align2::RIGHT_TOP,"ACTUEL",l.font(12.,TextRole::Mono),DIM);p.text(l.pos(1885.,232.),Align2::RIGHT_TOP,"APERÇU",l.font(12.,TextRole::Mono),DIM);
     let groups:[(&str,&[(&str,u32,i32)]);6]=[("CLASSE",&[("Rang",0,0)]),("MOTEUR",&[("Couple",1,1),("Régime max.",2,0),("Rapports",15,0)]),("MOTRICITÉ",&[("Patinage",3,-1)]),("FREINAGE",&[("Freins froids",5,1),("Freins chauds",17,1),("Refroidissement",8,1)]),("USURE / PASSE",&[("Pneus",9,-1),("Embrayage",10,-1),("Moteur",13,-1),("Boîte",14,-1)]),("CONDITION",&[("Pneus",11,1),("Embrayage",12,1),("Kits secours",16,1)])];
-    let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,true);y+=26.;for &(name,k,dir) in rows{let a=value(0,k);let b=value(id,k);let aa=format_value(a,k);let bb=format_value(b,k);let c=if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,false);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,false),WHITE);p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,bb,l.font(15.,false),c);p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
-    txt(p,l,1298.,y+18.,12.,"Piste sèche · départ de référence",DIM,false);
+    let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,TextRole::Kicker);y+=26.;for &(name,k,dir) in rows{let a=value(0,k);let b=value(id,k);let aa=format_value(a,k);let bb=format_value(b,k);let c=if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,TextRole::Body);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,TextRole::Body),WHITE);p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,bb,l.font(15.,TextRole::Body),c);p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
+    txt(p,l,1298.,y+18.,12.,"Piste sèche · départ de référence",DIM,TextRole::Body);
 }
 #[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,navigating:bool,tool_focus:Option<u8>,last_mouse:Option<Pos2>,pointer_down_card:Option<u32>,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
 pub(super) enum Choice{None,Take(u32),Block(u32),Reroll}
@@ -104,7 +104,7 @@ impl Draft{
         let ids:Vec<u32>=(0..status(23)).map(|i|de_f_status(24,i)).collect();if ids.is_empty(){return Choice::None}
         if !self.selected.is_some_and(|id|ids.contains(&id)){self.selected=ids.first().copied();}
         let dt=dt.clamp(0.,0.1);let busy=self.discard.is_some();if let Some((id,age))=self.discard.as_mut(){*age+=dt;if *age>=0.335{let id=*id;self.discard=None;self.block=false;self.positions.remove(&id);self.scales.remove(&id);return Choice::Block(id);}}
-        p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(165));p.text(l.pos(633.,265.),Align2::CENTER_TOP,"VICTOIRE",l.font(15.,true),GREEN);p.text(l.pos(633.,292.),Align2::CENTER_TOP,"Récompenses",l.font(52.,false),WHITE);
+        p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(165));p.text(l.pos(633.,265.),Align2::CENTER_TOP,"VICTOIRE",l.font(12.2,TextRole::Mono),GREEN);let title=ui_type::galley(p,l,"Récompenses",54.4,TextRole::Strong,-0.045,WHITE);p.galley(l.pos(633.,292.)-vec2(title.size().x/2.,0.),title,WHITE);
         let mouse=ctx.input(|i|i.pointer.hover_pos());if mouse!=self.last_mouse&&mouse.is_some(){self.navigating=false;self.tool_focus=None;}self.last_mouse=mouse;
         let prev=self.selected.unwrap_or(ids[0]);
         let key=if pad.race_left||pad.direction==input::Direction::Left{-1}else if pad.race_right||pad.direction==input::Direction::Right{1}else{ctx.input(|i|if i.key_pressed(Key::ArrowLeft){-1}else if i.key_pressed(Key::ArrowRight){1}else{0})};
@@ -151,8 +151,8 @@ impl Draft{
         if let Some(id)=action{if self.block{if status(25)>0&&ids.len()>1{self.discard=Some((id,0.));}}else{return Choice::Take(id)}}
         let base=457.;if small(ui,p,l,l.rect(base,773.,81.,35.),"reroll","Relancer",status(26)>0&&!self.block&&!busy,self.tool_focus==Some(0))||pad.y&&status(26)>0&&!self.block&&!busy{return Choice::Reroll}
         if small(ui,p,l,l.rect(base+90.,773.,78.,35.),"block","Bloquer",status(25)>0&&ids.len()>1&&!busy,self.block||self.tool_focus==Some(1))||pad.x&&status(25)>0&&ids.len()>1&&!busy{self.block=!self.block;self.tool_focus=None;}if pad.b&&!busy&&self.block{self.block=false;}
-        txt(p,l,base+179.,781.,15.,format!("{} relance(s) · {} blocage(s)",status(26),status(25)),DIM,false);
-        if self.block{p.text(l.pos(633.,825.),Align2::CENTER_TOP,"Choisis la carte à bloquer.",l.font(17.,false),GREEN);}
+        txt(p,l,base+179.,781.,15.,format!("{} relance(s) · {} blocage(s)",status(26),status(25)),DIM,TextRole::Body);
+        if self.block{p.text(l.pos(633.,825.),Align2::CENTER_TOP,"Choisis la carte à bloquer.",l.font(17.,TextRole::Body),GREEN);}
         ctx.request_repaint();Choice::None
     }
 }

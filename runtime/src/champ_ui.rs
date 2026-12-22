@@ -11,26 +11,26 @@ impl Runtime{
         if self.session_header(ctx,ui,p,l,Some(Scene::Garage)){return}
         self.session_budget(p,l,120.);
         let state=status(0);let active=status(1)!=0;let edition=status(45);let medals=status(46);let available=state==0&&!active&&status(27)!=0&&status(23)==0;
-        txt(p,l,92.,150.,57.,"Championnats de rang",WHITE,true);
-        txt(p,l,94.,225.,23.,"4 pilotes · 1 point par victoire · 2 places qualificatives",DIM,false);
-        txt(p,l,94.,262.,21.,"Une voiture du rang demandé suffit. Aucun rival d’arbre requis.",DIM,false);
-        txt(p,l,94.,314.,22.,if medals==0{"Aucun championnat validé.".into()}else{format!("Championnats validés : {}",[if medals&1!=0{"F"}else{""},if medals&2!=0{"E"}else{""}].into_iter().filter(|s|!s.is_empty()).collect::<Vec<_>>().join(", "))},GREEN,true);
+        txt(p,l,92.,150.,57.,"Championnats de rang",WHITE,TextRole::Display);
+        txt(p,l,94.,225.,23.,"4 pilotes · 1 point par victoire · 2 places qualificatives",DIM,TextRole::Body);
+        txt(p,l,94.,262.,21.,"Une voiture du rang demandé suffit. Aucun rival d’arbre requis.",DIM,TextRole::Body);
+        txt(p,l,94.,314.,22.,if medals==0{"Aucun championnat validé.".into()}else{format!("Championnats validés : {}",[if medals&1!=0{"F"}else{""},if medals&2!=0{"E"}else{""}].into_iter().filter(|s|!s.is_empty()).collect::<Vec<_>>().join(", "))},GREEN,TextRole::Strong);
         for (n,tier) in [(0,1u32),(1,2u32)]{
             let y=386.+n as f32*142.;let done=medals&(1<<(tier-1))!=0;
             p.rect_filled(l.rect(94.,y,665.,119.),4.,Color32::from_rgb(18,31,42));p.rect_stroke(l.rect(94.,y,665.,119.),4.,Stroke::new(l.scale,Color32::from_rgb(65,84,96)),StrokeKind::Inside);
-            txt(p,l,117.,y+14.,58.,rank(tier),if done{GREEN}else{WHITE},true);
-            txt(p,l,198.,y+20.,28.,format!("Championnat {}",rank(tier)),WHITE,true);
-            txt(p,l,198.,y+55.,19.,if done{"Rang validé"}else if status(35)!=tier{"Voiture non admissible"}else if !available{"Indisponible"}else{"Prêt à courir"},DIM,false);
+            txt(p,l,117.,y+14.,58.,rank(tier),if done{GREEN}else{WHITE},TextRole::Display);
+            txt(p,l,198.,y+20.,28.,format!("Championnat {}",rank(tier)),WHITE,TextRole::Strong);
+            txt(p,l,198.,y+55.,19.,if done{"Rang validé"}else if status(35)!=tier{"Voiture non admissible"}else if !available{"Indisponible"}else{"Prêt à courir"},DIM,TextRole::Body);
             if small(ui,p,l,l.rect(532.,y+37.,202.,45.),("champ-enter",tier),if done{"Validé"}else{"S’inscrire"},available&&status(35)==tier&&!done,false){self.run_action(frame,2,tier);}
         }
         let info=match state{2=>"Championnat en cours",3=>"Égalité non résolue",4=>"Championnat validé",5=>"Run terminée",_=>""};
-        if !info.is_empty(){txt(p,l,94.,688.,35.,info,GREEN,true);}
+        if !info.is_empty(){txt(p,l,94.,688.,35.,info,GREEN,TextRole::Heavy);}
         if active&&self.race_origin==Scene::Champ{if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-resume","Reprendre la manche",true,true){self.enter_race(ctx);return}}
         else if state==2&&!active{
             if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-heat","Lancer la prochaine manche",true,true){
                 if self.run_action(frame,3,0)&&status(1)!=0{self.race_origin=Scene::Champ;self.enter_race(ctx);return}
             }
-            txt(p,l,94.,819.,20.,format!("Créneau aux puits : {} / {} j",status(43),status(30).max(1)),DIM,false);
+            txt(p,l,94.,819.,20.,format!("Créneau aux puits : {} / {} j",status(43),status(30).max(1)),DIM,TextRole::Body);
             if status(69)>0&&small(ui,p,l,l.rect(94.,860.,365.,44.),"champ-kit",&format!("Kit secours complet · {}",status(69)),status(125)>0,false){self.run_action(frame,19,0);}
             if status(43)>0{
                 if small(ui,p,l,l.rect(470.,743.,289.,54.),"champ-pit","Atelier / pièces aux puits",true,false){self.garage_tab=6;self.parts.reset(parts_ui::View::Inventory);self.change(Scene::Garage);return}
@@ -39,17 +39,17 @@ impl Runtime{
                 if status(100)>0{let mut y=915.;for i in 0..status(100).min(3){let kind=de_f_status(102,i);let id=de_f_status(101,i);if kind>=4{continue}let name=RUNNING.get(kind as usize).copied().unwrap_or("Pneus");if small(ui,p,l,l.rect(94.,y,420.,38.),("pit-running",id),&format!("{name} · {} %",de_f_status(103,i)),de_f_status(116,kind)!=0&&de_f_status(103,i)>0,false){self.run_action(frame,30,id);}y+=43.;}}
             }
         } else if state==4{if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-advance",if status(137)<2{"Ouvrir l’arbre E"}else{"Revenir aux parcours"},true,true){self.run_action(frame,16,0);}}
-        else if state==3{txt(p,l,94.,743.,21.,"Aucun départage arbitraire.",DIM,false);}
+        else if state==3{txt(p,l,94.,743.,21.,"Aucun départage arbitraire.",DIM,TextRole::Body);}
         let count=status(9);
-        if count>0{txt(p,l,842.,150.,21.,"CLASSEMENT",GREEN,true);txt(p,l,842.,181.,48.,format!("Championnat {}",rank(edition)),WHITE,true);
-            let cols=[852.,1005.,1340.,1500.,1710.];for(i,label)in ["PLACE","PILOTE","POINTS","MEILLEUR TEMPS","RÉSULTAT"].iter().enumerate(){txt(p,l,cols[i],290.,17.,*label,DIM,true);}
+        if count>0{txt(p,l,842.,150.,21.,"CLASSEMENT",GREEN,TextRole::Kicker);txt(p,l,842.,181.,48.,format!("Championnat {}",rank(edition)),WHITE,TextRole::Heavy);
+            let cols=[852.,1005.,1340.,1500.,1710.];for(i,label)in ["PLACE","PILOTE","POINTS","MEILLEUR TEMPS","RÉSULTAT"].iter().enumerate(){txt(p,l,cols[i],290.,17.,*label,DIM,TextRole::TableHead);}
             for i in 0..count{
                 let y=329.+i as f32*80.;let driver=de_f_status(10,i);let place=de_f_status(11,i);let points=de_f_status(12,i);let best=de_f_status(13,i);let qualified=de_f_status(14,i);let col=if driver==1{GREEN}else{WHITE};let qual=match qualified{1=>"Qualifié",2=>"Non qualifié",_=>"—"};
                 p.rect_filled(l.rect(840.,y,1034.,70.),3.,if driver==1{Color32::from_rgb(50,65,50)}else{Color32::from_rgb(26,42,54)});
                 let values=[place.to_string(),PILOTS.get(driver.saturating_sub(1)as usize).copied().unwrap_or("—").into(),points.to_string(),if best==0{"—".into()}else{format!("{:.3} s",best as f64/1e6).replace(".",",")},qual.into()];
-                for(j,value)in values.iter().enumerate(){txt(p,l,cols[j],y+20.,25.,value,if j==4&&qualified==2{Color32::from_rgb(222,154,115)}else{col},false);}
+                for(j,value)in values.iter().enumerate(){txt(p,l,cols[j],y+20.,25.,value,if j==4&&qualified==2{Color32::from_rgb(222,154,115)}else{col},TextRole::Body);}
             }
         }
-        if !self.message.is_empty(){txt(p,l,94.,1050.,20.,&self.message,DIM,false);}
+        if !self.message.is_empty(){txt(p,l,94.,1050.,20.,&self.message,DIM,TextRole::Body);}
     }
 }

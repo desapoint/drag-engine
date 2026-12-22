@@ -10,7 +10,7 @@ impl Layout {
     pub fn new(r:Rect)->Self {let scale=(r.width()/DESIGN.x).min(r.height()/DESIGN.y).max(0.001);Self{origin:r.center()-DESIGN*scale/2.,scale}}
     pub fn pos(self,x:f32,y:f32)->Pos2{self.origin+vec2(x,y)*self.scale}
     pub fn rect(self,x:f32,y:f32,w:f32,h:f32)->Rect{Rect::from_min_size(self.pos(x,y),vec2(w,h)*self.scale)}
-    pub fn font(self,size:f32,bold:bool)->FontId{ui_type::font(self,size,if bold{if size>=28.{ui_type::Role::Display}else{ui_type::Role::Strong}}else{ui_type::Role::Body})}
+    pub fn font(self,size:f32,role:TextRole)->FontId{ui_type::font(self,size,role)}
     pub fn full(self)->Rect{self.rect(0.,0.,DESIGN.x,DESIGN.y)}
     pub fn row(self,x:f32,y:f32,w:f32,h:f32,gap:f32,index:usize)->Rect{self.rect(x+(w+gap)*index as f32,y,w,h)}
     pub fn stack(self,x:f32,y:f32,w:f32,h:f32,gap:f32,index:usize)->Rect{self.rect(x,y+(h+gap)*index as f32,w,h)}

@@ -301,15 +301,15 @@ impl Runtime{
             for x in [board-114.,board+114.]{gradient(p,l.rect(x-7.,397.,14.,34.),Color32::from_rgb(113,127,128),Color32::from_rgb(48,58,60),false);p.rect_filled(l.rect(x-13.,427.,26.,4.),0.,Color32::from_rgb(65,73,70));}
             p.rect_filled(l.rect(board-182.,238.,364.,166.),4.,Color32::from_rgb(18,25,28));
             p.rect_stroke(l.rect(board-182.,238.,364.,166.),4.,Stroke::new(3.*l.scale,Color32::from_rgb(95,105,106)),StrokeKind::Inside);
-            txt(p,l,board-165.,250.,20.,"DRAG ENGINE",DIM,true);p.text(l.pos(board+165.,253.),Align2::RIGHT_TOP,"¼ MILE",l.font(14.,true),DIM);
+            txt(p,l,board-165.,250.,20.,"DRAG ENGINE",DIM,TextRole::Mono);p.text(l.pos(board+165.,253.),Align2::RIGHT_TOP,"¼ MILE",l.font(14.,TextRole::Mono),DIM);
             p.line_segment([l.pos(board-166.,282.),l.pos(board+166.,282.)],Stroke::new(l.scale,DIM));
-            txt(p,l,board-78.,285.,13.,"E.T. / S",DIM,true);txt(p,l,board+89.,285.,13.,self.units.speed_unit().to_uppercase(),DIM,true);
+            txt(p,l,board-78.,285.,13.,"E.T. / S",DIM,TextRole::Mono);txt(p,l,board+89.,285.,13.,self.units.speed_unit().to_uppercase(),DIM,TextRole::Mono);
             let a=if finish{format!("{:.3}",de_f_slip(5,0))}else{"--.---".into()};
             let b=if finish{format!("{:.1}",self.units.speed(de_f_slip(7,0)))}else{"---.-".into()};
             let crossed=self.race.rival_stop.is_some()||rival>=END;
             let c=if crossed{format!("{:.3}",de_f_rival_timing(5))}else{"--.---".into()};
             let d=if crossed{format!("{:.1}",self.units.speed(de_f_rival_timing(7)))}else{"---.-".into()};
-            txt(p,l,board-165.,318.,14.,"RIVAL",DIM,true);txt(p,l,board-165.,361.,14.,"VOUS",GREEN,true);
+            txt(p,l,board-165.,318.,14.,"RIVAL",DIM,TextRole::Mono);txt(p,l,board-165.,361.,14.,"VOUS",GREEN,TextRole::Mono);
             let lit=Color32::from_rgb(247,99,59);
             race_fx::digits(p,l,board-105.,305.,&c,1.04,lit);race_fx::digits(p,l,board+43.,305.,&d,1.04,lit);
             race_fx::digits(p,l,board-105.,348.,&a,1.04,lit);race_fx::digits(p,l,board+43.,348.,&b,1.04,lit);
@@ -326,14 +326,14 @@ impl Runtime{
         gauge(p,l,l.pos(sx,gy),diam,if self.units.speed==1{150.}else{240.},self.units.speed(velocity),6,self.units.speed_unit(),None,face);
         gauge(p,l,l.pos(rx,gy),diam,7.,rpm/1000.,7,"tr/min",Some(status(58)as f32/1000.),face);
         if compact{
-            p.text(l.pos(sx,gy+52.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),FontId::monospace(24.*l.scale),WHITE);
-            p.text(l.pos(rx,gy+52.),Align2::CENTER_CENTER,format!("{rpm:.0}"),FontId::monospace(24.*l.scale),WHITE);
+            p.text(l.pos(sx,gy+52.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),FontId::monospace(30.*l.scale),WHITE);
+            p.text(l.pos(rx,gy+52.),Align2::CENTER_CENTER,format!("{rpm:.0}"),FontId::monospace(30.*l.scale),WHITE);
             p.text(l.pos(sx,gy+33.),Align2::CENTER_CENTER,"VITESSE",FontId::monospace(10.*l.scale),DIM);
             p.text(l.pos(rx,gy+33.),Align2::CENTER_CENTER,"RÉGIME",FontId::monospace(10.*l.scale),DIM);
             p.text(l.pos(rx,gy+99.),Align2::CENTER_CENTER,format!("LIMITE {}",status(58)),FontId::monospace(10.*l.scale),Color32::from_rgb(226,127,105));
         }else{
             p.rect_filled(l.rect(sx-18.,gy+16.,36.,30.),2.*l.scale,Color32::from_rgba_unmultiplied(7,13,19,180));
-            p.text(l.pos(sx,gy+29.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),FontId::monospace(24.*l.scale),WHITE);
+            p.text(l.pos(sx,gy+29.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),FontId::monospace(30.*l.scale),WHITE);
         }
         let gear_y=if compact{857.}else{gy-3.};
         p.text(l.pos(960.,gear_y),Align2::CENTER_CENTER,"RAPPORT",FontId::monospace(12.*l.scale),DIM);
@@ -348,12 +348,12 @@ impl Runtime{
         let at=l.pos(109.,13.);let w=ui_type::TypeStyle::HUD_TITLE.paint(p,l,at,"PISTE",WHITE).x;let dist=l.pos(109.+w/l.scale+12.,24.);p.text(dist,Align2::LEFT_TOP,self.units.distance(END),ui_type::font(l,14.,ui_type::Role::Mono),DIM);
         p.text(l.pos(960.,30.),Align2::CENTER_CENTER,format!("{:.2} s",f(7)).replace(".",","),FontId::monospace(20.*l.scale),WHITE);
         let delta=if foul{None}else if !active&&[1,2,4].contains(&status(8)){let a=de_f_slip(8,0);let b=de_f_slip(8,1);(a>=0.&&b>=0.).then_some((a-b)as f64)}else{self.race.gap.delta()};
-        p.text(l.pos(960.,56.),Align2::CENTER_CENTER,Gap::format(delta),l.font(15.,true),DIM);
-        if active&&f(9)==0.&&status(57)>0{p.text(l.pos(1868.,30.),Align2::RIGHT_CENTER,format!("2-STEP · {} tr/min",status(57)),l.font(17.,true),GREEN);}
+        p.text(l.pos(960.,56.),Align2::CENTER_CENTER,Gap::format(delta),l.font(15.,TextRole::Mono),DIM);
+        if active&&f(9)==0.&&status(57)>0{p.text(l.pos(1868.,30.),Align2::RIGHT_CENTER,format!("2-STEP · {} tr/min",status(57)),l.font(17.,TextRole::Mono),GREEN);}
         lane_progress(p,l,69.,rival,Color32::from_rgb(173,145,205));lane_progress(p,l,77.,player,GREEN);
         if active&&phase==0{
             ui_style::modal(ctx,p,l,l.rect(744.,410.,432.,260.),GREEN,151);
-            txt(p,l,775.,439.,14.,"ZONE DE DÉPART",DIM,true);txt(p,l,775.,465.,29.,"PRÊT À TE PLACER ?",WHITE,true);
+            txt(p,l,775.,439.,14.,"ZONE DE DÉPART",DIM,TextRole::Kicker);txt(p,l,775.,465.,29.,"PRÊT À TE PLACER ?",WHITE,TextRole::Display);
             let stage_click=small(ui,p,l,l.rect(775.,515.,370.,45.),"stage","Engager / Lancer",true,true);
             for (i,line) in ["W / ↑ : plein gaz · 0–9 : dosage","E / Espace : départ et rapports","Manette : A pour se placer · RT pour accélérer","RB pour passer un rapport"].iter().enumerate(){
                 p.text(l.pos(775.,573.+i as f32*17.),Align2::LEFT_TOP,*line,FontId::monospace(12.5*l.scale),DIM);
@@ -365,9 +365,9 @@ impl Runtime{
     fn race_results(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         nav_ui::overlay(ctx);
         if status(0)==5&&(f(13)>0.||self.race.loss){self.sound.silence();
-            ui_style::modal(ctx,p,l,l.rect(570.,340.,780.,380.),Color32::from_rgb(219,134,125),165);txt(p,l,625.,375.,21.,"BILAN DE LA RUN",DIM,true);
-            txt(p,l,625.,411.,54.,"RUN TERMINÉE",WHITE,true);txt(p,l,625.,513.,24.,if f(13)>0.{"Départ / passe invalide"}else{"Le rival a gagné la passe."},DIM,false);
-            txt(p,l,625.,553.,19.,format!("Arbre #{} · {} / {} étapes terminées",status(135),status(5),status(48)),DIM,false);
+            ui_style::modal(ctx,p,l,l.rect(570.,340.,780.,380.),Color32::from_rgb(219,134,125),165);txt(p,l,625.,375.,21.,"BILAN DE LA RUN",DIM,TextRole::Kicker);
+            txt(p,l,625.,411.,54.,"RUN TERMINÉE",WHITE,TextRole::Display);txt(p,l,625.,513.,24.,if f(13)>0.{"Départ / passe invalide"}else{"Le rival a gagné la passe."},DIM,TextRole::Strong);
+            txt(p,l,625.,553.,19.,format!("Arbre #{} · {} / {} étapes terminées",status(135),status(5),status(48)),DIM,TextRole::Body);
             if small(ui,p,l,l.rect(625.,620.,330.,58.),"retry","Recommencer la run",true,true){
                 if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){s.events.clear();assert!(s.restore());}self.store(frame);self.garage_tab=0;self.change(Scene::Garage);
             }

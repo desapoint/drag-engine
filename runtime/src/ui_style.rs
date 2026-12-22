@@ -8,7 +8,7 @@ pub(super) enum ButtonRole{Primary,Secondary,Segment,Navigation,Tab,Rail,Danger}
 impl ButtonRole{
     /// Actions are momentary, while these roles represent a persistent choice.
     pub(super) fn selectable(self)->bool{matches!(self,Self::Segment|Self::Navigation|Self::Tab|Self::Rail)}
-    fn label_role(self)->ui_type::Role{if matches!(self,Self::Primary|Self::Danger|Self::Navigation){ui_type::Role::Strong}else{ui_type::Role::Body}}
+    fn label_role(self)->ui_type::Role{if matches!(self,Self::Primary|Self::Danger|Self::Navigation|Self::Tab){TextRole::Heavy}else if matches!(self,Self::Rail){TextRole::Medium}else{TextRole::Body}}
 }
 #[derive(Clone,Copy,Debug)]
 pub(super) struct ControlSpec{pub role:ButtonRole,pub enabled:bool,pub selected:bool}
@@ -71,7 +71,7 @@ pub(super) fn button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Ha
     let Some(c)=control(ui,p,r,Id::new(id),spec)else{return false};
     let fg=button_frame(p,l,r,spec,c.state);
     let role=spec.role.label_role();
-    control_text(p,l,r,label,20.,role,fg);c.clicked()
+    control_text(p,l,r,label,if spec.role==ButtonRole::Tab{14.88}else{15.2},role,fg);c.clicked()
 }
 pub(super) fn slider(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,value:f32,enabled:bool,step:f32,commit_on_release:bool)->Option<f32>{
     let visible=ui_layout::visible(r.expand(5.*l.scale),p.clip_rect())?;
@@ -92,11 +92,11 @@ pub(super) fn toggle(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,valu
     let center=r.left_center()+vec2(17.*l.scale,0.);let edge=if c.state.hot{GREEN}else{DIM};
     if radio{p.circle_filled(center,15.*l.scale,DARK);p.circle_stroke(center,15.*l.scale,Stroke::new(2.*l.scale,edge));if value{p.circle_filled(center,8.*l.scale,GREEN);}}
     else{let q=Rect::from_center_size(center,Vec2::splat(29.*l.scale));p.rect_filled(q,2.*l.scale,if value{GREEN}else{DARK});p.rect_stroke(q,2.*l.scale,Stroke::new(2.*l.scale,edge),StrokeKind::Inside);if value{p.line_segment([q.left_center()+vec2(5.,0.)*l.scale,q.center()+vec2(-1.,6.)*l.scale],Stroke::new(3.*l.scale,DARK));p.line_segment([q.center()+vec2(-1.,6.)*l.scale,q.right_top()+vec2(-5.,7.)*l.scale],Stroke::new(3.*l.scale,DARK));}}
-    p.text(r.left_center()+vec2(56.*l.scale,0.),Align2::LEFT_CENTER,label,ui_type::font(l,if radio{26.}else{24.},ui_type::Role::Body),WHITE);c.clicked()
+    p.text(r.left_center()+vec2(56.*l.scale,0.),Align2::LEFT_CENTER,label,ui_type::font(l,14.4,TextRole::Body),WHITE);c.clicked()
 }
 pub(super) fn stat_row(p:&Painter,l:Layout,x:f32,right:f32,y:f32,label:&str,value:&str,size:f32,col:Color32){
     p.text(l.pos(x,y),Align2::LEFT_CENTER,label,ui_type::font(l,size,ui_type::Role::Body),WHITE);
-    p.text(l.pos(right,y),Align2::RIGHT_CENTER,value,ui_type::font(l,size,ui_type::Role::Body),col);
+    p.text(l.pos(right,y),Align2::RIGHT_CENTER,value,ui_type::font(l,size,TextRole::Strong),col);
     ui_layout::divider(p,l,x,right+3.,y+19.,Color32::from_rgb(49,67,80));
 }
 /// Modal frame enforces focus isolation through the same nav layer.
@@ -168,8 +168,8 @@ pub(super) fn nav_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash
         if label.is_empty(){icon(p,Rect::from_center_size(r.center(),Vec2::splat(25.*l.scale)),glyph,fg);}
         else{icon(p,Rect::from_center_size(r.left_center()+vec2(17.*l.scale,0.),Vec2::splat(21.*l.scale)),glyph,fg);
             let content=Rect::from_min_max(r.min+vec2(30.*l.scale,0.),r.max);
-            control_text(p,l,content,label,17.,ui_type::Role::Strong,fg);}
-    }else{control_text(p,l,r,label,19.,ui_type::Role::Body,fg);}
+            control_text(p,l,content,label,14.88,TextRole::Heavy,fg);}
+    }else{control_text(p,l,r,label,15.2,TextRole::Body,fg);}
     c.clicked()
 }
 
@@ -187,7 +187,7 @@ impl Runtime{
         if let Some(dest)=back{if Self::back_at(ui,p,l,l.rect(ui_layout::HUD_GUTTER,18.,64.,52.),true){
             self.session_back(dest);return true
         }}
-        txt(p,l,x,21.,16.,"QUART DE MILLE / HORS LIGNE",GREEN,true);
+        txt(p,l,x,21.,10.72,"QUART DE MILLE / HORS LIGNE",GREEN,TextRole::Kicker);
         let at=l.pos(x,40.);let w=ui_type::title(p,l,at,"DRAG",39.,WHITE).x;ui_type::title(p,l,at+vec2(w+4.*l.scale,0.),"ENGINE",39.,GREEN);
         let nav=[(Scene::Map,"Carte",1210.,88.,Icon::Map),(Scene::Champ,"Championnat",1305.,151.,Icon::Cup),(Scene::Garage,"Garage",1465.,105.,Icon::Garage),(Scene::Market,"Marché",1581.,101.,Icon::Shop),(Scene::Title,"Menu",1707.,96.,Icon::Menu)];
         for (i,(dest,label,x,w,glyph)) in nav.into_iter().enumerate(){
@@ -212,7 +212,7 @@ impl Runtime{
     }
     pub(super) fn session_budget(&self,p:&Painter,l:Layout,y:f32){
         let day=garage_ui::status(30).max(1);let time=garage_ui::status(19);
-        p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} crédits · Jour {} · {}/{}",garage_ui::status(18),1+time/day,time%day,day),l.font(17.,false),GREEN);
+        p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} crédits · Jour {} · {}/{}",garage_ui::status(18),1+time/day,time%day,day),l.font(17.,TextRole::Body),GREEN);
     }
 }
 
@@ -228,13 +228,13 @@ pub(super) fn dialog_panel(p:&Painter,l:Layout,r:Rect,accent:Color32){
 /// Fixture-only component catalogue. Uses the same painter and specifications
 /// as game screens, so authoring a new control does not require copying code.
 pub(super) fn kit(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
-    txt(p,l,ui_layout::GUTTER,40.,18.,"DRAG ENGINE / UI KIT",GREEN,true);
-    txt(p,l,ui_layout::GUTTER,70.,64.,"Interface components",WHITE,true);
-    txt(p,l,ui_layout::GUTTER,165.,22.,"Same logical geometry · same bundled typography · native and Web",DIM,false);
+    txt(p,l,ui_layout::GUTTER,40.,18.,"DRAG ENGINE / UI KIT",GREEN,TextRole::Kicker);
+    txt(p,l,ui_layout::GUTTER,70.,64.,"Interface components",WHITE,TextRole::Display);
+    txt(p,l,ui_layout::GUTTER,165.,22.,"Same logical geometry · same bundled typography · native and Web",DIM,TextRole::Body);
     let roles=[(ButtonRole::Primary,"Primary"),(ButtonRole::Secondary,"Secondary"),(ButtonRole::Danger,"Danger"),(ButtonRole::Segment,"Segment"),(ButtonRole::Navigation,"Navigation"),(ButtonRole::Tab,"Tab"),(ButtonRole::Rail,"List / rail")];
     for (i,(role,label)) in roles.into_iter().enumerate(){
         let y=250.+i as f32*80.;
-        txt(p,l,68.,y+10.,20.,label,WHITE,false);
+        txt(p,l,68.,y+10.,20.,label,WHITE,TextRole::Body);
         for (j,(enabled,hot,pressed,selected)) in [(true,false,false,false),(true,true,false,false),(true,true,true,false),(true,false,false,true),(true,true,false,true),(false,false,false,false)].into_iter().enumerate(){
             let r=l.row(315.,y,225.,52.,24.,j);
             if selected&&!role.selectable(){
@@ -243,7 +243,7 @@ pub(super) fn kit(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
             }
             let spec=ControlSpec::new(role).enabled(enabled).selected(selected);
             let fg=button_frame(p,l,r,spec,ControlState{enabled,hot,pressed,selected});
-            control_text(p,l,r,label,20.,role.label_role(),fg);
+            control_text(p,l,r,label,if role==ButtonRole::Tab{14.88}else{15.2},role.label_role(),fg);
         }
     }
     for (j,label) in ["Neutral","Hover / focus","Pressed","Selected","Selected + focus","Disabled"].into_iter().enumerate(){p.text(l.row(315.,207.,225.,30.,24.,j).center(),Align2::CENTER_CENTER,label,ui_type::font(l,18.,ui_type::Role::Mono),DIM);}

@@ -16,6 +16,7 @@ mod ui_style;
 mod ui_layout;
 mod ui_type;
 use ui_layout::Layout;
+use ui_type::Role as TextRole;
 #[cfg(not(target_arch="wasm32"))]
 pub mod offscreen;
 use drag_engine::session::*;
@@ -37,10 +38,8 @@ fn default_name(saves:&[Save])->String {
 fn random_seed()->u32 {let mut b=[0u8;4];getrandom::fill(&mut b).expect("OS or browser entropy");u32::from_le_bytes(b)}
 fn start_save(s:&Save)->bool {s.restore()}
 #[derive(Copy,Clone,PartialEq,Eq)] enum Scene { Title, Slots, Create, Garage, Map, Race, Champ, Market, Settings, UiKit }
-fn txt(p:&Painter,l:Layout,x:f32,y:f32,size:f32,value:impl ToString,color:Color32,bold:bool) {
-    let value=value.to_string();let role=ui_type::legacy_role(size,bold);
-    if role==ui_type::Role::Display{ui_type::title(p,l,l.pos(x,y),&value,size,color);}
-    else{p.text(l.pos(x,y),Align2::LEFT_TOP,value,ui_type::font(l,size,role),color);}
+fn txt(p:&Painter,l:Layout,x:f32,y:f32,size:f32,value:impl ToString,color:Color32,role:TextRole) {
+    ui_type::draw(p,l,l.pos(x,y),&value.to_string(),size,role,role.tracking(),color);
 }
 fn hero(p:&Painter,l:Layout,x:f32,y:f32,_size:f32,value:&str,color:Color32){ui_type::hero(p,l,l.pos(x,y),value,color);}
 fn mix(a:Color32,b:Color32,t:f32)->Color32{let t=t.clamp(0.,1.);let f=|a:u8,b:u8| (a as f32+(b as f32-a as f32)*t).round() as u8;Color32::from_rgb(f(a.r(),b.r()),f(a.g(),b.g()),f(a.b(),b.b()))}
@@ -160,29 +159,29 @@ impl Runtime {
     fn sound_settings(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
         if self.session_header(ctx,ui,p,l,Some(self.settings_origin)){return}
-        txt(p,l,125.,135.,54.,"SON",GREEN,true);
+        txt(p,l,125.,135.,54.,"SON",GREEN,TextRole::Display);
         let mut changed=false;
         let r=l.rect(125.,224.,335.,56.);
         if garage_ui::small(ui,p,l,r,"audio-enable",if self.sound.prefs.enabled{"✓  Activer le son"}else{"Activer le son"},true,self.sound.prefs.enabled){self.sound.prefs.enabled=!self.sound.prefs.enabled;changed=true;}
         for (n,label,val) in [(0,"Volume général",&mut self.sound.prefs.master),(1,"Moteur et échappement",&mut self.sound.prefs.engine)]{
             let y=326.+n as f32*116.;
-            txt(p,l,125.,y,25.,label,WHITE,false);
-            p.text(l.pos(690.,y),Align2::RIGHT_TOP,format!("{} %",*val),l.font(25.,false),GREEN);
+            txt(p,l,125.,y,25.,label,WHITE,TextRole::Body);
+            p.text(l.pos(690.,y),Align2::RIGHT_TOP,format!("{} %",*val),l.font(25.,TextRole::Body),GREEN);
             let rr=l.rect(125.,y+51.,565.,26.);
             if let Some(v)=ui_style::slider(ui,p,l,rr,Id::new(("audio-level",n)),*val as f32/100.,true,0.01,false){let new=(v*100.).round()as u32;if *val!=new{*val=new;changed=true;}}
 
         }
         let prior=self.units;
-        txt(p,l,950.,135.,54.,"AFFICHAGE ET UNITÉS",GREEN,true);
+        txt(p,l,950.,135.,54.,"AFFICHAGE ET UNITÉS",GREEN,TextRole::Display);
         let choices:[(&str,&[&str],u8);6]=[("Tableau de bord",&["Classique","Compact"],u8::from(self.units.compact)),("Distance de piste",&["Mètres","Milles","Pieds"],self.units.distance),("Vitesse",&["km/h","mph"],self.units.speed),("Couple",&["N·m","lb·pi"],self.units.torque),("Puissance",&["hp","kW","ch"],self.units.power),("Suralimentation",&["psi","bar","kPa"],self.units.boost)];
-        for (i,(label,options,selected)) in choices.into_iter().enumerate(){let y=224.+i as f32*96.;txt(p,l,950.,y,22.,label,WHITE,false);for(j,name)in options.iter().enumerate(){if ui_style::button(ui,p,l,l.row(950.,y+31.,204.,45.,17.,j),("unit",i,j),name,ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).selected(selected==j as u8)){match i{0=>self.units.compact=j==1,1=>self.units.distance=j as u8,2=>self.units.speed=j as u8,3=>self.units.torque=j as u8,4=>self.units.power=j as u8,5=>self.units.boost=j as u8,_=>{}}}}}
+        for (i,(label,options,selected)) in choices.into_iter().enumerate(){let y=224.+i as f32*96.;txt(p,l,950.,y,22.,label,WHITE,TextRole::Body);for(j,name)in options.iter().enumerate(){if ui_style::button(ui,p,l,l.row(950.,y+31.,204.,45.,17.,j),("unit",i,j),name,ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).selected(selected==j as u8)){match i{0=>self.units.compact=j==1,1=>self.units.distance=j as u8,2=>self.units.speed=j as u8,3=>self.units.torque=j as u8,4=>self.units.power=j as u8,5=>self.units.boost=j as u8,_=>{}}}}}
         if changed{self.sound.prefs_changed();self.sound.unlock(if self.current.is_some(){de_f_status(15,0)}else{0});}
         if changed||prior!=self.units{if let Some(s)=frame.storage_mut(){self.sound.prefs.save(s);self.units.save(s);s.flush();}ctx.request_repaint();}
         if self.current.is_some()&&de_f_status(1,0)!=0&&garage_ui::small(ui,p,l,l.rect(950.,830.,425.,52.),"resume-race","Reprendre la course",true,true){self.enter_race(ctx);return}
         if let Some(save)=self.current.and_then(|i|self.saves.get(i)){
             let difficulty=["Facile","Moyen","Difficile"][save.difficulty.min(2)as usize];let assist=match save.assists{0=>"Aucune",1=>"Départ automatique",2=>"Vitesses automatiques",_=>"Départ et vitesses automatiques"};
-            txt(p,l,125.,600.,29.,"SESSION",GREEN,true);txt(p,l,125.,646.,22.,format!("{} · {} · Aides : {}",save.name,difficulty,assist),DIM,false);txt(p,l,125.,677.,18.,"Réglages verrouillés pour la sauvegarde.",DIM,false);
-            txt(p,l,125.,740.,20.,"Seed de la nouvelle tentative",WHITE,false);
+            txt(p,l,125.,600.,29.,"SESSION",GREEN,TextRole::Heavy);txt(p,l,125.,646.,22.,format!("{} · {} · Aides : {}",save.name,difficulty,assist),DIM,TextRole::Body);txt(p,l,125.,677.,18.,"Réglages verrouillés pour la sauvegarde.",DIM,TextRole::Body);
+            txt(p,l,125.,740.,20.,"Seed de la nouvelle tentative",WHITE,TextRole::Body);
             let r=l.rect(125.,776.,565.,51.);Self::field(ui,p,l,r,&mut self.reset_seed,10,"reset-seed");
             let seed=self.reset_seed.parse::<u32>().ok();
             if garage_ui::small(ui,p,l,l.rect(125.,851.,565.,54.),"new-run","Lancer une nouvelle tentative",seed.is_some()&&de_f_status(1,0)==0,false){
@@ -210,7 +209,7 @@ impl Runtime {
         kind.advance(m,selected,dt);ui_style::sweep(p,r,l,m,kind);
         let k=smooth(m.value);let col=if enabled{if self.scene==Scene::Slots{mix(WHITE,Color32::from_rgb(238,245,221),k)}else if launch{DARK}else{mix(WHITE,DARK,k)}}else{DIM};
         if self.scene==Scene::Title{let style=ui_type::TypeStyle::MENU_ACTION;let g=ui_type::galley(p,l,label,style.size,style.role,style.tracking,col);let y=r.center().y-g.size().y/2.;p.galley(pos2(r.left()+20.*l.scale,y),g,col);}
-        else{p.text(r.left_center()+vec2(20.*l.scale,0.),Align2::LEFT_CENTER,label,ui_type::font(l,24.,ui_type::Role::Strong),col);}
+        else{p.text(r.left_center()+vec2(20.*l.scale,0.),Align2::LEFT_CENTER,label,ui_type::font(l,if launch{15.2}else{16.},if launch{TextRole::Body}else{TextRole::Strong}),col);}
         if launch {let q=r.right_center()-vec2(30.*l.scale,0.);let s=l.scale;p.line_segment([q+vec2(-22.,0.)*s,q+vec2(7.,0.)*s],Stroke::new(3.*s,col));p.line_segment([q+vec2(-4.,-11.)*s,q+vec2(7.,0.)*s],Stroke::new(3.*s,col));p.line_segment([q+vec2(7.,0.)*s,q+vec2(-4.,11.)*s],Stroke::new(3.*s,col));}
         c.clicked()
     }
@@ -245,7 +244,7 @@ impl Runtime {
         p.rect_filled(r,2.*l.scale,DARK);
         let pad=(12.*l.scale).round().clamp(3.,120.) as i8;
         let response=ui.put(r,TextEdit::singleline(value).id(Id::new(id))
-            .font(l.font(26.,false)).margin(Margin::symmetric(pad,0))
+            .font(l.font(if id.starts_with("save-"){16.}else{20.},TextRole::Strong)).margin(Margin::symmetric(pad,0))
             .desired_width((r.width()-2.*f32::from(pad)).max(24.))
             .min_size(r.size()).vertical_align(Align::Center)
             .text_color(WHITE).char_limit(limit).frame(false));
@@ -311,21 +310,21 @@ impl Runtime {
             }
             Scene::Create=>{
                 if self.back(ui,&p,l){self.change(Scene::Title);return}
-                txt(&p,l,190.,75.,26.,"DRAG ENGINE / CARRIÈRE",DIM,true);
-                txt(&p,l,125.,125.,82.,"NOUVELLE",WHITE,true);txt(&p,l,125.,190.,82.,"SAUVEGARDE",WHITE,true);
-                txt(&p,l,125.,278.,25.,"Nom de la sauvegarde",WHITE,false);
+                txt(&p,l,190.,80.,11.2,"DRAG ENGINE / CARRIÈRE",DIM,TextRole::Kicker);
+                txt(&p,l,125.,125.,81.6,"NOUVELLE",WHITE,TextRole::Display);txt(&p,l,125.,190.,81.6,"SAUVEGARDE",WHITE,TextRole::Display);
+                txt(&p,l,125.,285.,16.,"Nom de la sauvegarde",WHITE,TextRole::Strong);
                 Self::field(ui,&p,l,l.rect(125.,315.,520.,50.),&mut self.name,32,"save-name");
-                txt(&p,l,125.,399.,25.,"Difficulté des rivaux",WHITE,false);
+                txt(&p,l,125.,405.,16.,"Difficulté des rivaux",WHITE,TextRole::Strong);
                 for (i,label) in ["Facile","Moyen","Difficile"].iter().enumerate(){
                     let r=l.stack(125.,441.,500.,43.,5.,i);
                     if ui_style::toggle(ui,&p,l,r,Id::new(("difficulty",i)),label,self.difficulty==i as u32,true){self.difficulty=i as u32;}
                 }
-                txt(&p,l,125.,605.,25.,"Aides au pilotage",WHITE,false);
+                txt(&p,l,125.,611.,16.,"Aides au pilotage",WHITE,TextRole::Strong);
                 for(i,label)in ["Départ automatique","Changement de vitesse automatique"].iter().enumerate(){
                     let r=l.stack(125.,645.,540.,40.,5.,i);
                     if ui_style::toggle(ui,&p,l,r,Id::new(("assist",i)),label,self.assists&(1<<i)!=0,false){self.assists^=1<<i;}
                 }
-                txt(&p,l,125.,748.,25.,"Seed du parcours",WHITE,false);
+                txt(&p,l,125.,754.,16.,"Seed du parcours",WHITE,TextRole::Strong);
                 Self::field(ui,&p,l,l.rect(125.,786.,440.,50.),&mut self.seed,10,"save-seed");
                 let copy=l.rect(580.,786.,65.,50.);if self.button(ui,&p,l,12,copy,"",dt,false){ctx.copy_text(self.seed.clone());self.copied=1.5;}
                 let q=copy.center();let s=l.scale;let stroke=Stroke::new(2.5*s,if ui.rect_contains_pointer(copy){DARK}else{GREEN});
@@ -335,12 +334,12 @@ impl Runtime {
                     p.rect_stroke(Rect::from_center_size(q+vec2(4.,4.)*s,vec2(18.,21.)*s),2.,stroke,StrokeKind::Inside);
                 }
                 if self.button(ui,&p,l,5,l.rect(125.,862.,520.,64.),"CRÉER ET JOUER",dt,enter){self.create(frame);}
-                txt(&p,l,125.,940.,25.,&self.message,Color32::LIGHT_RED,false);
+                txt(&p,l,125.,940.,25.,&self.message,Color32::LIGHT_RED,TextRole::Body);
             }
             Scene::Slots=>{
                 if self.back(ui,&p,l){self.change(Scene::Title);return}
-                txt(&p,l,190.,75.,26.,"DRAG ENGINE / CARRIÈRE",DIM,true);
-                txt(&p,l,125.,151.,85.,"SAUVEGARDES",WHITE,true);
+                txt(&p,l,190.,80.,11.2,"DRAG ENGINE / CARRIÈRE",DIM,TextRole::Kicker);
+                txt(&p,l,125.,151.,81.6,"SAUVEGARDES",WHITE,TextRole::Display);
                 let offset=self.slot_page*8;let n=self.saves.len().saturating_sub(offset).min(8);
                 let modal=self.delete.is_some();
                 for i in 0..n {
@@ -350,7 +349,7 @@ impl Runtime {
                     let row=nav_ui::interact(ui,r,Id::new(("save-row",i)),if valid&&!modal{Sense::click()}else{Sense::hover()});let hot=valid&&!modal&&(row.hovered()||row.has_focus());
                     let m=&mut self.motion.entry(Id::new(("save-row",offset+i))).or_default();ui_style::Sweep::Momentum.advance(m,hot,dt);ui_style::sweep(&p,r,l,m,ui_style::Sweep::Momentum);
                     let k=smooth(m.value);let dx=7.*k;
-                    txt(&p,l,143.+dx,y+5.,24.,&name,if valid{WHITE}else{DIM},false);txt(&p,l,143.+dx,y+34.,17.,desc,DIM,false);
+                    txt(&p,l,143.+dx,y+9.,16.,&name,if valid{WHITE}else{DIM},TextRole::Strong);txt(&p,l,143.+dx,y+31.,12.8,desc,DIM,TextRole::Body);
                     if valid{ui_style::icon(&p,l.rect(697.+dx,y+20.,25.,25.),ui_style::Icon::Chevron,GREEN);}
                     p.line_segment([r.left_bottom(),trash.right_bottom()],Stroke::new(l.scale,Color32::from_rgb(61,82,91)));
                     if row.clicked()&&valid&&!modal{self.open(offset+i);return}
@@ -361,7 +360,7 @@ impl Runtime {
                 if offset+n<self.saves.len() && self.button(ui,&p,l,41,l.rect(435.,815.,300.,50.),"SUIVANT →",dt,false)&&!modal{self.slot_page+=1;self.nav=None;}
                 if let Some(i)=self.delete{
                     ui_style::modal(ctx,&p,l,l.rect(590.,360.,740.,320.),Color32::from_rgb(219,134,125),184);
-                    txt(&p,l,640.,410.,32.,"SUPPRIMER LA SAUVEGARDE ?",WHITE,true);txt(&p,l,640.,482.,25.,&self.saves[i].name,WHITE,false);txt(&p,l,640.,517.,18.,"Cette action est définitive.",DIM,false);
+                    txt(&p,l,640.,410.,32.,"SUPPRIMER LA SAUVEGARDE ?",WHITE,TextRole::Display);txt(&p,l,640.,482.,25.,&self.saves[i].name,WHITE,TextRole::Body);txt(&p,l,640.,517.,18.,"Cette action est définitive.",DIM,TextRole::Body);
                     if ui_style::button(ui,&p,l,l.rect(640.,560.,290.,64.),"delete-cancel","ANNULER",ui_style::ControlSpec::new(ui_style::ButtonRole::Secondary)){self.delete=None;}
                     if ui_style::button(ui,&p,l,l.rect(970.,560.,290.,64.),"delete-confirm","SUPPRIMER",ui_style::ControlSpec::new(ui_style::ButtonRole::Danger)){profile::delete_legacy_slot(&self.saves[i]);self.saves.remove(i);self.current=self.current.and_then(|cur|if cur==i{None}else if cur>i{Some(cur-1)}else{Some(cur)});self.slot_page=self.slot_page.min(self.saves.len().saturating_sub(1)/8);self.store(frame);self.delete=None;self.nav=None;}
                 }
