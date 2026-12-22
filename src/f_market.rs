@@ -5,7 +5,14 @@ pub const REFRESH_COST: u32 = 8;
 const PRICES: [u32; 6] = [49,38,23,18,10,96];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Listing { pub id: u8, pub price: u32 }
+pub struct Listing { pub id: u8, pub price: u32, pub clutch_kind:u8, pub clutch_health:u8 }
+impl Listing {
+    pub fn part_price(self)->u32{
+        if self.id!=3{return self.price;}
+        let kind=crate::f_garage::ClutchKind::from_id(self.clutch_kind.into()).unwrap();
+        (kind.price(self.price)*u32::from(self.clutch_health)/100).max(3)
+    }
+}
 
 pub struct Market { slots: [Option<Listing>; SLOTS], tick: usize, rng: u32 }
 
@@ -40,9 +47,20 @@ impl Market {
             if (id==CAR_ID && owns_second) ||
                 self.slots.iter().flatten().any(|s|s.id==id) {continue;}
             let weight=if i==5 {1} else if weak==Some(i) {5} else {3};
-            pool.extend(std::iter::repeat_n(Listing{id,price}, weight));
+            pool.extend(std::iter::repeat_n(Listing{id,price,clutch_kind:1,clutch_health:100}, weight));
         }
-        if !pool.is_empty() { self.slots[slot]=Some(pool[self.rand() as usize%pool.len()]); }
+        if !pool.is_empty() {
+            let pick=self.rand() as usize%pool.len();
+            let mut listing=pool[pick];
+            // Derive detail from the already-selected RNG state, without an extra
+            // draw: historical slot IDs, prices and replay events remain stable.
+            if listing.id==3 {
+                let detail=self.rng.rotate_left(13)^((self.tick as u32).wrapping_mul(0x9e3779b9));
+                listing.clutch_kind=match detail%8{0=>3,1..=3=>2,_=>1};
+                listing.clutch_health=if (detail>>8)%3==0{45+((detail>>16)%48) as u8}else{100};
+            }
+            self.slots[slot]=Some(listing);
+        }
     }
 }
 

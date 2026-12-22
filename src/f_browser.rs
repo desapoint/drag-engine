@@ -4,7 +4,7 @@ use crate::{
     championship::{PassTime, Standing},
     civic::STOCK,
     f_draft::{Draft, BASE_LIMITS},
-    f_garage::{Component, Garage, Policy},
+    f_garage::{ClutchKind,Component, Garage, Policy},
     f_run::{FRun, State},
     f_market::{Market,CAR_ID,REFRESH_COST},
     f_tree::{Outcome, RaceNode, RewardKind, TreeSpec, seeded_tree},
@@ -88,6 +88,7 @@ impl Session {
         crate::race::CarSpec {
             power: STOCK.power + 0.007 * f32::from(points) + if self.modified {0.23}else{0.},
             grip: STOCK.grip + if self.modified {0.024}else{0.},
+            shift_lag:STOCK.shift_lag+self.garage.healthy_clutch_lag(),
             ..STOCK
         }
     }
@@ -146,7 +147,7 @@ impl Session {
             7=>brake.fade,
             8=>brake.cooling,
             9=>(FIXTURE.wear_per_pass[3]+wear[3]) as f32,
-            10=>(FIXTURE.wear_per_pass[2]+wear[2]) as f32,
+            10=>(self.garage.clutch_wear()+wear[2]) as f32,
             11=>condition(Component::Tires),
             12=>condition(Component::Clutch),
             13=>(FIXTURE.wear_per_pass[0]+wear[0]) as f32,
@@ -212,6 +213,7 @@ impl Session {
         if self.garage.can_start_pass() || (self.second && self.parked_health.iter().all(|&v|v>0)) {return false;}
         let missing_cost:u32=PARTS.into_iter().filter(|&p|
             self.garage.condition(p)==0 && self.garage.stock(p)==0 &&
+            !(p==Component::Clutch&&self.garage.has_usable_clutch()) &&
             !self.garage.orders().iter().any(|o|o.component==p))
             .map(|p|self.garage.quote_order(p,false).0).sum();
         self.garage.credits()<missing_cost
@@ -269,6 +271,24 @@ impl Session {
         let ready=self.garage.can_start_pass();
         match op {
             21 if free => self.inspect(arg as usize),
+            22 if free => {
+                let Some(l)=self.market.listing(arg as usize) else{return false;};
+                if l.id!=3{return false;}
+                let Some(kind)=ClutchKind::from_id(l.clutch_kind.into())else{return false;};
+                if self.garage.buy_clutch(kind,l.clutch_health,l.part_price()).is_err(){return false;}
+                self.market.remove(arg as usize);true
+            },
+            23 if free && arg<=u16::MAX as u32=>{
+                if self.garage.fit_clutch(arg as u16).is_err(){return false;}
+                self.service_inspection(Component::Clutch as usize);self.rate();true
+            },
+            24 if free && arg&!0x103==0=>{
+                let Some(kind)=ClutchKind::from_id(arg&3)else{return false;};
+                // Only the installed model can be re-ordered outside the rolling shelf.
+                if kind!=self.garage.fitted_clutch().kind{return false;}
+                self.garage.order_clutch(kind,arg&0x100!=0).is_ok()
+            },
+            25 if free && arg>0 && arg<=u16::MAX as u32=>self.garage.sell_clutch(arg as u16).is_ok(),
             19 if self.kits>0 && (free||state(self.run.state())==2) && arg==0=>{
                 if !self.garage.emergency_restore(){return false;}
                 *self.inspection_mut()=Inspection{results:[0;3],known:31};
@@ -477,6 +497,25 @@ impl Session {
             73=>(self.active.is_none()&&self.draft.visible().is_none()&&self.run.state()==State::Free).into(),
             74=>if j<PARTS.len(){((self.inspection().known>>j)&1).into()}else{0},
             75=>DIAG_TICKS.get(j).copied().unwrap_or(0),
+            76=>self.market.listing(j).map_or(0,|l|l.clutch_kind.into()),
+            77=>self.market.listing(j).map_or(0,|l|u32::from(l.clutch_health)),
+            78=>self.market.listing(j).map_or(0,|l|l.part_price()),
+            80=>self.garage.clutch_spares().len() as u32,
+            81=>self.garage.clutch_spares().get(j).map_or(0,|p|p.id.into()),
+            82=>self.garage.clutch_spares().get(j).map_or(0,|p|p.kind as u32),
+            83=>self.garage.clutch_spares().get(j).map_or(0,|p|p.health.into()),
+            84=>self.garage.fitted_clutch().id.into(),
+            85=>self.garage.fitted_clutch().kind as u32,
+            86=>self.garage.clutch_orders().len() as u32,
+            87=>self.garage.clutch_orders().get(j).map_or(0,|o|o.part.kind as u32),
+            88=>self.garage.clutch_orders().get(j).map_or(0,|o|o.ready_at.saturating_sub(self.garage.time()).min(u32::MAX as u64) as u32),
+            89=>self.garage.clutch_resale(i as u16).unwrap_or(0),
+            90=>ClutchKind::from_id(i).map_or(0,|k|k.capacity_nm()),
+            91=>self.garage.clutch_quote(self.garage.fitted_clutch().kind,false).0,
+            92=>self.garage.clutch_quote(self.garage.fitted_clutch().kind,true).0,
+            93=>self.garage.service_ticks(),
+            94=>ClutchKind::from_id(i).filter(|k|k.compatible()).map_or(0,|k|FIXTURE.wear_per_pass[2].saturating_sub(k.wear_reduction()).into()),
+            95=>ClutchKind::from_id(i).map_or(0,|k|(k.engagement_lag()*1000.).round() as u32),
             _=>0,
         }
     }

@@ -19,7 +19,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   await q('#save-name').fill('Garage validation');await q('#create-start').click();
   await q('#map-back').click();await nav('garage');
   assert.equal(await q('#primary-nav').evaluate(el=>el.closest('header')?.id),'session-masthead');
-  assert.equal(await q('[data-garage-tab]').count(),6);
+  assert.equal(await q('[data-garage-tab]').count(),7);
   await q('#job').click();assert(await q('#job').isDisabled());
   await q('#wait').click();assert(await q('#job').isDisabled(),'passing a day does not refresh the contract');
   await tab('vehicles');assert(await q('#cars [aria-pressed=true]').isVisible());
@@ -105,6 +105,6 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   assert.deepEqual((await saved()).panelPaint.colors,[[4,4,1,1,2,3,2,4],[0,0,3,3,4,4,4,0]]);
   assert.deepEqual((await saved()).paint,[[4,1,2],[0,3,4]]);
   assert.deepEqual(errors,[]);
-  console.log('Garage 1080p: five tabs, save paint, capped contract, real engine frames and dyno coastdown verified.');
+  console.log('Garage 1080p: seven tabs, save paint, capped contract, real engine frames and dyno coastdown verified.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});
