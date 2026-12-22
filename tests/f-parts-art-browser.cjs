@@ -3,7 +3,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{res
  const p=await b.newPage({viewport:{width:1920,height:1080},offline:true,reducedMotion:'reduce'});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));const q=s=>p.locator(s);
  await p.goto(process.env.DRAG_TEST_URL||pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
- await q('#open-create:enabled').click();await q('#save-name').fill('Artwork check');await q('#create-save summary').click();await q('#create-seed').fill('2');await q('#create-start').click();
+ await q('#open-create:enabled').click();await q('#save-name').fill('Artwork check');await q('#create-seed').fill('2');await q('#create-start').click();
  await q('#map-back').click();await q('#primary-nav [data-view=garage]').click();await q('[data-garage-tab=parts]').click();
  const before=await p.evaluate(()=>window.dragSaves.list()[0]);
  const selected=[['installed-0','engine-art'],['installed-1','gearbox-art'],['fitted','clutch-art'],['installed-3','tire-art'],['installed-4','fluid-art'],['installed-6','brake-art']];

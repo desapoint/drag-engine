@@ -11,7 +11,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
   await page.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
   const q=s=>page.locator(s);
   await q('#open-create:enabled').click();await q('#save-name').fill('Deuxième souffle');
-  await q('#create-save summary').click();await q('#create-seed').fill('2');await q('#create-start').click();
+  await q('#create-seed').fill('2');await q('#create-start').click();
   async function drive(id){
    await q('[data-race-id="'+id+'"]').click();
    await q('#stage-dialog').waitFor();await q('#shift').click();await page.keyboard.down('w');

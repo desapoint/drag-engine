@@ -12,7 +12,7 @@ function replay(save){
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href);
  const nav=name=>q('#primary-nav [data-view='+name+']').click(),tab=name=>q('[data-garage-tab='+name+']').click(),save=()=>page.evaluate(()=>window.dragSaves.list()[0]);
- await q('#open-create:enabled').click();await q('#save-name').fill('Rolling fixture');await q('#create-save summary').click();await q('#create-seed').fill('95');await q('[name=difficulty][value="0"]').check();await q('#create-start').click();
+ await q('#open-create:enabled').click();await q('#save-name').fill('Rolling fixture');await q('#create-seed').fill('95');await q('[name=difficulty][value="0"]').check();await q('#create-start').click();
  await q('#map-back').click();await nav('garage');await q('#job').click();await tab('parts');
  for(const [cat,art] of [[3,'tire-art'],[6,'brake-art']]){
    await q('#inventory-layout [data-part-key="installed-'+cat+'"]').click();

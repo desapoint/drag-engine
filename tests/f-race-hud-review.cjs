@@ -19,7 +19,7 @@ await page.addInitScript(()=>{
 const url=pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href;
 const q=s=>page.locator(s);
 await page.goto(url);await q('#open-create:enabled').click();await q('#save-name').fill('HUD review');
-await q('#create-save summary').click();await q('#create-seed').fill('6');await q('#create-start').click();
+await q('#create-seed').fill('6');await q('#create-start').click();
 await q('[data-race-id="1"]').click();
 await q('#stage-dialog').waitFor();
 await q('body.civic-art-ready').waitFor();
@@ -146,7 +146,7 @@ const savedMarks=()=>q('#rubber-start i').evaluateAll(ns=>ns.map(e=>e.style.cssT
 assert.deepEqual(await savedMarks(),stage.marks.map(x=>x[0]),'the same pass reloads the same tire marks');
 await page.keyboard.press('Escape');await q('#map-back').click();
 await q('#open-menu').click();await q('#open-create').click();await q('#save-name').fill('Different road marks');
-if(!await q('#create-seed').isVisible())await q('#create-save summary').click();await q('#create-seed').fill('27');await q('#create-start').click();
+await q('#create-seed').fill('27');await q('#create-start').click();
 await q('[data-race-id="1"]').click();
 assert.notDeepEqual(await savedMarks(),stage.marks.map(x=>x[0]),'a different seed gets different marks');
 assert.deepEqual(errors,[]);

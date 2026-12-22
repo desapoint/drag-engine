@@ -59,7 +59,7 @@ if(process.env.DRAG_SUSPENSION_UNIT_ONLY!=='1')(async()=>{
   async function prepare(name){
    await page.goto(url);
    await q('#open-create:enabled').click();await q('#save-name').fill(name);
-   await q('#create-save summary').click();await q('#create-seed').fill('6');await q('#create-start').click();
+   await q('#create-seed').fill('6');await q('#create-start').click();
    await q('[data-race-id="1"]').click();await q('#stage-dialog').waitFor();
    await q('body.civic-art-ready').waitFor();
    await page.evaluate(()=>suspensionAdvance(2));

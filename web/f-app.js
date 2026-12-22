@@ -89,6 +89,35 @@ function listSlots() {
     }
   } catch {setText('slots-error','Ce navigateur ne permet pas l’accès aux sauvegardes locales.');}
 }
+let seedCopyTimer=0;
+function newRunSeed(){
+  try{return crypto.getRandomValues(new Uint32Array(1))[0];}
+  catch{return Math.floor(Math.random()*4294967296);}
+}
+function validateCreateSeed(){
+  const input=$('create-seed'),raw=input.value;
+  const valid=/^[0-9]{1,10}$/.test(raw)&&Number(raw)<=4294967295;
+  input.setCustomValidity(valid?'':'Seed entier entre 0 et 4294967295.');
+  return valid;
+}
+function resetSeedCopy(){clearTimeout(seedCopyTimer);$('copy-create-seed').dataset.copied='false';setText('seed-copy-status','');}
+async function copyCreateSeed(){
+  const input=$('create-seed');
+  if(!validateCreateSeed()){input.reportValidity();return;}
+  const seed=String(Number(input.value));
+  const fallback=()=>{
+    // Older/offline WebViews may not expose navigator.clipboard.
+    const prev=document.activeElement,field=document.createElement('textarea');
+    field.value=seed;field.setAttribute('readonly','');field.style.cssText='position:fixed;left:0;top:0;opacity:0;pointer-events:none';document.body.append(field);
+    field.select();let copied=false;try{copied=document.execCommand('copy');}catch{}field.remove();prev?.focus({preventScroll:true});return copied;
+  };
+  let copied=false;
+  if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(seed);copied=true;}catch{copied=fallback();}}
+  else copied=fallback();
+  resetSeedCopy();
+  if(copied){$('copy-create-seed').dataset.copied='true';setText('seed-copy-status','Seed copié.');seedCopyTimer=setTimeout(resetSeedCopy,1800);}
+  else{input.focus({preventScroll:true});input.select();setText('seed-copy-status','Copie indisponible. Utilise Ctrl+C.');}
+}
 function defaultSaveName(){
   try {
     const entries=[...window.dragSaves.list(),...window.dragSaves.obsoleteEntries()];
@@ -136,7 +165,7 @@ function goView(view) {
   $('front-end').hidden=!titleScreens.has(view);
   $('resume-session').hidden=!slot;
   if(view==='slots')listSlots();
-  if(view==='create'&&previous!=='create'){$('save-name').value=defaultSaveName();setText('create-error','');}
+  if(view==='create'&&previous!=='create'){$('save-name').value=defaultSaveName();$('create-seed').value=String(newRunSeed());validateCreateSeed();resetSeedCopy();setText('create-error','');}
   for (const panel of document.querySelectorAll('[data-screen]')) panel.hidden = panel.dataset.screen !== view;
   for (const b of document.querySelectorAll('.primary [data-view], .setup-link')) {
     if (b.dataset.view === view) b.setAttribute('aria-current','page');
@@ -1625,13 +1654,15 @@ async function boot() {
     $('delete-save-cancel').onclick=closeSaveDeletion;
     $('delete-save-confirm').onclick=confirmSaveDeletion;
     $('delete-save-dialog').addEventListener('cancel',e=>{e.preventDefault();closeSaveDeletion();});
+    $('copy-create-seed').onclick=copyCreateSeed;
+    $('create-seed').addEventListener('input',()=>{validateCreateSeed();resetSeedCopy();});
     $('create-save').onsubmit=e=>{
       e.preventDefault();
       setText('create-error','');
       const name=$('save-name').value.trim();
       if(!name){setText('create-error','Entre un nom de sauvegarde.');return;}
-      const seedValue=$('create-seed').value;
-      const seed=seedValue===''?Math.floor(Math.random()*4294967296):Number(seedValue);
+      if(!validateCreateSeed()){$('create-seed').reportValidity();return;}
+      const seed=Number($('create-seed').value);
       const difficulty=Number(new FormData(e.currentTarget).get('difficulty'));
       const bits=Number($('assist-launch').checked)+2*Number($('assist-shift').checked);
       try {

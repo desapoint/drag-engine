@@ -15,7 +15,7 @@ try{
  const q=s=>page.locator(s),url=process.env.DRAG_FINISH_URL??pathToFileURL(resolve(__dirname,'../dist/Drag-Engine-F-Offline.html')).href;
  async function run(seed,lateSteps=0){
   await page.goto(url);await q('#open-create:enabled').click();await q('#save-name').fill('Finish lane '+seed);
-  await q('#create-save summary').click();await q('#create-seed').fill(String(seed));await q('#create-start').click();
+  await q('#create-seed').fill(String(seed));await q('#create-start').click();
   await q('[data-race-id="1"]').click();await q('#stage-dialog').waitFor();await q('body.civic-art-ready').waitFor();
   await q('#shift').click();await page.keyboard.down('w');
   await page.evaluate(delay=>{

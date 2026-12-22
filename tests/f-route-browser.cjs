@@ -23,7 +23,7 @@ const {chromium}=require('playwright');
     });
     async function fresh(seed){
       await page.goto(url);await q('#open-create:enabled').click();await q('#save-name').fill('Route '+seed);
-      await q('#create-save summary').click();await q('#create-seed').fill(String(seed));await q('#create-start').click();
+      await q('#create-seed').fill(String(seed));await q('#create-start').click();
       assert.equal(await q('#route-tree').getAttribute('data-route-model'),'2');
       assert.equal(await q('#route-tree').getAttribute('data-columns'),'7');
       assert.equal(await q('#route-tree [data-kind=start]').count(),1);

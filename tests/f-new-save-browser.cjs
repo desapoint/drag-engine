@@ -6,7 +6,7 @@ for(const [width,height] of [[1920,1080],[390,844]]){
  const controls=q('#create-save input:is([type=radio],[type=checkbox])');assert.equal(await controls.count(),5);
  for(const el of await controls.all())assert.equal(await el.evaluate(e=>getComputedStyle(e).appearance),'none');
  assert.deepEqual(await q('#create-save fieldset').first().locator('label span').allTextContents(),['Facile','Moyen','Difficile']);assert.equal(await q('#create-save .hint').count(),0);assert.equal(await q('[data-screen=create]>p').count(),0);
- await q('[name=difficulty][value="2"]').check();await q('#assist-launch').check();assert(await q('#assist-launch').isChecked());await q('#create-save summary').click();await q('#create-seed').fill('12345');assert(await q('#create-seed').isVisible());
+ await q('[name=difficulty][value="2"]').check();await q('#assist-launch').check();assert(await q('#assist-launch').isChecked());await q('#create-seed').fill('12345');assert(await q('#create-seed').isVisible());
  await q('#create-start').click();await q('#route-tree').waitFor();
  let saved=await p.evaluate(()=>window.dragSaves.list()[0]);assert.equal(saved.name,'Sauvegarde 1');assert.equal(saved.difficulty,2);assert.equal(saved.assists,1);assert.equal(saved.seed,12345);
  await q('#map-back').click();await q('#open-menu').click();await q('#open-create').click();assert.equal(await q('#save-name').inputValue(),'Sauvegarde 2');

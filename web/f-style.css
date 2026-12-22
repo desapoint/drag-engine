@@ -707,7 +707,7 @@ body:is([data-ui=create],[data-ui=slots]) #front-end #title-car{transform:transl
 #front-end .save-form,#slots-list{width:min(100%,38rem);max-width:none}
 #front-end .save-form{gap:.92rem}
 #front-end .save-form>label,#front-end .save-form legend{font-weight:780;letter-spacing:.035em}
-#front-end .save-form>label>input,#front-end .save-form details input{width:min(100%,24rem);padding:.56rem .64rem;border:0;border-bottom:1px solid #b2c6c3a1;border-radius:0;background:#0b1620ba}
+#front-end .save-form>label>input,#front-end .seed-input-row input{width:min(100%,24rem);padding:.56rem .64rem;border:0;border-bottom:1px solid #b2c6c3a1;border-radius:0;background:#0b1620ba}
 #front-end .save-form fieldset{border:0;border-bottom:1px solid var(--menu-rule);border-radius:0;padding:.24rem 0 .69rem;gap:.34rem;background:none}
 #front-end .save-form fieldset legend{padding:0 0 .25rem}
 #front-end .save-form fieldset label{display:flex;align-items:center;min-height:2rem;gap:.5rem;font-size:.9rem;cursor:pointer}
@@ -727,7 +727,17 @@ input[type=checkbox]:checked{background-color:#d2e4a2;border-color:#d2e4a2;backg
 input:is([type=checkbox],[type=radio]):is(:hover,:focus-visible){border-color:#eff9ca;filter:brightness(1.13)}
 input:is([type=checkbox],[type=radio]):disabled{opacity:.45;cursor:default}
 @media(prefers-reduced-motion:reduce){input:is([type=checkbox],[type=radio]){transition:none}}
-#front-end .save-form details summary{color:#b6c6cd;font-size:.83rem;cursor:pointer}
+#front-end .seed-field{width:min(100%,24rem)}
+#front-end .seed-field>label{display:block;font-weight:780;letter-spacing:.035em;margin-bottom:.3rem}
+#front-end .seed-input-row{display:grid;grid-template-columns:minmax(0,1fr) 2.7rem;gap:.35rem;align-items:stretch}
+#front-end .seed-input-row input{width:100%;min-width:0;color:#f0f5fa;font-variant-numeric:tabular-nums;font-weight:700}
+#front-end #copy-create-seed{display:grid;place-items:center;min-width:0;padding:.36rem;border:0;border-bottom:1px solid #b2c6c3a1;border-radius:0;background:#1a2c3acc;color:#adbfca}
+#front-end #copy-create-seed svg{height:1.12rem;width:1.12rem}
+#front-end #copy-create-seed .seed-check-icon{display:none}
+#front-end #copy-create-seed[data-copied=true]{color:#d2e4a2}
+#front-end #copy-create-seed[data-copied=true] .seed-copy-icon{display:none}
+#front-end #copy-create-seed[data-copied=true] .seed-check-icon{display:block}
+#front-end #copy-create-seed:is(:hover,:focus-visible){color:#e5f2cf;background:linear-gradient(90deg,#91ad7330,transparent);filter:none}
 #front-end .save-form .hint{font-size:.75rem;margin:.35rem 0 0}
 #front-end .save-form #create-start{border:none;border-left:3px solid #f1f9dc;border-radius:0;background:var(--menu-accent);padding:.65rem .9rem;min-height:2.65rem;box-shadow:none}
 #front-end .save-form #create-start span{margin-left:1.3rem}
