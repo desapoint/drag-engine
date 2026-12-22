@@ -35,11 +35,11 @@ impl Runtime{
         for(i,label)in NAV.iter().enumerate(){
             let (x,w)=[(1210.,88.),(1305.,151.),(1465.,105.),(1581.,101.),(1707.,96.)][i];
             let r=l.rect(x,30.,w,42.);
-            if small(ui,p,l,r,("nav",i),label,matches!(i,0|1|2|3|4),i==2){
+            if ui_style::nav_button(ui,p,l,r,("nav",i),label,true,i==2,Some([ui_style::Icon::Map,ui_style::Icon::Cup,ui_style::Icon::Garage,ui_style::Icon::Shop,ui_style::Icon::Menu][i])){
                 match i{0=>{if status(1)!=0||status(23)!=0||status(0)==5{self.enter_race(ctx);}else{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));self.change(Scene::Map);}return},1=>{self.change(Scene::Champ);return},3=>{self.parts.reset(parts_ui::View::Market);self.change(Scene::Market);return},4=>{self.change(Scene::Title);return},_=>{}}
             }
         }
-        if small(ui,p,l,l.rect(1814.,30.,64.,42.),"settings","⚙",true,false){self.open_settings();return}
+        if ui_style::nav_button(ui,p,l,l.rect(1814.,30.,64.,42.),"settings","",true,false,Some(ui_style::Icon::Settings)){self.open_settings();return}
         let day=status(30).max(1);let time=status(19);
         p.text(l.pos(1851.,125.),Align2::RIGHT_CENTER,format!("{} crédits · Jour {} · {}/{}",status(18),1+time/day,time%day,day),l.font(17.,false),GREEN);
         for(i,label)in TABS.iter().enumerate(){
@@ -49,7 +49,7 @@ impl Runtime{
             let response=nav_ui::interact(ui,r,Id::new(("garage-tab",i)),if enabled{Sense::click()}else{Sense::hover()});
             let selected=self.garage_tab==i;
             p.text(r.center(),Align2::CENTER_CENTER,*label,l.font(20.,false),
-                if selected{WHITE}else if !enabled{Color32::from_rgb(84,103,116)}else if response.hovered(){GREEN}else{DIM});
+                if selected{WHITE}else if !enabled{Color32::from_rgb(84,103,116)}else if response.hovered()||response.has_focus(){GREEN}else{DIM});
             if selected{p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(3.*l.scale,GREEN));}
             if response.clicked()&&enabled{if self.garage_tab==3&&i!=3{self.leave_dyno();}if i==6{self.parts.reset(parts_ui::View::Inventory);}self.garage_tab=i;self.details=false;self.detail_scroll=0.;}
         }
@@ -73,7 +73,7 @@ impl Runtime{
         p.line_segment([l.pos(68.,982.),l.pos(1200.,982.)],Stroke::new(l.scale,Color32::from_rgb(59,79,92)));
         if small(ui,p,l,l.rect(68.,998.,224.,42.),"job",&format!("Contrat · +{} cr · {}/{} j",status(32),status(31),day),free&&status(70)!=0,status(70)!=0){self.run_action(frame,20,0);}
         if small(ui,p,l,l.rect(303.,998.,200.,42.),"wait","Attendre une journée",free,false){self.run_action(frame,11,0);}
-        p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(17.,false),DIM);
+        ui_style::icon(p,l.rect(513.,1008.,23.,23.),ui_style::Icon::Clock,DIM);p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(17.,false),DIM);
         let right=p.with_clip_rect(l.rect(1258.,184.,600.,854.));
         match self.garage_tab{
             0=>{
@@ -104,9 +104,12 @@ impl Runtime{
             2=>{
                 txt(&right,l,1270.,197.,17.,"CARROSSERIE",GREEN,true);txt(&right,l,1270.,220.,48.,"Panneaux",WHITE,false);
                 for (i,name) in sprite::PANEL_NAMES.iter().enumerate(){
-                    let y=310.+i as f32*77.;label(&right,l,1270.,y,name);
-                    for (j,color)in PAINT_COLORS.iter().enumerate(){let rr=l.rect(1270.+j as f32*102.,y+26.,90.,31.);let b=nav_ui::interact(ui,rr,Id::new(("paint",i,j)),Sense::click());right.rect_filled(rr,3.*l.scale,*color);right.rect_stroke(rr,3.*l.scale,Stroke::new(if palette[i]==j as u8{3.*l.scale}else{l.scale},if palette[i]==j as u8||b.hovered(){WHITE}else{DARK}),StrokeKind::Inside);if b.clicked(){if let Some(save)=self.current.and_then(|idx|self.saves.get_mut(idx)){save.paint[trim][i]=j as u8;self.store(frame);ctx.request_repaint();}}}
+                    let x=1270.+(i%2)as f32*285.;let y=310.+(i/2)as f32*104.;
+                    let cell=l.rect(x,y,270.,89.);right.rect_stroke(cell,3.*l.scale,Stroke::new(l.scale,Color32::from_rgb(54,73,87)),StrokeKind::Inside);
+                    label(&right,l,x+10.,y+5.,name);
+                    for (j,color)in PAINT_COLORS.iter().enumerate(){let rr=l.rect(x+10.+j as f32*49.,y+36.,42.,42.);let b=nav_ui::interact(ui,rr,Id::new(("paint",i,j)),Sense::click());right.rect_filled(rr,3.*l.scale,*color);right.rect_stroke(rr,3.*l.scale,Stroke::new(if palette[i]==j as u8||b.hovered()||b.has_focus(){3.*l.scale}else{l.scale},if palette[i]==j as u8||b.hovered()||b.has_focus(){WHITE}else{DARK}),StrokeKind::Inside);if b.clicked(){if let Some(save)=self.current.and_then(|idx|self.saves.get_mut(idx)){save.paint[trim][i]=j as u8;self.store(frame);ctx.request_repaint();}}}
                 }
+
             }
             4=>{
                 txt(&right,l,1270.,197.,17.,"ATELIER / DIAGNOSTIC",GREEN,true);txt(&right,l,1270.,220.,48.,"Contrôles",WHITE,false);

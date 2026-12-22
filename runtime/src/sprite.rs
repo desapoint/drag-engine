@@ -3,6 +3,7 @@
 //! remain independently layered, and the source artwork is never downscaled.
 use eframe::egui::{self, Color32, ColorImage, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
 use image::RgbaImage;
+const TILE:u32=192;const APRON:u32=2;const STRIDE:u32=TILE+2*APRON;const ATLAS_SIDE:u32=STRIDE*2;
 use resvg::{tiny_skia, usvg};
 use std::collections::VecDeque;
 const W:u32=963;const H:u32=357;
@@ -65,8 +66,23 @@ impl Material{
 pub(crate) fn texture(ctx:&egui::Context,label:&str,im:RgbaImage)->TextureHandle{
     ctx.load_texture(label,ColorImage::from_rgba_unmultiplied([im.width()as usize,im.height()as usize],im.as_raw()),TextureOptions::LINEAR)
 }
+/// Four immutable mechanical textures share one atlas; the two wheels still
+/// get independent rotor and rim angles and stationary caliper geometry.
+fn mechanical_atlas()->RgbaImage{
+    let layers=[svg(include_bytes!("../../web/civic-sprite/rotor.svg"),TILE,TILE),svg(include_bytes!("../../web/civic-sprite/caliper.svg"),TILE,TILE),svg(include_bytes!("../../web/civic-sprite/wheel-stock.svg"),TILE,TILE),svg(include_bytes!("../../web/civic-sprite/wheel-modified.svg"),TILE,TILE)];
+    RgbaImage::from_fn(ATLAS_SIDE,ATLAS_SIDE,|x,y|{
+        let tile=((y/STRIDE)*2+x/STRIDE) as usize;
+        let sx=(x%STRIDE).saturating_sub(APRON).min(TILE-1);
+        let sy=(y%STRIDE).saturating_sub(APRON).min(TILE-1);
+        *layers[tile].get_pixel(sx,sy)
+    })
+}
+fn mechanical_uv(index:u32)->Rect{
+    let x=(index%2)*STRIDE+APRON;let y=(index/2)*STRIDE+APRON;let n=ATLAS_SIDE as f32;
+    Rect::from_min_max(Pos2::new(x as f32/n,y as f32/n),Pos2::new((x+TILE)as f32/n,(y+TILE)as f32/n))
+}
 pub struct CarArt{
-    material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,rotor:TextureHandle,caliper:TextureHandle,stock:TextureHandle,modified:TextureHandle,
+    material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,mechanical:TextureHandle,
     cache:VecDeque<([u8;8],TextureHandle)>,active:[u8;8],active_texture:TextureHandle, shadow:TextureHandle,
 }
 impl CarArt{
@@ -81,10 +97,7 @@ impl CarArt{
                 image::Rgba([0,0,0,(115.*k*k*(3.-2.*k)).round()as u8])
             })),
             under:texture(ctx,"underlay",svg(include_bytes!("../../web/civic-sprite/underlay.svg"),W,H)),
-            rotor:texture(ctx,"rotor",svg(include_bytes!("../../web/civic-sprite/rotor.svg"),192,192)),
-            caliper:texture(ctx,"caliper",svg(include_bytes!("../../web/civic-sprite/caliper.svg"),192,192)),
-            stock:texture(ctx,"stock",svg(include_bytes!("../../web/civic-sprite/wheel-stock.svg"),192,192)),
-            modified:texture(ctx,"modified",svg(include_bytes!("../../web/civic-sprite/wheel-modified.svg"),192,192))}
+            mechanical:texture(ctx,"mechanical-wheel-atlas",mechanical_atlas())}
     }
     pub fn set_paint(&mut self,ctx:&egui::Context,palette:[u8;8]){
         if self.active==palette{return}
@@ -109,23 +122,30 @@ impl CarArt{
     fn draw(&self,p:&egui::Painter,rect:Rect,body:&TextureHandle,modified:bool,angles:[f32;2],heading:f32,pitch:f32,heave:f32,tint:Color32){
         let uv=Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.));let s=rect.width()/W as f32;
         let rotate=|mesh:&mut egui::Mesh,c:Pos2,a:f32|{if a!=0.{let(sin,cos)=a.sin_cos();for v in &mut mesh.vertices{let d=v.pos-c;v.pos=c+Vec2::new(d.x*cos-d.y*sin,d.x*sin+d.y*cos);}}};
-        let draw_layer=|tex:&TextureHandle,r:Rect,center:Pos2,a:f32,chassis:bool|{
+        let draw_layer=|tex:&TextureHandle,r:Rect,center:Pos2,a:f32,chassis:bool,uv:Rect|{
             if a==0.&&heading==0.&&(!chassis||(pitch==0.&&heave==0.)){p.image(tex.id(),r,uv,tint);return}
             let mut mesh=egui::Mesh::with_texture(tex.id());mesh.add_rect_with_uv(r,uv,tint);rotate(&mut mesh,center,a);
             if chassis{rotate(&mut mesh,rect.min+Vec2::new(480.*s,220.*s),pitch);for vertex in &mut mesh.vertices{vertex.pos.y+=heave*s;}}
             rotate(&mut mesh,rect.center(),heading);p.add(egui::Shape::mesh(mesh));
         };
-        draw_layer(&self.under,rect,rect.center(),0.,true);
+        draw_layer(&self.under,rect,rect.center(),0.,true,uv);
         for (i,(x,y,r))in[(156.,270.,75.),(774.,269.,78.)].into_iter().enumerate(){
             let c=rect.min+Vec2::new(x*s,y*s);let wheel=Rect::from_center_size(c,Vec2::splat(2.*r*s));
-            draw_layer(&self.rotor,wheel,c,angles[i],false);draw_layer(&self.caliper,wheel,c,0.,false);draw_layer(if modified{&self.modified}else{&self.stock},wheel,c,angles[i],false);
+            draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(0));draw_layer(&self.mechanical,wheel,c,0.,false,mechanical_uv(1));draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(if modified{3}else{2}));
         }
-        draw_layer(body,rect,rect.center(),0.,true);
+        draw_layer(body,rect,rect.center(),0.,true,uv);
     }
 
 }
 #[cfg(test)] mod tests{
     use super::*;
+    #[test]fn mechanical_atlas_preserves_source_and_clamp_texels(){
+        let atlas=mechanical_atlas();
+        let sources=[include_bytes!("../../web/civic-sprite/rotor.svg").as_slice(),include_bytes!("../../web/civic-sprite/caliper.svg").as_slice(),include_bytes!("../../web/civic-sprite/wheel-stock.svg").as_slice(),include_bytes!("../../web/civic-sprite/wheel-modified.svg").as_slice()];
+        for (i,source) in sources.into_iter().enumerate(){let original=svg(source,TILE,TILE);let ox=i as u32%2*STRIDE;let oy=i as u32/2*STRIDE;
+            for y in 0..STRIDE{for x in 0..STRIDE{assert_eq!(atlas.get_pixel(ox+x,oy+y),original.get_pixel(x.saturating_sub(APRON).min(TILE-1),y.saturating_sub(APRON).min(TILE-1)));}}
+        }
+    }
     #[test]fn original_title_and_stock_pixels_are_unchanged(){
         // Recompute the previous implementation directly rather than
         // comparing this cache to itself. This guards optimization fidelity.

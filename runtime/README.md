@@ -212,3 +212,28 @@ is evidence of native/Web consistency, not evidence of physical Windows hardware
 or of visual parity against the previously approved HTML alpha. Those are
 separate checks; legacy visual baseline capture is provided by
 `runtime/tests/capture-legacy.cjs`.
+
+M5 full F/E fixture: canonical journal replay passed native tests; browser
+completed the last E heat with an identical journal and then advanced via
+the actual championship results interface. Version isolation/deletion and
+the session reset tests passed. All 16 Linux native WGPU / offline WASM
+1080p fixtures passed the strict pixel gate before M6 visual changes.
+
+### M6a: presentation-only batching and standardization
+
+Four immutable 192×192 mechanical sprites are packed in a padded 392×392
+atlas, without merging body/wheel/caliper motion. Native screenshot
+comparisons before/after showed exactly identical race pixels and at most
+one 8-bit level on 8–14 pixels in title/garage/dyno; mesh/vertex geometry
+did not change. Texture binding transitions dropped from 30 to 20 in the
+race fixture; no FPS claim is made. Source and edge texels are unit-tested.
+The shared navigation icons, title sweep, Momentum save rows,
+embedded widened title font, paint grid and transition layout restore the
+already-approved styling with no simulation, DSP, economy or rules changes.
+See PARITY.md for the remaining global review.
+
+Windows now explicitly enables WGPU D3D12 in addition to Vulkan. The locked
+gpu-allocator dependency must use windows 0.58 (same as wgpu-hal) rather
+than CPAL's unrelated 0.54 dependency; the Windows GNU target check verifies
+the corrected graph. The official Windows CI build and framebuffer run are
+the separate runtime acceptance steps.

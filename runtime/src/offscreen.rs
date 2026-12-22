@@ -34,7 +34,13 @@ pub fn capture(scene:&str,path:&Path)->Result<(),Box<dyn std::error::Error>>{
         final_output=Some(out);
     }
     let out=final_output.unwrap();
+    let count_before=out.shapes.len();
+    let start=std::time::Instant::now();
     let shapes=ctx.tessellate(out.shapes,out.pixels_per_point);
+    let elapsed=start.elapsed();
+    let mut meshes=0;let mut texture_switches=0;let mut previous=None;let mut vertices=0;let mut indices=0;
+    for primitive in &shapes{if let egui::epaint::Primitive::Mesh(m)=&primitive.primitive{meshes+=1;vertices+=m.vertices.len();indices+=m.indices.len();if previous!=Some(m.texture_id){texture_switches+=1;previous=Some(m.texture_id);}}}
+    std::fs::write(format!("{}.render.txt",path.display()),format!("shapes={count_before} meshes={meshes} texture_switches={texture_switches} vertices={vertices} indices={indices} tessellate_us={}\n",elapsed.as_micros()))?;
     let desc=egui_wgpu::ScreenDescriptor{size_in_pixels:[W,H],pixels_per_point:out.pixels_per_point};
     let texture=device.create_texture(&wgpu::TextureDescriptor{label:Some("Actual native offscreen framebuffer"),size:wgpu::Extent3d{width:W,height:H,depth_or_array_layers:1},mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,format,usage:wgpu::TextureUsages::RENDER_ATTACHMENT|wgpu::TextureUsages::COPY_SRC,view_formats:&[]});
     let view=texture.create_view(&wgpu::TextureViewDescriptor::default());

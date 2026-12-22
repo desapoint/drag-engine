@@ -15,7 +15,7 @@ Source of truth: existing playable F/E alpha on main (5bd33e3b); Game Design Doc
 | Race visuals | Implemented baseline M3b/M3c | Approved A1 light materials, road/gravel, camera, tire marks/contact smoke, true two-lane car/suspension, scoreboard, HUD, exact dash/compact alternative, boost and selectable units. Preserve details in global pass. |
 | Audio | Native Windows device adapter + WebAudio worklet; shared original Rust DSP | Actual Windows playback/device handling; dyno idle/pull/coast, source/mixer behavior, sound enabled and both sliders persisted. Compare fixed frame PCM, not perceptual guesses. |
 | Race results and rewards | Implemented canonical slip/draft/block/choose | Correct result messages, championship return and rival/tree completion, all reroll/block/selection paths and quotas, reward art, stats on hover, paper animations and valid loss/retry. |
-| Championships F/E | Implemented M4a | Actual F qualification journal replay and E rank unlock; entry/heat and advance smoke tested. Verify live three heats, E, tie/failed qualification, pit actions, leave/reload and global style. |
+| Championships F/E | Implemented M4a | Actual F qualification journal replay and E rank unlock; entry/heat and advance smoke tested. Full F→E canonical journal replay and actual final E heat + qualification/continuation through real UI verified in M5. Verify tie/failed qualification, other pit actions and global style. |
 | Dyno | Implemented M4b | Original 240 Hz fixed-step sweep, real FWD Civic bench and generic synthetic axle fit tests; actual idle/pull/coast, graph hover, retained result and no save mutation tested. Global visual rig/material pass and actual RWD/AWD vehicles remain future scope. |
 | Fitted parts/inventory/market | Implemented M4c | Original category IDs and artwork, installed/stock/offers/orders, compatibility, condition, specs, checked buy/install/sell/order confirmation, separate list and details scroll. Tested used brake purchase and fitting, old brake retained, reload and resale. Verify other offers, delivery, used clutch, incompatible fit and UI details. |
 | Settings | Audio sliders, compact/civic option, independently persisted speed/distance/torque/power/boost units | Locked rules/assists summary and run reset now ported; return to race, uniform formatting and compare both cockpit layouts globally. Optional boost preference is ready, alpha core offers no live fitted sensor. |
@@ -46,3 +46,34 @@ parity. Initial visually observed gaps:
 | Inventory / market | Restore category-specific icons and hierarchy, row icon art and active dark-green treatment, persistent vehicle details; align list/detail columns and artwork. Keep current separate scroll regions and transaction validation. |
 | Championship / settings | Original alpha still had boxed page layouts that Jason disliked. Keep full-screen native layout, but standardize headers, controls, typography and spacing rather than reproducing those boxes. |
 | Map | Seeded route geometry matches the legacy fixture. Restore background treatment and exact icon/label/rarity styling, verify travel animation and no crossing/overflow. |
+
+### M6a: measured mechanical sprite batching and first style repairs
+
+Mechanics atlas retains each 192×192 source image, edge-clamp texels and exact
+wheel/rotor/caliper geometry. Four mechanical textures are now one 392×392
+atlas, 4.2% more texels than the original four textures; no body repaint,
+render scale, wheel rotation or static caliper behavior changes.
+
+| Actual 1920×1080 native WGPU fixture | Texture-binding transitions before → after | Pixel comparison (same scene) |
+|---|---:|---|
+| Title | 10 → 5 | 14 of 2,073,600 pixels differ by at most 1/255 |
+| Garage | 11 → 6 | 9 pixels differ by at most 1/255 |
+| Race | 30 → 20 | Exactly identical |
+| Dyno | 17 → 12 | 8 pixels differ by at most 1/255 |
+
+Vertices/indices remained exactly the same. This confirms less render-state
+work; do not claim a frame-rate improvement from single software captures.
+The later intentional UI changes are measured separately against native/WASM
+and legacy visual references. This changes presentation only.
+
+First style repairs: shared vector icons/navigation and layered button sweeps;
+title-only OFL wide face bundled identically across platforms; smooth car
+position/tone during title-to-save transition; restored two-line creation and
+save metadata rows, Momentum with vector trash/chevron and explicit deletion
+dialog. Empty slot view has only the create action; populated view has no
+redundant create row. Eight paint panels use the original compact two-column
+swatch treatment. Remaining global review: diagnostic and maintenance layouts,
+parts/market hierarchy and tab consistency, championship/settings, race HUD,
+receipt, reward cards and every approved motion/visual detail.
+
+M6a updated 5 actual menu/workshop fixture pairs (title, create, slots, garage, paint): all 1080p native Linux/WASM pixel checks passed, maximum mean difference under 0.00003/255. Real mouse hover/exit, keyboard focus traversal and return to mouse-neutral verified on the canvas. The Windows M5 executable built successfully; CI runner lacked both hardware and Vulkan software adapters. M6a explicitly enables the native D3D12 backend and attempts real offscreen D3D12/WARP capture before Vulkan fallback; actual result pending.

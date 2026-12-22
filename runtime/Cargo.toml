@@ -24,6 +24,9 @@ wgpu = { version = "24", default-features = false, features = ["webgl"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 cpal = "=0.15.3"
+# Native Windows uses D3D12 as well as Vulkan; software WARP is a real
+# WGPU backend useful for headless CI and systems without a Vulkan driver.
+wgpu = { version = "24", default-features = false, features = ["dx12"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 pollster = "0.4"

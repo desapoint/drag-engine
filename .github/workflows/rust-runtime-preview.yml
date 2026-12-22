@@ -76,7 +76,21 @@ jobs:
               break
             }
           }
+          $warpOk=$false
+          if (!$windowOk) {
+            Write-Host "Window adapter unavailable; trying native D3D12 software rendering."
+            $env:WGPU_BACKEND = "dx12"
+            $warpOk=$true
+            foreach ($scene in $scenes) {
+              $out=Join-Path $PWD "native/$scene.png"
+              Remove-Item $out -ErrorAction SilentlyContinue
+              $p=Start-Process -FilePath $exe -ArgumentList @("--capture-offscreen", $scene, "`"$out`"") -PassThru
+              if (!$p.WaitForExit(60000)) { $p.Kill(); $warpOk=$false; break }
+              if ($p.ExitCode -ne 0 -or !(Test-Path $out)) { if (Test-Path "$out.error.txt") { Get-Content "$out.error.txt" }; $warpOk=$false; break }
+            }
+          }
           if ($windowOk) { Set-Content native/capture-method.txt "Native Windows application window framebuffer" }
+          elseif ($warpOk) { Set-Content native/capture-method.txt "Native Windows application offscreen WGPU D3D12 framebuffer; adapter recorded per scene" }
           else {
             Write-Host "Window GPU not available; trying actual native headless WGPU rendering with SwiftShader."
             npm install --no-save playwright@1.52.0
@@ -125,6 +139,9 @@ jobs:
       - run: node runtime/tests/m5-pad.cjs bundle/Drag-Engine-Rust-Offline.html pad-smoke
       - run: node runtime/tests/m5-slots.cjs bundle/Drag-Engine-Rust-Offline.html
       - run: node runtime/tests/m5-fe.cjs bundle/Drag-Engine-Rust-Offline.html fe-smoke
+      - run: node runtime/tests/m6-menu.cjs bundle/Drag-Engine-Rust-Offline.html menu-motion
+      - run: python -m pip install pillow
+      - run: python runtime/tests/check-menu-motion.py menu-motion
       - uses: actions/upload-artifact@v4
         with:
           name: Drag-Engine-Web-Parity
@@ -140,6 +157,7 @@ jobs:
             parts-smoke
             pad-smoke
             fe-smoke
+            menu-motion
   compare-parity:
     needs: [windows-parity, web-parity]
     runs-on: ubuntu-latest
