@@ -86,6 +86,46 @@ fn icon(p:&Painter,c:Pos2,s:f32,n:&Node,col:Color32){
         line(&[(9.,4.),(19.,4.),(19.,19.),(9.,19.),(9.,4.)]);line(&[(6.,7.),(3.,8.),(6.,21.),(13.,20.)]);line(&[(12.,9.),(16.,9.)]);line(&[(12.,13.),(16.,13.)]);
     }
 }
+fn badge(p:&Painter,l:Layout,center:Pos2,label:&str,col:Color32){
+    let g=ui_type::galley(p,l,label,11.2,TextRole::Mono,0.03,col);
+    let r=Rect::from_center_size(center,g.size()+vec2(12.,6.)*l.scale);
+    p.rect_filled(r,2.*l.scale,rgb(0x121e29));p.rect_stroke(r,2.*l.scale,Stroke::new(l.scale,col),StrokeKind::Inside);p.galley(r.center()-g.size()*0.5,g,col);
+}
+/// Place a measured tooltip outside the hovered node; prefer the least
+/// obstructed neighbouring area, and keep the panel inside the map.
+fn tooltip_rect(route:&Route,l:Layout,i:usize,w:f32,h:f32)->Rect{
+    let c=(route.point(l,i)-l.origin)/l.scale;
+    let candidates=[(c.x-w/2.,c.y-h-35.),(c.x-w/2.,c.y+113.),(c.x+75.,c.y-h/2.),(c.x-w-75.,c.y-h/2.)];
+    let mut best=None::<(f32,Rect)>;
+    for (k,(x,y)) in candidates.into_iter().enumerate(){
+        let r=l.rect(x.clamp(16.,1920.-w-16.),y.clamp(76.,1080.-h-16.),w,h);
+        let overlap=route.nodes.iter().enumerate().map(|(j,_)|{let pt=route.point(l,j);let node=Rect::from_center_size(pt+vec2(0.,36.)*l.scale,vec2(132.,126.)*l.scale);let area=r.intersect(node);area.width().max(0.)*area.height().max(0.)*if j==i{20.}else{1.}}).sum::<f32>();
+        let score=overlap/(l.scale*l.scale)+k as f32*10.;
+        if best.is_none_or(|(value,_)|score<value){best=Some((score,r));}
+    }best.unwrap().1
+}
+fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Display){
+    let n=&route.nodes[i];let style=node_style(n);let (level,cc)=difficulty(n.level);
+    let state=match n.state{NodeState::Open=>"Disponible",NodeState::Done=>"Terminé",NodeState::Skipped=>"Non choisie",NodeState::Locked=>"Verrouillé"};
+    let reward_label=reward(n);let rows=if n.reward==4{1}else if level.is_empty(){2}else{3};
+    let hint=if n.rival{Some("Défaite : fin de run.")}else if n.reward==3{Some("Défi facultatif · adversaire plus rapide.")}else if n.reward==4{Some("Avance une étape sans temps de jeu.")}else{None};
+    let w=340.;let h=89.+rows as f32*34.+if hint.is_some(){31.}else{0.};let r=tooltip_rect(route,l,i,w,h);let x=(r.left()-l.origin.x)/l.scale;let y=(r.top()-l.origin.y)/l.scale;
+    p.rect_filled(r.translate(vec2(3.,6.)*l.scale),5.*l.scale,Color32::from_black_alpha(76));
+    p.rect_filled(r,4.*l.scale,rgb(0x101c27));p.rect_stroke(r,4.*l.scale,Stroke::new(l.scale,rgb(0x485d6c)),StrokeKind::Inside);
+    p.rect_filled(Rect::from_min_size(r.min,vec2(r.width(),3.*l.scale)),1.*l.scale,style.edge);
+    txt(p,l,x+16.,y+12.,24.,&n.title,style.label,TextRole::Strong);
+    txt(p,l,x+16.,y+47.,15.2,format!("Rang {} · {}",rank(route.rank),state),DIM,TextRole::Body);
+    ui_layout::divider(p,l,x+16.,x+w-16.,y+75.,rgb(0x354754));
+    let row=|offset:f32,label:&str,value:&str,color:Color32|{
+        p.text(l.pos(x+16.,y+offset),Align2::LEFT_CENTER,label,l.font(14.4,TextRole::Body),DIM);
+        p.text(l.pos(x+w-16.,y+offset),Align2::RIGHT_CENTER,value,l.font(15.2,TextRole::Strong),color);
+    };
+    let mut cy=94.;
+    if n.reward!=4&&!level.is_empty(){row(cy,"Difficulté",level,cc);cy+=34.;}
+    row(cy,if n.rival{"Épreuve"}else{"Récompense"},reward_label,style.fg);cy+=34.;
+    if n.reward!=4{row(cy,"Distance",&units.distance(402.336),WHITE);}
+    if let Some(t)=hint{ui_layout::divider(p,l,x+16.,x+w-16.,y+h-41.,rgb(0x354754));p.text(l.pos(x+16.,y+h-21.),Align2::LEFT_CENTER,t,l.font(13.4,TextRole::Body),DIM);}
+}
 fn mystery_icon(p:&Painter,c:Pos2,s:f32,kit:bool,col:Color32){
     let pt=|x:f32,y:f32|c+vec2(x-32.,y-32.)*s;
     let line=|pairs:&[(f32,f32)],w:f32|{p.add(Shape::line(pairs.iter().map(|(x,y)|pt(*x,*y)).collect(),Stroke::new(w*s,col)));};
@@ -115,11 +155,11 @@ impl Runtime{
         if Self::back_at(ui,p,l,l.rect(40.,10.,44.,44.),self.drive.is_none()&&!self.mystery_reveal){self.change(Scene::Garage);return}
         txt(p,l,110.,10.,34.,"PARCOURS",WHITE,TextRole::Display);
         let rank_label=ui_type::galley(p,l,&format!("RANG {}",rank(route.rank)),14.4,TextRole::Mono,-0.035,rgb(0xbdcad9));
-        p.galley(l.pos(1465.,31.)-vec2(rank_label.size().x,rank_label.size().y*0.5),rank_label,rgb(0xbdcad9));
+        p.galley(l.pos(1535.,31.)-vec2(rank_label.size().x,rank_label.size().y*0.5),rank_label,rgb(0xbdcad9));
         for i in 0..8{
             let value=if i==7{0}else{i+1};let allowed=self.drive.is_none()&&!self.mystery_reveal&&status(0)==0&&(value==0||value<route.highest);
-            let r=l.rect(1490.+i as f32*45.,11.,if i==7{65.}else{44.},39.);
-            let res=nav_ui::interact(ui,r,Id::new(("rank",i)),if allowed{Sense::click()}else{Sense::hover()});
+            let r=l.rect(1560.+i as f32*35.,11.,if i==7{65.}else{44.},39.);
+            let hit=l.rect(1565.+i as f32*35.,11.,if i==7{60.}else{35.},39.);let res=nav_ui::interact(ui,hit,Id::new(("rank",i)),if allowed{Sense::click()}else{Sense::hover()});
             let active=route.preference==value;let (col,edge,fg)=if active{(0xd4e4a7,0xe5efc3,0x182329)}else if !allowed{(0x222c36,0x3b4853,0x667682)}else if res.hovered(){(0x3b505c,0xb4c3c9,0xffffff)}else{(0x263b49,0x617887,0xd5e0e7)};
             let verts=vec![r.left_top()+vec2(10.*l.scale,0.),r.right_top(),r.right_bottom()-vec2(if i==7{0.}else{10.*l.scale},0.),r.left_bottom()];
             p.add(Shape::convex_polygon(verts,rgb(col),Stroke::new(l.scale,rgb(edge))));
@@ -152,15 +192,17 @@ impl Runtime{
             }
             else if self.run_action(frame,1,n.id){self.enter_race(ctx);return}
         }
+        let fixture_hover=self.fixture_route_hover.and_then(|kind|route.nodes.iter().position(|n|!n.start&&if kind==0{n.state==NodeState::Open}else{n.reward==kind}));
         let mut hovered=None;
         for (i,n)in route.nodes.iter().enumerate(){
             let c=route.point(l,i);let r=Rect::from_center_size(c,vec2(43.,43.)*l.scale);
-            let touch=Rect::from_center_size(c+vec2(0.,20.)*l.scale,vec2(125.,91.)*l.scale);
+            let touch=Rect::from_center_size(c+vec2(0.,36.)*l.scale,vec2(125.,126.)*l.scale);
             let can=n.state==NodeState::Open&&self.drive.is_none()&&!self.mystery_reveal;
             let response=nav_ui::preferred(ui,touch,Id::new(("route",n.id)),if can{Sense::click()}else{Sense::hover()});
-            if response.hovered()&&!n.start{hovered=Some(i);}
+            let hot=(response.hovered()||fixture_hover==Some(i))&&!n.start&&self.drive.is_none()&&!self.mystery_reveal;
+            if hot{hovered=Some(i);}
             let style=node_style(n);
-            let edge=if response.hovered(){rgb(0xf1e6bc)}else{style.edge};
+            let edge=if hot{rgb(0xf1e6bc)}else{style.edge};
             p.rect_filled(r,5.3*l.scale,style.bg);
             if n.state==NodeState::Skipped{
                 let dash=5.*l.scale;let gap=3.*l.scale;let stroke=Stroke::new(l.scale,edge);
@@ -170,24 +212,17 @@ impl Runtime{
                 }
             }else{p.rect_stroke(r,5.3*l.scale,Stroke::new(l.scale,edge),StrokeKind::Inside);}
             icon(p,c,1.28*l.scale,n,style.fg);
-            p.text(c+vec2(0.,24.*l.scale),Align2::CENTER_TOP,&n.title,l.font(16.,TextRole::Heavy),style.label);
+            p.text(c+vec2(0.,28.*l.scale),Align2::CENTER_TOP,&n.title,l.font(16.,TextRole::Heavy),style.label);
             if !n.start{
                 let detail=if n.state==NodeState::Done{format!("✓ {}",reward(n))}else{reward(n).to_string()};
-                p.text(c+vec2(0.,46.*l.scale),Align2::CENTER_TOP,detail,l.font(12.,TextRole::Body),rgb(0xb2bfd3));
+                p.text(c+vec2(0.,55.*l.scale),Align2::CENTER_TOP,detail,l.font(12.,TextRole::Body),rgb(0xb2bfd3));
                 let (label,cc)=difficulty(n.level);if !label.is_empty(){
-                    let g=ui_type::galley(p,l,label,11.2,TextRole::Mono,0.03,cc);
-                    let badge=Rect::from_center_size(c+vec2(0.,71.*l.scale),g.size()+vec2(11.,4.)*l.scale);p.rect_filled(badge,2.*l.scale,rgb(0x121e29));p.rect_stroke(badge,2.*l.scale,Stroke::new(l.scale,cc),StrokeKind::Inside);p.galley(badge.center()-g.size()*0.5,g,cc);
+                    badge(p,l,c+vec2(0.,90.*l.scale),label,cc);
                 }
             }
             if response.clicked()&&can{if n.rival&&!route.links.contains(&(route.last,i)){if self.run_action(frame,1,n.id){self.enter_race(ctx);return}}else{let span=(route.point(l,i)-route.point(l,route.last)).length()/l.scale;self.drive=Some(Drive{from:route.last,to:i,elapsed:0.,duration:(0.465+span*0.00093).clamp(0.55,0.92)});ctx.request_repaint();}}
         }
-        if let Some(i)=hovered{
-            let n=&route.nodes[i];let point=route.point(l,i);let x=((point.x-l.origin.x)/l.scale-145.).clamp(12.,1595.);let y=((point.y-l.origin.y)/l.scale-151.).max(72.);
-            let r=l.rect(x,y,290.,109.);p.rect_filled(r,4.*l.scale,DARK);p.rect_stroke(r,4.*l.scale,Stroke::new(l.scale,DIM),StrokeKind::Inside);
-            txt(p,l,x+12.,y+9.,24.,&n.title,node_style(n).label,TextRole::Strong);
-            txt(p,l,x+12.,y+43.,17.,format!("{} · {}",rank(route.rank),match n.state{NodeState::Open=>"Disponible",NodeState::Done=>"Terminé",NodeState::Skipped=>"Non choisie",NodeState::Locked=>"Verrouillé"}),WHITE,TextRole::Body);
-            txt(p,l,x+12.,y+69.,17.,if n.reward==4{"Sans course · Récompense aléatoire"}else{"¼ de mille · Récompense annoncée"},DIM,TextRole::Body);
-        }
+        if let Some(i)=hovered{node_tooltip(p,l,&route,i,self.units);}
         if self.mystery_reveal{
             let award_id=self.route.as_ref().and_then(|r|r.nodes.get(r.last)).map(|n|de_f_status(141,n.id)).unwrap_or(0);
             let (tier,accent)=mystery_tier(award_id);

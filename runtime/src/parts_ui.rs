@@ -72,16 +72,28 @@ fn actions(p:&Part,v:View)->Vec<Action>{
         else{let op=if p.rolling_kind(){26}else if p.cat==2{22}else{13};out.push(action(format!("Acheter {} · {} cr",p.name,p.price),op,p.slot,free&&credits>=p.price&&!(p.cat==5&&status(40)!=0),p.price));}}
     out
 }
-struct Art([Option<TextureHandle>;7],[TextureHandle;8]);
-const ICONS:[&str;8]=["engine","gearbox","clutch","tire","fluid","all","brake","box"];
+struct Art([Option<TextureHandle>;7],[TextureHandle;10]);
+const ICONS:[&str;10]=["engine","gearbox","clutch","tire","fluid","all","brake","box","vehicle","market"];
+/// Normalize the visible stroke bounds, not the SVG canvas. Keep each
+/// symbol's aspect ratio and reserve equal optical padding inside the same slot.
+fn normalize_icon(img:&image::RgbaImage)->image::RgbaImage{
+    let (w,h)=img.dimensions();let(mut left,mut top,mut right,mut bottom)=(w,h,0,0);
+    for (x,y,p) in img.enumerate_pixels(){if p[3]>=12{left=left.min(x);top=top.min(y);right=right.max(x+1);bottom=bottom.max(y+1);}}
+    if left>=right||top>=bottom{return img.clone()}
+    left=left.saturating_sub(1);top=top.saturating_sub(1);right=(right+1).min(w);bottom=(bottom+1).min(h);
+    let crop=image::imageops::crop_imm(img,left,top,right-left,bottom-top).to_image();
+    let scale=116./crop.width().max(crop.height())as f32;let cw=(crop.width()as f32*scale).round()as u32;let ch=(crop.height()as f32*scale).round()as u32;
+    let scaled=image::imageops::resize(&crop,cw.max(1),ch.max(1),image::imageops::FilterType::Lanczos3);let mut out=image::RgbaImage::new(128,128);
+    image::imageops::replace(&mut out,&scaled,((128-scaled.width())/2)as i64,((128-scaled.height())/2)as i64);out
+}
 fn category_icon(ctx:&Context,index:usize)->TextureHandle{
     // Same approved symbol paths, extracted to standalone Rust assets.
-    let data:[&[u8];8]=[include_bytes!("../assets/part-icons/engine.svg"),include_bytes!("../assets/part-icons/gearbox.svg"),include_bytes!("../assets/part-icons/clutch.svg"),include_bytes!("../assets/part-icons/tire.svg"),include_bytes!("../assets/part-icons/fluid.svg"),include_bytes!("../assets/part-icons/all.svg"),include_bytes!("../assets/part-icons/brake.svg"),include_bytes!("../assets/part-icons/box.svg")];
-    sprite::texture(ctx,&format!("part-icon-{}",ICONS[index]),sprite::svg(data[index],128,128))
+    let data:[&[u8];10]=[include_bytes!("../assets/part-icons/engine.svg"),include_bytes!("../assets/part-icons/gearbox.svg"),include_bytes!("../assets/part-icons/clutch.svg"),include_bytes!("../assets/part-icons/tire.svg"),include_bytes!("../assets/part-icons/fluid.svg"),include_bytes!("../assets/part-icons/all.svg"),include_bytes!("../assets/part-icons/brake.svg"),include_bytes!("../assets/part-icons/box.svg"),include_bytes!("../assets/part-icons/vehicle.svg"),include_bytes!("../assets/part-icons/market.svg")];
+    sprite::texture(ctx,&format!("part-icon-{}",ICONS[index]),normalize_icon(&sprite::svg(data[index],128,128)))
 }
 impl Art{
     fn new(ctx:&Context)->Self{let imgs:[Option<&[u8]>;7]=[Some(include_bytes!("../../web/parts-art/engine.webp")),Some(include_bytes!("../../web/parts-art/gearbox.webp")),Some(include_bytes!("../../web/parts-art/clutch.webp")),Some(include_bytes!("../../web/parts-art/tire.webp")),Some(include_bytes!("../../web/parts-art/fluid.webp")),None,Some(include_bytes!("../../web/parts-art/brake.webp"))];Self(std::array::from_fn(|i|imgs[i].map(|b|sprite::texture(ctx,&format!("part-art-{i}"),image::load_from_memory(b).expect("bundled part artwork").into_rgba8()))),std::array::from_fn(|i|category_icon(ctx,i)))}
-    fn icon(&self,p:&Painter,r:Rect,cat:u32,tint:Color32){let i=if cat==99{5}else{cat.min(7) as usize};p.image(self.1[i].id(),r,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),tint);}
+    fn icon(&self,p:&Painter,r:Rect,cat:u32,tint:Color32){let i=match cat{99=>5,5=>8,9=>9,_=>cat.min(7) as usize};p.image(self.1[i].id(),r,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),tint);}
 }
 // Status labels are purely painted and cannot take pointer or keyboard focus.
 fn stat_pill(p:&Painter,l:Layout,x:f32,y:f32,label:&str,color:Color32)->f32{
@@ -99,8 +111,8 @@ fn rail_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,tit
     let spec=ui_style::ControlSpec::new(ui_style::ButtonRole::Rail).enabled(enabled).selected(selected);
     let Some(c)=ui_style::control(ui,p,r,Id::new(id),spec)else{return false};
     let fg=ui_style::button_frame(p,l,r,spec,c.state);
-    art.icon(p,Rect::from_center_size(r.left_center()+vec2(22.*l.scale,0.),Vec2::splat(26.*l.scale)),cat,fg);
-    p.text(r.left_center()+vec2(44.*l.scale,0.),Align2::LEFT_CENTER,title,ui_type::font(l,15.2,TextRole::Medium),fg);c.clicked()
+    art.icon(p,Rect::from_center_size(r.left_center()+vec2(24.*l.scale,0.),Vec2::splat(34.*l.scale)),cat,fg);
+    p.text(r.left_center()+vec2(50.*l.scale,0.),Align2::LEFT_CENTER,title,ui_type::font(l,15.2,TextRole::Medium),fg);c.clicked()
 }
 #[derive(Clone)]struct Pending{part:Part,action:Action,view:View}
 pub(super) struct PartsUi{pub view:View,category:u32,filter:u8,selected:Option<String>,list_scroll:f32,info_scroll:f32,art:Option<Art>,pending:Option<Pending>}
@@ -116,11 +128,11 @@ fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
 }
 impl Runtime{
     pub(super) fn market_screen(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
-        p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);gradient(p,l.rect(0.,153.,1240.,927.),Color32::from_rgb(26,43,55),Color32::from_rgb(19,31,43),true);
+        ui_layout::workshop_background(p,l);
         if self.session_header(ctx,ui,p,l,Some(Scene::Garage)){return}
         self.session_budget(p,l,125.);
         for (i,(v,name))in [(View::Market,"Offres"),(View::Orders,"Livraisons")].into_iter().enumerate(){if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,150.,52.,0.,i),("market-tab",i),name,self.parts.view==v){self.parts.reset(v);}}
-        ui_style::tab_rule(p,l);self.parts_screen(ctx,frame,ui,p,l);
+        ui_style::tab_rule(p,l);ui_layout::workshop_divider(p,l);self.parts_screen(ctx,frame,ui,p,l);
     }
     pub(super) fn parts_screen(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         if self.parts.art.is_none(){self.parts.art=Some(Art::new(ctx));}
@@ -132,7 +144,7 @@ impl Runtime{
         txt(p,l,70.,190.,12.16,"VÉHICULE ACTIF",GREEN,TextRole::Kicker);txt(p,l,70.,220.,32.,format!("{} · EK {}",rank(status(35)),if status(41)==1{"Bricolée"}else{"Origine"}),WHITE,TextRole::Heavy);txt(p,l,70.,263.,20.,"1,6 L · Traction · 5 MT",DIM,TextRole::Body);
         txt(p,l,70.,312.,14.,"CATÉGORIES",DIM,TextRole::TableHead);
         for(i,(cat,name))in CATEGORIES.iter().enumerate(){if v==View::Inventory&&*cat==5{continue}if rail_button(ui,p,l,l.rect(70.,348.+i as f32*49.,254.,39.),("part-category",cat),name,!modal,self.parts.category==*cat,*cat,self.parts.art.as_ref().unwrap()){self.parts.category=*cat;self.parts.selected=None;self.parts.list_scroll=0.;self.parts.info_scroll=0.;}}
-        for(i,(view,name))in [(View::Inventory,"Pièces possédées"),(View::Market,"Marché"),(View::Orders,"Livraisons")].into_iter().enumerate(){if rail_button(ui,p,l,l.rect(70.,792.+i as f32*49.,254.,39.),("part-nav",i),name,!modal,view==v,if i==2{7}else{99},self.parts.art.as_ref().unwrap()){self.parts.reset(view);if view==View::Inventory{self.garage_tab=6;self.change(Scene::Garage);}else{self.change(Scene::Market);}return}}
+        for(i,(view,name))in [(View::Inventory,"Pièces possédées"),(View::Market,"Marché"),(View::Orders,"Livraisons")].into_iter().enumerate(){if rail_button(ui,p,l,l.rect(70.,792.+i as f32*49.,254.,39.),("part-nav",i),name,!modal,view==v,match i{1=>9,2=>7,_=>99},self.parts.art.as_ref().unwrap()){self.parts.reset(view);if view==View::Inventory{self.garage_tab=6;self.change(Scene::Garage);}else{self.change(Scene::Market);}return}}
         let title=match v{View::Inventory=>"Pièces",View::Market=>"Marché",View::Orders=>"Livraisons"};txt(p,l,365.,186.,12.16,if v==View::Inventory{"GARAGE / ATELIER"}else{"MARCHÉ / PIÈCES"},GREEN,TextRole::Kicker);txt(p,l,365.,213.,68.,title,WHITE,TextRole::Display);
         txt(p,l,365.,294.,15.2,match v{View::Inventory=>"Montage actuel et pièces de rechange",View::Market=>"Stock neuf et usagé · compatibilité",View::Orders=>"Pièces en attente de réception"},DIM,TextRole::Body);
         let filters:&[&str]=match v{View::Inventory=>&["Toutes","Installées","En réserve"],View::Market=>&["Toutes","Compatibles","Neuves","Usagées"],View::Orders=>&["En cours"]};
@@ -157,12 +169,12 @@ impl Runtime{
         if v==View::Market&&small(ui,p,l,l.rect(925.,994.,308.,43.),"market-refresh",&format!("Changer une annonce · {} cr",status(42)),!modal&&status(73)!=0&&status(18)>=status(42),false){self.run_action(frame,12,0);}
         if let Some(item)=selected{
             txt(p,l,1283.,192.,12.16,format!("FICHE / {}",CATEGORIES.iter().find(|(id,_)|*id==item.cat).map_or("Pièce",|(_,n)|*n).to_uppercase()),GREEN,TextRole::Kicker);
-            ui_type::subhead(p,l,l.pos(1283.,221.),&item.name,39.,WHITE);txt(p,l,1283.,266.,20.,&item.spec,DIM,TextRole::Body);let mut chip_x=1283.;
+            ui_type::subhead(p,l,l.pos(1283.,218.),&item.name,39.,WHITE);txt(p,l,1283.,277.,18.,&item.spec,DIM,TextRole::Body);let mut chip_x=1283.;
             if item.kind>0{
                 let compatible=item.compatible();
-                chip_x=stat_pill(p,l,chip_x,299.,if compatible{"Montage direct"}else{"Incompatible"},if compatible{STATUS_GOOD}else{STATUS_WARN});
+                chip_x=stat_pill(p,l,chip_x,308.,if compatible{"Montage direct"}else{"Incompatible"},if compatible{STATUS_GOOD}else{STATUS_WARN});
             }
-            stat_pill(p,l,chip_x,299.,&item.health_text(),if item.health.is_some_and(|h|h<50){STATUS_WARN}else{STATUS_NEUTRAL});
+            stat_pill(p,l,chip_x,308.,&item.health_text(),if item.health.is_some_and(|h|h<50){STATUS_WARN}else{STATUS_NEUTRAL});
             let area=ui_layout::PARTS_ART.screen(l);
             if let Some(t)=self.parts.art.as_ref().and_then(|a|a.0[item.cat.min(6)as usize].as_ref()){let size=t.size_vec2();let k=(area.width()/size.x).min(area.height()/size.y);p.image(t.id(),Rect::from_center_size(area.center(),size*k),Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);}else if item.cat==5{let car=Rect::from_center_size(area.center(),vec2(area.width(),area.width()*357./963.));let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[1],|s|s.paint[1]);self.art.preview_vehicle(ctx,p,car,palette,true,WHITE);}
             let info=ui_layout::PARTS_INFO.screen(l);let info_content=Rect::from_min_max(info.min,info.max-vec2(14.*l.scale,0.));let ip=p.with_clip_rect(info_content);let specs=spec(&item,self.units);let acts=actions(&item,v);
@@ -203,6 +215,13 @@ impl Runtime{
 }
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn icon_bounds_are_normalized_without_stretch(){
+        let mut img=image::RgbaImage::new(128,128);for y in 44..84{for x in 54..74{img.put_pixel(x,y,image::Rgba([255,255,255,255]));}}
+        let out=normalize_icon(&img);let mut xs=Vec::new();let mut ys=Vec::new();for(x,y,p)in out.enumerate_pixels(){if p[3]>=128{xs.push(x);ys.push(y);}}
+        let w=xs.iter().max().unwrap()-xs.iter().min().unwrap()+1;let h=ys.iter().max().unwrap()-ys.iter().min().unwrap()+1;
+        assert!((w as f32/h as f32-0.5).abs()<0.04);assert!(h>=106&&h<=116);assert!((125..=129).contains(&(xs.iter().max().unwrap()+xs.iter().min().unwrap())));
+    }
+
     #[test]fn actual_used_clutch_and_standard_brake_delivery(){
         let mut s=Save::new("Clutch".into(),9,1,0);assert!(s.restore());assert!(s.action(20,0));
         let offer=market().into_iter().find(|p|p.cat==2&&p.at==Where::Stock).unwrap();assert_eq!((offer.slot,offer.health,offer.price),(3,Some(76),17));

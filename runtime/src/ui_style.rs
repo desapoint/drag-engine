@@ -161,13 +161,21 @@ pub(super) fn slider(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,value:f32,enabl
     (enabled&&(v-value).abs()>1e-6).then_some(v)
 }
 pub(super) fn toggle(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,value:bool,radio:bool)->bool{toggle_enabled(ui,p,l,r,id,label,value,radio,true)}
+#[derive(Clone,Copy)]pub(super) struct ToggleStyle{pub marker:f32,pub text:f32,pub inset:f32,pub gap:f32}
+impl ToggleStyle{
+    pub const FORM:Self=Self{marker:30.,text:14.4,inset:2.,gap:24.};
+    pub const SETTINGS:Self=Self{marker:36.,text:25.,inset:2.,gap:20.};
+}
 pub(super) fn toggle_enabled(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,value:bool,radio:bool,enabled:bool)->bool{
+    toggle_sized(ui,p,l,r,id,label,value,radio,enabled,ToggleStyle::FORM)
+}
+pub(super) fn toggle_sized(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,value:bool,radio:bool,enabled:bool,style:ToggleStyle)->bool{
     let spec=ControlSpec::new(ButtonRole::Segment).selected(value).enabled(enabled);
     let Some(c)=control(ui,p,r,id,spec)else{return false};
-    let center=r.left_center()+vec2(17.*l.scale,0.);let edge=if !enabled{DISABLED}else if c.state.hot{GREEN}else{DIM};
-    if radio{p.circle_filled(center,15.*l.scale,DARK);p.circle_stroke(center,15.*l.scale,Stroke::new(2.*l.scale,edge));if value{p.circle_filled(center,8.*l.scale,GREEN);}}
-    else{let q=Rect::from_center_size(center,Vec2::splat(29.*l.scale));p.rect_filled(q,2.*l.scale,if value{GREEN}else{DARK});p.rect_stroke(q,2.*l.scale,Stroke::new(2.*l.scale,edge),StrokeKind::Inside);if value{p.line_segment([q.left_center()+vec2(5.,0.)*l.scale,q.center()+vec2(-1.,6.)*l.scale],Stroke::new(3.*l.scale,DARK));p.line_segment([q.center()+vec2(-1.,6.)*l.scale,q.right_top()+vec2(-5.,7.)*l.scale],Stroke::new(3.*l.scale,DARK));}}
-    p.text(r.left_center()+vec2(56.*l.scale,0.),Align2::LEFT_CENTER,label,ui_type::font(l,14.4,TextRole::Body),WHITE);c.clicked()
+    let m=style.marker/30.;let center=r.left_center()+vec2((style.inset+style.marker/2.)*l.scale,0.);let edge=if !enabled{DISABLED}else if c.state.hot{GREEN}else{DIM};
+    if radio{p.circle_filled(center,15.*m*l.scale,DARK);p.circle_stroke(center,15.*m*l.scale,Stroke::new(2.*m*l.scale,edge));if value{p.circle_filled(center,8.*m*l.scale,GREEN);}}
+    else{let q=Rect::from_center_size(center,Vec2::splat(29.*m*l.scale));p.rect_filled(q,2.*m*l.scale,if value{GREEN}else{DARK});p.rect_stroke(q,2.*m*l.scale,Stroke::new(2.*m*l.scale,edge),StrokeKind::Inside);if value{p.line_segment([q.left_center()+vec2(5.,0.)*m*l.scale,q.center()+vec2(-1.,6.)*m*l.scale],Stroke::new(3.*m*l.scale,DARK));p.line_segment([q.center()+vec2(-1.,6.)*m*l.scale,q.right_top()+vec2(-5.,7.)*m*l.scale],Stroke::new(3.*m*l.scale,DARK));}}
+    p.text(r.left_center()+vec2((style.inset+style.marker+style.gap)*l.scale,0.),Align2::LEFT_CENTER,label,ui_type::font(l,style.text,TextRole::Body),WHITE);c.clicked()
 }
 pub(super) fn stat_row(p:&Painter,l:Layout,x:f32,right:f32,y:f32,label:&str,value:&str,size:f32,col:Color32){
     p.text(l.pos(x,y),Align2::LEFT_CENTER,label,ui_type::font(l,size,TextRole::Strong),WHITE);
@@ -178,7 +186,7 @@ pub(super) fn stat_row(p:&Painter,l:Layout,x:f32,right:f32,y:f32,label:&str,valu
 pub(super) fn modal(ctx:&Context,p:&Painter,l:Layout,r:Rect,accent:Color32,scrim:u8){
     nav_ui::overlay(ctx);p.rect_filled(l.full(),0.,Color32::from_black_alpha(scrim));dialog_panel(p,l,r,accent);
 }
-#[derive(Clone,Copy)]pub(super) enum Icon{Trash,Chevron,Map,Cup,Garage,Shop,Menu,Settings,Clock,Wrench,Triangle,Arrow}
+#[derive(Clone,Copy)]pub(super) enum Icon{Trash,Chevron,Map,Cup,Garage,Shop,Menu,Settings,Clock,Wrench,Triangle,Arrow,Copy,Check}
 pub(super) fn icon(p:&Painter,r:Rect,kind:Icon,c:Color32){
     let u=r.width().min(r.height())/24.;let o=r.center()-Vec2::splat(12.*u);
     let q=|x:f32,y:f32|o+vec2(x,y)*u;
@@ -198,8 +206,21 @@ pub(super) fn icon(p:&Painter,r:Rect,kind:Icon,c:Color32){
         Icon::Clock=>{p.circle_stroke(q(12.,12.),9.*u,stroke);poly(&[(12.,6.),(12.,12.),(16.,14.)]);}
         Icon::Wrench=>{poly(&[(19.,3.),(15.,7.),(17.,10.),(21.,6.),(21.,12.),(16.,15.),(12.,14.),(5.,21.),(2.,18.),(9.,11.),(9.,7.),(13.,3.),(19.,3.)]);}
         Icon::Triangle=>{p.add(Shape::convex_polygon(vec![q(9.,5.),q(17.,12.),q(9.,19.)],c,Stroke::NONE));}
+        Icon::Copy=>{box_at(8.,8.,12.,12.);poly(&[(16.,8.),(16.,4.),(4.,4.),(4.,16.),(8.,16.)]);}
+        Icon::Check=>{poly(&[(4.,12.),(9.,17.),(20.,6.)]);}
         Icon::Arrow=>{line((3.,12.),(21.,12.));poly(&[(14.,5.),(21.,12.),(14.,19.)]);}
     }
+}
+/// Compact seed-copy action shares normal pointer/keyboard/controller interaction
+/// while retaining the approved web square surface and exact copy glyph.
+pub(super) fn copy_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,copied:bool)->bool{
+    let Some(c)=control(ui,p,r,id,ControlSpec::new(ButtonRole::Secondary))else{return false};
+    let (fill,edge,fg)=if c.state.pressed{(Color32::from_rgb(82,110,65),Color32::from_rgb(165,198,138),WHITE)}
+    else if copied{(Color32::from_rgb(159,223,167),Color32::from_rgb(217,255,210),DARK)}
+    else if c.state.hot{(GREEN,Color32::from_rgb(238,249,214),DARK)}
+    else{(Color32::from_rgb(26,44,58),Color32::from_rgb(112,132,139),Color32::from_rgb(183,201,208))};
+    p.rect_filled(r,0.,fill);p.rect_stroke(r,0.,Stroke::new(l.scale,edge),StrokeKind::Inside);
+    icon(p,Rect::from_center_size(r.center(),Vec2::splat(23.*l.scale)),if copied{Icon::Check}else{Icon::Copy},fg);c.clicked()
 }
 #[derive(Clone,Copy)]pub(super) enum Sweep{Gloss,Momentum,Launch,Delete,Dialog}
 impl Sweep{pub fn advance(self,m:&mut Motion,hot:bool,dt:f32){let (on,off,shine)=match self{
@@ -385,6 +406,7 @@ pub(super) fn kit_variants(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
     let view=l.rect(1420.,627.,380.,200.);let mut offset=ctx.data(|d|d.get_temp::<f32>(Id::new("kit-scroll-value"))).unwrap_or(48.);
     let clip=p.with_clip_rect(view);for i in 0..12{txt(&clip,l,1430.,637.+i as f32*36.-offset,16.,format!("Table row {}",i+1),WHITE,TextRole::Body);}ui_layout::scrollbar(ctx,ui,p,l,view,&mut offset,432.,true,Id::new("kit-scroll"));ctx.data_mut(|d|d.insert_temp(Id::new("kit-scroll-value"),offset));
     let _=toggle(ui,p,l,l.rect(1420.,855.,280.,40.),Id::new("kit-check-variant"),"Checkbox",true,false);
+    txt(p,l,1420.,914.,16.,"Copy / copied",DIM,TextRole::Body);let _=copy_button(ui,p,l,l.rect(1600.,904.,46.,46.),Id::new("kit-copy"),false);let _=copy_button(ui,p,l,l.rect(1660.,904.,46.,46.),Id::new("kit-copied"),true);
 }
 pub(super) fn kit_dialogs(p:&Painter,l:Layout){
     txt(p,l,68.,40.,18.,"DRAG ENGINE / UI KIT",GREEN,TextRole::Kicker);txt(p,l,68.,70.,56.,"Dialog treatments",WHITE,TextRole::Display);

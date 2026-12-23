@@ -8,15 +8,54 @@ const PALETTE_COUNT:u32=5;
 
 #[derive(Default)]
 pub(super) struct PaintUi { pub(super) editor:Option<ColorEditor>,favorites:Vec<u32> }
-pub(super) struct ColorEditor { trim:usize,panel:usize,rgb:[u8;3],hex:String,channels:[String;3],valid:bool }
+pub(super) struct ColorEditor { trim:usize,panel:usize,rgb:[u8;3],hex:String,channels:[String;3],valid:bool,hue:f32,sv:[f32;2] }
 impl ColorEditor{
     fn new(trim:usize,panel:usize,current:u32)->Self{
         let rgb=paint_rgb(current);
-        Self{trim,panel,rgb,hex:hex(rgb),channels:rgb.map(|v|v.to_string()),valid:true}
+        let (hue,sat,val)=rgb_to_hsv(rgb);Self{trim,panel,rgb,hex:hex(rgb),channels:rgb.map(|v|v.to_string()),valid:true,hue,sv:[sat,val]}
     }
-    fn reset(&mut self,rgb:[u8;3]){self.rgb=rgb;self.hex=hex(rgb);self.channels=rgb.map(|v|v.to_string());self.valid=true;}
-    fn update_hex(&mut self){if let Some(rgb)=parse_hex(&self.hex){self.rgb=rgb;self.channels=rgb.map(|v|v.to_string());self.valid=true;}else{self.valid=false;}}
-    fn update_rgb(&mut self){if let [Ok(r),Ok(g),Ok(b)]=self.channels.each_ref().map(|s|s.trim().parse::<u8>()){self.rgb=[r,g,b];self.hex=hex(self.rgb);self.valid=true;}else{self.valid=false;}}
+    fn reset(&mut self,rgb:[u8;3]){self.rgb=rgb;self.hex=hex(rgb);self.channels=rgb.map(|v|v.to_string());self.valid=true;self.sync_hsv();}
+    fn sync_hsv(&mut self){let (h,s,v)=rgb_to_hsv(self.rgb);if s>0.&&v>0.{self.hue=h;}self.sv=[s,v];}
+    fn set_hsv(&mut self,h:f32,s:f32,v:f32){self.hue=h.clamp(0.,1.);self.sv=[s.clamp(0.,1.),v.clamp(0.,1.)];self.rgb=hsv_to_rgb(self.hue,self.sv[0],self.sv[1]);self.hex=hex(self.rgb);self.channels=self.rgb.map(|n|n.to_string());self.valid=true;}
+    fn update_hex(&mut self){if let Some(rgb)=parse_hex(&self.hex){self.rgb=rgb;self.channels=rgb.map(|v|v.to_string());self.valid=true;self.sync_hsv();}else{self.valid=false;}}
+    fn update_rgb(&mut self){if let [Ok(r),Ok(g),Ok(b)]=self.channels.each_ref().map(|s|s.trim().parse::<u8>()){self.rgb=[r,g,b];self.hex=hex(self.rgb);self.valid=true;self.sync_hsv();}else{self.valid=false;}}
+}
+/// sRGB byte color controls; retain hue at neutral colors for intuitive
+/// adjustment. These values affect paint only, not the car simulation.
+fn rgb_to_hsv(rgb:[u8;3])->(f32,f32,f32){
+    let [r,g,b]=rgb.map(|v|v as f32/255.);let max=r.max(g).max(b);let min=r.min(g).min(b);let d=max-min;
+    let h=if d<=f32::EPSILON{0.}else if max==r{((g-b)/d).rem_euclid(6.)/6.}else if max==g{((b-r)/d+2.)/6.}else{((r-g)/d+4.)/6.};
+    (h,if max==0.{0.}else{d/max},max)
+}
+fn hsv_to_rgb(h:f32,s:f32,v:f32)->[u8;3]{
+    let h=h.rem_euclid(1.)*6.;let s=s.clamp(0.,1.);let v=v.clamp(0.,1.);let c=v*s;let x=c*(1.-(h.rem_euclid(2.)-1.).abs());let m=v-c;
+    let rgb=match h.floor() as u32{0=>[c,x,0.],1=>[x,c,0.],2=>[0.,c,x],3=>[0.,x,c],4=>[x,0.,c],_=>[c,0.,x]};
+    rgb.map(|f|((f+m)*255.).round().clamp(0.,255.)as u8)
+}
+fn color_quad(p:&Painter,r:Rect,colors:[Color32;4]){
+    let mut m=Mesh::default();for (point,color) in [r.left_top(),r.right_top(),r.right_bottom(),r.left_bottom()].into_iter().zip(colors){m.colored_vertex(point,color);}
+    m.add_triangle(0,1,2);m.add_triangle(0,2,3);p.add(Shape::mesh(m));
+}
+/// GPU-drawn visual selector: saturation/value plane and hue spectrum.
+/// The mouse selects any point; horizontal keyboard/controller input adjusts
+/// hue or saturation, and RGB fields also allow exact keyboard-only entry.
+fn visual_color(ui:&mut Ui,p:&Painter,l:Layout,editor:&mut ColorEditor){
+    let sv=l.rect(1270.,301.,430.,184.);let hue=l.rect(1270.,498.,430.,22.);
+    let sv_hit=nav_ui::adjust(ui,sv,Id::new("paint-sv"),Sense::click_and_drag());
+    let hue_hit=nav_ui::adjust(ui,hue,Id::new("paint-hue"),Sense::click_and_drag());
+    let dir=nav_ui::direction(ui.ctx());let key_delta=match dir{input::Direction::Left=>-0.01,input::Direction::Right=>0.01,_=>0.};
+    if (sv_hit.dragged()||sv_hit.clicked())&&sv_hit.interact_pointer_pos().is_some(){let q=sv_hit.interact_pointer_pos().unwrap();editor.set_hsv(editor.hue,(q.x-sv.left())/sv.width(),1.-(q.y-sv.top())/sv.height());}
+    else if sv_hit.has_focus()&&key_delta!=0.{editor.set_hsv(editor.hue,editor.sv[0]+key_delta,editor.sv[1]);}
+    if (hue_hit.dragged()||hue_hit.clicked())&&hue_hit.interact_pointer_pos().is_some(){let q=hue_hit.interact_pointer_pos().unwrap();editor.set_hsv((q.x-hue.left())/hue.width(),editor.sv[0],editor.sv[1]);}
+    else if hue_hit.has_focus()&&key_delta!=0.{editor.set_hsv((editor.hue+key_delta).rem_euclid(1.),editor.sv[0],editor.sv[1]);}
+    let saturated=rgb_color(hsv_to_rgb(editor.hue,1.,1.));
+    color_quad(p,sv,[WHITE,saturated,saturated,WHITE]);
+    color_quad(p,sv,[Color32::TRANSPARENT,Color32::TRANSPARENT,Color32::BLACK,Color32::BLACK]);
+    for i in 0..6{let a=rgb_color(hsv_to_rgb(i as f32/6.,1.,1.));let b=rgb_color(hsv_to_rgb((i+1)as f32/6.,1.,1.));let r=Rect::from_min_size(pos2(hue.left()+i as f32*hue.width()/6.,hue.top()),vec2(hue.width()/6.,hue.height()));color_quad(p,r,[a,b,b,a]);}
+    p.rect_stroke(sv,0.,Stroke::new(l.scale,if sv_hit.has_focus(){GREEN}else{DIM}),StrokeKind::Inside);
+    p.rect_stroke(hue,0.,Stroke::new(l.scale,if hue_hit.has_focus(){GREEN}else{DIM}),StrokeKind::Inside);
+    let at=pos2(sv.left()+sv.width()*editor.sv[0],sv.bottom()-sv.height()*editor.sv[1]);let clip=p.with_clip_rect(sv.expand(2.*l.scale));clip.circle_stroke(at,7.*l.scale,Stroke::new(4.*l.scale,Color32::BLACK));clip.circle_stroke(at,7.*l.scale,Stroke::new(2.*l.scale,WHITE));
+    let hx=hue.left()+editor.hue*hue.width();let marker=Rect::from_center_size(pos2(hx,hue.center().y),vec2(8.,26.)*l.scale);p.rect_stroke(marker,1.,Stroke::new(3.*l.scale,Color32::BLACK),StrokeKind::Middle);p.rect_stroke(marker,1.,Stroke::new(l.scale,WHITE),StrokeKind::Inside);
 }
 fn hex(rgb:[u8;3])->String{format!("#{:02X}{:02X}{:02X}",rgb[0],rgb[1],rgb[2])}
 fn parse_hex(value:&str)->Option<[u8;3]>{
@@ -51,8 +90,8 @@ fn swatch(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,color:Color32,selected:boo
     hit.clicked()
 }
 fn pipette(p:&Painter,r:Rect,l:Layout,c:Color32){
-    let q=|x:f32,y:f32|r.center()+vec2(x,y)*l.scale;
-    let stroke=Stroke::new(2.*l.scale,c);
+    let q=|x:f32,y:f32|r.center()+vec2(x,y)*l.scale*0.74;
+    let stroke=Stroke::new(1.65*l.scale,c);
     let outline=[q(-10.,10.),q(-10.,4.),q(4.,-10.),q(10.,-4.),q(-4.,10.),q(-10.,10.)];
     p.add(Shape::line(outline.to_vec(),stroke));p.line_segment([q(0.,-6.),q(6.,0.)],stroke);
     p.line_segment([q(3.,-11.),q(7.,-15.)],stroke);p.line_segment([q(11.,-3.),q(15.,-7.)],stroke);
@@ -80,14 +119,16 @@ impl Runtime {
     pub(super) fn paint_modal(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         let Some(editor)=self.paint.editor.as_mut()else{return};
         // Modal sits over the paint list; the vehicle remains visible for preview.
-        ui_style::modal(ctx,p,l,l.rect(1235.,200.,630.,760.),GREEN,78);
-        txt(p,l,1270.,228.,30.,"Couleur personnalisée",WHITE,TextRole::Strong);
-        txt(p,l,1270.,273.,17.,sprite::PANEL_NAMES[editor.panel],DIM,TextRole::Body);
-        let color=rgb_color(editor.rgb);
-        p.rect_filled(l.rect(1270.,312.,560.,72.),8.*l.scale,color);
-        p.rect_stroke(l.rect(1270.,312.,560.,72.),8.*l.scale,Stroke::new(l.scale,WHITE),StrokeKind::Inside);
+        ui_style::modal(ctx,p,l,l.rect(1235.,150.,630.,872.),GREEN,78);
+        txt(p,l,1270.,176.,30.,"Couleur personnalisée",WHITE,TextRole::Strong);
+        txt(p,l,1270.,220.,17.,sprite::PANEL_NAMES[editor.panel],DIM,TextRole::Body);
+        txt(p,l,1270.,268.,14.,"Couleur",DIM,TextRole::Strong);
+        visual_color(ui,p,l,editor);
+        let preview=l.rect(1720.,301.,110.,184.);
+        p.rect_filled(preview,4.*l.scale,rgb_color(editor.rgb));p.rect_stroke(preview,4.*l.scale,Stroke::new(l.scale,DIM),StrokeKind::Inside);
+        p.text(l.pos(1775.,500.),Align2::CENTER_TOP,"Aperçu",l.font(13.,TextRole::Body),DIM);
         for i in 0..3 {
-            let y=406.+i as f32*65.;let channel=["R","V","B"][i];
+            let y=542.+i as f32*50.;let channel=["R","V","B"][i];
             txt(p,l,1270.,y+11.,20.,channel,WHITE,TextRole::Strong);
             if let Some(v)=ui_style::slider(ui,p,l,l.rect(1315.,y+6.,375.,36.),Id::new(("paint-rgb-slider",i)),editor.rgb[i] as f32/255.,true,1./255.,false){
                 let mut rgb=editor.rgb;rgb[i]=(v*255.).round()as u8;editor.reset(rgb);
@@ -96,21 +137,21 @@ impl Runtime {
             Self::field(ui,p,l,l.rect(1710.,y,120.,43.),&mut editor.channels[i],3,["paint-r","paint-g","paint-b"][i]);
             if editor.channels[i]!=prev{editor.update_rgb();}
         }
-        txt(p,l,1270.,611.,18.,"HEX",DIM,TextRole::Strong);
+        txt(p,l,1270.,711.,18.,"HEX",DIM,TextRole::Strong);
         let prev=editor.hex.clone();
-        Self::field(ui,p,l,l.rect(1355.,602.,230.,48.),&mut editor.hex,7,"paint-hex");
+        Self::field(ui,p,l,l.rect(1355.,702.,230.,42.),&mut editor.hex,7,"paint-hex");
         if editor.hex!=prev{editor.update_hex();}
         let color_value=custom_paint(editor.rgb);let valid=editor.valid;
         let is_favorite=self.paint.favorites.contains(&color_value);
-        let favorite_click=garage_ui::small(ui,p,l,l.rect(1600.,602.,230.,48.),"paint-favorite",if is_favorite{"★ Retirer favori"}else{"☆ Ajouter favori"},valid,is_favorite);
-        if !valid{txt(p,l,1270.,656.,16.,"RGB : 0–255 · HEX : 6 caractères",Color32::from_rgb(242,158,139),TextRole::Body);}
-        txt(p,l,1270.,691.,18.,"Favoris",DIM,TextRole::Strong);
+        let favorite_click=garage_ui::small(ui,p,l,l.rect(1600.,702.,230.,42.),"paint-favorite",if is_favorite{"★ Retirer favori"}else{"☆ Ajouter favori"},valid,is_favorite);
+        if !valid{txt(p,l,1270.,751.,16.,"RGB : 0–255 · HEX : 6 caractères",Color32::from_rgb(242,158,139),TextRole::Body);}
+        txt(p,l,1270.,790.,18.,"Favoris",DIM,TextRole::Strong);
         for (i,c) in self.paint.favorites.iter().copied().enumerate(){
-            if swatch(ui,p,l,l.rect(1270.+(i%10)as f32*56.,726.,46.,46.),Id::new(("paint-fav-recall",i)),rgb_color(paint_rgb(c)),color_value==c){editor.reset(paint_rgb(c));}
+            if swatch(ui,p,l,l.rect(1270.+(i%10)as f32*56.,827.,46.,46.),Id::new(("paint-fav-recall",i)),rgb_color(paint_rgb(c)),color_value==c){editor.reset(paint_rgb(c));}
         }
-        if self.paint.favorites.is_empty(){txt(p,l,1270.,739.,16.,"Aucune couleur favorite",DIM,TextRole::Body);}
-        let cancel=garage_ui::small(ui,p,l,l.rect(1270.,878.,260.,48.),"paint-cancel","Annuler",true,false);
-        let apply=garage_ui::small(ui,p,l,l.rect(1570.,878.,260.,48.),"paint-apply","Appliquer",editor.valid,true);
+        if self.paint.favorites.is_empty(){txt(p,l,1270.,840.,16.,"Aucune couleur favorite",DIM,TextRole::Body);}
+        let cancel=garage_ui::small(ui,p,l,l.rect(1270.,946.,260.,48.),"paint-cancel","Annuler",true,false);
+        let apply=garage_ui::small(ui,p,l,l.rect(1570.,946.,260.,48.),"paint-apply","Appliquer",editor.valid,true);
         let target=(editor.trim,editor.panel,editor.rgb);
         if favorite_click{self.paint.favorite(color_value);if !self.fixture{if let Some(s)=frame.storage_mut(){self.paint.save(s);s.flush();}}}
         if apply{if let Some(save)=self.current.and_then(|i|self.saves.get_mut(i)){if paint_rgb(save.paint[target.0][target.1])!=target.2{save.paint[target.0][target.1]=custom_paint(target.2);}self.store(frame);}self.paint.close_modal();}
@@ -138,6 +179,10 @@ impl Runtime {
         assert_eq!(PaintUi::load(Some(&storage)).favorites,p.favorites);
         eframe::Storage::set_string(&mut storage,FAVORITES_KEY,"[5,16777216,16777216,4294967295]".into());
         assert_eq!(PaintUi::load(Some(&storage)).favorites,vec![custom_paint([0;3])]);
+    }
+    #[test]fn visual_hsv_roundtrip_and_hue_retained(){
+        for r in (0..=255).step_by(17){for g in (0..=255).step_by(17){for b in (0..=255).step_by(17){let rgb=[r,g,b];let(h,s,v)=rgb_to_hsv(rgb);assert_eq!(hsv_to_rgb(h,s,v),rgb);}}}
+        let mut e=ColorEditor::new(0,0,0);e.set_hsv(0.67,1.,1.);assert_eq!(e.rgb,[5,0,255]);e.set_hsv(0.67,0.,1.);assert_eq!(e.rgb,[255;3]);assert_eq!(e.hue,0.67);e.set_hsv(0.67,1.,1.);assert!(e.valid);
     }
     #[test]fn bounded_favorite_toggle_and_recall(){let mut p=PaintUi::default();for i in 0..12{p.favorite(custom_paint([i,0,0]));}assert_eq!(p.favorites.len(),MAX_FAVORITES);assert_eq!(paint_rgb(p.favorites[0]),[11,0,0]);p.favorite(custom_paint([11,0,0]));assert_eq!(p.favorites.len(),MAX_FAVORITES-1);}
 }

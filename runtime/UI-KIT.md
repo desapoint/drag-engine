@@ -37,3 +37,12 @@ Run the Web build with `?parity=ui-kit` or native `--capture-parity ui-kit scree
 
 ## M13 annotations
 Buttons separate semantic action/selection state from a configurable skin (header, underline tab, flat segment, left-aligned choice row, disclosure, square), with shared measured icon/title/subtitle content. Header navigation has no active bottom stripe; tabs are underline-only. Native engine checkbox, dropdown, reusable wheel/drag scrollbar, non-interactive pills and color picker are available. The compact cockpit is retired from Rust and settings and the direct mystery claim no longer requires a redundant confirmation. Vehicle paint masks support individually applied arbitrary RGB/hex and globally saved favorites; paint and dyno strap displacement remain cosmetic. Dyno readout separators, chart legend and auto-width buttons, visual rope anchors, map icons/colors, thermal paper and loss modal restore legacy references. The user-approved championship layout remains. Fixture screens `ui-kit`, `ui-kit-variants`, `ui-kit-dialogs`, and `paint-picker` demonstrate styling and editability; they are not additional player-game menu items. Core actions, physics, audio, progression and race timing are unchanged.
+
+## M13.1 workshop and color controls
+
+- Compact copy action uses the legacy two-sheet vector, with copied, hover, and press states.
+- Visual HSV plane + hue spectrum, RGB sliders/fields, HEX, preview and favorites are all drawn by the common Rust renderer. Manual channels remain usable by keyboard; the picker is cosmetic.
+- Inventory, market, delivery screens share workshop background and divider; their right detail uses one geometry.
+- Dyno metrics use equal row spacing and an independent axis caption. Rank tiles share a compact non-overlapping hit strip.
+
+- Part icon textures normalize visible bounds once, preserving aspect ratio; category rail uses 34-logical-pixel slots and mechanically distinct symbols. Settings uses a larger checkbox style with 25-pixel labels, while form and maintenance controls retain compact sizing.

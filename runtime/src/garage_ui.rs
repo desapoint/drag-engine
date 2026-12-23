@@ -18,8 +18,7 @@ impl Runtime{
     pub(super) fn garage(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         // Same screen hierarchy as v9: fixed navigation and car area, right
         // detail pane only scrolls. All numerical rows come from shared Rust.
-        p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_rgb(19,31,43));
-        gradient(p,l.rect(0.,153.,1240.,927.),Color32::from_rgb(26,43,55),Color32::from_rgb(19,31,43),true);
+        ui_layout::workshop_background(p,l);
         if self.session_header(ctx,ui,p,l,None){return}
         let day=status(30).max(1);
         self.session_budget(p,l,125.);
@@ -27,7 +26,7 @@ impl Runtime{
             if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,100.,52.,3.,i),("garage-tab",i),label,self.garage_tab==i){if self.garage_tab==3&&i!=3{self.leave_dyno();}if i==6{self.parts.reset(parts_ui::View::Inventory);}self.garage_tab=i;self.details=false;self.detail_scroll=0.;}
         }
         ui_style::tab_rule(p,l);
-        p.line_segment([l.pos(1242.,185.),l.pos(1242.,1040.)],Stroke::new(l.scale,Color32::from_rgb(52,69,81)));
+        ui_layout::workshop_divider(p,l);
         let trim=status(41).min(1)as usize;
         let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[trim],|s|s.paint[trim]);
         self.art.set_paint(ctx,if self.garage_tab==2{self.paint.preview(trim,palette)}else{palette});

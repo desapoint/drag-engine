@@ -29,6 +29,14 @@ impl Box2{
     pub fn row(self,index:usize,height:f32,gap:f32)->Self{Self::new(self.x,self.y+index as f32*(height+gap),self.w,height)}
     pub fn bottom_right(self,width:f32,height:f32)->Self{Self::new(self.x+self.w-width,self.y+self.h-height,width,height)}
 }
+/// Same fullscreen workshop base for every garage, market and delivery view.
+pub(super) fn workshop_background(p:&Painter,l:Layout){
+    p.rect_filled(l.full(),0.,Color32::from_rgb(19,31,43));
+    gradient(p,l.rect(0.,153.,1240.,927.),Color32::from_rgb(26,43,55),Color32::from_rgb(19,31,43),true);
+}
+pub(super) fn workshop_divider(p:&Painter,l:Layout){
+    p.line_segment([l.pos(1242.,185.),l.pos(1242.,1040.)],Stroke::new(l.scale,Color32::from_rgb(52,69,81)));
+}
 /// Reference shell bounds and artwork/scroll separation. One edit changes
 /// every garage tab or market/inventory/delivery view consistently.
 pub(super) const GARAGE_CONTENT:Box2=Box2::new(68.,184.,1790.,854.);
@@ -36,7 +44,7 @@ pub(super) fn garage_right()->Box2{GARAGE_CONTENT.split_right(600.,16.)[1]}
 pub(super) const PARTS_RAIL:Box2=Box2::new(52.,175.,290.,872.);
 pub(super) const PARTS_LIST:Box2=Box2::new(365.,415.,870.,562.);
 pub(super) const PARTS_DETAIL:Box2=Box2::new(1264.,175.,615.,872.);
-pub(super) const PARTS_ART:Box2=Box2::new(1283.,337.,578.,250.);
+pub(super) const PARTS_ART:Box2=Box2::new(1283.,350.,578.,250.);
 pub(super) const PARTS_INFO:Box2=Box2::new(1283.,606.,578.,436.);
 /// Common measurement contract for freely laid-out buttons. Fixed-size variants
 /// (e.g. a card or a rank icon) still pass their authored rectangle.
