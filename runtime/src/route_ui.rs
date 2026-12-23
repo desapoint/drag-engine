@@ -129,7 +129,7 @@ fn link_state(route:&Route,a:usize,b:usize,drive:Option<Drive>)->LinkState{
 }
 fn paint_link(p:&Painter,l:Layout,ends:[Pos2;2],state:LinkState){
     let (color,width)=match state{
-        LinkState::Locked=>(rgb(0x71859c).gamma_multiply(0.32),1.2),
+        LinkState::Locked=>(rgb(0x71859c).gamma_multiply(0.46),1.35),
         LinkState::Done=>(rgb(0x82a9ac),3.45),
         LinkState::Reachable=>(rgb(0xf0dfaa),3.85),
         LinkState::Driving=>(rgb(0xffedbb),4.4),

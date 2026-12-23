@@ -8,7 +8,7 @@ use race_fx::{Gap,Smoke,Suspension};
 const END:f32=402.336;
 const STEP:f32=1./120.;
 fn f(k:u32)->f32{de_f_frame(k)}
-pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:[TextureHandle;4],horizon:TextureHandle,road_surface:TextureHandle,island:TextureHandle,vapor:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
+pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:[TextureHandle;4],horizon:[TextureHandle;4],road_surface:TextureHandle,island:TextureHandle,vapor:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
 // The original seed and stone sizes are visual only. Build once as a
 // cached tile, with no dependency on the race or wall-clock RNG.
 fn aggregate_svg()->String{
@@ -77,7 +77,12 @@ impl RaceArt{
             repeat("stands-service",include_bytes!("../assets/track/stands-service.svg"),1300,350,0.84),
         ];
         Self{dash:a("cockpit",include_bytes!("../assets/track/dash.svg"),1920,420),rim:a("rim",include_bytes!("../assets/track/rim.svg"),980,350),gauge_face:a("gauge-face",include_bytes!("../assets/track/gauge-face.svg"),320,320),
-            stands,horizon:repeat("horizon",include_bytes!("../assets/track/horizon.svg"),1420,250,0.84),
+            stands,horizon:[
+                repeat("horizon",include_bytes!("../assets/track/horizon.svg"),1420,250,0.84),
+                repeat("horizon-woodland",include_bytes!("../assets/track/horizon-woodland.svg"),1420,250,0.84),
+                repeat("horizon-industrial",include_bytes!("../assets/track/horizon-industrial.svg"),1420,250,0.84),
+                repeat("horizon-ridge",include_bytes!("../assets/track/horizon-ridge.svg"),1420,250,0.84),
+            ],
             road_surface:asphalt_surface(ctx),
             island:a("island",include_bytes!("../assets/track/island.svg"),700,70),
             vapor:texture(ctx,"smoke-vapor",image::RgbaImage::from_fn(48,48,|x,y|{
@@ -121,17 +126,35 @@ impl RaceView {
     fn release(&mut self){self.gas=0;self.command=0;self.carry=0.;}
 }
 fn draw_texture(p:&Painter,t:&TextureHandle,r:Rect,alpha:u8){p.image(t.id(),r,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::from_white_alpha(alpha));}
-// Repeat the original texture on a single quad, with UV offset that
-// precisely preserves parallax and avoids building per-tile shapes.
-fn tiled(p:&Painter,l:Layout,t:&TextureHandle,y:f32,height:f32,w:f32,offset:f32){
-    let u=(-offset).rem_euclid(w)/w;
-    p.image(t.id(),l.rect(0.,y,1920.,height),Rect::from_min_max(pos2(u,0.),pos2(u+1920./w,1.)),WHITE);
-}
 // Artwork-only hash; the signed world module index is stable even when
 // reversing or when an adjacent tile first enters at the screen edge.
 fn visual_hash(seed:u32,index:i32)->u32{
     let mut v=seed^((index as u32).wrapping_mul(0x9e3779b9));
     v^=v>>16;v=v.wrapping_mul(0x7feb352d);v^=v>>15;v=v.wrapping_mul(0x846ca68b);v^(v>>16)
+}
+// Every four world modules cover all horizon types. Seeded stride changes
+// the order, and one position cannot suddenly change as the camera traverses
+// a seam. Matching edge elevations keep the skyline continuous.
+fn horizon_variant(seed:u32,index:i32)->usize{
+    let mut slot=index.rem_euclid(4)as usize;
+    let region=index.div_euclid(4);
+    let start=(visual_hash(seed,17)&3)as usize;
+    let stride=if visual_hash(seed,293)&1==0{1}else{3};
+    // The middle pair may exchange places in each region, but retaining
+    // the first and last slots prevents duplicate neighbours at boundaries.
+    if (slot==1||slot==2)&&visual_hash(seed^0x59ebaccd,region)&1!=0{slot=3-slot;}
+    (start+slot*stride)%4
+}
+fn tiled_horizon(p:&Painter,l:Layout,tiles:&[TextureHandle;4],offset:f32,seed:u32){
+    let travelled=-offset;
+    let base=(travelled/1420.).floor()as i32;
+    let x=-travelled.rem_euclid(1420.);
+    for i in 0..3{
+        let left=x+i as f32*1420.;
+        if left>=1920.{break}
+        p.image(tiles[horizon_variant(seed,base+i)].id(),l.rect(left,88.,1420.,315.),
+            Rect::from_min_max(pos2(0.,0.),pos2(1.,1.)),WHITE);
+    }
 }
 fn stand_variant(seed:u32,index:i32)->usize{
     // The two original stands dominate, with a sparse covered stand / officials
@@ -351,7 +374,7 @@ impl Runtime{
         let camera=player+f(16);
         let (seed,entries,last)=self.current.and_then(|i|self.saves.get(i)).map_or((0,0,0),|s|{let mut n=0;let mut last=0;for e in &s.events{if let profile::Event::Action(op,arg)=*e{if matches!(op,1|3){n+=1;last=arg;}}}(s.seed,n,last)});
         let scenic_seed=visual_hash(seed^last.wrapping_mul(0x45d9f3b),entries as i32);
-        tiled(p,l,&art.horizon,88.,315.,1420.,-camera*ppm*0.095);
+        tiled_horizon(p,l,&art.horizon,-camera*ppm*0.095,scenic_seed);
         tiled_stands(p,l,&art.stands,-camera*ppm*0.56,scenic_seed);
         tile_road(p,l,&art.road_surface,-camera*ppm);
         local_road_wear(p,l,-camera*ppm,scenic_seed);
@@ -606,3 +629,5 @@ impl Runtime{
 #[cfg(test)] mod road_mark_tests{use super::*;#[test]fn paint_projects_continuously_across_asphalt(){let x=800.;assert_eq!(road_mark_xy(x,0.,643.),(x,643.));let far=road_mark_xy(x,35.,458.).0-road_mark_xy(x,-35.,458.).0;let near=road_mark_xy(x,35.,1080.).0-road_mark_xy(x,-35.,1080.).0;assert!(near>far);assert!(road_mark_xy(x,0.,1080.).0<road_mark_xy(x,0.,458.).0);assert_eq!(road_mark_xy(x,0.,1080.).1,1080.);}}
 
 #[cfg(test)] mod scenery_tests{use super::*;#[test]fn seeded_scenery_keeps_occurrences_sparse_and_reproducible(){for seed in [0,31,99991]{let tiles=(-100..100).map(|i|stand_variant(seed,i)).collect::<Vec<_>>();assert!(tiles.contains(&2));assert!(tiles.contains(&3));assert!(tiles.windows(2).all(|w|w[0]<2||w[1]<2));assert!((30..=75).contains(&tiles.iter().filter(|&&v|v>=2).count()));assert_eq!(tiles,(-100..100).map(|i|stand_variant(seed,i)).collect::<Vec<_>>());}assert_ne!((0..20).map(|i|stand_variant(0,i)).collect::<Vec<_>>(),(0..20).map(|i|stand_variant(31,i)).collect::<Vec<_>>());}}
+
+#[cfg(test)] mod horizon_tests{use super::*;#[test]fn horizon_covers_every_type_without_adjacent_repeats(){for seed in [0,31,99991]{let tiles=(-100..100).map(|i|horizon_variant(seed,i)).collect::<Vec<_>>();assert!(tiles.chunks_exact(4).all(|w|{let mut v=w.to_vec();v.sort();v==[0,1,2,3]}));assert!(tiles.windows(2).all(|w|w[0]!=w[1]));assert!(tiles.chunks_exact(4).any(|w|w!=&tiles[0..4]));assert_eq!(tiles,(-100..100).map(|i|horizon_variant(seed,i)).collect::<Vec<_>>());}}}

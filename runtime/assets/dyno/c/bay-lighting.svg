@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <!-- Baked room-space light; source fixtures and deck perspective match generate.py. -->
+    <radialGradient id="wallWash" cx="50%" cy="4%" r="92%">
+      <stop offset="0" stop-color="#dbe5da" stop-opacity=".21"/>
+      <stop offset=".36" stop-color="#b9cbc7" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#b9cbc7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="deckWash">
+      <stop offset="0" stop-color="#c6d5c8" stop-opacity=".10"/>
+      <stop offset=".45" stop-color="#b8cbc4" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#b8cbc4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sideShade"><stop stop-color="#14252d" stop-opacity=".38"/><stop offset="1" stop-color="#14252d" stop-opacity="0"/></linearGradient>
+    <linearGradient id="rightShade" x1="1" x2="0"><stop stop-color="#14252d" stop-opacity=".34"/><stop offset="1" stop-color="#14252d" stop-opacity="0"/></linearGradient>
+    <clipPath id="shutter"><rect x="436" y="80" width="1048" height="554"/></clipPath>
+  </defs>
+  <!-- The twin overhead fixtures wash the actual door, not the vehicle or UI. -->
+  <g clip-path="url(#shutter)">
+    <rect x="437" y="82" width="523" height="505" fill="url(#wallWash)"/>
+    <rect x="960" y="82" width="523" height="505" fill="url(#wallWash)"/>
+  </g>
+  <rect x="25" y="80" width="390" height="575" fill="url(#sideShade)"/>
+  <rect x="1505" y="80" width="390" height="575" fill="url(#rightShade)"/>
+  <!-- Broad light bounce on the floor, restrained so grain and panel seams remain visible. -->
+  <ellipse cx="565" cy="780" rx="365" ry="115" fill="url(#deckWash)"/>
+  <ellipse cx="1355" cy="780" rx="365" ry="115" fill="url(#deckWash)"/>
+</svg>

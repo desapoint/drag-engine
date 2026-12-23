@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="175" viewBox="0 0 960 175" preserveAspectRatio="none">
+  <!-- Matching edge elevations and colors let this transition into any
+       other horizon module. Far ridges remain muted behind the track. -->
+  <path d="M0 110 50 106 95 100 142 104 181 91 227 96 270 83 313 86 347 92 390 85 431 92 478 84 524 88 567 96 620 94 671 104 714 101 754 105 808 103 856 109 903 104 960 110V177H0Z" fill="#56656f" opacity=".28"/>
+  <path d="M0 126 48 123 92 117 130 120 175 116 208 120 245 115 290 119 324 114 363 115 402 117 446 112 485 115 527 111 573 119 622 118 661 123 705 120 745 121 800 124 852 119 908 126 960 126V177H0Z" fill="#253747" opacity=".84"/>
+  <defs>
+    <g id="oak"><path d="M-10 2Q-27-3-25-16Q-29-28-15-35Q-8-47 6-40Q22-41 25-28Q35-21 27-10Q29 2 13 3Z" fill="#40565b"/><path d="M-23-16Q-24-28-10-35Q-6-41 6-37Q16-38 21-29Q13-30 5-20Q-4-23-5-16Q-14-19-23-16Z" fill="#586d6c" opacity=".66"/><path d="M0 1v17m0-10-7-9m7 6 7-9" fill="none" stroke="#34494f" stroke-width="2"/></g>
+  </defs>
+  <g opacity=".9">
+    <use href="#oak" transform="translate(110 131) scale(.72)"/><use href="#oak" transform="translate(175 129) scale(.89)"/>
+    <use href="#oak" transform="translate(235 131) scale(.65)"/><use href="#oak" transform="translate(309 128) scale(1.12)"/>
+    <use href="#oak" transform="translate(370 133) scale(.87)"/><use href="#oak" transform="translate(429 128) scale(.68)"/>
+    <use href="#oak" transform="translate(571 130) scale(.98)"/><use href="#oak" transform="translate(628 132) scale(.76)"/>
+    <use href="#oak" transform="translate(726 129) scale(.96)"/><use href="#oak" transform="translate(817 132) scale(.78)"/>
+  </g>
+  <g stroke="#5d6e78" stroke-width="2" fill="#8a9a9d" opacity=".7"><path d="M480 139V69m-18 0h36"/><path d="M462 67h8v5h-8zm28 0h8v5h-8z" opacity=".74"/></g>
+</svg>

@@ -123,8 +123,8 @@ fn drum_art(p:&Painter,l:Layout,d:Drum,cy:f64,angle:f64){
     let (x,z,r)=(world_x(d.x),world_z(d.y),d.r/near_scale());
     let (near,far)=(cy-0.24,cy+0.24);
     let outline=Color32::from_rgb(24,39,47);
-    let steel=Color32::from_rgb(111,131,138);
-    let rim=Color32::from_rgb(145,161,163);
+    let steel=Color32::from_rgb(104,125,133);
+    let rim=Color32::from_rgb(158,172,173);
     let radial=|a:f64,yy:f64,k:f64|point3(l,x+r*k*a.cos(),yy,z+r*k*a.sin());
     let disk=|yy:f64,k:f64| (0..48).map(|i|radial(i as f64*TAU/48.,yy,k)).collect::<Vec<_>>();
     p.add(Shape::convex_polygon(disk(far,1.),steel,Stroke::new(l.scale*1.3,outline)));
@@ -133,11 +133,12 @@ fn drum_art(p:&Painter,l:Layout,d:Drum,cy:f64,angle:f64){
         let c=point3(l,x,near,z);let f=point3(l,x,far,z);
         let n=vec2(normal.0 as f32,-normal.1 as f32);
         if n.dot(f-c)<=0.{continue}
-        let shade=if mid.sin()>0.85{Color32::from_rgb(136,153,157)}else if mid.sin()>0.4{Color32::from_rgb(119,138,144)}else{Color32::from_rgb(81,102,111)};
+        let shade=if mid.sin()>0.85{Color32::from_rgb(157,174,176)}else if mid.sin()>0.4{Color32::from_rgb(125,145,151)}else{Color32::from_rgb(76,97,106)};
         p.add(Shape::convex_polygon(vec![radial(a,near,1.),radial(a,far,1.),radial(b,far,1.),radial(b,near,1.)],shade,Stroke::NONE));
     }
     for i in 0..12{let a=angle+i as f64*TAU/12.;if a.sin()>0.02{p.line_segment([radial(a,near,1.),radial(a,far,1.)],Stroke::new(l.scale*1.4,Color32::from_rgb(49,68,77)));}}
     p.add(Shape::convex_polygon(disk(near-0.015,0.955),rim,Stroke::new(l.scale*1.4,outline)));
+    p.add(Shape::convex_polygon(disk(near-0.022,0.89),Color32::from_rgb(57,75,84),Stroke::NONE));
     p.add(Shape::convex_polygon(disk(near-0.028,0.795),Color32::from_rgb(82,105,114),Stroke::new(l.scale,outline)));
     p.add(Shape::convex_polygon(disk(near-0.048,0.27),Color32::from_rgb(128,147,151),Stroke::new(l.scale,outline)));
     for i in 0..6{let a=angle+i as f64*TAU/6.;p.circle_filled(radial(a,near-0.031,0.51),2.1*l.scale,outline);}
@@ -191,7 +192,11 @@ impl BayArt{
     fn new(ctx:&Context)->Self{
         let mut items:Vec<SpriteMeta>=serde_json::from_str(include_str!("../assets/dyno/c/manifest.json")).expect("approved C rig sprite manifest");
         let mut mk=|name:&str,svg:&[u8]|{let i=items.iter().position(|m|m.name==name).unwrap();let m=items.remove(i);let tex=sprite::texture(ctx,name,sprite::svg(svg,m.size[0],m.size[1]));BenchSprite{tex,meta:m}};
-        Self{background:sprite::texture(ctx,"dyno-c-bay",sprite::svg(include_bytes!("../assets/dyno/c/bay.svg"),1920,1080)),
+        // Composite the authored light bounce once into the cached backdrop,
+        // avoiding a full-screen translucent texture and per-frame overdraw.
+        let mut background=sprite::svg(include_bytes!("../assets/dyno/c/bay.svg"),1920,1080);
+        image::imageops::overlay(&mut background,&sprite::svg(include_bytes!("../assets/dyno/c/bay-lighting.svg"),1920,1080),0,0);
+        Self{background:sprite::texture(ctx,"dyno-c-bay",background),
             chocks:[mk("chocks-0",include_bytes!("../assets/dyno/c/chocks-0.svg")),mk("chocks-1",include_bytes!("../assets/dyno/c/chocks-1.svg"))],
             front:[mk("hub-near-0",include_bytes!("../assets/dyno/c/hub-near-0.svg")),mk("hub-near-1",include_bytes!("../assets/dyno/c/hub-near-1.svg"))],
             back:[mk("hub-far-0",include_bytes!("../assets/dyno/c/hub-far-0.svg")),mk("hub-far-1",include_bytes!("../assets/dyno/c/hub-far-1.svg"))]}
@@ -266,7 +271,10 @@ impl Dyno{
         let hub=self.bench.kind==BenchType::Hub;
         art.shadow(&clip,sl.rect(960.-rig.w as f32*0.5,rig.y as f32+rig.h as f32-55.,rig.w as f32,75.));
         for (i,a) in rig.axles.into_iter().enumerate(){
-            if a.drums.is_some(){if hub{self.art.back[i].draw(&clip,sl,a);}else{roller_pair(&clip,sl,a,roller_angle(self.bench.travel));}}
+            if a.drums.is_some(){if hub{
+                for y in [-1.47,1.47]{let (x,z)=project3(world_x(a.x),y,0.035);art.shadow(&clip,sl.rect(x as f32-82.,z as f32-13.,164.,27.));}
+                self.art.back[i].draw(&clip,sl,a);
+            }else{roller_pair(&clip,sl,a,roller_angle(self.bench.travel));}}
             else{self.art.chocks[i].draw(&clip,sl,a);}
         }
         if !hub{for side in 0..2{strap_art(&clip,sl,strap_points(rig,side,self.bench.pitch,self.bench.heave),art);}}
