@@ -3,7 +3,15 @@
 use super::*;
 use garage_ui::{small,status,rank};
 const PILOTS:[&str;5]=["Vous","Pilote 1","Pilote 2","Pilote 3","Rival de l’arbre"];
+const QUALIFYING_PLACES:u32=2; // display-only boundary; engine owns actual qualification.
 const RUNNING:[&str;9]=["—","Pneus standard","Pneus départ","Pneus endurance","Autre jante","Freins standard","Freins sprint","Freins endurance","Autre fixation"];
+/// Noninteractive status markers never register focus or pretend to be actions.
+fn status_chip(p:&Painter,l:Layout,r:Rect,text:&str,tone:Color32){
+    ui_style::pill(p,l,Rect::from_center_size(r.center(),vec2(136.,28.)*l.scale),text,tone);
+}
+fn column(p:&Painter,l:Layout,x:f32,y:f32,text:&str,align:Align2,color:Color32,head:bool){
+    p.text(l.pos(x,y),align,text,l.font(if head{15.2}else{23.},if head{TextRole::TableHead}else{TextRole::Body}),color);
+}
 impl Runtime{
     pub(super) fn championship(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
@@ -11,6 +19,9 @@ impl Runtime{
         if self.session_header(ctx,ui,p,l,Some(Scene::Garage)){return}
         self.session_budget(p,l,120.);
         let state=status(0);let active=status(1)!=0;let edition=status(45);let medals=status(46);let available=state==0&&!active&&status(27)!=0&&status(23)==0;
+        let count=status(9);
+        let player_result=(0..count).find(|i|de_f_status(10,*i)==1).map_or(0,|i|de_f_status(14,i));
+        let failed=state==0&&count>0&&player_result==2;
         txt(p,l,92.,150.,57.,"Championnats de rang",WHITE,TextRole::Display);
         txt(p,l,94.,225.,23.,"4 pilotes · 1 point par victoire · 2 places qualificatives",DIM,TextRole::Body);
         txt(p,l,94.,262.,21.,"Une voiture du rang demandé suffit. Aucun rival d’arbre requis.",DIM,TextRole::Body);
@@ -18,13 +29,21 @@ impl Runtime{
         for (n,tier) in [(0,1u32),(1,2u32)]{
             let y=386.+n as f32*142.;let done=medals&(1<<(tier-1))!=0;
             p.rect_filled(l.rect(94.,y,665.,119.),4.,Color32::from_rgb(18,31,42));p.rect_stroke(l.rect(94.,y,665.,119.),4.,Stroke::new(l.scale,Color32::from_rgb(65,84,96)),StrokeKind::Inside);
-            txt(p,l,117.,y+14.,58.,rank(tier),if done{GREEN}else{WHITE},TextRole::Display);
+            let glyph=l.rect(110.,y+17.,70.,85.);
+            p.rect_filled(glyph,3.*l.scale,Color32::from_rgb(29,45,53));
+            p.rect_stroke(glyph,3.*l.scale,Stroke::new(l.scale,if done{GREEN}else{Color32::from_rgb(65,84,96)}),StrokeKind::Inside);
+            p.text(glyph.center(),Align2::CENTER_CENTER,rank(tier),l.font(49.,TextRole::Display),if done{GREEN}else{WHITE});
             txt(p,l,198.,y+20.,28.,format!("Championnat {}",rank(tier)),WHITE,TextRole::Strong);
             txt(p,l,198.,y+55.,19.,if done{"Rang validé"}else if status(35)!=tier{"Voiture non admissible"}else if !available{"Indisponible"}else{"Prêt à courir"},DIM,TextRole::Body);
-            if small(ui,p,l,l.rect(532.,y+37.,202.,45.),("champ-enter",tier),if done{"Validé"}else{"S’inscrire"},available&&status(35)==tier&&!done,false){self.run_action(frame,2,tier);}
+            let action=l.rect(532.,y+37.,202.,45.);
+            if done{status_chip(p,l,action.shrink(4.*l.scale),"Validé",GREEN);}
+            else if status(35)!=tier{status_chip(p,l,action.shrink(4.*l.scale),"Inadmissible",DIM);}
+            else if !available{status_chip(p,l,action.shrink(4.*l.scale),"Indisponible",DIM);}
+            else if small(ui,p,l,action,("champ-enter",tier),if failed&&edition==tier{"Réessayer"}else{"S’inscrire"},true,true){self.run_action(frame,2,tier);}
         }
-        let info=match state{2=>"Championnat en cours",3=>"Égalité non résolue",4=>"Championnat validé",5=>"Run terminée",_=>""};
-        if !info.is_empty(){txt(p,l,94.,688.,35.,info,GREEN,TextRole::Heavy);}
+        let info=match state{0 if failed=>"Championnat non validé",2=>"Championnat en cours",3=>"Égalité non résolue",4=>"Championnat validé",5=>"Run terminée",_=>""};
+        if !info.is_empty(){txt(p,l,94.,688.,35.,info,if failed{Color32::from_rgb(222,154,115)}else{GREEN},TextRole::Heavy);}
+        if failed{txt(p,l,94.,743.,21.,if available&&status(35)==edition{"Nouvel essai disponible."}else{"Préparez une voiture admissible."},DIM,TextRole::Body);}
         if active&&self.race_origin==Scene::Champ{if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-resume","Reprendre la manche",true,true){self.enter_race(ctx);return}}
         else if state==2&&!active{
             if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-heat","Lancer la prochaine manche",true,true){
@@ -40,14 +59,36 @@ impl Runtime{
             }
         } else if state==4{if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-advance",if status(137)<2{"Ouvrir l’arbre E"}else{"Revenir aux parcours"},true,true){self.run_action(frame,16,0);}}
         else if state==3{txt(p,l,94.,743.,21.,"Aucun départage arbitraire.",DIM,TextRole::Body);}
-        let count=status(9);
-        if count>0{txt(p,l,842.,150.,21.,"CLASSEMENT",GREEN,TextRole::Kicker);txt(p,l,842.,181.,48.,format!("Championnat {}",rank(edition)),WHITE,TextRole::Heavy);
-            let cols=[852.,1005.,1340.,1500.,1710.];for(i,label)in ["PLACE","PILOTE","POINTS","MEILLEUR TEMPS","RÉSULTAT"].iter().enumerate(){txt(p,l,cols[i],290.,17.,*label,DIM,TextRole::TableHead);}
+        if count>0{
+            txt(p,l,842.,150.,21.,"CLASSEMENT",GREEN,TextRole::Kicker);
+            txt(p,l,842.,181.,48.,format!("Championnat {}",rank(edition)),WHITE,TextRole::Heavy);
+            let cols=[895.,1015.,1390.,1610.,1784.];
+            let aligns=[Align2::CENTER_CENTER,Align2::LEFT_CENTER,Align2::RIGHT_CENTER,Align2::RIGHT_CENTER,Align2::CENTER_CENTER];
+            for(i,label)in ["PLACE","PILOTE","POINTS","MEILLEUR TEMPS","RÉSULTAT"].iter().enumerate(){
+                column(p,l,cols[i],301.,label,aligns[i],DIM,true);
+            }
             for i in 0..count{
-                let y=329.+i as f32*80.;let driver=de_f_status(10,i);let place=de_f_status(11,i);let points=de_f_status(12,i);let best=de_f_status(13,i);let qualified=de_f_status(14,i);let col=if driver==1{GREEN}else{WHITE};let qual=match qualified{1=>"Qualifié",2=>"Non qualifié",_=>"—"};
-                p.rect_filled(l.rect(840.,y,1034.,70.),3.,if driver==1{Color32::from_rgb(50,65,50)}else{Color32::from_rgb(26,42,54)});
-                let values=[place.to_string(),PILOTS.get(driver.saturating_sub(1)as usize).copied().unwrap_or("—").into(),points.to_string(),if best==0{"—".into()}else{format!("{:.3} s",best as f64/1e6).replace(".",",")},qual.into()];
-                for(j,value)in values.iter().enumerate(){txt(p,l,cols[j],y+20.,25.,value,if j==4&&qualified==2{Color32::from_rgb(222,154,115)}else{col},TextRole::Body);}
+                let y=329.+i as f32*80.+if i>=QUALIFYING_PLACES{26.}else{0.};
+                let driver=de_f_status(10,i);let place=de_f_status(11,i);let points=de_f_status(12,i);let best=de_f_status(13,i);let qualified=de_f_status(14,i);
+                let player=driver==1;
+                // A blue accent identifies the player, never the green awarded
+                // to the canonical qualification status.
+                let blue=Color32::from_rgb(128,198,224);
+                p.rect_filled(l.rect(840.,y,1034.,70.),3.*l.scale,if player{Color32::from_rgb(36,57,71)}else{Color32::from_rgb(26,42,54)});
+                if player{p.rect_filled(l.rect(840.,y,4.,70.),0.,blue);}
+                let values=[place.to_string(),PILOTS.get(driver.saturating_sub(1)as usize).copied().unwrap_or("—").into(),points.to_string(),if best==0{"—".into()}else{format!("{:.3} s",best as f64/1e6).replace(".",",")}];
+                for(j,value)in values.iter().enumerate(){column(p,l,cols[j],y+35.,value,aligns[j],if player&&j==1{blue}else{WHITE},false);}
+                let (qual,tone)=match qualified{1=>("Qualifié",GREEN),2=>("Non qualifié",Color32::from_rgb(222,154,115)),_=>("—",DIM)};
+                status_chip(p,l,l.rect(1700.,y+15.,168.,40.),qual,tone);
+            }
+            if count>QUALIFYING_PLACES{
+                let i=QUALIFYING_PLACES;let crossing_tie=de_f_status(11,i-1)==de_f_status(11,i);
+                let label=if crossing_tie{"SEUIL · ÉGALITÉ"}else{"SEUIL · 2 PLACES"};
+                let y=329.+i as f32*80.+8.;
+                let tone=if crossing_tie{Color32::from_rgb(222,154,115)}else{GREEN};
+                p.line_segment([l.pos(840.,y),l.pos(1270.,y)],Stroke::new(1.5*l.scale,tone));
+                p.line_segment([l.pos(1444.,y),l.pos(1874.,y)],Stroke::new(1.5*l.scale,tone));
+                p.text(l.pos(1357.,y),Align2::CENTER_CENTER,label,l.font(12.4,TextRole::Strong),tone);
             }
         }
         if !self.message.is_empty(){txt(p,l,94.,1050.,20.,&self.message,DIM,TextRole::Body);}

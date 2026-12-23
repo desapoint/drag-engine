@@ -15,7 +15,9 @@ svg=re.search(r'<svg id="tree-island"[^>]*>.*?</svg>',html,re.S).group(0).replac
 (out/'island.svg').write_text(svg)
 scenery=re.search(r'\[data-screen=race\] \.track-parallax \{.*?\}',css,re.S).group()
 for name,encoded in zip(['stands','horizon'],re.findall(r'url\("data:image/svg\+xml,([^"]+)"\)',scenery)):
-    (out/(name+'.svg')).write_text(unquote(encoded))
+    # M15 stands.svg is independently authored; never overwrite it with the historical strip.
+    if name != 'stands':
+        (out/(name+'.svg')).write_text(unquote(encoded))
 for name,id in [('stone','stone'),('road','road')]:
     for encoded in re.findall(r'url\("data:image/svg\+xml,([^"]+)"\)',css):
         svg=unquote(encoded)

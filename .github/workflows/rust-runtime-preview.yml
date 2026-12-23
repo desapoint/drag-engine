@@ -64,7 +64,7 @@ jobs:
           New-Item -ItemType Directory -Path native
           $exe = (Get-ChildItem bundle -Recurse -Filter Drag-Engine-Rust.exe | Select-Object -First 1).FullName
           if (!$exe) { throw "Native executable not in artifact" }
-          $scenes = @("title","create","slots","delete-confirm","garage","paint","dyno","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-block","slots-empty","vehicles","deliveries","race-active","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog")
+          $scenes = @("title","create","slots","delete-confirm","garage","paint","dyno","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-block","slots-empty","vehicles","deliveries","race-active","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm")
           $windowOk = $true
           foreach ($scene in $scenes) {
             $out = Join-Path $PWD "native/$scene.png"
@@ -180,6 +180,10 @@ jobs:
         run: node runtime/tests/m8-incompatible.cjs bundle/Drag-Engine-Rust-Offline.html incompatible-smoke
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m13-paint.cjs bundle/Drag-Engine-Rust-Offline.html paint-smoke
+      - if: ${{ !cancelled() }}
+        run: node runtime/tests/m15-reset.cjs bundle/Drag-Engine-Rust-Offline.html reset-smoke
+      - if: ${{ !cancelled() }}
+        run: node runtime/tests/m15-vehicle-preview.cjs bundle/Drag-Engine-Rust-Offline.html vehicle-preview-smoke
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m11-back.cjs bundle/Drag-Engine-Rust-Offline.html
       - if: ${{ !cancelled() }}

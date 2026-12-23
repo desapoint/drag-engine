@@ -1,0 +1,20 @@
+const {chromium}=require('playwright');
+const {pathToFileURL}=require('node:url');const fs=require('node:fs');const assert=require('node:assert/strict');
+const [file,out]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});
+const fixture=JSON.parse(fs.readFileSync(require('node:path').join(__dirname,'fixtures/full-fe.json')));fixture.events=fixture.events.slice(0,18);
+fixture.paint=[[0,0,0,0,0,0,0,0],[2,2,0,0,1,1,1,2]];
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--enable-webgl']});
+try {const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(s=>{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});if(!sessionStorage.getItem('m15-seeded')){localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([s]));sessionStorage.setItem('m15-seeded','1');}},fixture);
+await p.goto(pathToFileURL(require("node:path").resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1500);
+const click=async(x,y)=>{await p.mouse.click(x,y,{delay:350});await p.waitForTimeout(800)};
+const events=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
+const screenshot=async n=>p.screenshot({path:out+'/'+n+'.png'});
+const car=()=>p.screenshot({clip:{x:141,y:505,width:987,height:367}});
+await click(350,750);await click(350,310);await click(221,124);await p.mouse.move(1100,450);await p.waitForTimeout(600);await screenshot('active-stock');const stock=await car();const before=await events();
+await p.mouse.move(1500,409);await p.waitForTimeout(600);await screenshot('hover-second');const other=await car();
+assert.notDeepEqual(stock,other,'hover changes exact car sprite');assert.deepEqual(await events(),before,'preview does not mutate replay journal');
+await p.mouse.move(1100,450);await p.waitForTimeout(600);assert.deepEqual(await car(),stock,'hover-out restores active car');
+await click(1500,409);assert.deepEqual((await events()).at(-1).Action,[14,1]);await p.mouse.move(1100,450);await p.waitForTimeout(600);await screenshot('active-second');assert.deepEqual(await car(),other,'activation matches previously previewed car');
+const afterClick=await events();let focusedStock=false;for(let i=0;i<30&&!focusedStock;i++){await p.keyboard.press('Tab');await p.waitForTimeout(200);focusedStock=(await car()).equals(stock);}
+assert(focusedStock,'keyboard focus previews stock vehicle');assert.deepEqual(await events(),afterClick,'focus cannot change journal');await screenshot('focused-stock');await p.keyboard.press('Enter');await p.waitForTimeout(600);assert.deepEqual((await events()).at(-1).Action,[14,0]);assert.equal(errors.length,0,errors.join(';'));console.log('Hover preview / activation exact same painted sprite; hover-out restores; journal only updates on click.');
+}finally{await b.close();}})().catch(e=>{console.error(e);process.exit(1)});

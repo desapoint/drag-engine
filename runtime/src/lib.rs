@@ -31,7 +31,18 @@ const DIM:Color32=Color32::from_rgb(163,183,190);
 const DARK:Color32=Color32::from_rgb(12,22,29);
 const SAVE_KEY:&str="drag-runtime-preview-v1";
 const DESIGN:Vec2=Vec2::new(1920.,1080.);
-pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","paint","dyno","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-block","slots-empty","vehicles","deliveries","race-active","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog"];
+// Visual-only metadata cache. Long journals are not replayed merely to
+// decorate a menu, and no save format or progression rule is modified.
+const SLOT_SUMMARY_TICKS:u64=80_000;
+fn slot_summary_ticks(s:&Save)->u64{s.events.iter().map(|e|match e{profile::Event::Ticks(n,_,_)=>*n as u64,_=>0}).sum()}
+fn live_slot_summary()->String{
+    let rank=garage_ui::rank(de_f_status(35,0));
+    let tier=garage_ui::rank(de_f_status(44,0));
+    let done=de_f_status(5,0);let total=de_f_status(48,0);
+    if de_f_status(0,0)==5{format!("Rang {rank} · Run terminée")}
+    else{format!("Rang {rank} · Arbre {tier} {done}/{total}")}
+}
+pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","paint","dyno","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-block","slots-empty","vehicles","deliveries","race-active","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm"];
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
@@ -69,7 +80,7 @@ impl Motion{
     }
 }
 pub struct Runtime {
-    art:CarArt, paint:paint_ui::PaintUi, sound:audio_output::Sound, units:display_prefs::Display, parts:parts_ui::PartsUi, dyno:Option<dyno_ui::Dyno>, scene:Scene, front_from:Scene, settings_origin:Scene, race_origin:Scene, resume_scene:Scene, reset_seed:String, saves:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,
+    art:CarArt, paint:paint_ui::PaintUi, sound:audio_output::Sound, units:display_prefs::Display, parts:parts_ui::PartsUi, dyno:Option<dyno_ui::Dyno>, scene:Scene, front_from:Scene, settings_origin:Scene, race_origin:Scene, resume_scene:Scene, reset_seed:String, pending_reset:Option<(usize,u32)>, slot_summary_page:Option<usize>, slot_summaries:Vec<Option<String>>, saves:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,
     pad:input::Pad, pad_frame:input::PadFrame, nav:Option<usize>, motion:std::collections::HashMap<Id,Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize, last_time:Option<f64>, fixture:bool, fixture_route_hover:Option<u32>, garage_tab:usize, details:bool, detail_scroll:f32, route:Option<std::sync::Arc<route_ui::Route>>, drive:Option<route_ui::Drive>, mystery_reveal:bool, race_art:Option<race_ui::RaceArt>,race:race_ui::RaceView, #[cfg(not(target_arch="wasm32"))] capture:Option<(std::path::PathBuf,u8)>,
 }
 impl Runtime {
@@ -77,21 +88,27 @@ impl Runtime {
         cc.egui_ctx.set_fonts(ui_type::fonts());cc.egui_ctx.set_visuals(Visuals::dark());
         let mut saves=cc.storage.and_then(|s|s.get_string(SAVE_KEY)).map(|s|profile::decode_slots(&s)).unwrap_or_default();
         profile::append_legacy_slots(&mut saves);
-        Self {art:CarArt::new(&cc.egui_ctx),paint:paint_ui::PaintUi::load(cc.storage),sound:audio_output::Sound::load(cc.storage),units:display_prefs::Display::load(cc.storage),parts:parts_ui::PartsUi::default(),dyno:None,scene:Scene::Title,front_from:Scene::Title,settings_origin:Scene::Garage,race_origin:Scene::Map,resume_scene:Scene::Garage,reset_seed:String::new(),saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,pad:input::Pad::default(),pad_frame:input::PadFrame::default(),nav:None,motion:Default::default(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,fixture_route_hover:None,garage_tab:0,details:false,detail_scroll:0.,route:None,drive:None,mystery_reveal:false,race_art:None,race:race_ui::RaceView::default(),#[cfg(not(target_arch="wasm32"))] capture:None}
+        Self {art:CarArt::new(&cc.egui_ctx),paint:paint_ui::PaintUi::load(cc.storage),sound:audio_output::Sound::load(cc.storage),units:display_prefs::Display::load(cc.storage),parts:parts_ui::PartsUi::default(),dyno:None,scene:Scene::Title,front_from:Scene::Title,settings_origin:Scene::Garage,race_origin:Scene::Map,resume_scene:Scene::Garage,reset_seed:String::new(),pending_reset:None,slot_summary_page:None,slot_summaries:Vec::new(),saves,current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,pad:input::Pad::default(),pad_frame:input::PadFrame::default(),nav:None,motion:Default::default(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,fixture_route_hover:None,garage_tab:0,details:false,detail_scroll:0.,route:None,drive:None,mystery_reveal:false,race_art:None,race:race_ui::RaceView::default(),#[cfg(not(target_arch="wasm32"))] capture:None}
     }
     pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
         let mut app=Self::new(cc);app.fixture=true;app.saves.clear();app.current=None;app.nav=None;
-        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"vehicles"|"paint"|"paint-picker"|"dyno"|"diagnostic"|"maintenance"|"parts"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"=>Scene::Champ,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-block"|"race-active"|"loss"=>Scene::Race,_=>Scene::Title};
+        let paper_variant=name.strip_prefix("receipt-feed-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,reward_ui::fixture_partial_age(i))).or_else(||name.strip_prefix("receipt-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,2.)));
+        let reset_confirmation=name=="settings-reset-confirm";
+        let name=if paper_variant.is_some(){"receipt"}else if reset_confirmation{"settings"}else{name};
+        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"vehicles"|"paint"|"paint-picker"|"dyno"|"diagnostic"|"maintenance"|"parts"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"=>Scene::Champ,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"loss"=>Scene::Race,_=>Scene::Title};
         if !matches!(name,"title"|"create"|"slots-empty"|"ui-kit"|"ui-kit-variants"|"ui-kit-dialogs"|"reward-catalog"){
             use profile::Event::{Action,Ticks};
-            let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if name=="vehicles"{(3,0,3)}else if matches!(name,"champ"|"receipt"|"draft"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else{(450,1,0)};
+            let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if name=="vehicles"{(3,0,3)}else if matches!(name,"champ"|"receipt"|"draft"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"race-crossing"|"race-finish-approach"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else{(450,1,0)};
             let mut s=Save::new("Sauvegarde 1".into(),seed,difficulty,assists);
             s.events=match name{
                 "market"|"market-confirm"=>vec![Action(20,0)],
+                "settings" if reset_confirmation=>vec![Action(20,0)],
                 "deliveries"=>vec![Action(20,0),Action(28,5)],
                 "vehicles"=>{let f:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).expect("real F/E fixture");f.events[..18].to_vec()},
                 "mystery-reveal"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)],
                 "race-active"=>vec![Action(1,1),Ticks(1,1,100),Ticks(1200,0,100)],
+                "race-crossing"=>vec![Action(1,1),Ticks(1,1,100),Ticks(500,0,100)],
+                "race-finish-approach"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2448,0,100)],
                 "champ"=>vec![Action(2,1),Action(3,0),Ticks(1,1,100),Ticks(2446,0,100),Action(3,0),Ticks(1,1,100),Ticks(2467,0,100),Action(3,0),Ticks(1,1,100),Ticks(2530,0,100)],
                 "receipt"|"draft"|"draft-block"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100),Action(1,206),Ticks(1,1,100),Ticks(2476,0,100)],
                 _=>Vec::new()
@@ -131,10 +148,11 @@ impl Runtime {
                 "parts"=>{app.garage_tab=6;app.parts.reset(parts_ui::View::Inventory);}
                 "market"=>{app.parts.fixture_market();}
                 "market-confirm"=>{app.parts.fixture_confirmation();}
-                "settings"=>{app.reset_seed=seed.to_string();}
+                "settings"=>{app.reset_seed=seed.to_string();if reset_confirmation{app.pending_reset=Some((0,seed));}}
                 _=>{}
             }
         }
+        if let Some((edge,age))=paper_variant{app.race.fixture_paper(edge,age);}
         app.name="Sauvegarde 1".into();app.seed="450".into();app.difficulty=1;app.assists=0;app.time=2.;app.scene_time=1.;
         cc.egui_ctx.set_pixels_per_point(1.);app
     }
@@ -143,7 +161,7 @@ impl Runtime {
         let mut app=Self::fixture(cc,name);app.capture=Some((path,0));app
     }
     fn change(&mut self,scene:Scene){
-        if self.scene==Scene::Race&&scene!=Scene::Race{self.sound.silence();}if self.scene==Scene::Garage&&scene!=Scene::Garage&&self.garage_tab==3{self.leave_dyno();}if scene==Scene::Title&&!matches!(self.scene,Scene::Title|Scene::Slots|Scene::Create){self.resume_scene=self.scene;}self.parts.close_modal();self.paint.close_modal();self.front_from=self.scene;self.scene=scene;self.scene_time=0.;self.nav=None;self.drive=None;self.mystery_reveal=false;self.message.clear();self.delete=None;self.slot_page=0;self.motion.clear();
+        if self.scene==Scene::Race&&scene!=Scene::Race{self.sound.silence();}if self.scene==Scene::Garage&&scene!=Scene::Garage&&self.garage_tab==3{self.leave_dyno();}if scene==Scene::Title&&!matches!(self.scene,Scene::Title|Scene::Slots|Scene::Create){self.resume_scene=self.scene;}self.parts.close_modal();self.paint.close_modal();self.front_from=self.scene;self.scene=scene;self.scene_time=0.;self.nav=None;self.drive=None;self.mystery_reveal=false;self.message.clear();self.delete=None;self.pending_reset=None;self.slot_summary_page=None;self.slot_summaries.clear();self.slot_page=0;self.motion.clear();
         if scene==Scene::Create{self.name=default_name(&self.saves);self.seed=random_seed().to_string();self.difficulty=1;self.assists=0;}
     }
     fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.parts.reset(parts_ui::View::Inventory);self.current=Some(index);self.garage_tab=0;if de_f_status(1,0)!=0||de_f_status(23,0)!=0||de_f_status(0,0)==5{self.race_origin=Self::origin(s);self.race=if de_f_status(1,0)==0{race_ui::RaceView::restored()}else{race_ui::RaceView::default()};self.change(Scene::Race);}else{self.change(Scene::Garage);}}else{if let Some(previous)=self.current.and_then(|i|self.saves.get(i)){let _=previous.restore();}self.message="Sauvegarde incompatible".into();}}}
@@ -156,6 +174,25 @@ impl Runtime {
         }else{self.message="Action non disponible.".into();false}
     }
     fn leave_dyno(&mut self){if let Some(v)=self.dyno.as_mut(){v.leave();}self.sound.silence();}
+    fn refresh_slot_summaries(&mut self,offset:usize,n:usize){
+        if self.slot_summary_page==Some(self.slot_page)&&self.slot_summaries.len()==n{return}
+        self.slot_summary_page=Some(self.slot_page);self.slot_summaries=vec![None;n];
+        let active=self.current.and_then(|i|self.saves.get(i));
+        let active_cost=active.map_or(0,slot_summary_ticks);
+        let mut remaining=SLOT_SUMMARY_TICKS.saturating_sub(active_cost);
+        let mut replayed=false;
+        for i in 0..n{
+            let Some(s)=self.saves.get(offset+i).filter(|s|s.valid())else{continue};
+            if self.current==Some(offset+i)&&!replayed{self.slot_summaries[i]=Some(live_slot_summary());continue}
+            let cost=slot_summary_ticks(s);
+            if cost>remaining||active_cost>SLOT_SUMMARY_TICKS{continue}
+            remaining-=cost;replayed=true;
+            if s.restore(){self.slot_summaries[i]=Some(live_slot_summary());}
+        }
+        // Read only the canonical status fields. Restore the suspended
+        // active session before any later gameplay or menu navigation.
+        if replayed{if let Some(s)=active{if !s.restore(){self.current=None;self.message="Sauvegarde incompatible".into();}}}
+    }
     fn open_settings(&mut self){self.reset_seed=self.current.and_then(|i|self.saves.get(i)).map_or(String::new(),|s|s.seed.to_string());self.settings_origin=self.scene;self.sound.silence();self.change(Scene::Settings);}
     fn sound_settings(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
@@ -183,10 +220,35 @@ impl Runtime {
             let difficulty=["Facile","Moyen","Difficile"][save.difficulty.min(2)as usize];let assist=match save.assists{0=>"Aucune",1=>"Départ automatique",2=>"Vitesses automatiques",_=>"Départ et vitesses automatiques"};
             txt(p,l,125.,600.,29.,"SESSION",GREEN,TextRole::Heavy);txt(p,l,125.,646.,22.,format!("{} · {} · Aides : {}",save.name,difficulty,assist),DIM,TextRole::Body);txt(p,l,125.,677.,18.,"Réglages verrouillés pour la sauvegarde.",DIM,TextRole::Body);
             txt(p,l,125.,740.,20.,"Seed de la nouvelle tentative",WHITE,TextRole::Body);
-            let r=l.rect(125.,776.,565.,51.);Self::field(ui,p,l,r,&mut self.reset_seed,10,"reset-seed");
+            let r=l.rect(125.,776.,505.,51.);
+            if self.pending_reset.is_none(){Self::field(ui,p,l,r,&mut self.reset_seed,10,"reset-seed");}
+            else{p.rect_filled(r,2.*l.scale,DARK);txt(p,l,137.,791.,20.,&self.reset_seed,WHITE,TextRole::Strong);p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(l.scale,Color32::from_rgb(106,133,138)));}
+            if ui_style::copy_button(ui,p,l,l.rect(640.,776.,50.,50.),Id::new("copy-reset-seed"),self.copied>0.){ctx.copy_text(self.reset_seed.clone());self.copied=1.5;}
             let seed=self.reset_seed.parse::<u32>().ok();
             if garage_ui::small(ui,p,l,l.rect(125.,851.,565.,54.),"new-run","Lancer une nouvelle tentative",seed.is_some()&&de_f_status(1,0)==0,false){
-                if let (Some(seed),Some(s))=(seed,self.current.and_then(|i|self.saves.get_mut(i))){s.seed=seed;s.events.clear();if s.restore(){self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.route=None;self.parts.reset(parts_ui::View::Inventory);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);}}
+                if let (Some(i),Some(seed))=(self.current,seed){self.pending_reset=Some((i,seed));ctx.memory_mut(|m|{if let Some(id)=m.focused(){m.surrender_focus(id)}});ctx.request_repaint();}
+            }
+        }
+        if let Some((i,seed))=self.pending_reset{
+            let panel=l.rect(590.,340.,740.,360.);
+            let danger=Color32::from_rgb(219,134,125);ui_style::modal(ctx,p,l,panel,danger,184);
+            txt(p,l,640.,390.,32.,"RECOMMENCER LA RUN ?",WHITE,TextRole::Display);
+            txt(p,l,640.,451.,22.,"La progression de cette tentative sera effacée.",DIM,TextRole::Body);
+            txt(p,l,640.,487.,19.,format!("Nouvelle seed : {seed}"),WHITE,TextRole::Strong);
+            txt(p,l,640.,518.,18.,"Les réglages de la sauvegarde sont conservés.",DIM,TextRole::Body);
+            let cancel=ui_style::button(ui,p,l,l.rect(970.,580.,290.,64.),"reset-cancel","Annuler",ui_style::ControlSpec::new(ui_style::ButtonRole::Secondary).density(ui_style::ControlDensity::Standard));
+            let close=ui_style::close_button(ui,p,l,panel,"reset-close");
+            // Register Cancel first: keyboard/controller default is safe.
+            if cancel||close{self.pending_reset=None;ctx.request_repaint();return;}
+            if ui_style::button(ui,p,l,l.rect(640.,580.,290.,64.),"reset-confirm","Recommencer",ui_style::ControlSpec::new(ui_style::ButtonRole::Danger).density(ui_style::ControlDensity::Standard)){
+                self.pending_reset=None;
+                if self.current==Some(i)&&de_f_status(1,0)==0&&!self.fixture{
+                    if let Some(s)=self.saves.get(i){
+                        let mut next=s.clone();next.seed=seed;next.events.clear();
+                        if next.restore(){self.saves[i]=next;self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.route=None;self.parts.reset(parts_ui::View::Inventory);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);}
+                        else{let _=self.saves[i].restore();self.message="Impossible de recommencer.".into();}
+                    }
+                }
             }
         }
     }
@@ -272,7 +334,7 @@ impl Runtime {
         let (mouse,moved,pressed,key_up,key_down,key_left,key_right,tab,back_tab,confirm_key,escape)=ctx.input(|i|(i.pointer.hover_pos(),i.pointer.any_pressed()||i.pointer.delta()!=Vec2::ZERO,i.pointer.any_pressed(),i.key_pressed(Key::ArrowUp),i.key_pressed(Key::ArrowDown),i.key_pressed(Key::ArrowLeft),i.key_pressed(Key::ArrowRight),i.key_pressed(Key::Tab),i.modifiers.shift,i.key_pressed(Key::Enter)||i.key_pressed(Key::Space),i.key_pressed(Key::Escape)));
         let pointer=moved||pressed||mouse!=self.last_mouse&&mouse.is_some();self.last_mouse=mouse;
         let editing=nav_ui::editing(ctx);let racing=self.scene==Scene::Race;
-        let modal=if self.delete.is_some(){1}else if self.parts.has_modal(){2}else if self.paint.has_modal(){8}else if ui_style::dropdown_open(ctx){9}else if self.mystery_reveal{4}else if racing{self.race.nav_layer()}else{0};
+        let modal=if self.pending_reset.is_some(){10}else if self.delete.is_some(){1}else if self.parts.has_modal(){2}else if self.paint.has_modal(){8}else if ui_style::dropdown_open(ctx){9}else if self.mystery_reveal{4}else if racing{self.race.nav_layer()}else{0};
         let menu_nav=!racing||matches!(modal,6|7);
         let mut direction=if menu_nav{self.pad_frame.direction}else{input::Direction::None};
         if direction==input::Direction::None{
@@ -287,15 +349,15 @@ impl Runtime {
         let esc=escape||self.pad_frame.b;
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
         if matches!(self.scene,Scene::Title|Scene::Slots|Scene::Create) {background(&p,l);self.car(&p,l);}
-        if esc&&self.scene!=Scene::Title{
+        if esc&&self.scene!=Scene::Title&&!self.mystery_reveal{
             if self.parts.close_modal()||self.paint.close_modal()||ui_style::close_dropdown(ctx){return}
+            if self.pending_reset.take().is_some(){ctx.request_repaint();return}
             if self.delete.take().is_some(){return}
             if self.scene==Scene::Race&&self.race.result_or_finishing(){if escape{self.race.cancel_draft_block();}/* B/receipt handled by the race view. */}
             else if self.scene==Scene::Settings{self.change(self.settings_origin);}
             else if self.scene==Scene::Race{self.leave_race_ui(frame);}
             else if self.scene==Scene::Map{
-                if self.mystery_reveal{self.mystery_reveal=false;self.message.clear();}
-                else{self.change(Scene::Garage);}
+                self.change(Scene::Garage);
             }else if matches!(self.scene,Scene::Champ|Scene::Market){self.session_back(Scene::Garage);}else{self.change(Scene::Title);}if self.scene!=Scene::Race||!self.race.result_or_finishing(){return;}
         }
         let scene_p=p.clone();
@@ -336,7 +398,7 @@ impl Runtime {
                 if self.back(ui,&p,l){self.change(Scene::Title);return}
                 txt(&p,l,181.,80.,11.2,"DRAG ENGINE / CARRIÈRE",DIM,TextRole::Kicker);
                 txt(&p,l,125.,151.,81.6,"SAUVEGARDES",WHITE,TextRole::Display);
-                let offset=self.slot_page*8;let n=self.saves.len().saturating_sub(offset).min(8);
+                let offset=self.slot_page*8;let n=self.saves.len().saturating_sub(offset).min(8);self.refresh_slot_summaries(offset,n);
                 let modal=self.delete.is_some();
                 for i in 0..n {
                     let s=&self.saves[offset+i];let valid=s.valid();let name=s.name.clone();let difficulty=["Facile","Moyen","Difficile"][s.difficulty.min(2) as usize];let assist=match s.assists{0=>"aucune",1=>"départ",2=>"vitesses",_=>"départ + vitesses"};
@@ -345,7 +407,7 @@ impl Runtime {
                     let row=nav_ui::interact(ui,r,Id::new(("save-row",i)),if valid&&!modal{Sense::click()}else{Sense::hover()});let hot=valid&&!modal&&(row.hovered()||row.has_focus());
                     let m=&mut self.motion.entry(Id::new(("save-row",offset+i))).or_default();ui_style::Sweep::Momentum.advance(m,hot,dt);ui_style::sweep(&p,r,l,m,ui_style::Sweep::Momentum);
                     let k=smooth(m.value);let dx=7.*k;
-                    txt(&p,l,143.+dx,y+9.,16.,&name,if valid{WHITE}else{DIM},TextRole::Strong);txt(&p,l,143.+dx,y+31.,12.8,desc,DIM,TextRole::Body);
+                    txt(&p,l,143.+dx,y+9.,16.,&name,if valid{WHITE}else{DIM},TextRole::Strong);txt(&p,l,143.+dx,y+31.,12.8,desc,DIM,TextRole::Body);if let Some(summary)=self.slot_summaries.get(i).and_then(|s|s.as_deref()){p.text(l.pos(682.+dx,y+31.),Align2::RIGHT_TOP,summary,l.font(12.8,TextRole::Body),GREEN);}
                     if valid{ui_style::icon(&p,l.rect(703.+dx,y+25.,13.,13.),ui_style::Icon::Chevron,GREEN);}
                     p.line_segment([r.left_bottom(),trash.right_bottom()],Stroke::new(l.scale,Color32::from_rgb(61,82,91)));
                     if row.clicked()&&valid&&!modal{self.open(offset+i);return}
@@ -360,7 +422,7 @@ impl Runtime {
                     let cancel=ui_style::button(ui,&p,l,l.rect(970.,560.,290.,64.),"delete-cancel","Annuler",ui_style::ControlSpec::new(ui_style::ButtonRole::Secondary).density(ui_style::ControlDensity::Standard));
                     let close=ui_style::close_button(ui,&p,l,panel,"delete-close");
                     if cancel||close{self.delete=None;ctx.request_repaint();return;}
-                    if ui_style::button(ui,&p,l,l.rect(640.,560.,290.,64.),"delete-confirm","Supprimer",ui_style::ControlSpec::new(ui_style::ButtonRole::Danger).density(ui_style::ControlDensity::Standard)){profile::delete_legacy_slot(&self.saves[i]);self.saves.remove(i);self.current=self.current.and_then(|cur|if cur==i{None}else if cur>i{Some(cur-1)}else{Some(cur)});self.slot_page=self.slot_page.min(self.saves.len().saturating_sub(1)/8);self.store(frame);self.delete=None;self.nav=None;}
+                    if ui_style::button(ui,&p,l,l.rect(640.,560.,290.,64.),"delete-confirm","Supprimer",ui_style::ControlSpec::new(ui_style::ButtonRole::Danger).density(ui_style::ControlDensity::Standard)){profile::delete_legacy_slot(&self.saves[i]);self.saves.remove(i);self.current=self.current.and_then(|cur|if cur==i{None}else if cur>i{Some(cur-1)}else{Some(cur)});self.slot_page=self.slot_page.min(self.saves.len().saturating_sub(1)/8);self.slot_summary_page=None;self.slot_summaries.clear();self.store(frame);self.delete=None;self.nav=None;}
                 }
             }
             Scene::Garage=>self.garage(ctx,frame,ui,&p,l,dt),

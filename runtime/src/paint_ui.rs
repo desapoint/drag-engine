@@ -97,10 +97,20 @@ fn pipette(p:&Painter,r:Rect,l:Layout,c:Color32){
     p.line_segment([q(3.,-11.),q(7.,-15.)],stroke);p.line_segment([q(11.,-3.),q(15.,-7.)],stroke);
 }
 impl Runtime {
-    pub(super) fn paint_panel(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,trim:usize,palette:[u32;8]){
+    pub(super) fn paint_panel(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,trim:usize,palette:[u32;8])->Option<usize>{
+        let modal=self.paint.has_modal();
+        let pointer=ctx.input(|i|i.pointer.hover_pos());
+        let focused=nav_ui::focused_rect(ctx);
+        let mut hovered=None;
+        let mut navigated=None;
         for (i,name) in sprite::PANEL_NAMES.iter().enumerate(){
             let x=1270.+(i%2)as f32*285.;let y=310.+(i/2)as f32*104.;
-            p.rect_stroke(l.rect(x,y,270.,89.),3.*l.scale,Stroke::new(l.scale,Color32::from_rgb(54,73,87)),StrokeKind::Inside);
+            let row=l.rect(x,y,270.,89.);
+            if !modal{
+                if pointer.is_some_and(|q|row.contains(q)){hovered=Some(i);}
+                if focused.is_some_and(|q|row.contains(q.center())){navigated=Some(i);}
+            }
+            p.rect_stroke(row,3.*l.scale,Stroke::new(l.scale,Color32::from_rgb(54,73,87)),StrokeKind::Inside);
             txt(p,l,x+10.,y+5.,15.2,name,DIM,TextRole::Body);
             for j in 0..PALETTE_COUNT{
                 let rr=l.rect(x+10.+j as f32*43.,y+36.,37.,37.);
@@ -115,6 +125,7 @@ impl Runtime {
             }
             pipette(p,rr,l,if selected&&paint_rgb(palette[i]).iter().map(|v|u32::from(*v)).sum::<u32>()>410{DARK}else{WHITE});
         }
+        if self.paint.has_modal(){None}else{hovered.or(navigated)}
     }
     pub(super) fn paint_modal(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         let Some(editor)=self.paint.editor.as_mut()else{return};

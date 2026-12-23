@@ -74,6 +74,7 @@ const BRAKE_BASE_PRICE:u32=30;
 #[derive(Debug, Eq, PartialEq)]
 pub enum Error { InvalidPolicy, InEvent, InsufficientCredits, NoReplacement, InventoryFull }
 
+#[derive(Clone)]
 pub struct Garage {
     policy: Policy,
     credits: u32,

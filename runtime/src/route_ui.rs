@@ -93,13 +93,18 @@ fn badge(p:&Painter,l:Layout,center:Pos2,label:&str,col:Color32){
 }
 /// Place a measured tooltip outside the hovered node; prefer the least
 /// obstructed neighbouring area, and keep the panel inside the map.
+fn node_hit(c:Pos2,l:Layout)->Rect{
+    // 12% larger interaction area; even the closest four-row centres
+    // are 158.4 logical px apart, so no two vertical targets overlap.
+    Rect::from_center_size(c+vec2(0.,39.)*l.scale,vec2(140.,142.)*l.scale)
+}
 fn tooltip_rect(route:&Route,l:Layout,i:usize,w:f32,h:f32)->Rect{
     let c=(route.point(l,i)-l.origin)/l.scale;
-    let candidates=[(c.x-w/2.,c.y-h-35.),(c.x-w/2.,c.y+113.),(c.x+75.,c.y-h/2.),(c.x-w-75.,c.y-h/2.)];
+    let candidates=[(c.x-w/2.,c.y-h-43.),(c.x-w/2.,c.y+124.),(c.x+85.,c.y-h/2.),(c.x-w-85.,c.y-h/2.)];
     let mut best=None::<(f32,Rect)>;
     for (k,(x,y)) in candidates.into_iter().enumerate(){
         let r=l.rect(x.clamp(16.,1920.-w-16.),y.clamp(76.,1080.-h-16.),w,h);
-        let overlap=route.nodes.iter().enumerate().map(|(j,_)|{let pt=route.point(l,j);let node=Rect::from_center_size(pt+vec2(0.,36.)*l.scale,vec2(132.,126.)*l.scale);let area=r.intersect(node);area.width().max(0.)*area.height().max(0.)*if j==i{20.}else{1.}}).sum::<f32>();
+        let overlap=route.nodes.iter().enumerate().map(|(j,n)|{let node=node_hit(route.point(l,j),l).expand(8.*l.scale);let area=r.intersect(node);area.width().max(0.)*area.height().max(0.)*if j==i{30.}else if n.state==NodeState::Open{8.}else{1.}}).sum::<f32>();
         let score=overlap/(l.scale*l.scale)+k as f32*10.;
         if best.is_none_or(|(value,_)|score<value){best=Some((score,r));}
     }best.unwrap().1
@@ -107,7 +112,8 @@ fn tooltip_rect(route:&Route,l:Layout,i:usize,w:f32,h:f32)->Rect{
 fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Display){
     let n=&route.nodes[i];let style=node_style(n);let (level,cc)=difficulty(n.level);
     let state=match n.state{NodeState::Open=>"Disponible",NodeState::Done=>"Terminé",NodeState::Skipped=>"Non choisie",NodeState::Locked=>"Verrouillé"};
-    let reward_label=reward(n);let rows=if n.reward==4{1}else if level.is_empty(){2}else{3};
+    let reward_label=if n.reward==4&&n.state==NodeState::Done{let award=de_f_status(141,n.id);mystery_heading(award)}else{reward(n).to_owned()};
+    let rows=if n.reward==4{1}else if level.is_empty(){2}else{3};
     let hint=if n.rival{Some("Défaite : fin de run.")}else if n.reward==3{Some("Défi facultatif · adversaire plus rapide.")}else if n.reward==4{Some("Avance une étape sans temps de jeu.")}else{None};
     let w=340.;let h=89.+rows as f32*34.+if hint.is_some(){31.}else{0.};let r=tooltip_rect(route,l,i,w,h);let x=(r.left()-l.origin.x)/l.scale;let y=(r.top()-l.origin.y)/l.scale;
     p.rect_filled(r.translate(vec2(3.,6.)*l.scale),5.*l.scale,Color32::from_black_alpha(76));
@@ -122,21 +128,65 @@ fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Di
     };
     let mut cy=94.;
     if n.reward!=4&&!level.is_empty(){row(cy,"Difficulté",level,cc);cy+=34.;}
-    row(cy,if n.rival{"Épreuve"}else{"Récompense"},reward_label,style.fg);cy+=34.;
+    row(cy,if n.rival{"Épreuve"}else{"Récompense"},&reward_label,style.fg);cy+=34.;
     if n.reward!=4{row(cy,"Distance",&units.distance(402.336),WHITE);}
     if let Some(t)=hint{ui_layout::divider(p,l,x+16.,x+w-16.,y+h-41.,rgb(0x354754));p.text(l.pos(x+16.,y+h-21.),Align2::LEFT_CENTER,t,l.font(13.4,TextRole::Body),DIM);}
 }
-fn mystery_icon(p:&Painter,c:Pos2,s:f32,kit:bool,col:Color32){
-    let pt=|x:f32,y:f32|c+vec2(x-32.,y-32.)*s;
-    let line=|pairs:&[(f32,f32)],w:f32|{p.add(Shape::line(pairs.iter().map(|(x,y)|pt(*x,*y)).collect(),Stroke::new(w*s,col)));};
-    if kit{
-        line(&[(14.,17.),(50.,17.),(55.,26.),(55.,51.),(9.,51.),(9.,26.),(14.,17.)],2.5);
-        line(&[(24.,17.),(24.,10.),(40.,10.),(40.,17.)],2.5);line(&[(9.,27.),(55.,27.)],2.5);
-        line(&[(32.,33.),(32.,46.)],5.);line(&[(25.5,39.5),(38.5,39.5)],5.);
-    }else{
-        let arc=|y:f32,full:bool|{let b=if full{std::f32::consts::TAU}else{std::f32::consts::PI};p.add(Shape::line((0..=36).map(|i|{let t=b*i as f32/36.;pt(32.+17.*t.cos(),y+8.*t.sin())}).collect(),Stroke::new(2.5*s,col)));};
-        arc(19.,true);arc(31.,false);arc(43.,false);line(&[(15.,19.),(15.,43.)],2.5);line(&[(49.,19.),(49.,43.)],2.5);
-    }
+fn mystery_heading(award:u32)->String{match award{
+    1|2=>format!("{} crédits",de_f_status(142,award-1)),
+    3=>"Kit secours complet".into(),4=>format!("{} crédits",de_f_status(142,2)),
+    _=>"Récompense reçue".into(),
+}}
+/// A real bundled image, loaded once per context and reused. Uses the exact
+/// approved transparent rescue case from the reward-card catalogue.
+fn rescue_art(ctx:&Context,p:&Painter,c:Pos2,s:f32){
+    let key=Id::new("mystery-rescue-webp");
+    let existing=ctx.data(|d|d.get_temp::<TextureHandle>(key));
+    let art=existing.unwrap_or_else(||{
+        let img=image::load_from_memory(include_bytes!("../assets/rewards/rescue-kit.webp")).expect("bundled rescue artwork").into_rgba8();
+        let tex=sprite::texture(ctx,"mystery-rescue-webp",img);
+        ctx.data_mut(|d|d.insert_temp(key,tex.clone()));tex
+    });
+    p.image(art.id(),Rect::from_center_size(c,vec2(132.,132.)*s),Rect::from_min_max(pos2(0.,0.),pos2(1.,1.)),WHITE);
+}
+/// Isometric grooved metal tokens with stepped cel lighting, bevelled edges
+/// and a stamped inset. No external asset or runtime rasterization needed.
+fn credit_art(p:&Painter,c:Pos2,s:f32,award:u32){
+    let pt=|x:f32,y:f32|c+vec2(x,y)*s;
+    p.add(Shape::ellipse_filled(pt(0.,36.),vec2(53.,10.)*s,Color32::from_black_alpha(86)));
+    let coin=|x:f32,y:f32,r:f32|{
+        let ry=r*0.43;let h=6.;let thickness=1.3;
+        // Projected cylindrical edge, darker towards the right.
+        let mut side=Mesh::default();
+        for i in 0..=32{
+            let a=std::f32::consts::PI*i as f32/32.;
+            let light=(0.50-0.46*a.cos()+0.17*a.sin()).clamp(0.,1.);
+            let color=mix(rgb(0x68431d),rgb(0xe2af4e),light);
+            let pos=pt(x+r*a.cos(),y+ry*a.sin());
+            side.colored_vertex(pos,color);side.colored_vertex(pos+vec2(0.,h)*s,mix(color,rgb(0x543516),0.24));
+            if i>0{let j=i*2;side.add_triangle(j-2,j-1,j);side.add_triangle(j-1,j+1,j);}
+        }
+        p.add(Shape::mesh(side));
+        for i in 1..32{
+            let a=std::f32::consts::PI*i as f32/32.;
+            let q=pt(x+r*a.cos(),y+ry*a.sin()+thickness);
+            p.line_segment([q,q+vec2(0.,h-2.*thickness)*s],Stroke::new(0.9*s,Color32::from_black_alpha(66)));
+        }
+        let top=pt(x,y);
+        p.add(Shape::ellipse_filled(top,vec2(r,ry)*s,rgb(0xd8a442)));
+        p.add(Shape::ellipse_stroke(top,vec2(r,ry)*s,Stroke::new(1.3*s,rgb(0x80571d))));
+        p.add(Shape::ellipse_filled(top,vec2(r-3.,ry-1.4)*s,rgb(0xe8be62)));
+        p.add(Shape::ellipse_stroke(top,vec2(r-5.,ry-2.3)*s,Stroke::new(1.0*s,rgb(0xb47d2d))));
+        p.add(Shape::ellipse_stroke(top+vec2(-0.8,-0.9)*s,vec2(r-6.,ry-3.2)*s,Stroke::new(0.85*s,rgb(0xffdf92))));
+        // Embossed central hexagon recalls the game's unbranded token.
+        let hex:Vec<_>=(0..6).map(|i|{let a=std::f32::consts::TAU*i as f32/6.;pt(x+r*0.28*a.cos(),y+ry*0.33*a.sin())}).collect();
+        p.add(Shape::convex_polygon(hex,rgb(0xc89536),Stroke::new(0.8*s,rgb(0xffdf93))));
+    };
+    let stack=|x:f32,y:f32,r:f32,count:u32|{for j in 0..count{coin(x,y-j as f32*5.8,r);}};
+    // Back stack first; all objects share the same projection and lighting.
+    stack(21.,12.,23.,if award==4{8}else if award==2{5}else{3});
+    stack(-21.,23.,26.,if award==4{6}else if award==2{4}else{2});
+    if award>=2{stack(18.,30.,22.,if award==4{3}else{1});}
 }
 fn mystery_tier(award:u32)->(&'static str,Color32){match award{3|4=>("JACKPOT",rgb(0xefc97e)),2=>("RÉCOMPENSE",rgb(0xc9b3ed)),_=>("PETIT BUTIN",rgb(0xc9b3ed))}}
 impl Runtime{
@@ -167,7 +217,7 @@ impl Runtime{
             if res.clicked()&&allowed&&self.run_action(frame,33,value){self.route=Some(std::sync::Arc::new(Route::read()));}
         }
         for &(a,b)in &route.links{
-            let from=&route.nodes[a];let to=&route.nodes[b];let (c,w)=if from.state==NodeState::Done&&to.state==NodeState::Done{(rgb(0x82a9ac),2.65)}else if from.state==NodeState::Done&&to.state==NodeState::Open{(rgb(0xd2c79a),2.)}else{(rgb(0x71859c).gamma_multiply(0.52),1.35)};
+            let from=&route.nodes[a];let to=&route.nodes[b];let (c,w)=if from.state==NodeState::Done&&to.state==NodeState::Done{(rgb(0x82a9ac),3.15)}else if from.state==NodeState::Done&&to.state==NodeState::Open{(rgb(0xf0dfaa),3.3)}else{(rgb(0x71859c).gamma_multiply(0.36),1.2)};
             p.line_segment([route.point(l,a),route.point(l,b)],Stroke::new(w*l.scale,c));
         }
         // One miniature sprite follows the exact authored graph edge beneath
@@ -195,8 +245,8 @@ impl Runtime{
         let fixture_hover=self.fixture_route_hover.and_then(|kind|route.nodes.iter().position(|n|!n.start&&if kind==0{n.state==NodeState::Open}else{n.reward==kind}));
         let mut hovered=None;
         for (i,n)in route.nodes.iter().enumerate(){
-            let c=route.point(l,i);let r=Rect::from_center_size(c,vec2(43.,43.)*l.scale);
-            let touch=Rect::from_center_size(c+vec2(0.,36.)*l.scale,vec2(125.,126.)*l.scale);
+            let c=route.point(l,i);let r=Rect::from_center_size(c,vec2(48.,48.)*l.scale);
+            let touch=node_hit(c,l);
             let can=n.state==NodeState::Open&&self.drive.is_none()&&!self.mystery_reveal;
             let response=nav_ui::preferred(ui,touch,Id::new(("route",n.id)),if can{Sense::click()}else{Sense::hover()});
             let hot=(response.hovered()||fixture_hover==Some(i))&&!n.start&&self.drive.is_none()&&!self.mystery_reveal;
@@ -211,13 +261,13 @@ impl Runtime{
                     while t<len-4.*l.scale{p.line_segment([a+t*unit,a+(t+dash).min(len-4.*l.scale)*unit],stroke);t+=dash+gap;}
                 }
             }else{p.rect_stroke(r,5.3*l.scale,Stroke::new(l.scale,edge),StrokeKind::Inside);}
-            icon(p,c,1.28*l.scale,n,style.fg);
-            p.text(c+vec2(0.,28.*l.scale),Align2::CENTER_TOP,&n.title,l.font(16.,TextRole::Heavy),style.label);
+            icon(p,c,1.43*l.scale,n,style.fg);
+            p.text(c+vec2(0.,31.*l.scale),Align2::CENTER_TOP,&n.title,l.font(16.,TextRole::Heavy),style.label);
             if !n.start{
                 let detail=if n.state==NodeState::Done{format!("✓ {}",reward(n))}else{reward(n).to_string()};
-                p.text(c+vec2(0.,55.*l.scale),Align2::CENTER_TOP,detail,l.font(12.,TextRole::Body),rgb(0xb2bfd3));
+                p.text(c+vec2(0.,59.*l.scale),Align2::CENTER_TOP,detail,l.font(12.,TextRole::Body),rgb(0xb2bfd3));
                 let (label,cc)=difficulty(n.level);if !label.is_empty(){
-                    badge(p,l,c+vec2(0.,90.*l.scale),label,cc);
+                    badge(p,l,c+vec2(0.,94.*l.scale),label,cc);
                 }
             }
             if response.clicked()&&can{if n.rival&&!route.links.contains(&(route.last,i)){if self.run_action(frame,1,n.id){self.enter_race(ctx);return}}else{let span=(route.point(l,i)-route.point(l,route.last)).length()/l.scale;self.drive=Some(Drive{from:route.last,to:i,elapsed:0.,duration:(0.465+span*0.00093).clamp(0.55,0.92)});ctx.request_repaint();}}
@@ -234,18 +284,22 @@ impl Runtime{
                 let g=ui_type::galley(p,l,label,size,role,tracking,col);p.galley(l.pos(960.,y)-g.size()*0.5,g,col);
             };
             center(394.,"RÉCOMPENSE MYSTÈRE",11.52,TextRole::Mono,0.13,purple);
-            mystery_icon(p,l.pos(960.,462.),1.5*l.scale,award_id==3,accent);
+            if award_id==3{rescue_art(ctx,p,l.pos(960.,459.),l.scale);}else{credit_art(p,l.pos(960.,463.),l.scale,award_id);}
             center(525.,tier,11.52,TextRole::Mono,0.13,accent);
-            let heading=match award_id{1|2=>format!("{} crédits",de_f_status(142,award_id-1)),3=>"Kit secours complet".into(),4=>format!("{} crédits",de_f_status(142,2)),_=>self.message.clone()};
+            let heading=if award_id==0{self.message.clone()}else{mystery_heading(award_id)};
             center(559.,&heading,32.,TextRole::Heavy,-0.035,rgb(0xeff2f5));
             if award_id==3{center(602.,"Ajouté à ton inventaire. Répare entièrement",13.6,TextRole::Body,0.,rgb(0xb8c7d5));center(620.,"la voiture quand tu le souhaites.",13.6,TextRole::Body,0.,rgb(0xb8c7d5));}
             else{center(608.,"Ajoutés à ton solde.",13.6,TextRole::Body,0.,rgb(0xb8c7d5));}
             let r=l.rect(888.,657.,144.,40.);
-            let btn=nav_ui::preferred(ui,r,Id::new("reveal-close"),Sense::click());
-            p.rect_filled(r,3.*l.scale,if btn.hovered()||btn.has_focus(){rgb(0xead9ff)}else{purple});
-            p.rect_stroke(r,3.*l.scale,Stroke::new(l.scale,rgb(0xdcccfa)),StrokeKind::Inside);
-            p.text(r.center(),Align2::CENTER_CENTER,"Continuer",l.font(16.,TextRole::Heavy),rgb(0x221b31));
-            if btn.clicked(){self.mystery_reveal=false;self.message.clear();}
+            let spec=ui_style::ControlSpec::new(ui_style::ButtonRole::Primary);
+            if let Some(btn)=ui_style::control(ui,p,r,Id::new("reveal-close"),spec){
+                let hot=btn.state.hot;let pressed=btn.state.pressed;
+                let fill=if pressed{mix(purple,rgb(0x221b31),0.16)}else if hot{rgb(0xead9ff)}else{purple};
+                p.rect_filled(r,3.*l.scale,fill);
+                p.rect_stroke(r,3.*l.scale,Stroke::new(l.scale,rgb(0xdcccfa)),StrokeKind::Inside);
+                ui_style::control_text(p,l,r,"Continuer",16.,TextRole::Heavy,rgb(0x221b31));
+                if btn.clicked(){self.mystery_reveal=false;self.message.clear();}
+            }
         }
     }
 }
@@ -256,5 +310,18 @@ impl Runtime{
         for &(a,b)in &r.links{assert_eq!(r.nodes[a].col+1,r.nodes[b].col);}
         assert_eq!(mystery_tier(3),("JACKPOT",rgb(0xefc97e)));
         assert_eq!(mystery_tier(4),("JACKPOT",rgb(0xefc97e)));
+        let l=Layout{origin:pos2(0.,0.),scale:1.};
+        // Larger node interactions still fit between the nearest columns
+        // and the densest possible rows; tooltip doesn't cover its target.
+        for i in 0..r.nodes.len(){for j in 0..i{
+            let a=node_hit(r.point(l,i),l);let b=node_hit(r.point(l,j),l);
+            let overlap=a.intersect(b);assert!(overlap.width()<=0.||overlap.height()<=0.);
+        }}
+        for i in 1..r.nodes.len(){
+            let t=tooltip_rect(&r,l,i,340.,222.);
+            let area=t.intersect(node_hit(r.point(l,i),l));
+            assert!(area.width()<=0.||area.height()<=0.);
+            assert!(t.left()>=16.&&t.right()<=1904.&&t.top()>=76.&&t.bottom()<=1064.);
+        }
     }
 }

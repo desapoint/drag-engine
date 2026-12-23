@@ -104,16 +104,20 @@ impl Session {
         s.rate(); s
     }
     fn tuning_points(&self)->u16 { self.cards[usize::from(self.modified)] }
-    fn build_for_points(&self,points:u16)->crate::race::CarSpec {
+    fn build_for_points(&self,points:u16)->crate::race::CarSpec { Self::build_points_on(&self.garage,self.modified,points) }
+    fn build_points_on(garage:&Garage,modified:bool,points:u16)->crate::race::CarSpec {
         crate::race::CarSpec {
-            power: STOCK.power + 0.007 * f32::from(points) + if self.modified {0.23}else{0.},
-            grip: STOCK.grip + if self.modified {0.024}else{0.},
-            shift_lag:STOCK.shift_lag+self.garage.healthy_clutch_lag(),
+            power: STOCK.power + 0.007 * f32::from(points) + if modified {0.23}else{0.},
+            grip: STOCK.grip + if modified {0.024}else{0.},
+            shift_lag:STOCK.shift_lag+garage.healthy_clutch_lag(),
             ..STOCK
         }
     }
     fn build_for_perks(&self,p:[u16;3])->crate::race::CarSpec{
-        let mut car=self.build_for_points(self.tuning_points());
+        Self::build_perks_on(&self.garage,self.modified,self.tuning_points(),p)
+    }
+    fn build_perks_on(garage:&Garage,modified:bool,points:u16,p:[u16;3])->crate::race::CarSpec {
+        let mut car=Self::build_points_on(garage,modified,points);
         match p[0]{
             9=>car.power+=0.14,
             10=>{car.power+=0.06;car.redline+=400.;},
@@ -182,14 +186,27 @@ impl Session {
         }
     }
     fn rating_for(&self,healthy:crate::race::CarSpec)->Option<Rating> {
-        let current=self.garage.current_setup(healthy);
-        let healthy=crate::race::CarSpec{grip:self.garage.nominal_tire_grip(healthy.grip),..healthy};
+        self.rating_on(&self.garage,healthy)
+    }
+    fn rating_on(&self,garage:&Garage,healthy:crate::race::CarSpec)->Option<Rating>{
+        let current=garage.current_setup(healthy);
+        let healthy=crate::race::CarSpec{grip:garage.nominal_tire_grip(healthy.grip),..healthy};
         let test=Thresholds::new([16.15,14.5,13.5,12.5,11.5,10.5]).unwrap();
         let mut rating=vehicle_rank::estimate_for_rules(healthy,current.unwrap_or(healthy),5,test,self.reward_model==2);
         if current.is_none() {
             if let Some(r)=rating.as_mut() {r.current_et_seconds=None;}
         }
         rating
+    }
+    /// UI preview only; swaps the parked condition and parts on an owned copy
+    /// of the garage. No active car, monetary state, journal or RNG is mutated.
+    fn projected_rank(&self,i:usize)->u32{
+        if i>1||(i==1&&!self.second){return 0}
+        if i==usize::from(self.modified){return self.rating.map_or(0,|r|r.rank as u32+1)}
+        let mut garage=self.garage.clone();let mut parked=self.parked_health;
+        garage.swap_condition(&mut parked);
+        let spec=Self::build_perks_on(&garage,i==1,self.cards[i],self.perks[i]);
+        self.rating_on(&garage,spec).map_or(0,|r|r.rank as u32+1)
     }
     fn rate(&mut self) { self.rating=self.rating_for(self.build()); }
     fn rotate_market(&mut self) {
@@ -743,6 +760,7 @@ impl Session {
             140=>self.run.stage(j/4).get(j%4).filter(|n|n.reward_kind!=RewardKind::Mystery).map_or(0,|n|(self.tree_target_et(j/4,n.id)*1000.).round()as u32),
             141=>self.mystery_awards.iter().find(|&&(tier,number,id,_)|tier==self.tier&&number==self.tree_number&&u32::from(id)==i).map_or(0,|&(_,_,_,award)|award),
             142=>MYSTERY_CREDITS.get(j).copied().unwrap_or(0),
+            143=>self.projected_rank(j),
             _=>0,
         }
     }
@@ -832,6 +850,24 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 #[cfg(test)]
 mod garage_release_tests {
     use super::*;
+
+    #[test]
+    fn owned_vehicle_rank_preview_matches_switch_without_mutation(){
+        let mut s=Session::new(123);assert_eq!(s.projected_rank(1),0);
+        s.second=true;s.cards[1]=8;s.perks[1]=[10,14,0];
+        assert!(s.action(14,1));
+        s.garage.buy_running(crate::f_garage::RunningPartKind::Drag,87,1).unwrap();
+        let tire=s.garage.running_spares()[0].id;
+        s.garage.fit_running(tire).unwrap();s.rate();
+        assert!(s.action(14,0));
+        s.garage.record_pass();s.rate();
+        let before=(s.modified,s.garage.credits(),s.garage.time(),s.parked_health,s.garage.fitted_running(false),s.garage.fitted_clutch(),s.status(35,0));
+        let other=s.projected_rank(1);assert!(other>0);
+        assert_eq!(before,(s.modified,s.garage.credits(),s.garage.time(),s.parked_health,s.garage.fitted_running(false),s.garage.fitted_clutch(),s.status(35,0)));
+        assert!(s.action(14,1));assert_eq!(other,s.status(35,0));
+        assert_eq!(s.projected_rank(0),before.6);
+        assert!(s.action(14,0));assert_eq!(s.status(35,0),before.6);
+    }
 
     #[test]
     fn full_kit_restores_all_without_spending_time_even_in_pits(){

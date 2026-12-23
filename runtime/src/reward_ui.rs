@@ -8,8 +8,109 @@ const AMBER:Color32=Color32::from_rgb(225,160,100);
 use display_prefs::{number,UNMEASURED};
 fn rarity(id:u32)->(&'static str,Color32){if matches!(id,7|8|9|14){("Épique · III",Color32::from_rgb(182,144,221))}else if matches!(id,1|2|13){("Commune · I",DIM)}else if id==3{("Commune · II",DIM)}else if id==6{("Rare · III",Color32::from_rgb(126,190,229))}else{("Rare · II",Color32::from_rgb(126,190,229))}}
 pub(super) fn runoff(units:display_prefs::Display)->String{let flags=status(126);let mut s=String::new();if status(133)==0{return s}if flags&8!=0{s=format!("Gravier : {} {}. Pneus −{} pts · châssis −{} pts.",number(units.speed(status(129)as f32/10.),0),units.speed_unit(),status(127),status(128));}else if flags&1!=0{s="Repère dépassé. Aucun dégât de sortie.".into();}if flags&4!=0{s.push_str(" Pédale spongieuse.");}else if flags&2!=0{s.push_str(" Freinage affaibli à chaud.");}s}
+// Four cutter signatures: fine factory serrations, a long skew tear, a
+// pulled corner, and a broken tear. Each is a single open bottom contour,
+// measured in logical pixels (x, distance up from the bottom of the sheet).
+const PAPER_W: f32 = 480.;
+const PAPER_H: f32 = 471.;
+const CUT_ENDS: [&[(f32, f32)]; 4] = [
+    &[(0.,3.),(9.,4.7),(19.,2.4),(31.,5.6),(43.,2.9),(51.,4.4),(63.,0.8),
+      (78.,4.1),(88.,2.1),(99.,5.2),(114.,2.3),(128.,4.5),(138.,1.9),
+      (151.,4.9),(159.,3.2),(173.,6.4),(186.,2.9),(202.,4.3),(216.,1.2),
+      (225.,3.4),(241.,2.7),(250.,5.8),(263.,1.1),(275.,3.9),(288.,2.2),
+      (302.,5.4),(315.,2.8),(326.,4.7),(342.,1.3),(351.,3.3),(364.,2.1),
+      (377.,4.9),(390.,3.5),(405.,5.8),(419.,2.4),(427.,4.5),(443.,1.4),
+      (453.,3.7),(465.,2.4),(480.,4.7)],
+    &[(0.,4.1),(15.,3.8),(33.,2.7),(45.,3.7),(69.,2.8),(86.,4.1),
+      (102.,3.4),(122.,4.7),(141.,4.4),(156.,6.3),(177.,5.4),(203.,7.),
+      (219.,6.4),(237.,7.6),(252.,7.3),(270.,9.4),(286.,8.6),(311.,10.3),
+      (328.,9.9),(351.,11.8),(368.,10.8),(381.,12.9),(404.,13.4),
+      (419.,14.8),(437.,14.),(453.,16.5),(469.,15.8),(480.,18.2)],
+    &[(0.,7.),(11.,5.5),(24.,5.),(37.,3.6),(51.,4.2),(72.,2.3),
+      (93.,3.4),(119.,2.7),(132.,4.3),(151.,3.3),(166.,4.9),(186.,3.1),
+      (211.,4.8),(234.,2.3),(260.,3.7),(283.,2.1),(306.,3.6),(325.,2.9),
+      (350.,4.6),(373.,3.3),(393.,4.2),(412.,3.),(430.,4.5),(446.,6.6),
+      (459.,12.8),(468.,13.3),(480.,22.)],
+    &[(0.,8.),(9.,9.6),(20.,6.3),(36.,4.1),(54.,4.7),(73.,7.),(87.,6.2),
+      (100.,10.9),(113.,7.1),(145.,5.7),(159.,7.2),(181.,4.8),(193.,5.4),
+      (208.,9.3),(221.,7.6),(237.,11.1),(252.,5.8),(273.,6.5),(290.,3.9),
+      (304.,4.6),(321.,8.7),(334.,8.),(353.,4.3),(369.,5.4),(389.,3.2),
+      (407.,7.6),(419.,6.8),(433.,10.2),(446.,5.7),(457.,6.6),(468.,4.3),
+      (480.,6.7)],
+];
+
+// Fixture-only feed position crosses the middle of every individual cutter
+// contour, rather than choosing an arbitrary age that misses some tear shapes.
+pub(super) fn fixture_partial_age(edge:usize)->f32{
+    let cut=CUT_ENDS[edge%CUT_ENDS.len()];
+    let lo=cut.iter().map(|p|p.1).fold(f32::INFINITY,f32::min);
+    let hi=cut.iter().map(|p|p.1).fold(0.,f32::max);
+    let target=PAPER_H-(lo+hi)*0.5;
+    let(mut a,mut b)=(0.,1.03);
+    for _ in 0..24{let m=(a+b)*0.5;if PAPER_H*smooth(m/1.03)*1.03<target{a=m}else{b=m}}
+    (a+b)*0.5
+}
+
+fn paper_mesh(edge: usize, feed:f32, texture: TextureId, tr: impl Fn(f32,f32)->Pos2) -> Mesh {
+    let cut=CUT_ENDS[edge%CUT_ENDS.len()];
+    let feather=PAPER_H*0.02;
+    let fade=(feed-feather).max(0.);
+    // Split the contour at both feed-band intersections. Then every adjacent
+    // strip shares its columns: neither row stretches the texture to a
+    // moving edge, and the same affine UVs meet at every shared vertex.
+    let mut columns=Vec::with_capacity(cut.len()+4);
+    for pair in cut.windows(2){
+        let (x0,d0)=pair[0];
+        let (x1,d1)=pair[1];
+        let (y0,y1)=(PAPER_H-d0,PAPER_H-d1);
+        columns.push((x0,y0));
+        let (a,b)=if y1>y0{(fade,feed)}else{(feed,fade)};
+        for y in [a,b]{
+            if y>y0.min(y1)&&y<y0.max(y1){
+                columns.push((x0+(x1-x0)*(y-y0)/(y1-y0),y));
+            }
+        }
+    }
+    columns.push((PAPER_W,PAPER_H-cut.last().unwrap().1));
+    let mut mesh=Mesh::with_texture(texture);
+    for &(x,bottom) in &columns{
+        for y in [0.,bottom.min(fade),bottom.min(feed)]{
+            let alpha=((feed-y)/feather).clamp(0.,1.);
+            mesh.vertices.push(eframe::egui::epaint::Vertex{
+                pos:tr(x,y),uv:pos2(x/PAPER_W,y/PAPER_H),
+                color:Color32::from_white_alpha((alpha*255.).round() as u8),
+            });
+        }
+    }
+    for i in 0..columns.len()-1{
+        for j in 0..2{
+            let a=(i*3+j)as u32;
+            let b=a+3;
+            mesh.add_triangle(a,b,a+1);
+            mesh.add_triangle(a+1,b,b+1);
+        }
+    }
+    mesh
+}
+
+fn paper_pixel(x:u32,y:u32)->image::Rgba<u8>{
+    let u=x as f32/479.;
+    let v=y as f32/470.;
+    let warm=(0.65*u+0.35*v).clamp(0.,1.);
+    let c=mix(Color32::from_rgb(243,234,212),Color32::from_rgb(228,213,180),warm);
+    // Low-amplitude pulp grain and broad mottling, not repeating feed bands.
+    let mut hash=x.wrapping_mul(0x9e37_79b9)^y.wrapping_mul(0x85eb_ca6b);
+    hash=(hash^(hash>>16)).wrapping_mul(0x7feb_352d);
+    hash=(hash^(hash>>15)).wrapping_mul(0x846c_a68b);
+    let grain=((hash^(hash>>16))%7) as i16-3;
+    let tone=(1.4*(u*17.+v*7.).sin()+0.8*(v*29.-u*13.).cos()
+        +0.7*(u*33.+v*37.).sin()).round() as i16;
+    let shade=|value:u8|(i16::from(value)+grain+tone).clamp(0,255)as u8;
+    image::Rgba([shade(c.r()),shade(c.g()),shade(c.b()),255])
+}
+
 pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge:usize,units:display_prefs::Display)->bool{
-    let y=104.;let x=1378.;let w=480.;let h=471.;
+    let y=104.;let x=1378.;let w=PAPER_W;let h=PAPER_H;
     let angle=-0.65_f32.to_radians();
     let top=l.pos(x,y);
     let tr=|xx:f32,yy:f32|top+vec2(w/2.+(xx-w/2.)*angle.cos()-(yy-h/2.)*angle.sin(),h/2.+(xx-w/2.)*angle.sin()+(yy-h/2.)*angle.cos())*l.scale;
@@ -20,20 +121,7 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     let feed=h*smooth(age/1.03)*1.03;
     let clip=p.with_clip_rect(l.rect(x-16.,y-9.,w+32.,feed+9.));
     let ink=Color32::from_rgb(39,40,34);
-    let cuts:[&[(f32,f32)];4]=[&[(100.,98.75),(97.,100.),(94.,98.75),(91.,100.),(88.,98.75),(85.,100.),(82.,98.75),(79.,100.),(76.,98.75),(73.,100.),(70.,98.75),(67.,100.),(64.,98.75),(61.,100.),(58.,98.75),(55.,100.),(52.,98.75),(49.,100.),(46.,98.75),(43.,100.),(40.,98.75),(37.,100.),(34.,98.75),(31.,100.),(28.,98.75),(25.,100.),(22.,98.75),(19.,100.),(16.,98.75),(13.,100.),(10.,98.75),(7.,100.),(4.,98.75),(0.,100.)],&[(100.,97.),(88.,98.),(74.,98.),(60.,99.),(44.,98.5),(32.,99.),(17.,99.),(0.,100.)],&[(100.,96.),(95.,98.7),(88.,100.),(66.,99.4),(49.,100.),(23.,99.2),(7.,100.),(0.,98.8)],&[(100.,99.),(90.,99.6),(83.,97.8),(74.,100.),(59.,98.3),(50.,99.8),(41.,98.8),(32.,100.),(20.,97.6),(12.,99.9),(5.,98.3),(0.,100.)]];
-    let cut=cuts[edge%4];
-    // Clip the textured sheet along its original irregular edge. Repeat
-    // strip rows at the feed boundary so the last 2% fades, not a hard cut.
-    let mut mesh=Mesh::with_texture(art.1.id());let fade=(feed-h*0.02).max(0.);
-    for &(cx,cy) in cut{
-        let bottom=h*cy/100.;
-        for yy in [0.,bottom.min(fade),bottom.min(feed)]{
-            let alpha=((feed-yy)/(h*0.02)).clamp(0.,1.);
-            mesh.vertices.push(eframe::egui::epaint::Vertex{pos:tr(w*cx/100.,yy),uv:pos2(cx/100.,yy/h),color:Color32::from_white_alpha((alpha*255.)as u8)});
-        }
-    }
-    for i in 0..cut.len()-1{for j in 0..2{let a=(i*3+j)as u32;let b=a+3;mesh.add_triangle(a,a+1,b);mesh.add_triangle(a+1,b+1,b);}}
-    p.add(Shape::mesh(mesh));
+    p.add(Shape::mesh(paper_mesh(edge,feed,art.1.id(),tr)));
     let label=|xx:f32,yy:f32,size:f32,s:&str,right:bool,color:Color32|{
         let galley=clip.layout_no_wrap(s.into(),FontId::monospace(size*l.scale),color);
         let origin=tr(xx-if right{galley.size().x/l.scale}else{0.},yy);
@@ -47,7 +135,7 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     clip.add(eframe::egui::epaint::TextShape::new(tr(19.2,45.),galley,ink).with_angle(angle));
     label(19.2,91.,10.4,"Duel · rival simulé",false,fine);
     rule(114.);label(19.2,120.,12.,"MESURE",false,ink);label(337.,120.,12.,"VOUS",true,ink);label(w-19.2,120.,12.,"RIVAL",true,ink);rule(140.);
-    for(i,name)in ["Réaction","60 pi","330 pi","660 pi","1 000 pi","1 320 pi · E.T.","Trappe · 660 pi","Trappe · 1 320 pi","Total depuis le vert"].iter().enumerate(){
+    for(i,name)in ["Réaction","60 pi","330 pi","660 pi","1 000 pi","1 320 pi · E.T.","Vitesse · 660 pi","Vitesse · 1 320 pi","Total depuis le vert"].iter().enumerate(){
         let yy=145.+i as f32*26.;
         if i==5{rule(yy-4.);rule(yy+20.);}
         label(19.2,yy,12.,name,false,ink);
@@ -98,14 +186,9 @@ impl RewardArt{
             let img=image::load_from_memory(REWARD_ART[i]).expect("bundled reward model render").into_rgba8();
             texture(ctx,&format!("reward-icon-{}",i+1),img)
         });
-        // Original thermal paper colors and fine feed lines are one cached image;
-        // receipt tear polygons sample this rather than drawing outside the edge.
-        let paper=texture(ctx,"receipt-paper",image::RgbaImage::from_fn(460,490,|x,y|{
-            let t=(0.64*x as f32/459.+0.36*y as f32/489.).clamp(0.,1.);
-            let c=mix(Color32::from_rgb(242,231,202),Color32::from_rgb(223,206,163),t);
-            let stripe=if y%4==0{8}else{0};
-            image::Rgba([c.r().saturating_sub(stripe),c.g().saturating_sub(stripe),c.b().saturating_sub(stripe),255])
-        }));
+        let paper=texture(ctx,"receipt-paper",image::RgbaImage::from_fn(
+            PAPER_W as u32,PAPER_H as u32,paper_pixel,
+        ));
         Self(icons,paper)
     }
 }
@@ -262,6 +345,73 @@ pub(super) fn catalog(p:&Painter,l:Layout,art:&RewardArt){
             assert_eq!(img.get_pixel(0,0)[3],0);
             assert!(img.pixels().filter(|p|p[3]>0).count()>1000,"empty art for {id}");
             assert!(images.insert(img.into_raw()),"duplicate art for {id}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::*;
+
+    #[test]
+    fn cutter_variants_keep_a_clean_top_and_distinct_bottoms() {
+        assert_eq!(CUT_ENDS.len(), 4);
+        for (variant, cut) in CUT_ENDS.iter().enumerate() {
+            assert_eq!(cut[0].0, 0.);
+            assert_eq!(cut.last().unwrap().0, PAPER_W);
+            assert!(cut.windows(2).all(|p| p[0].0 < p[1].0));
+            assert!(cut.iter().all(|&(_, depth)| (0.5..24.).contains(&depth)));
+            assert!(!CUT_ENDS[..variant].contains(cut));
+            let mesh = paper_mesh(variant, PAPER_H * 1.03, TextureId::User(1), pos2);
+            for (col, &(x, depth)) in mesh.vertices.chunks_exact(3).zip(*cut) {
+                assert_eq!(col[0].pos, pos2(x, 0.));
+                assert_eq!(col[2].pos, pos2(x, PAPER_H - depth));
+                assert_eq!(col[2].color.a(), 255);
+            }
+        }
+    }
+
+    #[test]
+    fn animated_paper_has_one_continuous_uv_and_no_missing_or_overlapping_area() {
+        let feather = PAPER_H * 0.02;
+        let t = |x, y| pos2(x * 0.8 + y * 0.02 + 34., y * 0.8 - x * 0.02 + 12.);
+        let tex = TextureId::User(1);
+        for (variant, cut) in CUT_ENDS.iter().enumerate() {
+            let bottom_at = |x: f32| {
+                let pair = cut.windows(2).find(|pair| x <= pair[1].0 + 0.0001).unwrap();
+                let (x0, d0) = pair[0];
+                let (x1, d1) = pair[1];
+                PAPER_H - (d0 + (d1 - d0) * ((x - x0) / (x1 - x0)))
+            };
+            // Move through every part of the feed, including the transition
+            // across the variable bottom and when the page is completely out.
+            for step in 0..=500 {
+                let feed = PAPER_H * 1.03 * step as f32 / 500.;
+                let mesh = paper_mesh(variant, feed, tex, t);
+                assert_eq!(mesh.texture_id, tex);
+                let yx = |uv: Pos2| (uv.x * PAPER_W, uv.y * PAPER_H);
+                let columns: Vec<_> = mesh.vertices.chunks_exact(3).collect();
+                assert!(columns.windows(2).all(|c| c[0][0].uv.x < c[1][0].uv.x));
+                for col in &columns {
+                    let (x, end) = yx(col[2].uv);
+                    assert!((end - bottom_at(x).min(feed)).abs() < 0.001);
+                    for v in *col {
+                        let (x, y) = yx(v.uv);
+                        assert!(v.pos.distance(t(x, y)) < 0.001);
+                        let alpha = ((feed - y) / feather).clamp(0., 1.) * 255.;
+                        assert!((f32::from(v.color.a()) - alpha).abs() < 0.51);
+                    }
+                }
+                let covered: f32 = mesh.indices.chunks_exact(3).map(|tri| {
+                    let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| mesh.vertices[i as usize].uv);
+                    ((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x))*0.5
+                }).sum();
+                // An independently sampled integral of the expected outline
+                // catches missing wedges at intersections and overlapping bands.
+                let target = (0..480).map(|x| bottom_at(x as f32 + 0.5).min(feed)/PAPER_H)
+                    .sum::<f32>()/PAPER_W;
+                assert!((covered - target).abs() < 0.00002, "variant {variant} step {step}");
+            }
         }
     }
 }

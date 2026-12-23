@@ -8,7 +8,7 @@ use race_fx::{Gap,Smoke,Suspension};
 const END:f32=402.336;
 const STEP:f32=1./120.;
 fn f(k:u32)->f32{de_f_frame(k)}
-pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:TextureHandle,horizon:TextureHandle,road_surface:TextureHandle,island:TextureHandle,vapor:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
+pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:[TextureHandle;2],horizon:TextureHandle,road_surface:TextureHandle,island:TextureHandle,vapor:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
 // The original seed and stone sizes are visual only. Build once as a
 // cached tile, with no dependency on the race or wall-clock RNG.
 fn aggregate_svg()->String{
@@ -42,12 +42,18 @@ fn asphalt_surface(ctx:&Context)->TextureHandle{
         let a=stone.get_pixel(((x*224*4/w)%224)as u32,((y*144*9/h)%144)as u32);
         let b=road.get_pixel((x%480)as u32,(y%168)as u32);
         let c=aggregate.get_pixel((x%320)as u32,(y%192)as u32);
-        raw.push(0.67*grey(a)+0.33*grey(b)+(grey(c)-96.)*(c[3]as f32/255.)*0.65);
+        raw.push(0.67*grey(a)+0.33*grey(b)+(grey(c)-96.)*(c[3]as f32/255.)*0.42);
     }}
     let mean=(raw.iter().map(|&n|n as f64).sum::<f64>()/raw.len()as f64)as f32;
     let sigma=((raw.iter().map(|&n|(n-mean).powi(2)as f64).sum::<f64>()/raw.len()as f64).sqrt()as f32).max(0.1);
     let mut pixels=Vec::with_capacity(w*h*4);
-    for n in raw{let v=(190.+(n-mean)*25./sigma).round().clamp(0.,255.)as u8;pixels.extend_from_slice(&[v,v,v,255]);}
+    for (i,n) in raw.into_iter().enumerate(){
+        let x=(i%w)as f32/w as f32*std::f32::consts::TAU;
+        let y=(i/w)as f32/h as f32*std::f32::consts::TAU;
+        let patch=(x*2.+y).sin()*4.+(x-y*2.).cos()*3.+(x*5.+y*4.).cos()*1.6;
+        let v=(181.+(n-mean)*16./sigma+patch).round().clamp(0.,255.)as u8;
+        pixels.extend_from_slice(&[v,v,v,255]);
+    }
     ctx.load_texture("asphalt-composite",ColorImage::from_rgba_unmultiplied([w,h],&pixels),TextureOptions::LINEAR_REPEAT)
 }
 impl RaceArt{
@@ -59,8 +65,14 @@ impl RaceArt{
             for p in im.pixels_mut(){p[3]=(p[3]as f32*opacity).round() as u8;}
             ctx.load_texture(name,ColorImage::from_rgba_unmultiplied([w as usize,h as usize],im.as_raw()),TextureOptions::LINEAR_REPEAT)
         };
+        // Keep the entire 2600px vector raster at source resolution while
+        // supporting WebGL/software backends limited to 2048px textures.
+        // Split at the transparent gap between the two centre grandstands.
+        let mut stand_strip=svg(include_bytes!("../assets/track/stands.svg"),2600,350);
+        for p in stand_strip.pixels_mut(){p[3]=(p[3]as f32*0.84).round() as u8;}
+        let stands=std::array::from_fn(|i|texture(ctx,&format!("stands-{i}"),image::imageops::crop_imm(&stand_strip,i as u32*1300,0,1300,350).to_image()));
         Self{dash:a("cockpit",include_bytes!("../assets/track/dash.svg"),1920,420),rim:a("rim",include_bytes!("../assets/track/rim.svg"),980,350),gauge_face:a("gauge-face",include_bytes!("../assets/track/gauge-face.svg"),320,320),
-            stands:repeat("stands",include_bytes!("../assets/track/stands.svg"),1400,350,0.84),horizon:repeat("horizon",include_bytes!("../assets/track/horizon.svg"),1420,250,0.84),
+            stands,horizon:repeat("horizon",include_bytes!("../assets/track/horizon.svg"),1420,250,0.84),
             road_surface:asphalt_surface(ctx),
             island:a("island",include_bytes!("../assets/track/island.svg"),700,70),
             vapor:texture(ctx,"smoke-vapor",image::RgbaImage::from_fn(48,48,|x,y|{
@@ -92,10 +104,11 @@ fn rival_plan(car:RivalCar)->RivalPlan{
     if estimate(0.,comfortable)>target{let service=if estimate(0.,capacity)>target{capacity}else{search(comfortable,capacity,&|s|estimate(0.,s)>target)};RivalPlan{coast:0.,service}}
     else{RivalPlan{coast:search(0.,18.,&|t|estimate(t,comfortable)<target),service:comfortable}}
 }
-#[derive(Default)] pub(super) struct RaceView{carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<(RivalCar,RivalPlan,u32)>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,slip:f32}
+#[derive(Default)] pub(super) struct RaceView{carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,fixture_edge:Option<usize>,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<(RivalCar,RivalPlan,u32)>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,slip:f32}
 impl RaceView {
     pub(super) fn restored()->Self{Self{restored:true,..Self::default()}}
     pub(super) fn fixture_result(draft:bool)->Self{Self{restored:true,result_visible:true,draft,receipt_age:2.,reward:reward_ui::Draft::fixture(),..Self::default()}}
+    pub(super) fn fixture_paper(&mut self,edge:usize,age:f32){self.fixture_edge=Some(edge%4);self.receipt_age=age;}
     pub(super) fn nav_layer(&self)->u64{if self.result_visible{if self.draft{8}else if status(0)==5&&(f(13)>0.||self.loss){7}else{6}}else if status(1)!=0&&f(0)==0.{5}else{0}}
     pub(super) fn result_or_finishing(&self)->bool{self.result_visible||f(0)==3.}
     pub(super) fn fixture_block(&mut self){self.reward.block=true;}
@@ -109,20 +122,30 @@ fn tiled(p:&Painter,l:Layout,t:&TextureHandle,y:f32,height:f32,w:f32,offset:f32)
     let u=(-offset).rem_euclid(w)/w;
     p.image(t.id(),l.rect(0.,y,1920.,height),Rect::from_min_max(pos2(u,0.),pos2(u+1920./w,1.)),WHITE);
 }
+fn tiled_stands(p:&Painter,l:Layout,tiles:&[TextureHandle;2],offset:f32){
+    let travelled=(-offset).rem_euclid(2600.);
+    let base=(travelled/1300.).floor() as usize;
+    let x=-(travelled.rem_euclid(1300.));
+    for i in 0..3{let left=x+i as f32*1300.;if left>=1920.{break}
+        p.image(tiles[(base+i)%2].id(),l.rect(left,104.,1300.,327.),Rect::from_min_max(pos2(0.,0.),pos2(1.,1.)),WHITE);
+    }
+}
 fn tile_road(p:&Painter,l:Layout,t:&TextureHandle,offset:f32){
-    let u=(-offset).rem_euclid(960.)/960.;
-    // Same perspective darkening as the approved reference, using a single
-    // textured mesh with UVs continuous across the tint stops.
-    let stops=[(455.,[99,119,132]),(550.,[94,111,122]),(630.,[88,102,111]),(710.,[82,94,100]),(790.,[63,75,82]),(870.,[46,58,68]),(1080.,[30,40,50])];
+    // Continuous world texture coordinates across depth bands. The far
+    // lane projects smaller aggregate than the near lane, so the texture
+    // is neither a screen-space overlay nor a uniform bright speckle.
+    let stops=[(455.,[99,119,132],0.72,0.),(550.,[94,111,122],0.82,0.15),(630.,[88,102,111],0.92,0.25),(710.,[82,94,100],1.0,0.34),(790.,[63,75,82],1.08,0.42),(870.,[46,58,68],1.16,0.49),(1080.,[30,40,50],1.24,0.64)];
     let mut mesh=Mesh::with_texture(t.id());
-    for (y,[r,g,b]) in stops{let color=Color32::from_rgb(r,g,b);let v=(y-455.)/1344.;
+    for (y,[r,g,b],depth,v) in stops{let color=Color32::from_rgb(r,g,b);
+        let tile=960.*depth;
+        let u=-offset/960.-652./tile;
         mesh.vertices.push(eframe::egui::epaint::Vertex{pos:l.pos(0.,y),uv:pos2(u,v),color});
-        mesh.vertices.push(eframe::egui::epaint::Vertex{pos:l.pos(1920.,y),uv:pos2(u+2.,v),color});
+        mesh.vertices.push(eframe::egui::epaint::Vertex{pos:l.pos(1920.,y),uv:pos2(u+1920./tile,v),color});
     }
     for i in 0..6{let a=i*2;mesh.add_triangle(a,a+1,a+2);mesh.add_triangle(a+1,a+3,a+2);}
     p.add(Shape::mesh(mesh));
 }
-fn lane_progress(p:&Painter,l:Layout,y:f32,dist:f32,col:Color32){p.rect_filled(l.rect(45.,y,1830.,4.),0.,Color32::from_rgb(53,75,89));p.rect_filled(l.rect(45.,y,1830.*(dist/END).clamp(0.,1.),4.),0.,col);}
+fn lane_progress(p:&Painter,l:Layout,y:f32,dist:f32,col:Color32){p.rect_filled(l.rect(45.,y,1830.,4.),0.,Color32::from_rgb(53,75,89));p.rect_filled(l.rect(45.,y,1830.*(dist/END).clamp(0.,1.),4.),0.,col);let progress=(dist/END).clamp(0.,1.);if progress>0.&&progress<1.{p.rect_filled(l.rect(45.+1830.*progress-1.,y,2.,4.),0.,mix(col,WHITE,0.42));}}
 /// Presentation-only configurable gauge arc; car layouts supply sizes and
 /// sensor ranges. A fitted auxiliary gauge can use another arc without changing
 /// the simulation or the stored value.
@@ -256,10 +279,10 @@ impl Runtime{
         let trim=status(41)==1;let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[trim as usize],|s|s.paint[trim as usize]);self.art.set_paint(ctx,palette);
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
         gradient(p,l.rect(0.,88.,1920.,370.),Color32::from_rgb(45,60,76),Color32::from_rgb(79,99,108),true);
-        let ppm=124.;
+        let ppm=124.;let anchor=652.;
         let camera=player+f(16);
         tiled(p,l,&art.horizon,88.,315.,1420.,-camera*ppm*0.095);
-        tiled(p,l,&art.stands,104.,327.,1400.,-camera*ppm*0.56);
+        tiled_stands(p,l,&art.stands,-camera*ppm*0.56);
         tile_road(p,l,&art.road_surface,-camera*ppm);
         let arrestor=652.+(END+status(134)as f32-camera)*ppm;
         if arrestor<1920.{let x=arrestor.max(0.);let u=(x-arrestor)/80.;p.image(art.gravel.id(),l.rect(x,553.,1920.-x,527.),Rect::from_min_max(pos2(u,0.),pos2(u+(1920.-x)/80.,527./55.)),WHITE);
@@ -267,7 +290,41 @@ impl Runtime{
         }
         for i in -2..12{
             let x=(i as f32*177.)-((camera*ppm).rem_euclid(177.));
-            p.rect_filled(l.rect(x,642.,96.,3.),0.,Color32::from_rgb(194,194,176));
+            p.rect_filled(l.rect(x,641.,96.,4.),0.,Color32::from_rgb(152,157,145));
+            let world_index=(camera*ppm/177.).floor()as i32+i;
+            let weather=(world_index.wrapping_mul(37).rem_euclid(83))as f32;
+            p.rect_filled(l.rect(x+weather,641.,7.+weather%6.,1.8),0.,Color32::from_rgb(91,101,101));
+            p.rect_filled(l.rect(x+13.+weather%28.,643.,12.,2.),0.,Color32::from_rgb(108,115,109));
+        }
+        // Board is positioned in world metres, not snapped to the car.
+        let board=anchor+(END+198.-player)*ppm;
+        if board>-400.&&board<2320.{
+            for x in [board-119.,board+119.]{
+                gradient(p,l.rect(x-7.,352.,14.,100.),Color32::from_rgb(126,137,133),Color32::from_rgb(48,58,60),false);
+                p.rect_filled(l.rect(x-16.,356.,32.,9.),1.,Color32::from_rgb(65,73,70));
+                p.rect_filled(l.rect(x-4.,368.,8.,78.),0.,Color32::from_rgb(107,116,113));
+                p.circle_filled(l.pos(x-11.,361.),2.*l.scale,DIM);
+                p.circle_filled(l.pos(x+11.,361.),2.*l.scale,DIM);
+            }
+            p.add(Shape::convex_polygon(vec![l.pos(board-182.,198.),l.pos(board-173.,188.),l.pos(board+192.,188.),l.pos(board+182.,198.)],Color32::from_rgb(90,104,110),Stroke::new(l.scale,Color32::from_rgb(36,47,53))));
+            p.add(Shape::convex_polygon(vec![l.pos(board+182.,198.),l.pos(board+192.,188.),l.pos(board+192.,352.),l.pos(board+182.,364.)],Color32::from_rgb(42,54,59),Stroke::new(l.scale,Color32::from_rgb(28,35,39))));
+            p.rect_filled(l.rect(board-182.,198.,364.,166.),4.,Color32::from_rgb(18,25,28));
+            p.rect_stroke(l.rect(board-182.,198.,364.,166.),4.,Stroke::new(3.*l.scale,Color32::from_rgb(95,105,106)),StrokeKind::Inside);
+            p.rect_filled(l.rect(board-173.,257.,346.,45.),1.,Color32::from_rgb(11,16,20));
+            p.rect_filled(l.rect(board-173.,303.,346.,45.),1.,Color32::from_rgb(11,16,20));
+            p.line_segment([l.pos(board-173.,302.),l.pos(board+173.,302.)],Stroke::new(l.scale,Color32::from_rgb(66,79,83)));
+            for x in [board-176.,board+176.]{for y in [204.,358.]{p.circle_filled(l.pos(x,y),2.*l.scale,Color32::from_rgb(110,120,120));}}
+            txt(p,l,board-165.,210.,20.,"DRAG ENGINE",DIM,TextRole::Mono);p.text(l.pos(board+165.,213.),Align2::RIGHT_TOP,"¼ MILE",l.font(14.,TextRole::Mono),DIM);
+            p.line_segment([l.pos(board-166.,242.),l.pos(board+166.,242.)],Stroke::new(l.scale,DIM));
+            txt(p,l,board-78.,245.,13.,"E.T. / S",DIM,TextRole::Mono);txt(p,l,board+89.,245.,13.,self.units.speed_unit().to_uppercase(),DIM,TextRole::Mono);
+            let a=if finish{format!("{:.3}",de_f_slip(5,0))}else{"--.---".into()};
+            let b=if finish{format!("{:.1}",self.units.speed(de_f_slip(7,0)))}else{"---.-".into()};
+            let crossed=self.race.rival_stop.is_some()||rival>=END;
+            let c=if crossed{format!("{:.3}",de_f_rival_timing(5))}else{"--.---".into()};
+            let d=if crossed{format!("{:.1}",self.units.speed(de_f_rival_timing(7)))}else{"---.-".into()};
+            let rival_col=Color32::from_rgb(173,145,205);txt(p,l,board-165.,278.,14.,"RIVAL",rival_col,TextRole::Mono);txt(p,l,board-165.,321.,14.,"VOUS",GREEN,TextRole::Mono);
+            race_fx::digits(p,l,board-105.,265.,&c,1.04,rival_col);race_fx::digits(p,l,board+43.,265.,&d,1.04,rival_col);
+            race_fx::digits(p,l,board-105.,308.,&a,1.04,GREEN);race_fx::digits(p,l,board+43.,308.,&b,1.04,GREEN);
         }
         // Parallax fence and concrete barrier, independent of the road.
         p.rect_filled(l.rect(0.,376.,1920.,56.),0.,Color32::from_rgba_unmultiplied(30,39,47,80));
@@ -276,34 +333,76 @@ impl Runtime{
             p.line_segment([l.pos(x+56.,376.),l.pos(x,432.)],Stroke::new(l.scale,Color32::from_white_alpha(22)));
         }
         gradient(p,l.rect(0.,430.,1920.,29.),Color32::from_rgb(165,170,162),Color32::from_rgb(78,85,81),true);
-        for i in 0..21{let x=i as f32*104.-(camera*ppm*0.83).rem_euclid(104.);p.line_segment([l.pos(x,430.),l.pos(x,459.)],Stroke::new(2.*l.scale,Color32::from_rgb(49,57,58)));}
-        let front=(774./963.-0.5)*4.35;let anchor=652.;
+        for i in 0..21{let x=i as f32*104.-(camera*ppm*0.83).rem_euclid(104.);
+            p.line_segment([l.pos(x,430.),l.pos(x,459.)],Stroke::new(2.*l.scale,Color32::from_rgb(49,57,58)));
+            p.rect_filled(l.rect(x-3.,376.,6.,55.),0.,Color32::from_rgb(70,86,90));
+            p.rect_filled(l.rect(x-3.,376.,2.,55.),0.,Color32::from_rgb(124,138,139));
+            p.rect_filled(l.rect(x-7.,429.,14.,3.),0.,Color32::from_rgb(54,65,66));
+        }
+        p.rect_filled(l.rect(0.,375.,1920.,3.),0.,Color32::from_rgb(95,112,116));
+        let front=(774./963.-0.5)*4.35;
         let beam=front+0.25;
         let start_x=anchor+(beam-camera)*ppm;
         if (-20.0..1940.0).contains(&start_x){p.line_segment([l.pos(start_x,460.),l.pos(start_x-17.,700.)],Stroke::new(4.*l.scale,Color32::from_rgb(200,201,188)));}
         let finish_x=anchor+(END-player)*ppm;
-        if (-90.0..2010.0).contains(&finish_x){for i in 0..8{for j in 0..2{p.rect_filled(l.rect(finish_x+j as f32*18.,458.+i as f32*31.,18.,31.),0.,if(i+j)%2==0{WHITE}else{DARK});}}}
+        if (-120.0..2040.0).contains(&finish_x){
+            // The timing line stays fixed; checker paint is a wide ground
+            // rectangle projected with the same slant as the staging line.
+            let pt=|u:f32,v:f32|l.pos(finish_x-17.*v+u*(30.+9.*v),458.+v*278.);
+            for i in 0..6{for j in 0..2{let a=i as f32/6.;let b=(i+1)as f32/6.;let u=j as f32-1.;
+                let color=if(i+j)%2==0{Color32::from_rgb(198,201,189)}else{Color32::from_rgb(49,58,63)};
+                p.add(Shape::convex_polygon(vec![pt(u,a),pt(u+1.,a),pt(u+1.,b),pt(u,b)],color,Stroke::NONE));
+                let v=a+(b-a)*0.64;
+                p.line_segment([pt(u+0.10,v),pt(u+0.29,v+0.006)],Stroke::new(l.scale,mix(color,Color32::from_rgb(95,109,116),0.6)));
+            }}
+        }
         // Original per-race visual seed. No game RNG calls, and no effect on grip.
         let (seed,entries,last)=self.current.and_then(|i|self.saves.get(i)).map_or((0,0,0),|s|{let mut n=0;let mut last=0;for e in &s.events{if let profile::Event::Action(op,arg)=*e{if matches!(op,1|3){n+=1;last=arg;}}}(s.seed,n,last)});
         let mut rubber=seed^((entries+1)as u32).wrapping_mul(0x9e3779b1)^last.wrapping_mul(0x45d9f3b);
         let mut random=||{rubber=rubber.wrapping_mul(1664525).wrapping_add(1013904223);rubber as f64/4294967296.};
-        for(i,y)in [589.,606.,687.,710.].into_iter().enumerate(){
-            let len=(1.1+random()*if i>1{2.8}else{2.4})as f32*ppm;
-            let x=anchor+((156./963.-0.5)*4.35-camera)*ppm-random()as f32*0.34*ppm;
-            let opacity=(0.36+random()*0.31)as f32;let angle=(-0.7+random()*1.4).to_radians()as f32;let split=(0.33+random()*0.5)as f32;
-            if x>0.&&x-len<1920.{for(j,(a,b,alpha))in [(0.,0.15,0.25),(0.15,split,0.80),(split,0.9,0.55),(0.9,1.,0.16)].into_iter().enumerate(){let _=j;let pos=|t:f32|l.pos(x-len*(1.-t),y-len*(1.-t)*angle);p.line_segment([pos(a),pos(b)],Stroke::new(7.*l.scale,Color32::from_black_alpha((opacity*alpha*255.)as u8)));}}
+        // Two axle-aligned parallel marks per lane. Each pair shares its
+        // burnout origin, while width, length, wear breaks and edge vary.
+        for (lane,ys) in [[589.,606.],[687.,710.]].into_iter().enumerate(){
+            let pair_len=(1.1+random()*if lane==1{2.8}else{2.4})as f32*ppm;
+            let pair_x=anchor+((156./963.-0.5)*4.35-camera)*ppm-random()as f32*0.34*ppm;
+            let angle=(-0.7+random()*1.4).to_radians()as f32;
+            for y in ys{
+                let len=pair_len*(0.84+random()as f32*0.27);
+                let x=pair_x-random()as f32*10.;
+                let width=(5.+random()as f32*4.)*if lane==0{0.85}else{1.};
+                let opacity=0.26+random()as f32*0.24;
+                let visible=x>0.&&x-len<1920.;
+                let steps=24;
+                let mut mark=Mesh::default();
+                for k in 0..=steps{
+                    let t=k as f32/steps as f32;
+                    let center_y=y-len*(1.-t)*angle+(random()as f32-0.5)*1.2;
+                    let taper=(t*4.).min((1.-t)*5.).clamp(0.03,1.);
+                    let shade=opacity*taper*(0.70+random()as f32*0.30);
+                    // Shared vertices and soft shoulders: realistic feathered
+                    // rubber rather than a line of square segment caps.
+                    for (across,alpha) in [(-0.7,0.),(-0.43,0.72),(0.,1.),(0.43,0.72),(0.7,0.)]{
+                        mark.colored_vertex(l.pos(x-len*(1.-t),center_y+across*width*taper),
+                            Color32::from_black_alpha((255.*shade*alpha)as u8));}
+                    if k>0{let k=k as u32;for j in 0..4{let a=(k-1)*5+j;let b=k*5+j;mark.add_triangle(a,b,a+1);mark.add_triangle(a+1,b,b+1);}}
+                }
+                if visible{p.add(Shape::mesh(mark));}
+            }
         }
         let tree_x=anchor+(beam+0.95-camera)*ppm;
-        if tree_x>-300.&&tree_x<2220.{draw_texture(p,&art.tree_cast,l.rect(tree_x,586.,160.,66.),255);draw_texture(p,&art.island,l.rect(tree_x-600.,588.,700.,71.),255);}
+        if tree_x>-300.&&tree_x<2220.{draw_texture(p,&art.tree_cast,l.rect(tree_x,586.,160.,66.),200);draw_texture(p,&art.island,l.rect(tree_x-600.,588.,700.,71.),255);}
         let width=ppm*4.35;let rr=anchor+((rival-camera)*0.88+front*(1.-0.88)+0.14)*ppm;
         let far=l.rect(rr-width*0.88/2.,610.-width*0.88*357./963.,width*0.88,width*0.88*357./963.);
         self.art.shadow(p,Rect::from_center_size(far.center_bottom(),vec2(far.width(),42.*l.scale)));
         self.art.race_vehicle(p,far,true,true,self.race.springs[1].pose(rival as f64),Color32::from_gray(213));
-        let near=l.rect(anchor-width/2.,714.-width*357./963.,width,width*357./963.);
-        self.art.shadow(p,Rect::from_center_size(near.center_bottom(),vec2(near.width(),46.*l.scale)));self.race.smoke.render(p,l,&art.vapor,active,self.race.slip,dt,camera,near);self.art.race_vehicle(p,near,false,trim,self.race.springs[0].pose(player as f64),WHITE);
         if tree_x>-300.&&tree_x<2220.{
+            p.add(Shape::convex_polygon(vec![l.pos(tree_x-24.,634.),l.pos(tree_x+13.,623.),l.pos(tree_x+39.,625.),l.pos(tree_x+24.,641.)],Color32::from_black_alpha(56),Stroke::NONE));
             gradient(p,l.rect(tree_x-6.,552.,12.,86.),Color32::from_rgb(126,139,137),Color32::from_rgb(55,65,65),false);
-            p.rect_filled(l.rect(tree_x-22.,634.,44.,9.),1.,Color32::from_rgb(93,103,98));
+            p.rect_filled(l.rect(tree_x-23.,636.,46.,5.),1.,Color32::from_rgb(54,62,58));
+            p.add(Shape::convex_polygon(vec![l.pos(tree_x-23.,636.),l.pos(tree_x-14.,630.),l.pos(tree_x+14.,630.),l.pos(tree_x+23.,636.)],Color32::from_rgb(126,133,124),Stroke::new(l.scale,Color32::from_rgb(58,66,61))));
+            for dx in [-15.,15.]{p.circle_filled(l.pos(tree_x+dx,635.),2.*l.scale,Color32::from_rgb(75,84,79));}
+            p.add(Shape::convex_polygon(vec![l.pos(tree_x-55.,356.),l.pos(tree_x-46.,349.),l.pos(tree_x+62.,349.),l.pos(tree_x+53.,354.)],Color32::from_rgb(132,145,145),Stroke::new(l.scale,Color32::from_rgb(32,42,47))));
+            p.add(Shape::convex_polygon(vec![l.pos(tree_x+53.,354.),l.pos(tree_x+62.,349.),l.pos(tree_x+62.,568.),l.pos(tree_x+53.,576.)],Color32::from_rgb(49,60,62),Stroke::new(l.scale,Color32::from_rgb(20,28,31))));
             p.rect_filled(l.rect(tree_x-55.,356.,110.,222.),4.,Color32::from_rgb(16,23,27));
             p.rect_filled(l.rect(tree_x-53.,354.,106.,222.),4.,Color32::from_rgb(93,108,113));
             p.rect_filled(l.rect(tree_x-47.,359.,94.,210.),2.,Color32::from_rgb(32,40,45));
@@ -313,28 +412,11 @@ impl Runtime{
             for lane in [-23.,23.]{
                 for y in [385.,413.]{p.circle_filled(l.pos(tree_x+lane,y),5.*l.scale,if phase==1{Color32::from_rgb(253,218,120)}else{Color32::from_rgb(108,93,54)});}
                 for i in 0..5{let lit=if i<3{f(15)as usize==i+1&&f(1)==0.}else if i==3{f(1)==1.}else{foul&&lane>0.};let base=if i<3{Color32::from_rgb(243,164,50)}else if i==3{Color32::from_rgb(84,207,112)}else{Color32::from_rgb(238,78,76)};
-                    let c=l.pos(tree_x+lane,435.+i as f32*28.);p.circle_filled(c+vec2(2.,2.)*l.scale,11.*l.scale,Color32::from_rgb(37,45,45));p.circle_filled(c,11.*l.scale,Color32::from_rgb(13,20,24));p.circle_filled(c,9.*l.scale,if lit{base}else{mix(DARK,base,0.27)});p.add(Shape::convex_polygon([vec2(-6.,-4.),vec2(-3.,-7.),vec2(3.,-7.),vec2(6.,-4.),vec2(-4.,-1.)].iter().map(|v|c+*v*l.scale).collect(),Color32::from_white_alpha(if lit{115}else{35}),Stroke::NONE));}
+                    let c=l.pos(tree_x+lane,435.+i as f32*28.);p.circle_filled(c+vec2(2.,2.)*l.scale,11.*l.scale,Color32::from_rgb(37,45,45));p.circle_filled(c,11.*l.scale,Color32::from_rgb(13,20,24));p.circle_stroke(c,10.2*l.scale,Stroke::new(1.1*l.scale,Color32::from_rgb(92,104,103)));p.circle_filled(c,8.6*l.scale,if lit{base}else{mix(DARK,base,0.27)});p.add(Shape::convex_polygon([vec2(-6.,-4.),vec2(-3.,-7.),vec2(3.,-7.),vec2(6.,-4.),vec2(-4.,-1.)].iter().map(|v|c+*v*l.scale).collect(),Color32::from_white_alpha(if lit{115}else{35}),Stroke::NONE));}
             }
         }
-        // Board is positioned in world metres, not snapped to the car.
-        let board=anchor+(END+198.-player)*ppm;
-        if board>-400.&&board<2320.{
-            for x in [board-114.,board+114.]{gradient(p,l.rect(x-7.,397.,14.,34.),Color32::from_rgb(113,127,128),Color32::from_rgb(48,58,60),false);p.rect_filled(l.rect(x-13.,427.,26.,4.),0.,Color32::from_rgb(65,73,70));}
-            p.rect_filled(l.rect(board-182.,238.,364.,166.),4.,Color32::from_rgb(18,25,28));
-            p.rect_stroke(l.rect(board-182.,238.,364.,166.),4.,Stroke::new(3.*l.scale,Color32::from_rgb(95,105,106)),StrokeKind::Inside);
-            txt(p,l,board-165.,250.,20.,"DRAG ENGINE",DIM,TextRole::Mono);p.text(l.pos(board+165.,253.),Align2::RIGHT_TOP,"¼ MILE",l.font(14.,TextRole::Mono),DIM);
-            p.line_segment([l.pos(board-166.,282.),l.pos(board+166.,282.)],Stroke::new(l.scale,DIM));
-            txt(p,l,board-78.,285.,13.,"E.T. / S",DIM,TextRole::Mono);txt(p,l,board+89.,285.,13.,self.units.speed_unit().to_uppercase(),DIM,TextRole::Mono);
-            let a=if finish{format!("{:.3}",de_f_slip(5,0))}else{"--.---".into()};
-            let b=if finish{format!("{:.1}",self.units.speed(de_f_slip(7,0)))}else{"---.-".into()};
-            let crossed=self.race.rival_stop.is_some()||rival>=END;
-            let c=if crossed{format!("{:.3}",de_f_rival_timing(5))}else{"--.---".into()};
-            let d=if crossed{format!("{:.1}",self.units.speed(de_f_rival_timing(7)))}else{"---.-".into()};
-            txt(p,l,board-165.,318.,14.,"RIVAL",DIM,TextRole::Mono);txt(p,l,board-165.,361.,14.,"VOUS",GREEN,TextRole::Mono);
-            let lit=Color32::from_rgb(247,99,59);
-            race_fx::digits(p,l,board-105.,305.,&c,1.04,lit);race_fx::digits(p,l,board+43.,305.,&d,1.04,lit);
-            race_fx::digits(p,l,board-105.,348.,&a,1.04,lit);race_fx::digits(p,l,board+43.,348.,&b,1.04,lit);
-        }
+        let near=l.rect(anchor-width/2.,714.-width*357./963.,width,width*357./963.);
+        self.art.shadow(p,Rect::from_center_size(near.center_bottom(),vec2(near.width(),46.*l.scale)));self.race.smoke.render(p,l,&art.vapor,active,self.race.slip,dt,camera,near);self.art.race_vehicle(p,near,false,trim,self.race.springs[0].pose(player as f64),WHITE);
         let (gy,diam,sx,rx)=(926.,178.,820.,1100.);
         draw_texture(p,&art.dash,l.rect(0.,770.,1920.,310.),255);
         let face=&art.gauge_face;let rpm=if finish{self.race.rpm}else{f(2)};
@@ -421,8 +503,9 @@ impl Runtime{
                 reward_ui::Choice::Reroll=>{self.run_action(frame,10,0);},
             }
         }else{
-            self.race.receipt_age+=dt;
+            if !self.fixture||self.race.fixture_edge.is_none(){self.race.receipt_age+=dt;}
             let edge=self.current.and_then(|i|self.saves.get(i)).map_or(0,|s|(s.seed^((s.events.len()as u32+1)).wrapping_mul(0x9e3779b1))as usize%4);
+            let edge=if self.fixture{self.race.fixture_edge.unwrap_or(edge)}else{edge};
             if reward_ui::receipt(ui,p,l,&self.race_art.as_ref().unwrap().rewards,self.race.receipt_age,edge,self.units)||(self.race.receipt_age>=0.83&&(self.pad_frame.b&&count==0)){
                 if status(0)==5{self.race.loss=true;}else if count>0{self.race.draft=true;}else{self.return_from_race();}
             }

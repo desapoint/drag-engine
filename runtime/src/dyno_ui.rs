@@ -68,9 +68,12 @@ impl Rig{
 /// Fixed-cost elastic catenary approximation: a little slack at rest,
 /// tightening when the body pulls away. No new simulation or frame state.
 fn strap_points(rig:Rig,side:usize,pitch:f64,heave:f64)->[(f64,f64);9]{
-    let (from,to)=if side==0{(rig.x-33.,rig.x+rig.w*0.12)}else{(rig.x+rig.w+33.,rig.x+rig.w*0.88)};
+    // The visible near-side restraints attach to reinforced eyes under the
+    // bumper overhangs, not to tire sidewalls or to sprung wheel arches.
+    let axle=rig.axles[side];
+    let from=if side==0{rig.x-33.}else{rig.x+rig.w+33.};
     let start=(from,523.);
-    let neutral=(to,rig.y+rig.h*0.78);
+    let neutral=(if side==0{axle.x-1.53*axle.r}else{axle.x+1.72*axle.r},axle.y+0.24*axle.r);
     let scale=rig.w/963.;
     let pivot=(rig.x+480.*scale,rig.y+220.*scale);
     let (sin,cos)=pitch.sin_cos();
@@ -84,6 +87,99 @@ fn strap_points(rig:Rig,side:usize,pitch:f64,heave:f64)->[(f64,f64);9]{
     let sag=(baseline*1.004*(baseline*1.004)-length*length).max(0.).sqrt()*0.43;
     let sag=sag.min(14.);
     std::array::from_fn(|i|{let t=i as f64/8.;(start.0+delta.0*t,start.1+delta.1*t+4.*sag*t*(1.-t))})
+}
+/// Peaks are actual sampled dyno measurements. No forecast or instantaneous
+/// value is presented as a recorded maximum, even while a pull is active.
+fn recorded_peak(samples:&[Sample],hp:bool)->Option<f64>{
+    samples.iter().map(|s|if hp{s.hp}else{s.nm}).reduce(f64::max)
+}
+/// Paint the cylinder's tread and endcap as separate surfaces. The near end's
+/// circle remains tangent to its tire; offsetting only the far face conveys
+/// depth without moving the roller axis or changing the simulated radius.
+fn drum_art(p:&Painter,l:Layout,d:Drum,axle:Axle,angle:f64,art:&sprite::CarArt){
+    let r=(d.r as f32)*l.scale;
+    let c=l.pos(d.x as f32,d.y as f32);
+    let far=c+vec2(0.68,-0.47)*r;
+    let outline=Color32::from_rgb(30,43,49);
+    let rim=Color32::from_rgb(111,132,138);
+    let steel=Color32::from_rgb(84,105,114);
+    let radial=|a:f64|vec2(a.cos()as f32,a.sin()as f32);
+    p.circle_filled(far,r,steel);
+    p.circle_stroke(far,r,Stroke::new(1.25*l.scale,outline));
+    // Broad, stationary lighting facets follow the projected cylinder,
+    // whereas the knurled bands and bolt highlights below rotate.
+    for i in 0..24{
+        let a=i as f64*TAU/24.;let b=(i+1)as f64*TAU/24.;
+        let normal=radial((a+b)*0.5);
+        if normal.x*0.68-normal.y*0.47<=0.0{continue}
+        let shade=if ((a+b)*0.5).sin()< -0.65{Color32::from_rgb(139,154,158)}
+            else if ((a+b)*0.5).sin()<0.0{Color32::from_rgb(97,118,123)}
+            else{Color32::from_rgb(57,75,82)};
+        let lo=radial(a)*r;let hi=radial(b)*r;
+        p.add(Shape::convex_polygon(vec![c+lo,far+lo,far+hi,c+hi],shade,Stroke::NONE));
+    }
+    // The engraved axial traction bars are fixed in roller-local angle.
+    for k in 0..24{
+        let a=angle+k as f64*TAU/24.;
+        let v=radial(a);
+        if v.x*0.68-v.y*0.47>0.0{
+            let edge=v*r;
+            p.line_segment([c+edge,far+edge],Stroke::new(1.5*l.scale,Color32::from_rgb(51,68,75)));
+            let highlight=radial(a+0.025)*r;
+            p.line_segment([c+highlight,far+highlight],Stroke::new(0.7*l.scale,Color32::from_rgb(170,183,183)));
+        }
+    }
+    // Machined lip / inset bearing end. No false wheel-like spokes.
+    p.circle_filled(c,r,outline);
+    p.circle_filled(c,r*0.966,rim);
+    p.circle_filled(c,r*0.879,Color32::from_rgb(55,74,84));
+    p.circle_stroke(c,r*0.879,Stroke::new(1.1*l.scale,Color32::from_rgb(35,53,61)));
+    p.circle_filled(c,r*0.73,Color32::from_rgb(65,85,92));
+    p.circle_filled(c,r*0.28,Color32::from_rgb(45,60,66));
+    p.circle_stroke(c,r*0.28,Stroke::new(l.scale,Color32::from_rgb(124,141,146)));
+    p.circle_filled(c,r*0.16,Color32::from_rgb(88,108,114));
+    for k in 0..5{
+        let center=c+radial(angle+k as f64*TAU/5.)*r*0.52;
+        p.circle_filled(center,2.1*l.scale,outline);
+        p.circle_filled(center+vec2(-0.4,-0.5)*l.scale,1.1*l.scale,Color32::from_rgb(155,172,174));
+    }
+    // Tight contact patch directly around the mathematical tire tangency;
+    // keep ambient occlusion behind the tire, not superimposed as a sticker.
+    let u=d.r/(axle.r+d.r);
+    let contact=l.pos((d.x+(axle.x-d.x)*u)as f32,(d.y+(axle.y-d.y)*u)as f32);
+    art.shadow(p,Rect::from_center_size(contact+vec2(2.,1.)*l.scale,vec2(r*0.82,r*0.26)));
+}
+/// Deck-mounted eye and a ratchet aligned with the loaded webbing.
+fn strap_art(p:&Painter,l:Layout,pts:[(f64,f64);9],art:&sprite::CarArt){
+    let points=pts.map(|(x,y)|l.pos(x as f32,y as f32));
+    let start=points[0];let end=points[8];
+    let ink=Color32::from_rgb(28,35,37);
+    let metal=Color32::from_rgb(116,135,142);
+    art.shadow(p,Rect::from_center_size(start+vec2(0.,3.)*l.scale,vec2(37.,13.)*l.scale));
+    p.add(Shape::convex_polygon(vec![start+vec2(-14.,-1.)*l.scale,start+vec2(10.,-1.)*l.scale,start+vec2(15.,5.)*l.scale,start+vec2(-10.,5.)*l.scale],Color32::from_rgb(69,85,91),Stroke::new(l.scale,ink)));
+    for dx in [-8.,9.]{p.circle_filled(start+vec2(dx,2.)*l.scale,1.5*l.scale,Color32::from_rgb(159,170,172));}
+    let eye=start-vec2(0.,3.)*l.scale;
+    p.circle_stroke(eye,4.5*l.scale,Stroke::new(3.*l.scale,ink));
+    p.circle_stroke(eye,4.5*l.scale,Stroke::new(1.5*l.scale,metal));
+    // A dark tow eye behind each bumper moves with exactly the same sprung
+    // pose as the strap endpoint; the body naturally occludes its top.
+    p.line_segment([end-vec2(0.,6.)*l.scale,end],Stroke::new(5.*l.scale,ink));
+    p.circle_stroke(end,4.*l.scale,Stroke::new(2.3*l.scale,ink));
+    p.circle_stroke(end,4.*l.scale,Stroke::new(1.1*l.scale,metal));
+    p.add(Shape::line(points.to_vec(),Stroke::new(8.*l.scale,ink)));
+    p.add(Shape::line(points.to_vec(),Stroke::new(4.8*l.scale,Color32::from_rgb(179,144,77))));
+    // Mesh of the closed ratchet housing, drum slot, and lever; all are
+    // expressed in the strap's local basis and follow its suspension motion.
+    let mid=points[3];let axis=(points[4]-points[2]).normalized();
+    let across=vec2(-axis.y,axis.x);
+    let q=|x:f32,y:f32|mid+(axis*x+across*y)*l.scale;
+    p.add(Shape::convex_polygon(vec![q(-12.,-5.5),q(10.,-5.5),q(12.,4.5),q(-11.,5.5)],metal,Stroke::new(l.scale,ink)));
+    p.add(Shape::convex_polygon(vec![q(-8.,-2.),q(8.,-2.),q(8.,2.5),q(-8.,2.5)],ink,Stroke::NONE));
+    p.line_segment([q(-8.,0.),q(8.,0.)],Stroke::new(2.7*l.scale,Color32::from_rgb(184,149,79)));
+    p.line_segment([q(-8.,-4.),q(8.,-4.)],Stroke::new(1.3*l.scale,Color32::from_rgb(200,210,208)));
+    p.line_segment([q(-5.,5.),q(7.,5.)],Stroke::new(2.*l.scale,Color32::from_rgb(53,66,69)));
+    p.circle_filled(q(-9.,0.),1.4*l.scale,Color32::from_rgb(183,193,193));
+    p.circle_filled(q(9.,0.),1.4*l.scale,Color32::from_rgb(183,193,193));
 }
 // Dyno telemetry is f64; localize only the rounded display string and
 // preserve the same measurement/rounding used before grouping.
@@ -114,27 +210,21 @@ impl Dyno{
         art.shadow(p,rect(550.-rig.w*0.45,480.,rig.w*0.9,30.));
         for axle in rig.axles{
             if let Some(drums)=axle.drums{
-                let left=drums[0].x-drums[0].r-12.;let right=drums[1].x+drums[1].r+24.;let top=drums[0].y-drums[0].r-14.;
-                p.add(Shape::convex_polygon(vec![pt(left+17.,top),pt(right,top),pt(right+8.,529.),pt(left-12.,529.)],Color32::from_rgb(32,45,49),Stroke::new(sl.scale*1.6,Color32::from_rgb(127,145,148))));
-                let clip=p.with_clip_rect(rect(left-12.,top,right-left+20.,529.-top));
-                for d in drums{
-                    let r=f(d.r)*sl.scale;let c=pt(d.x-d.r*0.075,d.y+d.r*0.08);let far=pt(d.x+d.r*0.145,d.y-d.r*0.13);
-                    clip.circle_filled(far,r,Color32::from_rgb(97,118,126));clip.circle_filled(c,r,Color32::from_rgb(62,84,96));clip.circle_stroke(c,r,Stroke::new(sl.scale*1.7,Color32::from_rgb(37,54,62)));clip.circle_filled(c,r*0.76,Color32::from_rgb(52,73,80));clip.circle_stroke(c,r*0.76,Stroke::new(sl.scale*1.2,Color32::from_rgb(119,138,141)));
-                    for k in 0..12{let a=roller+k as f64*TAU/12.;if a.sin()< -0.09{let off=vec2(a.cos()as f32,a.sin()as f32)*r;clip.line_segment([c+off,far+off],Stroke::new(sl.scale*1.5,Color32::from_rgb(53,72,83)));}}
-                    for k in [0.,TAU/4.,TAU/2.]{let a=roller+k;let dir=vec2(a.cos()as f32,a.sin()as f32);clip.line_segment([c+dir*r*0.35,c+dir*r*0.6],Stroke::new(sl.scale*2.,Color32::from_rgb(179,197,204)));}
-                    let u=d.r/(axle.r+d.r);let contact=pt(d.x+(axle.x-d.x)*u,d.y+(axle.y-d.y)*u+3.);art.shadow(&clip,Rect::from_center_size(contact,vec2(r*1.06,r*0.58)));
-                }
+                let left=drums[0].x-drums[0].r-17.;let right=drums[1].x+drums[1].r*1.75+13.;
+                let top=drums[0].y-drums[0].r*1.50-8.;
+                // Recessed steel frame, with rear top and near fascia distinct.
+                let outer=vec![pt(left+24.,top),pt(right,top),pt(right+12.,529.),pt(left-9.,529.)];
+                p.add(Shape::convex_polygon(outer,Color32::from_rgb(58,76,83),Stroke::new(sl.scale*1.5,Color32::from_rgb(30,44,51))));
+                let inner=vec![pt(left+27.,top+7.),pt(right-5.,top+7.),pt(right+5.,524.),pt(left,524.)];
+                p.add(Shape::convex_polygon(inner,Color32::from_rgb(24,35,40),Stroke::new(sl.scale,Color32::from_rgb(23,31,36))));
+                p.line_segment([pt(left+24.,top),pt(right,top)],Stroke::new(sl.scale,Color32::from_rgb(132,147,151)));
+                let clip=p.with_clip_rect(rect(left,top+7.,right-left+6.,524.-top-7.));
+                for d in drums{drum_art(&clip,sl,d,axle,roller,art);}
+                p.line_segment([pt(left-9.,529.),pt(right+12.,529.)],Stroke::new(sl.scale*2.2,Color32::from_rgb(29,43,49)));
+                p.line_segment([pt(left,524.),pt(right+5.,524.)],Stroke::new(sl.scale,Color32::from_rgb(101,119,124)));
             }else{art.shadow(p,rect(axle.x-axle.r*0.44,axle.y+axle.r-4.,axle.r*0.88,8.));}
         }
-        for side in 0..2{
-            let tether=strap_points(rig,side,self.bench.pitch,self.bench.heave);
-            let (from,_)=tether[0];
-            p.rect_filled(rect(from-9.,522.,18.,7.),0.,Color32::from_rgb(37,50,58));
-            p.circle_stroke(pt(from,523.),3.*sl.scale,Stroke::new(sl.scale*1.5,Color32::from_rgb(129,145,150)));
-            let points=tether.map(|(x,y)|pt(x,y));
-            p.add(Shape::line(points.to_vec(),Stroke::new(sl.scale*8.,Color32::from_rgb(29,32,33))));
-            p.add(Shape::line(points.to_vec(),Stroke::new(sl.scale*4.,Color32::from_rgb(190,157,97))));
-        }
+        for side in 0..2{strap_art(p,sl,strap_points(rig,side,self.bench.pitch,self.bench.heave),art);}
         art.race_vehicle(p,rect(rig.x,rig.y,rig.w,rig.h),false,modified,race_fx::Pose{pitch:self.bench.pitch as f32,heave:self.bench.heave as f32,angles:rig.angles(self.bench.travel)},WHITE);
         for a in rig.axles{if a.drums.is_none(){let k=a.r/64.;let y=a.y+a.r;for sign in [-1.,1.]{p.add(Shape::convex_polygon(vec![pt(a.x+sign*16.*k,y),pt(a.x+sign*35.*k,y-11.*k),pt(a.x+sign*47.*k,y-11.*k),pt(a.x+sign*47.*k,y)],Color32::from_rgb(59,69,73),Stroke::new(sl.scale*1.4,Color32::from_rgb(32,43,48))));p.line_segment([pt(a.x+sign*16.*k,y),pt(a.x+sign*35.*k,y-11.*k)],Stroke::new(sl.scale*2.,Color32::from_rgb(104,117,122)));}}}
         let _=layout;
@@ -192,8 +282,12 @@ impl Runtime{
         ui_type::subhead(p,l,l.pos(1270.,198.),"Mesures",48.,WHITE);
         let state=if !view.car.operable{"VÉHICULE INDISPONIBLE"}else{match view.bench.phase{Phase::Pull=>"PASSE EN COURS",Phase::Coast=>"RETOUR AU RALENTI",Phase::Idle if view.bench.outcome.is_empty()=>"AU RALENTI",Phase::Idle=>view.bench.outcome}};
         txt(p,l,1270.,258.,12.16,state,GREEN,TextRole::Kicker);
-        let value=|hp:bool|{if view.bench.phase==Phase::Pull{if hp{view.bench.hp}else{view.bench.nm}}else{view.bench.samples.iter().map(|s|if hp{s.hp}else{s.nm}).fold(0.,f64::max)}};
-        let (torque_scale,torque_unit)=self.units.torque();let (power_scale,power_unit)=self.units.power();let rows=[("Régime",if view.car.engine{measurement(view.bench.rpm,"tr/min")}else{"—".into()}),("Charge",if view.car.engine{measurement(view.bench.load*100.,"%")}else{"—".into()}),("Puissance aux roues",if view.bench.samples.is_empty()&&view.bench.phase==Phase::Idle{"—".into()}else{measurement(value(true)*power_scale,power_unit)}),("Couple équiv. moteur",if view.bench.samples.is_empty()&&view.bench.phase==Phase::Idle{"—".into()}else{measurement(value(false)*torque_scale,torque_unit)})];
+        let (torque_scale,torque_unit)=self.units.torque();let (power_scale,power_unit)=self.units.power();
+        let maximum=|hp,scale,unit|recorded_peak(&view.bench.samples,hp).map_or_else(||"—".to_owned(),|v|measurement(v*scale,unit));
+        let rows=[("Régime actuel",if view.car.engine{measurement(view.bench.rpm,"tr/min")}else{"—".into()}),
+            ("Charge actuelle",if view.car.engine{measurement(view.bench.load*100.,"%")}else{"—".into()}),
+            ("Puissance max. (roues)",maximum(true,power_scale,power_unit)),
+            ("Couple max. (équiv. moteur)",maximum(false,torque_scale,torque_unit))];
         for(i,(name,v))in rows.iter().enumerate(){let x=1270.+(i%2)as f32*302.;let y=286.+(i/2)as f32*80.;
             ui_layout::divider(p,l,x,x+286.,y,DYNO_GRID);
             txt(p,l,x,y+9.,11.84,name.to_uppercase(),DIM,TextRole::TableHead);
@@ -212,6 +306,12 @@ impl Runtime{
 }
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn maxima_use_only_recorded_samples(){
+        assert_eq!(recorded_peak(&[],true),None);
+        let samples=[Sample{rpm:3000.,hp:42.,nm:100.},Sample{rpm:4000.,hp:58.,nm:90.}];
+        assert_eq!(recorded_peak(&samples,true),Some(58.));
+        assert_eq!(recorded_peak(&samples,false),Some(100.));
+    }
     #[test]fn measurement_grouping_preserves_rounding_and_units(){
         assert_eq!(measurement(3722.1,"tr/min"),"3 722 tr/min");
         assert_eq!(measurement(999.9,"hp"),"1 000 hp");
@@ -225,6 +325,9 @@ impl Runtime{
         let rig=Rig::fit(&Geometry::civic()).unwrap();
         for side in 0..2{
             let rest=strap_points(rig,side,0.,0.);
+            let (ex,ey)=rest[8];let axle=rig.axles[side];
+            assert!((ex-axle.x).hypot(ey-axle.y)>axle.r);
+            assert!(ex>=rig.x&&ex<=rig.x+rig.w);
             assert_eq!(rest,strap_points(rig,side,0.,0.));
             let pull=strap_points(rig,side,-0.02,-4.);
             assert_eq!(rest[0],pull[0]);assert_ne!(rest[8],pull[8]);

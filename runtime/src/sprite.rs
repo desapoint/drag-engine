@@ -48,6 +48,15 @@ impl Material{
         }
         Self{base,coverage,panel,door,light}
     }
+    // Use the very same per-pixel material membership and coverage as
+    // repainting; no geometric approximation or changes to sprite data.
+    fn panel_highlight(&self,index:usize)->RgbaImage{
+        RgbaImage::from_fn(W,H,|x,y|{
+            let j=(y*W+x)as usize;
+            let a=if self.panel[j]as usize==index{self.coverage[j].min(self.base.get_pixel(x,y)[3])}else{0};
+            image::Rgba([255,255,255,a])
+        })
+    }
     fn body(&self,palette:[u32;8],title:bool)->RgbaImage{
         let mut body=self.base.clone();
         for(j,p)in body.pixels_mut().enumerate(){
@@ -83,14 +92,14 @@ fn mechanical_uv(index:u32)->Rect{
 }
 pub struct CarArt{
     material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,mechanical:TextureHandle,
-    cache:VecDeque<([u32;8],TextureHandle)>,active:[u32;8],active_texture:TextureHandle, shadow:TextureHandle,
+    cache:VecDeque<([u32;8],TextureHandle)>,active:[u32;8],active_texture:TextureHandle, shadow:TextureHandle, panel_highlights:[Option<TextureHandle>;8],
 }
 impl CarArt{
     pub fn new(ctx:&egui::Context)->Self{
         let material=Material::new();
         let body=texture(ctx,"body",material.body([0;8],false));let title=texture(ctx,"title-body",material.body(TITLE_PAINT,true));
         let rival_body=texture(ctx,"race-rival-violet",material.body([3;8],false));
-        Self{material,active_texture:body.clone(),body,title,rival_body,active:[0;8],cache:VecDeque::new(),
+        Self{material,active_texture:body.clone(),body,title,rival_body,active:[0;8],cache:VecDeque::new(),panel_highlights:std::array::from_fn(|_|None),
             shadow:texture(ctx,"soft-ground-shadow",RgbaImage::from_fn(256,64,|x,y|{
                 let u=(x as f32-127.5)/127.5;let v=(y as f32-31.5)/31.5;
                 let d=(u*u+v*v).sqrt();let k=(1.-d).clamp(0.,1.);
@@ -112,6 +121,17 @@ impl CarArt{
     }
     pub fn preview_vehicle(&mut self,ctx:&egui::Context,p:&egui::Painter,rect:Rect,palette:[u32;8],modified:bool,tint:Color32){
         let body=self.cached_body(ctx,palette);self.draw(p,rect,&body,modified,[0.;2],0.,0.,0.,tint);
+    }
+    /// Garage-only, transient overlay on the selected real panel. Texture
+    /// creation is lazy per mask, and never affects the painted body cache.
+    pub fn highlight_panel(&mut self,ctx:&egui::Context,p:&egui::Painter,rect:Rect,panel:usize){
+        if panel>=self.panel_highlights.len(){return}
+        if self.panel_highlights[panel].is_none(){
+            self.panel_highlights[panel]=Some(texture(ctx,"panel-hover-mask",self.material.panel_highlight(panel)));
+        }
+        if let Some(t)=&self.panel_highlights[panel]{
+            p.image(t.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::from_rgba_unmultiplied(230,255,226,68));
+        }
     }
     pub fn shadow(&self,p:&egui::Painter,rect:Rect){
         p.image(self.shadow.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::WHITE);
@@ -178,6 +198,17 @@ impl CarArt{
         };
         assert_eq!(original(false),m.body([0;8],false));
         assert_eq!(original(true),m.body(TITLE_PAINT,true));
+    }
+    #[test]fn panel_hover_masks_are_exact_and_disjoint(){
+        let m=Material::new();for i in 0..8{
+            let mask=m.panel_highlight(i);
+            let mut visible=0;
+            for (j,px) in mask.pixels().enumerate(){
+                let expected=if m.panel[j]as usize==i{m.coverage[j].min(m.base.as_raw()[j*4+3])}else{0};
+                assert_eq!(px[3],expected);if expected>0{visible+=1;}
+            }
+            assert!(visible>0);
+        }
     }
     #[test]fn immutable_material_and_independent_panels(){
         let m=Material::new();let orig=m.body([0;8],false);let mut palette=[0;8];palette[2]=3;let repaint=m.body(palette,false);
