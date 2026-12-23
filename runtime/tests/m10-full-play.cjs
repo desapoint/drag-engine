@@ -31,8 +31,19 @@ const race=async(name)=>{await p.waitForTimeout(1200);await p.keyboard.down('w')
 if(!resume){await click(350,690,900);await click(142,462);await click(142,665);await click(142,711);await click(290,810);await p.keyboard.press('Control+a');await p.waitForTimeout(250);await p.keyboard.insertText('3');await p.waitForTimeout(600);await shot('create-seed');await click(210,884,1000);let s=await save();assert.equal(s.seed,3);assert.equal(s.assists,3);assert.equal(s.difficulty,0);assert.deepEqual(s.events,[]);
 await action(20,0,170,1018);await click(1380,51);await action(2,1,625,444);for(let i=1;i<=3;i++){await action(3,0,250,770);await race('F-'+i)}await action(16,0,250,770);
 await click(1250,51);await action(33,1,1582,30);await action(1,1,448,572);await race('route-F');await click(62,32,800);}else{await click(350,750);await click(350,310);await verify();await shot('resumed-route-F');console.log('Resumed verified prefix at event',index);}await action(20,0,170,1018);
-await click(1630,51);await click(195,711);await shot('vehicle-offer'); // buy vehicle (category 5, first filtered row)
-await click(650,446);await click(1530,950);await action(13,3,775,707);
+await click(1630,51,1500);
+// Check the actual painted selected rail indicator before touching a listing.
+// A missed category click during a scene transition must not buy a different
+// item from the unfiltered shelf. No mutation is retried once accepted.
+let vehicleFilter=false;
+for(let attempt=0;attempt<5;attempt++){
+ await click(195,711,1000);await p.mouse.move(350,330);await p.waitForTimeout(350);
+ const png=await p.screenshot({clip:{x:70,y:700,width:4,height:12}});
+ vehicleFilter=await p.evaluate(async b64=>{const a=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const bm=await createImageBitmap(new Blob([a],{type:'image/png'}));const cn=document.createElement('canvas');cn.width=4;cn.height=12;const c=cn.getContext('2d');c.drawImage(bm,0,0);const v=c.getImageData(0,0,4,12).data;let count=0;for(let i=0;i<v.length;i+=4)if(v[i]>165&&v[i+1]>180&&v[i+2]>100&&v[i+2]<180)count++;return count>=12;},png.toString('base64'));
+ if(vehicleFilter)break;
+}
+assert(vehicleFilter,'Vehicle category visibly selected before purchase');await shot('vehicle-offer');
+await click(650,446);await click(1530,950);await action(13,expected[index].Action[1],775,707);
 await click(1510,51);await click(220,124);await action(14,1,1510,420);
 await click(1380,51);await action(2,2,625,587);for(let i=1;i<=3;i++){await action(3,0,250,770);await race('E-'+i)}
 await verify();assert.deepEqual(await journal(),expected);await shot('full-FE');assert.equal(errors.length,0,errors.join(';'));console.log(resume?'Resumed verified F/E prefix plus actual remaining UI events, exact legacy journal reproduced.':'Fresh UI F/E alpha complete, exact legacy journal reproduced.'); 

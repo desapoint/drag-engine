@@ -28,7 +28,7 @@ class BalanceReportTests(unittest.TestCase):
 
     def test_progression_censoring_and_xp_carry(self):
         def row(career,attempt,start,end,clear):
-            return dict(career=str(career),difficulty="0",assists="3",policy="3",meta="true",
+            return dict(career=str(career),difficulty="0",assists="3",policy="3",meta="true",outcome="win" if clear else "lost",
                         attempt=str(attempt),start_xp=start,end_xp=end,first_clear=str(clear).lower(),
                         cumulative_race_ticks=str(attempt*1200),cumulative_actions=str(attempt*5),
                         cumulative_days=str(attempt*2))

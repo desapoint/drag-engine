@@ -2,11 +2,11 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=14;
+pub const RULESET_VERSION:u32=15;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
-pub const MAX_EVENTS:usize=40_000;
-pub const MAX_TICKS:u64=1_000_000;
+// No cumulative run/event cap. Individual tick records are bounded by
+// the run-length encoder; storage failures are handled by JournalStore.
 pub const DEFAULT_PAINT:[[u32;8];2]=[[0;8],[2,2,0,0,1,1,1,2]];
 // Values 0..4 retain the original palette and save representation. Explicit
 // RGB uses a disjoint tagged range, including exact black.
@@ -38,10 +38,10 @@ impl Save {
         Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,meta:false,start_xp:[0;4],started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,events:Vec::new(),paint:DEFAULT_PAINT}
     }
     pub fn valid(&self)->bool{
-        !self.archive_only&&self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&self.events.len()<=MAX_EVENTS&&
+        !self.archive_only&&self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&
         self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
-        self.paint.iter().flatten().all(|&color|valid_paint(color))&&self.events.iter().map(|e|match *e{Event::Action(_,_)=>0,Event::Ticks(n,_,_)=>u64::from(n)}).sum::<u64>()<=MAX_TICKS&&
+        self.paint.iter().flatten().all(|&color|valid_paint(color))&&
         self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=37&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
     }
     pub fn restore_base(&self)->bool{
@@ -69,13 +69,11 @@ impl Save {
         next
     }
     pub fn action(&mut self,op:u32,arg:u32)->bool{
-        if self.events.len()>=MAX_EVENTS||op>37||arg>65535||de_f_action(op,arg)==0{return false}
+        if op>37||arg>65535||de_f_action(op,arg)==0{return false}
         self.events.push(Event::Action(op,arg));self.finish_if_terminal();true
     }
     pub fn tick(&mut self,cmd:u32,throttle:u32)->bool{
-        if self.events.len()>=MAX_EVENTS||de_f_status(1,0)==0||cmd>2||throttle>100{return false}
-        let ticks=self.events.iter().map(|e|match *e{Event::Ticks(n,_,_)=>u64::from(n),_=>0}).sum::<u64>();
-        if ticks>=MAX_TICKS{return false}
+        if de_f_status(1,0)==0||cmd>2||throttle>100{return false}
         de_f_tick(cmd,throttle as f32/100.);
         if let Some(Event::Ticks(n,c,t))=self.events.last_mut(){
             if *n<12000&&*c==cmd&&*t==throttle{*n+=1;self.finish_if_terminal();return true}
@@ -207,14 +205,28 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         let s=convert_legacy("drag-engine/f-e-save-v9/a-b",raw.clone()).unwrap();assert!(!s.valid());assert!(s.legacy_key.is_some());assert_eq!(s.incompatible_raw,Some(raw.clone()));
         let mut old=raw.clone();old["events"]=serde_json::json!([["m",2],["a",1,1],["t",1,1,100]]);assert!(!convert_legacy("drag-engine/f-e-save-v9/a-b",old).unwrap().valid());assert!(!convert_legacy("drag-engine/f-e-save-v4/a-b",raw).unwrap().valid());
     }
+    #[test]fn long_run_journal_has_no_action_or_tick_total_cutoff(){
+        let mut s=Save::new("Longue".into(),450,0,3);assert!(s.restore());
+        // Legal in-game waiting, not injected cash or forced wins.
+        for _ in 0..40005{assert!(s.action(11,0));}
+        assert!(s.valid());assert!(s.restore());
+        assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));assert!(s.tick(0,100));
+        assert!(s.restore());assert!(de_f_status(1,0)>0);
+        // Structural validation bounds each RLE block independently. It
+        // does not mistake elapsed race simulation time for an invalid slot.
+        let mut long=Save::new("Long format".into(),450,0,3);
+        long.events=vec![Event::Ticks(12000,0,100);84];
+        assert!(long.valid());
+        long.events.push(Event::Ticks(12001,0,100));assert!(!long.valid());
+    }
     #[test]fn prior_balance_rules_cannot_replay_in_new_alpha(){
         let mut s=Save::new("Before tuning".into(),450,1,0);
-        s.rules_version=13;assert!(!s.restore());
+        s.rules_version=14;assert!(!s.restore());
         let rows=decode_slots(&serde_json::to_string(&[s]).unwrap());
         assert_eq!(rows.len(),1);assert!(!rows[0].valid());assert!(rows[0].incompatible_raw.is_some());
     }
     #[test]fn incompatible_records_remain_isolated(){
-        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":15,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
+        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":16,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
         assert_eq!(v.len(),3);assert!(v[0].restore());assert!(!v[1].valid());assert!(!v[2].valid());assert!(v[1].incompatible_raw.is_some()&&v[2].incompatible_raw.is_some());let copy=decode_slots(&serde_json::to_string(&v).unwrap());assert_eq!(copy[1].name,"Future");assert!(!copy[1].valid());assert_eq!(copy[2].name,"Broken");assert!(!copy[2].valid());
     }
     #[test]fn custom_paint_survives_serialization_without_rules_changes(){
@@ -277,6 +289,20 @@ mod phase_one_tests{
             }
         }
         panic!("funding failed cash={} health={:?} brakes={} chassis={} ready={} target={target}",st(18),(0..5).map(|i|de_f_status(20,i)).collect::<Vec<_>>(),de_f_status(106,1),st(131),st(27));
+    }
+    #[test]
+    fn generate_fe_fixture(){
+        let mut s=Save::new("Full F E".into(),3,0,3);assert!(s.restore());
+        assert!(s.action(20,0));assert!(s.action(2,1));
+        for _ in 0..3{assert!(s.action(3,0));tickpass(&mut s);}
+        assert_eq!(st(0),4);assert!(s.action(16,0));assert!(s.action(33,1));
+        assert!(s.action(1,1));tickpass(&mut s);assert!(s.action(20,0));
+        let slot=(0..4).find(|&slot|de_f_status(38,slot)==6).expect("real seeded second-car listing");
+        assert!(s.action(13,slot));assert!(s.action(14,1));assert!(s.action(2,2));
+        for _ in 0..3{assert!(s.action(3,0));tickpass(&mut s);}
+        assert_eq!(st(0),4);assert_eq!(st(46),3);
+        if let Ok(path)=std::env::var("DRAG_FE_WITNESS"){std::fs::write(path,serde_json::to_string(&s).unwrap()).unwrap();}
+        assert!(s.restore());
     }
     #[test]
     fn generate_pit_fixture(){

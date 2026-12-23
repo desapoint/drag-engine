@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RANKS = {i: c for i, c in enumerate("FEDCBAS", 1)}
 DIFFICULTY = {0: "Easy", 1: "Normal", 2: "Hard"}
 POLICIES = {0: "F fallback", 1: "2 ranks lower", 2: "1 rank lower", 3: "Auto conservative",
-            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path"}
+            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming"}
 STRATEGIES = {0: "Generalist", 1: "Clutch specialist", 2: "Tire specialist"}
 
 def run(cmd, dest, env):
@@ -70,9 +70,17 @@ def summaries(campaigns, paths, strategies, roster, catalog):
     for key, g in sorted(group([r for r in campaigns if r["test"] == "campaign"],
                                ["difficulty","assists","policy"]).items()):
         k = "/".join(key); result = rate_stats(g,"outcome","win",["seed"])
-        result.update(median_races=median(g,"races"),median_repair=median(g,"repair"),
+        terminal_losses=sum(r["outcome"] in ("lost","route_loss") for r in g)
+        censored=sum(r["outcome"] in ("race_limit","decision_limit","limit") for r in g)
+        blocked=len(g)-result["wins"]-terminal_losses-censored
+        result.update(defeats=terminal_losses,censored=censored,blocked=blocked,
+                      resolved_win_pct=pct(result["wins"],result["wins"]+terminal_losses),
+                      median_part_spend=median(g,"part_spend") if "part_spend" in g[0] else None,
+                      median_part_fits=median(g,"part_fits") if "part_fits" in g[0] else None,
+                      median_races=median(g,"races"),median_repair=median(g,"repair"),
                       median_workshop=median(g,"job"),median_cash=median(g,"cash"),
-                      median_rank=median(g,"rank"),median_cards=median(g,"cards"),full_medal_winners=sum(r["outcome"]=="win" and int(r["medals"])==127 for r in g),median_bans=median(g,"bans"),median_rerolls=median(g,"rerolls"),
+                      median_rank=median(g,"rank"),median_cards=median(g,"cards"),
+                      cleared_by_races={str(n):sum(r["outcome"]=="win" and int(r["races"])<=n for r in g) for n in (20,30,40,60,100,200,300)},full_medal_winners=sum(r["outcome"]=="win" and int(r["medals"])==127 for r in g),median_bans=median(g,"bans"),median_rerolls=median(g,"rerolls"),
                       outcomes=dict(collections.Counter(r["outcome"] for r in g)),
                       failure_rank_counts=dict(collections.Counter(r["rank"] for r in g if r["outcome"]!="win")),
                       medal_masks=dict(collections.Counter(r["medals"] for r in g)))
@@ -142,7 +150,8 @@ def progression_summary(rows, careers, attempts):
             h=sorted(h,key=lambda r:int(r["attempt"]))
             if [int(r["attempt"]) for r in h]!=list(range(1,len(h)+1)): raise ValueError("Noncontiguous retry attempts")
             if len(h)>attempts or any(r["first_clear"]=="true" for r in h[:-1]): raise ValueError("Invalid first-clear stopping rule")
-            if h[-1]["first_clear"]!="true" and len(h)!=attempts: raise ValueError("Unexplained incomplete retry career")
+            if h[-1]["first_clear"]!="true" and len(h)!=attempts and h[-1].get("outcome","lost") in ("lost","route_loss"): raise ValueError("Unexplained incomplete retry career")
+            if any(row.get("outcome","lost") not in ("lost","route_loss") for row in h[:-1]): raise ValueError("A nonterminal observed run must not be reset")
             for prev,nxt in zip(h,h[1:]):
                 expected=prev["end_xp"] if key[3]=="true" else h[0]["start_xp"]
                 if nxt["start_xp"]!=expected: raise ValueError("XP carry/reset violates mode rules")
@@ -163,6 +172,8 @@ def progression_summary(rows, careers, attempts):
 
 def assert_matching_profiles(current, previous):
     keys=("seed_counts","ranks","difficulties","assists","policies","driver_xp")
+    for key,default in (("race_limit",120),("decision_limit",500)):
+        if current.get(key,default)!=previous.get(key,default):raise ValueError(f"Baseline settings differ ({key})")
     if current.get("driver_profile","reference")!=previous.get("driver_profile","reference"):
         raise ValueError("Baseline settings differ (driver_profile); comparison would be misleading")
     for key in ("progression_attempts","progression_careers"):
@@ -197,9 +208,9 @@ def report(data, warnings):
     lines=["# Drag Engine – headless balance report", "",
            f"Commit: `{data['metadata']['commit']}` · Profile: {data['metadata']['profile']} · Driver: {data['metadata'].get('driver_profile','reference')} · Starting driver XP: {data['metadata']['driver_xp']}" + (" · working-tree experiment" if data["metadata"]["dirty"] else ""),
            "", "No 50% victory target. All rates describe these deterministic simulated scenarios, not human players.",
-           "The campaign and isolated trees use the real Rust simulation. The driver profile affects campaign reference inputs; isolated tree/specialist fixtures use both driving aids. Tree leaf rates are weighted by the number of distinct card choices, not independent players. Rerolls and blocks are not enumerated. Very difficult seeds and failed builds are expected.", "",
-           "## Campaign", "", "| Difficulty | Controls | Policy | Wins | Win % | Median races | Median workshop credits | Median rank |",
-           "|---|---|---|---:|---:|---:|---:|---:|"]
+           "Campaign caps are observation limits, not losses. The campaign and isolated trees use the real Rust simulation. The driver profile affects campaign reference inputs; isolated tree/specialist fixtures use both driving aids. Tree leaf rates are weighted by the number of distinct card choices, not independent players. Rerolls and blocks are not enumerated. Very difficult seeds and failed builds are expected.", "",
+           "## Campaign", "", "| Difficulty | Controls | Policy | Wins | Defeats | Censored | Blocked | Win % of resolved | Median races | Median part spend | Median workshop credits |",
+           "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     # Compact overview before the detailed breakdown.
     overview=["## Overview", "", "| Difficulty | Campaign wins (all policies) | Serviced tree leaves won |", "|---|---:|---:|"]
     for d in range(3):
@@ -213,14 +224,21 @@ def report(data, warnings):
     lines[7:7]=overview
     for key,t in data["campaign"].items():
         d,a,p=map(int,key.split("/"))
-        lines.append(f"| {DIFFICULTY[d]} | {'Manual' if a==0 else f'Assists {a}'} | {POLICIES[p]} | {t['wins']}/{t['attempts']} | {t['win_pct']} | {t['median_races']} | {t['median_workshop']} | {t['median_rank']} |")
-    lines += ["","### Where unsuccessful campaigns stopped","","| Difficulty | Controls | Policy | Failure ranks (count) |",
+        lines.append(f"| {DIFFICULTY[d]} | {'Manual' if a==0 else f'Assists {a}'} | {POLICIES[p]} | {t['wins']}/{t['attempts']} | {t['defeats']} | {t['censored']} | {t['blocked']} | {t['resolved_win_pct']} | {t['median_races']} | {t['median_part_spend']} | {t['median_workshop']} |")
+    lines += ["","### Where non-cleared campaigns stopped","","| Difficulty | Controls | Policy | Stopping ranks (count; includes censored/blocked) |",
               "|---|---|---|---|"]
     for key,t in data["campaign"].items():
         d,a,p=map(int,key.split("/"))
         if t["failure_rank_counts"]:
             counts=", ".join(f"{RANKS.get(int(k),'?')}: {v}" for k,v in sorted(t["failure_rank_counts"].items()))
             lines.append(f"| {DIFFICULTY[d]} | {'Manual' if a==0 else f'Assists {a}'} | {POLICIES[p]} | {counts} |")
+    lines += ["","### Clear-time distribution (not a gameplay cap)","","| Difficulty | Controls | Policy | ≤30 races | ≤40 races | ≤60 races | ≤100 races | Total clears |",
+              "|---|---|---|---:|---:|---:|---:|---:|"]
+    for key,t in data["campaign"].items():
+        d,a,p=map(int,key.split("/"))
+        if p not in (14,15,16):continue
+        counts=t["cleared_by_races"]
+        lines.append(f"| {DIFFICULTY[d]} | {'Manual' if a==0 else f'Assists {a}'} | {POLICIES[p]} | {counts['30']} | {counts['40']} | {counts['60']} | {counts['100']} | {t['wins']}/{t['attempts']} |")
     lines += ["","## Exhaustive paths and offered card choices","","| Rank | Difficulty | Maintenance | Paths | Wins / leaves | % | Seed range | Zero-win seeds |",
               "|---|---|---|---:|---:|---:|---:|---:|"]
     for key,t in data["trees"].items():
@@ -266,6 +284,8 @@ def main():
     ap.add_argument("--difficulties",default="0,1,2")
     ap.add_argument("--assists",default="0,3")
     ap.add_argument("--policies",default="0,1,2,3,4,5,6,7,8,9")
+    ap.add_argument("--race-limit",type=int,default=120,help="Technical observation cap per run, not a gameplay limit")
+    ap.add_argument("--decision-limit",type=int,default=500,help="Technical observation cap for legal decisions per run")
     ap.add_argument("--driver-profile",choices=["reference","average","novice"],default="reference",help="Manual driver timing; assists retain real automatic behavior")
     ap.add_argument("--driver-xp",type=int,default=0,help="Existing driver XP on active manual/assisted skill tracks; zero for fresh save")
     ap.add_argument("--progression-attempts",type=int,default=0,help="Optional retry cap for matched standard/meta career sequences")
@@ -281,10 +301,11 @@ def main():
         try: values=list(map(int,string.split(",")))
         except ValueError: ap.error(f"Invalid list {string}")
         if not values or len(values)!=len(set(values)) or not set(values)<=valid: ap.error(f"Invalid list {string}")
+    if args.race_limit<1 or args.decision_limit<1:ap.error("Invalid observation cap")
     if args.progression_attempts<0 or args.progression_careers<1: ap.error("Invalid progression attempt/career count")
     if not 0<=args.driver_xp<=1000000: ap.error("Driver XP outside supported range")
     dest=args.output.resolve();dest.mkdir(parents=True,exist_ok=True)
-    env=os.environ.copy();env.update(TREE_BALANCE_TAG="balance",TREE_SEEDS=str(counts[1]),STRATEGY_SEEDS=str(counts[2]),TREE_TIERS=args.ranks,TREE_DIFFICULTIES=args.difficulties,BALANCE_DIFFICULTIES=args.difficulties,BALANCE_ASSISTS=args.assists,BALANCE_DRIVER_XP=str(args.driver_xp),BALANCE_DRIVER_PROFILE=args.driver_profile)
+    env=os.environ.copy();env.update(TREE_BALANCE_TAG="balance",TREE_SEEDS=str(counts[1]),STRATEGY_SEEDS=str(counts[2]),TREE_TIERS=args.ranks,TREE_DIFFICULTIES=args.difficulties,BALANCE_DIFFICULTIES=args.difficulties,BALANCE_ASSISTS=args.assists,BALANCE_DRIVER_XP=str(args.driver_xp),BALANCE_DRIVER_PROFILE=args.driver_profile,BALANCE_RACE_LIMIT=str(args.race_limit),BALANCE_DECISION_LIMIT=str(args.decision_limit))
     t=time.time()
     run(["cargo","run","--locked","--release","--example","balance_campaign","--","--catalog"],dest/"catalog.log",env)
     catalog=parse(dest/"catalog.log",dest/"catalog.csv","id,name,base_rarity",lambda f: len(f)>1 and f[0].isdigit())
@@ -315,7 +336,7 @@ def main():
         progression=parse(dest/"progression.log",dest/"progression.csv","career,difficulty,assists",lambda f: len(f)>1 and f[0].isdigit() and f[1].isdigit())
         data["progression"]=progression_summary(progression,args.progression_careers,args.progression_attempts)
         if len(data["progression"])!=2*n_d*n_a*n_p: raise ValueError("Missing matched retry mode group")
-    data["metadata"]=dict(commit=commit,dirty=bool(dirty),profile=args.profile,seed_counts=list(counts),ranks=args.ranks,difficulties=args.difficulties,assists=args.assists,policies=args.policies,driver_xp=args.driver_xp,driver_profile=args.driver_profile,progression_attempts=args.progression_attempts,progression_careers=args.progression_careers if args.progression_attempts else 0,seconds=round(time.time()-t,2))
+    data["metadata"]=dict(commit=commit,dirty=bool(dirty),profile=args.profile,seed_counts=list(counts),ranks=args.ranks,difficulties=args.difficulties,assists=args.assists,policies=args.policies,driver_xp=args.driver_xp,driver_profile=args.driver_profile,race_limit=args.race_limit,decision_limit=args.decision_limit,progression_attempts=args.progression_attempts,progression_careers=args.progression_careers if args.progression_attempts else 0,seconds=round(time.time()-t,2))
     warnings=[]
     if args.compare:
         old=json.loads(args.compare.read_text(encoding="utf-8"))

@@ -263,6 +263,7 @@ impl Runtime{
             let verts=vec![r.left_top()+vec2(10.*l.scale,0.),r.right_top(),r.right_bottom()-vec2(if i==7{0.}else{10.*l.scale},0.),r.left_bottom()];
             p.add(Shape::convex_polygon(verts,rgb(col),Stroke::new(l.scale,rgb(edge))));
             p.text(r.center(),Align2::CENTER_CENTER,if i==7{"Auto"}else{rank(value)},l.font(16.,TextRole::Mono),rgb(fg));
+            if res.hovered(){res.clone().on_hover_text(if value==0{format!("Prochain arbre : rang maximal {}",rank(route.highest))}else{format!("Prochain arbre : rang maximal {}",rank(value))});}
             if res.clicked()&&allowed&&self.run_action(frame,33,value){self.route=Some(std::sync::Arc::new(Route::read()));}
         }
         // Draw low-priority connections first, so the reachable and currently

@@ -63,12 +63,11 @@ const FIXTURE: Policy = Policy {
 };
 #[derive(Clone,Copy)]
 enum Active { Tree(u16), Heat(usize), Final }
-struct ParkedTree { tier:u32, run:FRun, number:u32, reputation:u32 }
 struct Session {
     packages:[u32;2],final_score:[u32;2],final_race:bool,driver:DriverProgress,pass_skills:PassSkills,driver_targets:[f32;6],
     seed:u32, difficulty:u32, assists:u32, route_model:u32, green_wait:u32, launch_delay:u32, run:FRun, garage:Garage, draft:Draft, race:Race, active:Option<Active>,
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
-    tier:u32, tree_number:u32, highest_tier:u32, rank_preference:u32, parked_trees:Vec<ParkedTree>, race_tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
+    tier:u32, tree_number:u32, highest_tier:u32, rank_preference:u32, race_tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     mystery_awards:Vec<(u32,u32,u16,u32)>,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32, runoff:Runoff, runoff_profile:[f32;5],
     revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, cumulative:Collection, reward_cash:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
@@ -103,7 +102,7 @@ impl Session {
             seed,difficulty,assists,route_model,green_wait:0,launch_delay:0,run:FRun::new(tree).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
-            standings:vec![],reward:0,result:0,reputation:0,tier:1,tree_number:1,highest_tier:1,rank_preference:0,parked_trees:Vec::new(),race_tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
+            standings:vec![],reward:0,result:0,reputation:0,tier:1,tree_number:1,highest_tier:1,rank_preference:0,race_tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
             mystery_awards:Vec::new(),second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,cumulative:Collection::default(),reward_cash:0,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
         };
         s.rate(); s
@@ -267,70 +266,47 @@ impl Session {
     }
     fn advance_tree(&mut self)->bool {
         if !matches!(self.run.state(),State::Qualified(_)) {return false;}
-        let new_highest=self.highest_tier.max((self.edition+1).min(7));
-        let salt=self.run.path_signature(self.garage.time());
+        // Championship qualification unlocks the rank ceiling, but does not
+        // consume/replace an unfinished route. The player may lower the cap
+        // before its next generation boundary.
+        self.highest_tier=self.highest_tier.max((self.edition+1).min(7));
         self.run.resume_after_qualification().unwrap();
-        if new_highest>self.highest_tier{
-            for tier in self.highest_tier+1..=new_highest{
-                let mut variant=self.seed ^ salt.wrapping_mul(0x9e3779b9);
-                if tier>2{variant^=tier.wrapping_mul(0x85eb_ca6b);}
-                variant^=variant>>16;
-                let base=if tier==2{20+(variant%4)as u16*10}else{60+(tier as u16-3)*8+(variant%4)as u16};
-                use RewardKind::{Credits as C,PartCards as P};
-                let forks=if variant&4==0{[C,P]}else{[P,C]};
-                let shortcut=campaign::tier(tier).reputation;
-                let tree=if self.route_model==2{seeded_tree(variant,base,shortcut)}else{expanded_tree(base,forks,[forks[1],forks[0]],shortcut)};
-                self.parked_trees.push(ParkedTree{tier,run:FRun::new(tree).expect("valid rank tree"),number:1,reputation:0});
-            }
-            self.highest_tier=new_highest;
-            self.rank_preference=0;
-            let eligible=self.rating.map_or(1,|r|r.rank as u32+1).min(new_highest);assert!(self.switch_tree(eligible));
-        }
         self.result=0;self.reward=0;self.standings.clear();
-        true
-    }
-    /// Swap a frozen tree, retaining every unlocked rank independently.
-    fn switch_tree(&mut self,rank:u32)->bool {
-        if rank==self.tier{return true}
-        if rank==0||rank>self.highest_tier||self.run.state()!=State::Free{return false}
-        let Some(idx)=self.parked_trees.iter().position(|p|p.tier==rank)else{return false};
-        let other=self.parked_trees.swap_remove(idx);
-        let old=std::mem::replace(&mut self.run,other.run);
-        self.parked_trees.push(ParkedTree{tier:self.tier,run:old,number:self.tree_number,reputation:self.reputation});
-        self.tier=other.tier;self.tree_number=other.number;self.reputation=other.reputation;
         true
     }
     fn set_rank_preference(&mut self,rank:u32)->bool {
         if self.run.state()!=State::Free || (rank!=0 && rank>=self.highest_tier) || rank==self.rank_preference{return false;}
-        if rank!=0 && !self.switch_tree(rank){return false;}
         self.rank_preference=rank;
-        self.result=0;self.reward=0;
         true
     }
-    /// A won optional rival closes only the current route, not the run.
-    /// Keep the garage, calendar, market, draft and rank intact. The next
-    /// route is frozen here, before saving the completed pass.
+    fn rank_ceiling(&self)->u32{
+        if self.rank_preference==0{self.highest_tier}else{self.rank_preference.min(self.highest_tier)}.max(1)
+    }
+    fn draw_next_rank(&self,variant:u32)->u32{
+        let cap=self.rank_ceiling();
+        let mut mixed=variant^0x71e2759b;
+        mixed=(mixed^(mixed>>16)).wrapping_mul(0x21f0aaad);
+        mixed=(mixed^(mixed>>15)).wrapping_mul(0x735a2d97);mixed^=mixed>>15;
+        if cap==1||mixed%100<campaign::AUTO_TOP_PERCENT{cap}else{1+(mixed/100)%(cap-1)}
+    }
+    /// Only a won rival finishes the current route. Preserve garage, market,
+    /// draft, rank unlocks and earned reputation; choose one new seeded tree.
     fn loop_tree(&mut self) {
         let salt=self.run.path_signature(self.garage.time());
         self.tree_number=self.tree_number.saturating_add(1);
-        let variant=self.seed ^ salt.wrapping_mul(0x9e37_79b9)
+        let variant=self.seed ^ salt.wrapping_mul(0x9e3779b9)
             ^ self.tree_number.wrapping_mul(0x85eb_ca6b) ^ self.tier.wrapping_mul(0xc2b2_ae35);
-        // Bound the node identifier namespace (seeded_tree uses base*20).
-        // Adjacent loops have different IDs, without limiting run length.
+        self.tier=self.draw_next_rank(variant);
+        let tree_seed=variant;
+        // Node IDs may wrap after thousands of trees; the global generation
+        // number disambiguates history. No cap on the number of playable trees.
         let base=100+((self.tree_number-2)%3000) as u16;
         let shortcut=self.reputation.saturating_add(campaign::tier(self.tier).reputation);
         use RewardKind::{Credits as C,PartCards as P};
-        let forks=if variant&4==0 {[C,P]}else{[P,C]};
-        let tree=if self.route_model==2 {seeded_tree(variant,base,shortcut)}
+        let forks=if tree_seed&4==0 {[C,P]}else{[P,C]};
+        let tree=if self.route_model==2 {seeded_tree(tree_seed,base,shortcut)}
             else {expanded_tree(base,forks,[forks[1],forks[0]],shortcut)};
         self.run=FRun::new(tree).expect("valid repeated tree");
-        // Default Auto mode chooses a rank only on a real rival victory.
-        // Existing trees in both ranks are retained, including partial paths.
-        if self.rank_preference==0 && self.highest_tier>1 {
-            let mixed=variant ^ (variant>>16);
-            let eligible=self.rating.map_or(1,|r|r.rank as u32+1).min(self.highest_tier);let next=if eligible<=1||mixed%10<campaign::AUTO_TOP_PERCENT/10{eligible}else{1+(mixed/10)%(eligible-1)};
-            self.switch_tree(next);
-        }
     }
     // Stable per-tree labels. Shuffle the ordinary lanes only: a challenge
     // retains its separate reward and 8% pace modifier, not a stacked bonus.
@@ -872,6 +848,11 @@ impl Session {
             155=>self.cumulative.next(i as u16).map_or(0,|n|n.rarity.into()),
             156=>self.cumulative.count(),
             157=>if card_rewards::promotion(i as u16){3}else if self.cumulative.owned(i as u16).level>0{2}else{1},
+            // A parked assembly can have a high healthy rank but be
+            // immobilized. Expose only readiness, without revealing faults.
+            158 if i<=1=>if i==u32::from(self.modified){self.garage.can_start_pass().into()}else if self.second{
+                u32::from(self.parked_health.iter().all(|&h|h>0)&&self.garage.parked_brake_health()>0&&self.garage.parked_chassis()>0)
+            }else{0},
             _=>0,
         }
     }
@@ -1353,64 +1334,49 @@ mod tree_loop_tests {
     fn e_rival_renews_same_rank_and_keeps_medal() {
         let mut game=Session::configured_route(6,0,3,2);
         game.reward_model=2;
-        game.tier=2;
+        game.tier=2;game.highest_tier=2;
         game.medals=1;
         game.reputation=65;
         let rival=game.run.rival_id();
         drive(&mut game,rival);
         assert_eq!(game.result,4);
-        assert_eq!((game.tier,game.medals,game.tree_number),(2,1,2));
+        assert_eq!((game.medals,game.tree_number),(1,2));assert!(game.tier<=2);
         assert_eq!(game.run.stages_done(),0);
         assert!(!game.run.rival_available(65));
         assert!(game.run.rival_available(130));
     }
 
     #[test]
-    fn auto_rank_is_seeded_prefers_highest_and_does_not_reroll_parked_tree(){
-        let mut higher=0;
-        for seed in 0..100 {
-            let mut s=Session::configured_route(seed,0,3,2);
-            s.reward_model=3;s.second=true;s.modified=true;s.rate();
-            assert_eq!(s.rating.unwrap().rank as u32+1,2,"eligible E reference assembly");
-            s.highest_tier=2;
-            s.parked_trees.push(ParkedTree{tier:2,run:FRun::new(seeded_tree(seed,20,65)).unwrap(),number:1,reputation:0});
-            assert!(!s.action(33,2),"the API rejects forcing the current highest rank");
-            let e=s.parked_trees.iter().find(|p|p.tier==2).unwrap().run.stage(1).to_vec();
-            assert!(s.action(33,1));assert!(s.action(33,0));
-            assert_eq!(s.tier,1,"returning to Auto cannot force E");
-            s.reputation=50;
-            let rival=s.run.rival_id();
-            drive(&mut s,rival);
-            assert_eq!(s.result,4);
-            assert_eq!(s.status(134,0),400,"race view retains the actual F runoff");
-            higher+=usize::from(s.tier==2);
-            if s.tier==2 {
-                assert_eq!(s.run.stage(1),e);
-                assert_eq!(s.tree_number,1);
-                assert!(s.action(33,1));
-                assert_eq!(s.tree_number,2);
-                assert_ne!(s.run.rival_id(),rival);
-            }else{
-                assert_eq!(s.tree_number,2);
-                assert!(!s.action(33,2));
-                assert_eq!(s.parked_trees.iter().find(|p|p.tier==2).unwrap().run.stage(1),e);
-            }
-        }
-        assert!((55..=85).contains(&higher),"observed {higher}/100 highest-rank routes");
-    }
-
-    #[test]
-    fn auto_never_selects_ranks_above_healthy_assembly(){
+    fn auto_and_manual_weighted_ceiling_never_replace_current_route(){
+        let mut highest_hits=0;let mut lower_hits=0;
         for seed in 0..100{
-            let mut s=Session::configured_route(seed,0,3,2);s.reward_model=3;
-            s.highest_tier=2;s.parked_trees.push(ParkedTree{tier:2,run:FRun::new(seeded_tree(seed,20,65)).unwrap(),number:1,reputation:0});
-            assert_eq!(s.rating.unwrap().rank as u32+1,1);
-            let e=s.parked_trees[0].run.stage(1).to_vec();
-            s.reputation=50;let rival=s.run.rival_id();drive(&mut s,rival);
-            assert_eq!(s.tier,1);assert_eq!(s.tree_number,2);
-            assert_eq!(s.parked_trees[0].run.stage(1),e);
-            assert!(!s.action(33,2));
+            let mut s=Session::configured_route(seed,0,3,2);s.reward_model=3;s.highest_tier=4;
+            assert_eq!(s.rating.unwrap().rank as u32+1,1,"Auto uses unlocks, not car rating");
+            let graph=s.run.stage(1).to_vec();let rival=s.run.rival_id();
+            assert!(!s.action(33,4));assert!(s.action(33,3));
+            assert_eq!((s.tier,s.tree_number),(1,1));assert_eq!(s.run.stage(1),graph);
+            assert_eq!(s.run.rival_id(),rival);assert_eq!(s.rank_ceiling(),3);
+            s.reputation=50;drive(&mut s,rival);assert_eq!(s.result,4);
+            assert_eq!(s.status(134,0),400);assert_eq!(s.tree_number,2);assert!((1..=3).contains(&s.tier));
+            highest_hits+=u32::from(s.tier==3);lower_hits+=u32::from(s.tier<3);
+            let frozen=s.run.stage(1).to_vec();let tier=s.tier;
+            assert!(s.action(33,0));assert_eq!(s.rank_ceiling(),4);assert_eq!(s.tier,tier);
+            assert_eq!(s.run.stage(1),frozen);
         }
+        assert!((55..=85).contains(&highest_hits));assert!(lower_hits>0);
+    }
+    #[test]
+    fn auto_uses_highest_unlocked_and_regenerates_across_many_cycles(){
+        let scenario=|seed|{let mut s=Session::configured_route(seed,0,3,2);s.reward_model=3;s.highest_tier=7;
+            assert_eq!(s.rating.unwrap().rank as u32+1,1);
+            let mut seq=vec![];
+            for i in 0..10000{
+                s.loop_tree();assert_eq!(s.tree_number,i+2);assert!((1..=7).contains(&s.tier));
+                seq.push((s.tier,s.run.rival_id(),s.run.stage(1).to_vec()));
+            }seq};
+        let a=scenario(45);assert_eq!(a,scenario(45));assert_ne!(a,scenario(46));
+        assert!((6500..7500).contains(&a.iter().filter(|x|x.0==7).count()));
+        assert!((1..7).all(|tier|a.iter().any(|x|x.0==tier)));
     }
     #[test]
     fn repeated_tree_win_preserves_run_and_opens_fresh_frozen_route() {
@@ -1471,8 +1437,8 @@ mod phase_one_campaign_tests{
         assert!(s.action(2,7));
         for _ in 0..3{assert!(s.action(3,0));s.step(1,1.);for _ in 0..12000{if s.active.is_none(){break}s.step(0,1.);}}
         assert_eq!(state(s.run.state()),4);assert_eq!(s.medals,64);
-        assert!(s.action(16,0));assert_eq!(s.highest_tier,7);assert_eq!(s.parked_trees.len(),6);
-        assert!(!s.action(33,7));for tier in 1..7{assert!(s.action(33,tier));assert_eq!(s.tier,tier);}
+        assert!(s.action(16,0));assert_eq!(s.highest_tier,7);assert_eq!(s.tier,1);
+        assert!(!s.action(33,7));for tier in 1..7{assert!(s.action(33,tier));assert_eq!(s.rank_ceiling(),tier);assert_eq!(s.tier,1);}
         assert!(s.action(36,0));assert!(s.action(3,0));assert_eq!(s.race_tier,7);
         let mut t=Session::configured_route(9876,0,3,2);t.reward_model=2;t.packages[0]=7;t.rate();t.medals=64;
         assert!(t.action(36,0));assert!(t.action(3,0));

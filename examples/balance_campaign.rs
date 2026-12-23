@@ -37,7 +37,7 @@ fn drive(seed:u32,assists:u32,pass:u32)->Pass{
     Pass{won:matches!(st(8),1|4),et:de_f_slip(8,0),rival:de_f_slip(8,1),foul:de_f_frame(13)as u32,ticks}
 }
 #[derive(Default,Debug)]
-struct Metrics{races:u32,race_ticks:u64,actions:u32,tree:u32,champ:u32,final_pass:u32,losses:u32,fouls:u32,repair:u32,package:u32,vehicle:u32,job:u32,reward:u32,refresh:u32,kits:u32,orders:u32,waits:u32,mystery:u32,editions:u32,failed_editions:u32,repairs:u32,runoff:u32,bans:u32,rerolls:u32,champ_fail:[u32;7],rank_at_pass:[u32;8]}
+struct Metrics{races:u32,race_ticks:u64,actions:u32,tree:u32,champ:u32,final_pass:u32,losses:u32,fouls:u32,repair:u32,part_spend:u32,part_fits:u32,part_sales:u32,package:u32,vehicle:u32,job:u32,reward:u32,refresh:u32,kits:u32,orders:u32,waits:u32,mystery:u32,editions:u32,failed_editions:u32,repairs:u32,runoff:u32,bans:u32,rerolls:u32,champ_fail:[u32;7],rank_at_pass:[u32;8]}
 impl Metrics{
     fn action(&mut self,op:u32,arg:u32)->bool{
         let before=st(18);if !act(op,arg){return false}
@@ -45,9 +45,10 @@ impl Metrics{
         let spend=before.saturating_sub(after);
         match op{
             9=>self.bans+=1,10=>self.rerolls+=1,
-            6|22|24|26|28=>{self.repair+=spend;self.orders+=1;}
+            6|24|28=>{self.repair+=spend;self.orders+=1;}
+            22|26=>{self.part_spend+=spend;self.orders+=1;}
             32=>{self.repair+=spend;self.repairs+=1;}
-            7|23|27|15|30=>self.repairs+=1,
+            7|15=>self.repairs+=1,23|27|30=>{self.repairs+=1;self.part_fits+=1;},25|29=>self.part_sales+=1,
             19=>self.kits+=1,
             20=>self.job+=after.saturating_sub(before),
             35=>self.package+=spend,13=>{self.vehicle+=spend;},
@@ -78,13 +79,29 @@ fn repair(m:&mut Metrics,threshold:u32){
     }
     for i in 0..5{
         if si(20,i)>=threshold{continue}
+        // Use the compatible fitted-part inventory first, rather than
+        // mistaking an existing spare for a reason to stop the run.
+        if i==2{
+            let installed=st(85);
+            if let Some(id)=(0..st(80)).filter(|&j|si(82,j)==installed&&si(83,j)>si(20,i)).max_by_key(|&j|si(83,j)).map(|j|si(81,j)){
+                if m.action(23,id){continue}
+            }
+            if si(20,i)==0{if let Some(id)=(0..st(80)).filter(|&j|matches!(si(82,j),1|2)&&si(83,j)>0).max_by_key(|&j|si(83,j)).map(|j|si(81,j)){if m.action(23,id){continue}}}
+        }
+        if i==3{
+            let installed=si(105,0);
+            if let Some(id)=(0..st(100)).filter(|&j|si(102,j)==installed&&si(103,j)>si(20,i)).max_by_key(|&j|si(103,j)).map(|j|si(101,j)){
+                if m.action(27,id){continue}
+            }
+            if si(20,i)==0{if let Some(id)=(0..st(100)).filter(|&j|matches!(si(102,j),1..=3)&&si(103,j)>0).max_by_key(|&j|si(103,j)).map(|j|si(101,j)){if m.action(27,id){continue}}}
+        }
         if si(21,i)==0&&si(29,i)==0&&st(18)>=si(22,i){m.action(6,i);}
         if si(29,i)>0&&si(20,i)<threshold{for _ in 0..2{if si(29,i)==0{break}m.action(11,0);}}
         if si(21,i)>0{m.action(7,i);}
     }
     if si(106,1)<45{
         let kind=si(105,1);
-        if let Some(id)=(0..st(100)).find(|&i|si(102,i)==kind&&si(103,i)>=80).map(|i|si(101,i)){m.action(27,id);}
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind&&si(103,i)>si(106,1)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);}
         else if st(18)>=si(111,kind)&&m.action(28,kind){
             for _ in 0..2{m.action(11,0);}
             if let Some(id)=(0..st(100)).find(|&i|si(102,i)==kind&&si(103,i)>=80).map(|i|si(101,i)){m.action(27,id);}
@@ -126,9 +143,28 @@ fn specialist(m:&mut Metrics,policy:u32){
         }
     }
 }
+fn prepare_parts(m:&mut Metrics,policy:u32){
+    if !matches!(policy,15|16){return}
+    let balance=st(18);let reserve=if policy==16{65}else{40};
+    for slot in 0..4{
+        let model=si(76,slot);let kind=si(113,slot);let price=si(78,slot);
+        if si(38,slot)==3&&model==2&&st(85)!=2&&balance>=reserve+price {
+            if m.action(22,slot){if let Some(id)=(0..st(80)).find(|&i|si(82,i)==2).map(|i|si(81,i)){m.action(23,id);}return}
+        }
+        let wanted=if policy==16{3}else{2};let wanted_brake=if policy==16{7}else{6};
+        if ((kind==wanted&&si(105,0)!=kind)||(kind==wanted_brake&&si(105,1)!=kind))&&balance>=reserve+si(114,slot){
+            if m.action(26,slot){if let Some(id)=(0..st(100)).find(|&i|si(102,i)==kind).map(|i|si(101,i)){m.action(27,id);}return}
+        }
+    }
+    // Sell worn spares only under pressure; purchases must fund themselves.
+    if balance<20{
+        if let Some(id)=(0..st(80)).find(|&i|si(83,i)<35).map(|i|si(81,i)){m.action(25,id);}
+        else if let Some(id)=(0..st(100)).find(|&i|si(103,i)<35).map(|i|si(101,i)){m.action(29,id);}
+    }
+}
 fn route(m:&mut Metrics,seed:u32,assists:u32,policy:u32)->bool{
     let highest=st(137);let rank=st(35);
-    let desired=if policy>=3&&policy!=4&&policy!=11{0}else if policy==0{1}else{rank.saturating_sub(if policy==1||policy==4{2}else{1}).clamp(1,highest.saturating_sub(1).max(1))};
+    let desired=if matches!(policy,15|16){rank.saturating_sub(if policy==16{2}else{1}).clamp(1,highest.saturating_sub(1).max(1))}else if policy>=3&&policy!=4&&policy!=11{0}else if policy==0{1}else{rank.saturating_sub(if policy==1||policy==4{2}else{1}).clamp(1,highest.saturating_sub(1).max(1))};
     if highest>1&&st(138)!=desired{m.action(33,desired);}
     let stage=st(5);let mut options=(0..st(2)).map(|i|{
         let id=si(3,i);let reward=si(4,i);
@@ -155,12 +191,18 @@ fn route(m:&mut Metrics,seed:u32,assists:u32,policy:u32)->bool{
 struct End{result:&'static str,m:Metrics,medals:u32,rank:u32,cash:u32,days:f32,last_et:f32,last_rival:f32}
 fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4])->End{
     init_with_xp(seed,d,a,xp);
-    let mut m=Metrics::default();let mut failed=[0u32;8];let mut last_champ=[0u32;8];let mut last=Pass::default();let mut reason="limit";
-    for _ in 0..500{
+    let mut m=Metrics::default();let mut failed=[0u32;8];let mut last_champ=[0u32;8];let mut last=Pass::default();let mut reason="decision_limit";let mut since_unlock=0;
+    let race_limit=std::env::var("BALANCE_RACE_LIMIT").ok().and_then(|v|v.parse().ok()).unwrap_or(120u32);
+    let decision_limit=std::env::var("BALANCE_DECISION_LIMIT").ok().and_then(|v|v.parse().ok()).unwrap_or(500u32);
+    let mut switch_retry_at=0;let mut last_state=None;let mut unchanged=0;
+    for _ in 0..decision_limit{
+        let fingerprint=(st(0),st(18),st(19),st(35),st(41),st(44),st(135),st(5),st(23),healthy_min(),m.races,m.actions);
+        if last_state==Some(fingerprint){unchanged+=1}else{unchanged=0;last_state=Some(fingerprint)}
+        if unchanged>=4{reason="policy_stalled";break}
         if st(0)==6{reason="win";break}
         if st(0)==5{reason="lost";break}
-        if m.races>=120{reason="race_limit";break}
-        if st(0)==4{assert!(m.action(16,0));continue}
+        if m.races>=race_limit{reason="race_limit";break}
+        if st(0)==4{assert!(m.action(16,0));since_unlock=m.races;continue}
         if st(0)==3{m.action(37,0);continue}
         if st(23)>0{card(&mut m,st(35)<3,policy);continue}
         if st(0)==2{
@@ -171,14 +213,15 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4])->End{
             continue
         }
         if st(70)>0&&(!matches!(policy,4|13)||st(18)<35){m.action(20,0);}
-        repair(&mut m,match policy{10|11=>80,12=>45,13=>30,_=>55});specialist(&mut m,policy);
+        repair(&mut m,match policy{10|11=>80,16=>62,12|14=>45,13=>30,15=>68,_=>55});specialist(&mut m,policy);prepare_parts(&mut m,policy);
         if st(27)==0{
             if st(70)>0{continue}
+            if (0..5).any(|i|si(29,i)>0)||st(86)>0||st(107)>0{if m.action(11,0){continue}}
             if st(40)>0&&m.action(14,1-st(41))&&st(27)>0{continue}
             reason="immobilized";break
         }
         let rank=st(35);let highest=st(137);let installed=st(144);
-        if rank==7&&st(46)&64!=0{
+        if rank==7&&st(46)&64!=0&&(!matches!(policy,15|16)||m.races>=since_unlock+if policy==16{8}else{3}){
             repair(&mut m,if policy==13{40}else{85});
             if st(27)==1&&m.action(36,0){continue}
         }
@@ -189,8 +232,13 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4])->End{
         let times=campaign::tier(rank).opponents;
         let pace=times[1].min(times[3])*campaign::RIVAL_TIME_MULTIPLIER[d as usize];
         let est=st(37)as f32/1000.+0.30;
-        if not_done&&failed[rank as usize]<4&&(failed[rank as usize]==0||m.races>=last_champ[rank as usize]+2)
-            && (est<pace+0.15||m.tree==0&&d==0){
+        let ready_to_enter=match policy{
+            14=>true,
+            15=>m.races>=since_unlock+3&&est<pace-0.20&&healthy_min()>=60,
+            16=>m.races>=since_unlock+8&&est<pace-0.45&&healthy_min()>=70,
+            _=>est<pace+0.15||m.tree==0&&d==0,
+        };
+        if not_done&&(failed[rank as usize]==0||m.races>=last_champ[rank as usize]+2)&&ready_to_enter{
             repair(&mut m,if policy==13{35}else if d==2{80}else{65});
             if st(35)==rank&&m.action(2,rank){m.editions+=1;continue}
         }
@@ -200,7 +248,9 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4])->End{
             }
             if st(18)>=110&&m.refresh<32{m.action(12,0);}
         }
-        if rank<3&&st(40)>0&&st(41)==0&&si(143,1)>rank{m.action(14,1);continue}
+        if rank<3&&st(40)>0&&st(41)==0&&si(143,1)>rank&&m.races>=switch_retry_at&&(si(158,1)>0||st(18)>=80){
+            if m.action(14,1){repair(&mut m,55);if st(27)==0{assert!(m.action(14,0));switch_retry_at=m.races.saturating_add(2);}else{continue}}
+        }
         // Only packages permitted by current catalog unlocks; do not skip
         // the expense or artificially set the rank.
         if highest>=3&&rank<highest{
@@ -228,7 +278,7 @@ fn progression(careers:u32,max_attempts:u32,policies:&[u32],diffs:&[u32],assists
             races+=e.m.races;ticks+=e.m.race_ticks;actions+=e.m.actions;days+=e.days;
             let pack=|x:[u32;4]|x.iter().map(|v|v.to_string()).collect::<Vec<_>>().join("-");
             println!("{career},{d},{a},{policy},{meta},{attempt},{seed},{},{},{},{},{},{},{:.3},{races},{ticks},{actions},{days:.3},{},{},{}",e.result,e.rank,e.medals,e.m.races,e.m.race_ticks,e.m.actions,e.days,pack(begin),pack(end),e.result=="win");
-            if e.result=="win"{break}
+            if e.result=="win"||!matches!(e.result,"lost"|"route_loss"){break}
         }
     }}}}}
 }
@@ -254,18 +304,18 @@ fn main(){
     let tag=args.get(2).map(String::as_str).unwrap_or("baseline");
     let start=args.get(3).and_then(|v|v.parse::<u32>().ok()).unwrap_or(0);
     let policies=args.get(4).map(|v|v.split(',').map(|s|s.parse::<u32>().unwrap()).collect::<Vec<_>>()).unwrap_or(vec![0,1,2,3,4,5,6,7,8,9]);
-    println!("tag,test,seed,difficulty,assists,policy,outcome,rank,medals,races,tree,champ,final_pass,losses,fouls,editions,failed_editions,repair,package,vehicle,job,reward,refresh,kits,orders,waits,mystery,runoff,cash,days,last_et,last_rival,cards,clutch_perk,clutch_active,tire_perk,tire_active,bans,rerolls");
+    println!("tag,test,seed,difficulty,assists,policy,outcome,rank,medals,races,tree,champ,final_pass,losses,fouls,editions,failed_editions,repair,package,vehicle,job,reward,refresh,kits,orders,waits,mystery,runoff,cash,days,last_et,last_rival,cards,clutch_perk,clutch_active,tire_perk,tire_active,bans,rerolls,part_spend,part_fits,part_sales");
     let diffs=std::env::var("BALANCE_DIFFICULTIES").unwrap_or("0,1,2".into()).split(',').map(|x|x.parse::<u32>().unwrap()).collect::<Vec<_>>();
     let assists=std::env::var("BALANCE_ASSISTS").unwrap_or("0,3".into()).split(',').map(|x|x.parse::<u32>().unwrap()).collect::<Vec<_>>();
     for d in diffs{for &a in &assists{for seed in start..start+count{
         init(seed,d,a);assert!(act(1,si(3,0)));let p=drive(seed,a,1);
-        println!("{tag},opener,{seed},{d},{a},0,{},{},0,1,1,0,0,{}, {},0,0,0,0,0,0,0,0,0,0,0,0,0,{},1,{:.3},{:.3},0,0,0,0,0,0,0",if p.won{"win"}else{"loss"},st(35),u32::from(!p.won),p.foul,st(18),p.et,p.rival);
+        println!("{tag},opener,{seed},{d},{a},0,{},{},0,1,1,0,0,{}, {},0,0,0,0,0,0,0,0,0,0,0,0,0,{},1,{:.3},{:.3},0,0,0,0,0,0,0,0,0,0",if p.won{"win"}else{"loss"},st(35),u32::from(!p.won),p.foul,st(18),p.et,p.rival);
         init(seed,d,a);assert!(act(2,1));let mut m=Metrics::default();let mut p=Pass::default();
         for _ in 0..3{assert!(act(3,0));p=m.pass(seed,a,1);}
-        println!("{tag},stock_champ,{seed},{d},{a},0,{},{},{},3,0,3,0,{},{},1,{},0,0,0,0,{},0,0,0,0,0,{}, {},{:.3},{:.3},{:.3},0,0,0,0,0,0,0",if st(0)==4{"qualified"}else{"failed"},st(35),st(46),m.losses,m.fouls,u32::from(st(0)!=4),m.reward,m.runoff,st(18),st(19)as f32/8.,p.et,p.rival);
+        println!("{tag},stock_champ,{seed},{d},{a},0,{},{},{},3,0,3,0,{},{},1,{},0,0,0,0,{},0,0,0,0,0,{}, {},{:.3},{:.3},{:.3},0,0,0,0,0,0,0,0,0,0",if st(0)==4{"qualified"}else{"failed"},st(35),st(46),m.losses,m.fouls,u32::from(st(0)!=4),m.reward,m.runoff,st(18),st(19)as f32/8.,p.et,p.rival);
         for &policy in &policies{
             let e=campaign_run(seed,d,a,policy);let m=e.m;
-            println!("{tag},campaign,{seed},{d},{a},{policy},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{:.3},{},{},{},{},{},{},{}",e.result,e.rank,e.medals,m.races,m.tree,m.champ,m.final_pass,m.losses,m.fouls,m.editions,m.failed_editions,m.repair,m.package,m.vehicle,m.job,m.reward,m.refresh,m.kits,m.orders,m.waits,m.mystery,m.runoff,e.cash,e.days,e.last_et,e.last_rival,st(156),si(151,11),u32::from(si(151,11)>0&&si(153,11)==1),si(151,12),u32::from(si(151,12)>0&&si(153,12)==1),m.bans,m.rerolls);
+            println!("{tag},campaign,{seed},{d},{a},{policy},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{:.3},{},{},{},{},{},{},{},{},{},{}",e.result,e.rank,e.medals,m.races,m.tree,m.champ,m.final_pass,m.losses,m.fouls,m.editions,m.failed_editions,m.repair,m.package,m.vehicle,m.job,m.reward,m.refresh,m.kits,m.orders,m.waits,m.mystery,m.runoff,e.cash,e.days,e.last_et,e.last_rival,st(156),si(151,11),u32::from(si(151,11)>0&&si(153,11)==1),si(151,12),u32::from(si(151,12)>0&&si(153,12)==1),m.bans,m.rerolls,m.part_spend,m.part_fits,m.part_sales);
         }
     }}}
 }
