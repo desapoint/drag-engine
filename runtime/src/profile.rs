@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=25;
+pub const RULESET_VERSION:u32=26;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 // No cumulative run/event cap. Individual tick records are bounded by

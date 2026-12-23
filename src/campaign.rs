@@ -17,6 +17,17 @@ pub const FINAL_ET:f32=10.55;
 // Final rivals have their own reference pace; a prepared build has a
 // real advantage over an immediately qualified stock package.
 pub const FINAL_TIME_MULTIPLIER:[f32;3]=[0.975,0.945,0.935];
+
+// Physical-rule Easy rivals retain the tested F opener, with a static
+// allowance once the starter bracket is passed. No player-state scaling.
+pub const WHEEL_EASY_RIVAL_TIME_MULTIPLIER:f32=1.025;
+pub const WHEEL_EASY_FINAL_TIME_MULTIPLIER:f32=1.015;
+pub fn rival_time_multiplier(physical:bool,difficulty:u32,tier:u32)->f32{
+    if physical&&difficulty==0&&tier>=2{WHEEL_EASY_RIVAL_TIME_MULTIPLIER}else{RIVAL_TIME_MULTIPLIER[difficulty as usize]}
+}
+pub fn final_time_multiplier(physical:bool,difficulty:u32)->f32{
+    if physical&&difficulty==0{WHEEL_EASY_FINAL_TIME_MULTIPLIER}else{FINAL_TIME_MULTIPLIER[difficulty as usize]}
+}
 pub const FINAL_TIER:u32=8;
 pub const EDITION_WIN:[u32;7]=[50,50,110,145,185,230,280];
 pub const EDITION_SECOND:[u32;7]=[35,35,80,110,140,175,215];
@@ -80,4 +91,30 @@ pub fn package(n:u32)->Option<Package>{n.checked_sub(3).and_then(|i|PACKAGES.get
 pub fn apply(n:u32,mut car:CarSpec)->CarSpec{
     if let Some(p)=package(n){car.drive=p.drive;car.power=p.power;car.grip=p.grip;car.spread=p.spread;}
     car
+}
+
+#[cfg(test)]
+mod pacing_tests {
+    use super::*;
+    #[test]
+    fn physical_easy_calibration_leaves_the_opening_bracket_and_other_rules_untouched() {
+        for tier in 1..=7 {
+            for difficulty in 0..=2 {
+                assert_eq!(rival_time_multiplier(false,difficulty,tier),RIVAL_TIME_MULTIPLIER[difficulty as usize]);
+                if difficulty!=0||tier==1 {
+                    assert_eq!(rival_time_multiplier(true,difficulty,tier),RIVAL_TIME_MULTIPLIER[difficulty as usize]);
+                } else {
+                    assert!(rival_time_multiplier(true,0,tier)>RIVAL_TIME_MULTIPLIER[0]);
+                }
+            }
+        }
+        for difficulty in 0..=2 {
+            assert_eq!(final_time_multiplier(false,difficulty),FINAL_TIME_MULTIPLIER[difficulty as usize]);
+            if difficulty!=0 {
+                assert_eq!(final_time_multiplier(true,difficulty),FINAL_TIME_MULTIPLIER[difficulty as usize]);
+            }
+        }
+        assert!(final_time_multiplier(true,0)>FINAL_TIME_MULTIPLIER[0]);
+        assert!(rival_time_multiplier(true,0,2)*META_RIVAL_FACTOR>rival_time_multiplier(true,1,2));
+    }
 }

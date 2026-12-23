@@ -408,7 +408,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
         // build through accepted actions before retrying.
         let not_done=rank>0&&st(46)&(1<<(rank-1))==0;
         let times=campaign::wheel_tier(rank).opponents;
-        let pace=times[1].min(times[3])*campaign::RIVAL_TIME_MULTIPLIER[d as usize]*if meta{campaign::META_RIVAL_FACTOR}else{1.};
+        let pace=times[1].min(times[3])*campaign::rival_time_multiplier(true,d,rank)*if meta{campaign::META_RIVAL_FACTOR}else{1.};
         let est=st(37)as f32/1000.+0.30;
         let ready_to_enter=match plan{
             14|17|20|21|22=>true,

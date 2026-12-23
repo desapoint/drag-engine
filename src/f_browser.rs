@@ -348,7 +348,7 @@ impl Session {
         let t=self.pace_tier(self.tier);t.tree_et-local*t.step
     }
     fn tree_target_et(&self,stage:usize,id:u16)->f32 {
-        if id==self.run.rival_id(){return self.tree_base_et(8.)*self.rival_scale();}
+        if id==self.run.rival_id(){return self.tree_base_et(8.)*self.rival_scale(self.tier);}
         let local=if self.route_model==2 {[1.,2.5,4.,5.5,7.][stage.min(4)]}
             else if id>=100{match id%10 {1|2=>4.,3=>6.,_=>7.}}
             else{(id%10)as f32};
@@ -358,10 +358,10 @@ impl Session {
         let et=if self.route_model!=2 {base}
             else if level==4 {base*CHALLENGE_ET_FACTOR}
             else { (base*TREE_PACE_FACTOR[(level.clamp(1,3)-1) as usize]).max(self.tree_base_et(8.)+TREE_RIVAL_GAP_SECONDS) };
-        et*self.rival_scale()
+        et*self.rival_scale(self.tier)
     }
     fn pace_tier(&self,n:u32)->campaign::Tier{if self.reward_model==3{campaign::wheel_tier(n)}else{campaign::tier(n)}}
-    fn rival_scale(&self)->f32 { campaign::RIVAL_TIME_MULTIPLIER[self.difficulty as usize] * if self.progression.meta {campaign::META_RIVAL_FACTOR}else{1.} }
+    fn rival_scale(&self,tier:u32)->f32 { campaign::rival_time_multiplier(self.reward_model==3,self.difficulty,tier) * if self.progression.meta {campaign::META_RIVAL_FACTOR}else{1.} }
     fn prepare(&mut self, a:Active, et:f32) {
         // A map selection must not change the championship's shutdown
         // geometry. Preserve the existing direct-entry F/E fixture track.
@@ -561,7 +561,7 @@ impl Session {
                 let times=self.pace_tier(edition).opponents;
                 let Some(car)=self.rating.map(|r|r.rank) else {return false;};
                 if self.run.start_rank_edition(rank,car,true).is_err() {return false;}
-                self.edition=edition;self.driver_times=times.map(|t|t*self.rival_scale());
+                self.edition=edition;self.driver_times=times.map(|t|t*self.rival_scale(edition));
                 self.garage.set_in_event(true); self.result=0; self.reward=0;self.pit_ticks=0;
                 self.drain_ai(); true
             },
@@ -581,7 +581,7 @@ impl Session {
             },
             3 if matches!(self.run.state(),State::Final{..})=>{
                 self.garage.idle_pit(self.pit_ticks);self.pit_ticks=0;
-                if ready{self.prepare(Active::Final,(if self.reward_model==3{campaign::WHEEL_FINAL_ET}else{campaign::FINAL_ET})*campaign::FINAL_TIME_MULTIPLIER[self.difficulty as usize]*if self.progression.meta{campaign::META_RIVAL_FACTOR}else{1.});}
+                if ready{self.prepare(Active::Final,(if self.reward_model==3{campaign::WHEEL_FINAL_ET}else{campaign::FINAL_ET})*campaign::final_time_multiplier(self.reward_model==3,self.difficulty)*if self.progression.meta{campaign::META_RIVAL_FACTOR}else{1.});}
                 else{self.result=3;self.finish_final(false);}
                 true
             },
