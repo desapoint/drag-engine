@@ -129,7 +129,7 @@ pub struct Garage {
     clutch_temperature:[f32;2],last_clutch_overload:[f32;2],
     clutch_spares:Vec<ClutchPart>, clutch_orders:Vec<ClutchOrder>, next_clutch_id:u32,
     fitted_running:[RunningPart;11], parked_running:[RunningPart;11],
-    gear_temperatures:[[f32;2];2],gear_fatigue:[[f32;2];2],
+    gear_temperatures:[[f32;2];2],gear_fatigue:[[f32;2];2],tire_temperature:[[f32;2];2],
     thermal:[Thermal;2], heat:[crate::powertrain_thermal::State;2], chassis:[u8;2],
     running_spares:Vec<RunningPart>, running_orders:Vec<RunningPartOrder>, next_running_id:u32,
 
@@ -147,7 +147,7 @@ impl Garage {
             stock: [0; COMPONENTS], orders: Vec::new(), in_event: false,
             fitted_clutch:ClutchPart{id:1,kind:ClutchKind::Standard,health:100},
             parked_clutch:ClutchPart{id:2,kind:ClutchKind::Standard,health:100},
-            clutch_spares:Vec::new(),clutch_orders:Vec::new(),next_clutch_id:3,clutch_temperature:[22.;2],last_clutch_overload:[0.;2],gear_temperatures:[[22.;2];2],gear_fatigue:[[0.;2];2],
+            clutch_spares:Vec::new(),clutch_orders:Vec::new(),next_clutch_id:3,clutch_temperature:[22.;2],last_clutch_overload:[0.;2],gear_temperatures:[[22.;2];2],gear_fatigue:[[0.;2];2],tire_temperature:[[22.;2];2],
             thermal:[Thermal::default();2],heat:[crate::powertrain_thermal::State::COLD;2],chassis:[100;2],
             fitted_running:[RunningPart{id:1,kind:RunningPartKind::Street,health:100},RunningPart{id:2,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65000,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65002,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65003,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65006,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65007,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65008,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65012,kind:RunningPartKind::StockFlywheel,health:100},RunningPart{id:65014,kind:RunningPartKind::StockGearbox,health:100},RunningPart{id:65015,kind:RunningPartKind::StockDifferential,health:100}],
             parked_running:[RunningPart{id:3,kind:RunningPartKind::Street,health:100},RunningPart{id:4,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65001,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65004,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65005,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65009,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65010,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65011,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65013,kind:RunningPartKind::StockFlywheel,health:100},RunningPart{id:65016,kind:RunningPartKind::StockGearbox,health:100},RunningPart{id:65017,kind:RunningPartKind::StockDifferential,health:100}],
@@ -169,7 +169,7 @@ impl Garage {
         std::mem::swap(&mut self.health, other);
         std::mem::swap(&mut self.fitted_clutch,&mut self.parked_clutch);
         std::mem::swap(&mut self.fitted_running,&mut self.parked_running);
-        self.gear_temperatures.swap(0,1);self.gear_fatigue.swap(0,1);self.clutch_temperature.swap(0,1);self.last_clutch_overload.swap(0,1);self.thermal.swap(0,1);self.heat.swap(0,1);self.chassis.swap(0,1);
+        self.gear_temperatures.swap(0,1);self.gear_fatigue.swap(0,1);self.tire_temperature.swap(0,1);self.clutch_temperature.swap(0,1);self.last_clutch_overload.swap(0,1);self.thermal.swap(0,1);self.heat.swap(0,1);self.chassis.swap(0,1);
     }
     pub fn buy_stock(&mut self, component: Component, price: u32) -> Result<(), Error> {
         let index=component as usize;
@@ -329,7 +329,7 @@ impl Garage {
         let removed=self.fitted_family(family);
         self.running_spares.push(removed);
         self.fitted_running[family]=next;
-        if family==0{self.health[Component::Tires as usize]=next.health;}
+        if family==0{self.health[Component::Tires as usize]=next.health;self.tire_temperature[0]=[22.;2];}
         else if family==9{self.health[Component::Gearbox as usize]=next.health;self.gear_temperatures[0][0]=22.;self.gear_fatigue[0][0]=0.;}
         else if family==10{self.gear_temperatures[0][1]=22.;self.gear_fatigue[0][1]=0.;}
         else if family==1{self.thermal[0].rotor=0.;} // Replacement discs start cold; the hydraulic fluid does not.
@@ -379,6 +379,18 @@ impl Garage {
     pub fn healthy_clutch_lag(&self)->f32 {self.fitted_clutch.kind.engagement_lag()}
     pub fn clutch_wear(&self)->u8{self.policy.wear_per_pass[Component::Clutch as usize].saturating_sub(self.fitted_clutch.kind.wear_reduction())}
     pub fn service_ticks(&self)->u32{self.policy.service_ticks}
+    pub fn wheel_hardware(&self,healthy:bool,enabled:bool)->crate::powertrain_wheels::Hardware{
+        let p=self.fitted_running(false);let (inertia,peak,sliding,energy)=match p.kind{
+            RunningPartKind::Drag=>(1.08,0.13,0.81,85000.),
+            RunningPartKind::EnduranceTire=>(0.99,0.09,0.81,150000.),
+            _=>(0.95,0.105,0.77,100000.)
+        };
+        crate::powertrain_wheels::Hardware{enabled,inertia_kgm2:inertia,peak_slip:peak,sliding_ratio:sliding,wear_energy_j:energy,temperatures:if healthy{[22.;2]}else{self.tire_temperature[0]},..crate::powertrain_wheels::Hardware::FWD}
+    }
+    pub fn apply_wheel_state(&mut self,s:crate::powertrain_wheels::State,coast:f32,extra_wear:u8){
+        self.tire_temperature[0]=s.driven.map(|w|crate::powertrain_wheels::cool(w.temperature,coast));
+        self.health[Component::Tires as usize]=self.health[Component::Tires as usize].saturating_sub(extra_wear);
+    }
     pub fn gear_hardware(&self,healthy:bool)->crate::powertrain_gears::Hardware{
         let g=self.fitted_family(9);let a=self.fitted_family(10);let (gear_scale,gearbox_nm,mesh_eff,_)=g.kind.gearbox_profile();let(final_scale,axle_nm,axle_eff,bias)=a.kind.differential_profile();
         crate::powertrain_gears::Hardware{gear_scale,final_scale,gearbox_nm,axle_nm,mesh_eff,axle_eff,bias,preload_nm:if a.kind==RunningPartKind::PlatedDifferential{140.}else{0.},gearbox_health:if healthy{1.}else{g.health as f32/100.},axle_health:if healthy{1.}else{a.health as f32/100.},gearbox_temp:if healthy{22.}else{self.gear_temperatures[0][0]},axle_temp:if healthy{22.}else{self.gear_temperatures[0][1]}}
@@ -403,7 +415,7 @@ impl Garage {
             shift_lag: healthy.shift_lag + 0.10 * wear(Component::Gearbox),
             boost_psi: healthy.boost_psi * f32::from(self.fitted_induction().health)/100.,
             fuel_pump:self.fuel_capacity(3,false), fuel_injectors:self.fuel_capacity(4,false),
-            cooling:self.cooling_hardware(false),heat:self.powertrain_heat().prepared(),clutch:self.clutch_hardware(false),gears:self.gear_hardware(false),
+            cooling:self.cooling_hardware(false),heat:self.powertrain_heat().prepared(),clutch:self.clutch_hardware(false),gears:self.gear_hardware(false),wheels:self.wheel_hardware(false,healthy.wheels.enabled),
             ..healthy
         })
     }
@@ -511,6 +523,7 @@ impl Garage {
         for heat in &mut self.thermal{heat.cool(factor);}
         let seconds=if self.in_event{40.*ticks as f32}else{86400.*ticks as f32/self.policy.ticks_per_day as f32};
         for heat in &mut self.heat{heat.cool(seconds);}
+        for ts in &mut self.tire_temperature{for t in ts{*t=crate::powertrain_wheels::cool(*t,seconds);}}
         for ts in &mut self.gear_temperatures{for t in ts{*t=crate::powertrain_gears::cool(*t,seconds);}}
         for t in &mut self.clutch_temperature{*t=crate::powertrain_clutch::cool(*t,seconds);}
         self.running_orders.retain(|o|{
@@ -538,6 +551,17 @@ mod tests {
             ticks_per_day: 8, service_ticks: 1, prices: [60, 50, 25, 20, 10],
             standard_ticks: 16, express_ticks: 8, express_cost: 15,
             wear_per_pass: [10, 3, 35, 8, 2] }).unwrap()
+    }
+    #[test]
+    fn driven_tire_heat_and_replacements_stay_with_vehicle(){
+        let mut g=fixture();let mut w=crate::powertrain_wheels::State::new(g.wheel_hardware(false,true),900.);
+        w.driven[0].temperature=110.;w.driven[1].temperature=80.;
+        g.apply_wheel_state(w,0.,2);
+        assert_eq!(g.wheel_hardware(false,true).temperatures,[110.,80.]);assert_eq!(g.condition(Component::Tires),98);
+        assert!(g.emergency_restore());assert_eq!(g.wheel_hardware(false,true).temperatures,[110.,80.]);assert_eq!(g.condition(Component::Tires),100);
+        let mut parked=[100;COMPONENTS];g.swap_condition(&mut parked);assert_eq!(g.wheel_hardware(false,true).temperatures,[22.;2]);
+        g.swap_condition(&mut parked);assert_eq!(g.wheel_hardware(false,true).temperatures,[110.,80.]);
+        g.wait_day().unwrap();assert!(g.wheel_hardware(false,true).temperatures[0]<23.);
     }
     #[test]
     fn gearbox_and_differential_are_independent_paid_components(){

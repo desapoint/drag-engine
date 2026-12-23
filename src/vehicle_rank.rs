@@ -1,5 +1,5 @@
 //! Classify a vehicle using a reference quarter mile, not a player's record.
-use crate::{civic::reference_pass_with_traction, race::CarSpec};
+use crate::{civic::reference_result_with_traction, race::CarSpec};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rank { F, E, D, C, B, A, S }
@@ -47,11 +47,14 @@ pub fn estimate(
     estimate_for_rules(healthy,current,forward_gears,thresholds,false)
 }
 
+thread_local!{static ESTIMATE_CACHE:std::cell::RefCell<std::collections::VecDeque<(CarSpec,u32,bool,Option<f32>)>>=std::cell::RefCell::new(std::collections::VecDeque::new());}
+fn exact_et(car:CarSpec,forward_gears:u32,traction:bool)->Option<f32>{
+    if let Some(et)=ESTIMATE_CACHE.with(|cache|cache.borrow().iter().find(|(c,g,t,_)|*c==car&&*g==forward_gears&&*t==traction).map(|x|x.3)){return et}
+    let et=reference_result_with_traction(crate::civic::SEED,car,forward_gears,traction).and_then(|r|(r.foul==0).then_some(r.et-r.reaction));
+    ESTIMATE_CACHE.with(|cache|{let mut cache=cache.borrow_mut();if cache.len()>=64{cache.pop_front();}cache.push_back((car,forward_gears,traction,et));});et
+}
 pub(crate) fn estimate_for_rules(healthy:CarSpec,current:CarSpec,forward_gears:u32,thresholds:Thresholds,traction:bool)->Option<Rating>{
-    let et = |car| {
-        let r = reference_pass_with_traction(crate::civic::SEED,car,forward_gears,traction)?.result;
-        (r.foul == 0).then_some(r.et - r.reaction)
-    };
+    let et=|car|exact_et(car,forward_gears,traction);
     let healthy_et_seconds = et(healthy)?;
     Some(Rating {
         rank: thresholds.classify(healthy_et_seconds)?,

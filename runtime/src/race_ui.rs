@@ -366,7 +366,7 @@ impl Runtime{
             self.race.carry-=STEP;
             let amber_before=f(15);let green_before=f(1)>0.;let cmd=std::mem::take(&mut self.race.command);let gas=input::combined_throttle(up,self.race.gas,self.pad_frame.pedal);
             if !self.current.and_then(|i|self.saves.get_mut(i)).is_some_and(|s|s.tick(cmd,gas)){break}
-            let slip=if f(9)>0.&&status(1)!=0{(f(17)*(gas as f32/100.*1.5).min(1.)).clamp(0.,1.)}else{0.};
+            let slip=if f(9)>0.&&status(1)!=0{if f(36)>0.{f(17).clamp(0.,1.)}else{(f(17)*(gas as f32/100.*1.5).min(1.)).clamp(0.,1.)}}else{0.};
             self.race.slip=slip;
             if !self.fixture&&status(1)!=0&&f(13)==0.{if !green_before&&f(1)>0.{self.sound.cue(true);}else if f(1)==0.&&f(15)>amber_before{self.sound.cue(false);}}
             self.race.audio_age+=STEP;
@@ -579,7 +579,7 @@ impl Runtime{
             }
         }
         let near=l.rect(anchor-width/2.,714.-width*357./963.,width,width*357./963.);
-        self.art.shadow(p,Rect::from_center_size(near.center_bottom(),vec2(near.width(),46.*l.scale)));self.race.smoke.render(p,l,&art.vapor,active,self.race.slip,dt,camera,near);self.art.race_vehicle(p,near,false,trim,self.race.springs[0].pose(player as f64),WHITE);
+        self.art.shadow(p,Rect::from_center_size(near.center_bottom(),vec2(near.width(),46.*l.scale)));self.race.smoke.render(p,l,&art.vapor,active,self.race.slip,dt,camera,near);let mut pose=self.race.springs[0].pose(player as f64);if f(36)>0.{let roll=if finish{de_f_runoff(self.race.runoff,0)/0.285}else{0.};let quant=|angle:f32|((angle/std::f32::consts::TAU*96.).round().rem_euclid(96.))*std::f32::consts::TAU/96.;pose.angles=[quant(f(43)+roll),quant(f(41)+roll)];}self.art.race_vehicle(p,near,false,trim,pose,WHITE);
         let (gy,diam,sx,rx)=(926.,178.,820.,1100.);
         draw_texture(p,&art.dash,l.rect(0.,770.,1920.,310.),255);
         let face=&art.gauge_face;let rpm=if finish{self.race.rpm}else{f(2)};

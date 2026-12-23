@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=24;
+pub const RULESET_VERSION:u32=25;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 // No cumulative run/event cap. Individual tick records are bounded by
@@ -292,6 +292,7 @@ mod phase_one_tests{
         if st(69)>0 && (0..5).any(|i|de_f_status(20,i)<65){assert!(s.action(19,0));}
         for i in 0..5{
             if de_f_status(20,i)<55 && st(18)>=de_f_status(22,i){
+                if i==1&&de_f_status(105,9)!=32{let kind=de_f_status(105,9);if st(18)>=de_f_status(111,kind){assert!(s.action(28,kind));assert!(s.action(11,0));assert!(s.action(11,0));let id=(0..st(100)).find(|&j|de_f_status(102,j)==kind&&de_f_status(103,j)==100).map(|j|de_f_status(101,j)).unwrap();assert!(s.action(27,id));}continue}
                 if i==2&&st(85)!=1{let kind=st(85);if st(18)>=de_f_status(96,kind){assert!(s.action(24,kind));assert!(s.action(11,0));assert!(s.action(11,0));let id=(0..st(80)).find(|&j|de_f_status(82,j)==kind&&de_f_status(83,j)==100).map(|j|de_f_status(81,j)).unwrap();assert!(s.action(23,id));}continue}
                 if de_f_status(21,i)==0{assert!(s.action(6,i));for _ in 0..2{assert!(s.action(11,0));}}
                 assert!(s.action(7,i));
@@ -519,7 +520,7 @@ mod phase_one_tests{
         for tier in 3..=7{
             fit_clutch_for(&mut s,match tier{3|4=>2,5|6=>4,_=>5});
             if tier>=4{fit_running_for(&mut s,if tier>=6{35}else{33});fit_running_for(&mut s,if tier>=6{39}else{38});}
-            fund(&mut s,de_f_status(145,tier));
+            fund(&mut s,de_f_status(145,tier)+if tier>=6{80}else{0});
             assert!(s.action(35,tier));
             let rank=st(35);
             eprintln!("Package tier={tier} measured rank={rank} ET={} cash={}",st(36),st(18));

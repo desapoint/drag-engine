@@ -39,14 +39,23 @@ impl Bench{
         if self.phase==Phase::Pull{
             self.time+=STEP;self.load=smooth(self.load,1.,STEP*8.);
             let motor=f64::from(de_f_dyno_with_heat(14,self.rpm as f32,self.heat.coolant,self.heat.oil,self.heat.intake,self.load as f32).max(0.))*self.load/gear;let clutch=(self.time/0.44).clamp(0.,1.);
-            let slip=(omega-reflected).max(0.);
+            let slip=omega-reflected;
             let capacity=car.clutch.capacity(self.clutch_temp as f32) as f64;
-            let coupling=motor.min(slip*2.35*clutch).min(capacity*clutch);
-            self.gears.step(car.gears,coupling as f32,(reflected/RPM)as f32,gear as f32,STEP as f32);
-            self.clutch_temp=(self.clutch_temp+coupling*slip*STEP/car.clutch.heat_capacity as f64).min(450.);
+            let ie=car.clutch.inertia as f64;let ir=self.kind.inertia();let q=gear/ratio;
             let drag=self.kind.drag(self.rollers);
-            self.rollers=(self.rollers+(coupling*gear*car.gear_eff/ratio-drag)/self.kind.inertia()*STEP).max(0.);
-            self.rpm=((omega+(motor-coupling-3.)/car.clutch.inertia as f64*STEP)/RPM).clamp(car.idle,car.redline);
+            let free_engine=omega+(motor-3.)*STEP/ie;
+            let free_roller=(self.rollers-drag*STEP/ir).max(0.);
+            // Same finite friction constraint used on the road, with loaded
+            // roller/hub inertia reflected into the shaft. No artificial
+            // continuous slip once the clutch is locked.
+            let bound=capacity*clutch*STEP*if slip.abs()>12.{car.clutch.kinetic_ratio as f64}else{1.};
+            let impulse=((free_engine-q*free_roller)/(1./ie+car.gear_eff*q*q/ir)).clamp(-bound,bound);
+            let coupling=impulse/STEP;
+            self.rollers=(free_roller+impulse*car.gear_eff*q/ir).max(0.);
+            self.rpm=((free_engine-impulse/ie)/RPM).clamp(car.idle,car.redline);
+            self.gears.step(car.gears,coupling.abs()as f32,(self.rollers*q/RPM)as f32,gear as f32,STEP as f32);
+            let work=(impulse*(slip+self.rpm*RPM-self.rollers*q)*0.5).max(0.);
+            self.clutch_temp=(self.clutch_temp+work/car.clutch.heat_capacity as f64).min(450.);
             self.wheel_nm=coupling*gear*car.gear_eff;self.hp=self.wheel_nm*self.rollers/ratio/WATTS;
             self.nm=self.hp*WATTS/(self.rpm*RPM).max(1.);
             if clutch>=1.&&self.rpm>=car.first&&self.samples.last().map_or(true,|p|self.rpm>p.rpm+32.||self.rpm>=car.redline){self.samples.push(Sample{rpm:self.rpm,nm:self.nm,hp:self.hp});
@@ -402,7 +411,11 @@ impl Runtime{
         assert_eq!(measurement(1000.,""),"1 000");
         assert_eq!(measurement(f64::NAN,"kW"),"—");
     }
-    #[test]fn exact_legacy_sweep(){let s=Save::new("Dyno".into(),450,1,0);assert!(s.restore());let car=Car::read();let mut b=Bench::new(car);b.start();let mut n=0;while b.phase==Phase::Pull&&n<7200{b.step(car);n+=1;}assert_eq!(n,1246);assert_eq!(b.samples.len(),157);let peak=|hp|b.samples.iter().map(|s|if hp{s.hp}else{s.nm}).fold(0.,f64::max);assert!((peak(true)-123.29398404866993).abs()<0.0001);assert!((peak(false)-142.71219286373784).abs()<0.0001);let mut coast=0;while b.phase!=Phase::Idle&&coast<12000{b.step(car);coast+=1;}assert_eq!(coast,3871);assert_eq!(b.rpm,828.);assert!(s.events.is_empty());}
+    #[test]fn deterministic_physical_sweep(){
+        let save=Save::new("Dyno".into(),450,1,0);assert!(save.restore());let car=Car::read();
+        let run=||{let mut b=Bench::new(car);b.start();let mut n=0;while b.phase==Phase::Pull&&n<7200{b.step(car);n+=1;}assert_eq!(b.outcome,"PASSE TERMINÉE");assert!(b.samples.len()>100);assert!(b.samples.windows(2).all(|w|w[0].rpm<w[1].rpm));let peak=|hp|b.samples.iter().map(|s|if hp{s.hp}else{s.nm}).fold(0.,f64::max);let peaks=(peak(true),peak(false));let mut coast=0;while b.phase!=Phase::Idle&&coast<12000{b.step(car);coast+=1;}assert_eq!(b.phase,Phase::Idle);assert_eq!(b.rpm,car.idle);(n,coast,peaks,b.samples)};
+        let a=run();let b=run();assert_eq!(a,b);eprintln!("Physical dyno sweep ticks={} coast={} peaks={:?} samples={}",a.0,a.1,a.2,a.3.len());assert!(save.events.is_empty());
+    }
     #[test]fn bought_intercooler_cools_live_dyno_without_saving_test_heat(){
         let save:Save=serde_json::from_str(include_str!("../tests/fixtures/cooling-boosted.json")).unwrap();assert!(save.restore());
         let snapshot=save.events.clone();

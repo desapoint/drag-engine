@@ -117,7 +117,7 @@ impl Session {
             power: car.power + 0.007 * f32::from(points) ,
             induction_kind:garage.fitted_induction().kind.induction_kind(),
             boost_psi:garage.fitted_induction().kind.boost_psi(),
-            fuel_pump:garage.fuel_capacity(3,true), fuel_injectors:garage.fuel_capacity(4,true), cooling:garage.cooling_hardware(true),clutch:garage.clutch_hardware(true),gears:garage.gear_hardware(true),
+            fuel_pump:garage.fuel_capacity(3,true), fuel_injectors:garage.fuel_capacity(4,true), cooling:garage.cooling_hardware(true),clutch:garage.clutch_hardware(true),gears:garage.gear_hardware(true),wheels:garage.wheel_hardware(true,false),
             grip: car.grip,
             shift_lag:STOCK.shift_lag+garage.healthy_clutch_lag()+garage.gear_shift_lag(),
             ..car
@@ -141,7 +141,7 @@ impl Session {
     }
     fn installed(&self)->[u16;3]{self.perks[usize::from(self.modified)]}
     fn build(&self)->crate::race::CarSpec {
-        if self.reward_model==3{self.cumulative.effects(Equipment::fitted(&self.garage)).apply(self.build_for_points(self.tuning_points()))}
+        if self.reward_model==3{let mut c=self.cumulative.effects(Equipment::fitted(&self.garage)).apply(self.build_for_points(self.tuning_points()));c.wheels.enabled=true;c}
         else{self.build_for_perks(self.installed())}
     }
     fn preview_collection(&self,id:u16)->Option<Collection>{
@@ -191,7 +191,7 @@ impl Session {
     }
     fn vehicle_stat(&self,id:u16,key:u32)->f32{
         if id!=0 && !self.draft.visible().is_some_and(|v|v.contains(&id)){return -1.;}
-        let Some((p,healthy))=self.projected(id) else{return -1.;};
+        let Some((p,mut healthy))=self.projected(id) else{return -1.;};healthy.wheels.enabled=self.reward_model==3;
         if id==0 && (30..35).contains(&key){return self.runoff_profile[(key-30) as usize];}
         let current=self.garage.current_setup(healthy);
         let hardware=self.garage.fitted_running(true).kind;
@@ -243,7 +243,7 @@ impl Session {
             28=>(0..=40).map(|i|{let (nm,ratio)=crate::race::dyno_third_uncapped(healthy,healthy.redline*i as f32/40.,1.);nm/ratio}).fold(0.,f32::max),
             29=>healthy.clutch.nominal_nm,
             35=>healthy.clutch.inertia,
-            36=>healthy.gears.gearbox_nm,37=>healthy.gears.axle_nm,38=>healthy.gears.final_scale,39=>{let peak=(0..=40).map(|i|{let (nm,r)=crate::race::dyno_third_uncapped(healthy,healthy.redline*i as f32/40.,1.);nm/r}).fold(0.,f32::max);peak*crate::race::axle_reduction(healthy,1)*healthy.gears.mesh_eff},
+            36=>healthy.gears.gearbox_nm,37=>healthy.gears.axle_nm,38=>healthy.gears.final_scale,40=>self.garage.wheel_hardware(false,true).temperatures[0],41=>self.garage.wheel_hardware(false,true).temperatures[1],42=>healthy.wheels.inertia_kgm2,39=>{let peak=(0..=40).map(|i|{let (nm,r)=crate::race::dyno_third_uncapped(healthy,healthy.redline*i as f32/40.,1.);nm/r}).fold(0.,f32::max);peak*crate::race::axle_reduction(healthy,1)*healthy.gears.mesh_eff},
             _=>-1.,
         }
     }
@@ -251,9 +251,9 @@ impl Session {
         self.rating_on(&self.garage,healthy)
     }
     fn rating_on(&self,garage:&Garage,healthy:crate::race::CarSpec)->Option<Rating>{
-        let current=garage.current_setup(healthy);
+        let mut healthy=healthy;healthy.wheels.enabled=self.reward_model==3;let current=garage.current_setup(healthy);
         let healthy=crate::race::CarSpec{grip:garage.nominal_tire_grip(healthy.grip),..healthy};
-        let test=campaign::thresholds();
+        let test=if self.reward_model==3{campaign::wheel_thresholds()}else{campaign::thresholds()};
         let mut rating=vehicle_rank::estimate_for_rules(healthy,current.unwrap_or(healthy),5,test,self.reward_model>=2);
         if current.is_none() {
             if let Some(r)=rating.as_mut() {r.current_et_seconds=None;}
@@ -313,7 +313,7 @@ impl Session {
         // Node IDs may wrap after thousands of trees; the global generation
         // number disambiguates history. No cap on the number of playable trees.
         let base=100+((self.tree_number-2)%3000) as u16;
-        let shortcut=self.reputation.saturating_add(campaign::tier(self.tier).reputation);
+        let shortcut=self.reputation.saturating_add(self.pace_tier(self.tier).reputation);
         use RewardKind::{Credits as C,PartCards as P};
         let forks=if tree_seed&4==0 {[C,P]}else{[P,C]};
         let tree=if self.route_model==2 {seeded_tree(tree_seed,base,shortcut)}
@@ -345,7 +345,7 @@ impl Session {
         if order[0]==index{1}else if order[1]==index{3}else{2}
     }
     fn tree_base_et(&self,local:f32)->f32{
-        let t=campaign::tier(self.tier);t.tree_et-local*t.step
+        let t=self.pace_tier(self.tier);t.tree_et-local*t.step
     }
     fn tree_target_et(&self,stage:usize,id:u16)->f32 {
         if id==self.run.rival_id(){return self.tree_base_et(8.)*self.rival_scale();}
@@ -360,6 +360,7 @@ impl Session {
             else { (base*TREE_PACE_FACTOR[(level.clamp(1,3)-1) as usize]).max(self.tree_base_et(8.)+TREE_RIVAL_GAP_SECONDS) };
         et*self.rival_scale()
     }
+    fn pace_tier(&self,n:u32)->campaign::Tier{if self.reward_model==3{campaign::wheel_tier(n)}else{campaign::tier(n)}}
     fn rival_scale(&self)->f32 { campaign::RIVAL_TIME_MULTIPLIER[self.difficulty as usize] * if self.progression.meta {campaign::META_RIVAL_FACTOR}else{1.} }
     fn prepare(&mut self, a:Active, et:f32) {
         // A map selection must not change the championship's shutdown
@@ -557,7 +558,7 @@ impl Session {
                 let edition=arg.max(1);
                 let Some(rank)=campaign::rank(edition)else{return false};
                 if self.medals&(1<<(edition-1))!=0{return false}
-                let times=campaign::tier(edition).opponents;
+                let times=self.pace_tier(edition).opponents;
                 let Some(car)=self.rating.map(|r|r.rank) else {return false;};
                 if self.run.start_rank_edition(rank,car,true).is_err() {return false;}
                 self.edition=edition;self.driver_times=times.map(|t|t*self.rival_scale());
@@ -580,7 +581,7 @@ impl Session {
             },
             3 if matches!(self.run.state(),State::Final{..})=>{
                 self.garage.idle_pit(self.pit_ticks);self.pit_ticks=0;
-                if ready{self.prepare(Active::Final,campaign::FINAL_ET*campaign::FINAL_TIME_MULTIPLIER[self.difficulty as usize]*if self.progression.meta{campaign::META_RIVAL_FACTOR}else{1.});}
+                if ready{self.prepare(Active::Final,(if self.reward_model==3{campaign::WHEEL_FINAL_ET}else{campaign::FINAL_ET})*campaign::FINAL_TIME_MULTIPLIER[self.difficulty as usize]*if self.progression.meta{campaign::META_RIVAL_FACTOR}else{1.});}
                 else{self.result=3;self.finish_final(false);}
                 true
             },
@@ -675,7 +676,7 @@ impl Session {
         self.job_available=true;
         if slip.foul==0||slip.foul==4 {
             let mut extra=if self.reward_model==3{self.current_card_effects().wear_points()}else if self.reward_model==2{extra_wear(self.installed()).map(i16::from)}else{[0;5]};
-            extra[3]=extra[3].saturating_add(i16::from(self.runoff.tires));
+            extra[3]=extra[3].saturating_add(i16::from(self.runoff.tires));if self.race.physical_wheels(){extra[3]=extra[3].saturating_add(i16::from(self.race.wheel_wear()));}
             self.garage.record_pass_with_signed_brakes(extra,self.runoff.wear);
             // The race consumed its calendar day; the car is still hot NOW.
             // Parked cars and deliveries did advance, but this stop just ended.
@@ -689,6 +690,7 @@ impl Session {
         self.garage.apply_powertrain_heat(self.race.temperatures(),self.race.peak_temperatures(),self.garage.fitted_induction().kind.boost_psi()>0.,self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.,slip.foul==0);
         self.garage.apply_clutch_heat(self.race.clutch_state(),self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.);
         self.garage.apply_gear_wear(self.race.gear_state(),self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.);
+        if self.race.physical_wheels(){self.garage.apply_wheel_state(self.race.wheel_state(),self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.,if slip.foul!=0&&slip.foul!=4{self.race.wheel_wear()}else{0});}
         self.clear_inspection();
         self.rate();
         let won=slip.foul==0 && slip.et<slip.rival_et;
@@ -963,7 +965,17 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
     HOST.with(|h|{let h=h.borrow(); let f:Frame=h.race.frame();match k {
         0=>f.phase as u32 as f32,1=>u32::from(f.green) as f32,2=>f.rpm,3=>f.load,4=>f.speed,
         5=>f.distance,6=>f.rival_distance,7=>f.elapsed,9=>f.gear as f32,10=>u32::from(f.engine_on) as f32,
-        11=>f.shift_low,12=>f.shift_high,13=>f.result.map_or(0.,|s|s.foul as f32),14=>f.result.map_or(0.,|s|s.rival_et),15=>h.race.start_ambers() as f32,16=>h.race.rollout_metres(),17=>f.slip,18=>h.race.clutch_state().excess_rpm,19=>h.race.clutch_state().temperature,20=>h.race.clutch_state().energy_j,21=>h.race.clutch_state().peak_rpm,22=>h.race.clutch_state().overload_seconds,23=>h.race.clutch_state().peak_temperature,24=>h.race.clutch_torque().0,25=>h.race.clutch_torque().1,26=>h.race.gear_state().gearbox_temp,27=>h.race.gear_state().axle_temp,28=>h.race.gear_state().peak_input_nm,29=>h.race.gear_state().peak_axle_nm,30=>h.race.gear_state().gear_overload_s,31=>h.race.gear_state().axle_overload_s,32=>h.race.axle_contact()[0],33=>h.race.axle_contact()[1],34=>h.race.gear_state().gear_damage,35=>h.race.gear_state().axle_damage,_=>0.
+        11=>f.shift_low,12=>f.shift_high,13=>f.result.map_or(0.,|s|s.foul as f32),14=>f.result.map_or(0.,|s|s.rival_et),15=>h.race.start_ambers() as f32,16=>h.race.rollout_metres(),17=>f.slip,18=>h.race.clutch_state().excess_rpm,19=>h.race.clutch_state().temperature,20=>h.race.clutch_state().energy_j,21=>h.race.clutch_state().peak_rpm,22=>h.race.clutch_state().overload_seconds,23=>h.race.clutch_state().peak_temperature,24=>h.race.clutch_torque().0,25=>h.race.clutch_torque().1,26=>h.race.gear_state().gearbox_temp,27=>h.race.gear_state().axle_temp,28=>h.race.gear_state().peak_input_nm,29=>h.race.gear_state().peak_axle_nm,30=>h.race.gear_state().gear_overload_s,31=>h.race.gear_state().axle_overload_s,32=>h.race.axle_contact()[0],33=>h.race.axle_contact()[1],34=>h.race.gear_state().gear_damage,35=>h.race.gear_state().axle_damage,36=>u32::from(h.race.physical_wheels())as f32,
+            37..=38=>h.race.wheel_state().driven[(k-37)as usize].omega,
+            39..=40=>h.race.wheel_state().driven[(k-39)as usize].slip,
+            41..=42=>h.race.wheel_state().driven[(k-41)as usize].angle,43=>h.race.wheel_state().rear_angle,
+            44..=45=>h.race.wheel_state().driven[(k-44)as usize].force_n,
+            46..=47=>h.race.wheel_state().driven[(k-46)as usize].torque_nm,
+            48..=49=>h.race.wheel_state().driven[(k-48)as usize].normal_n,
+            50..=51=>h.race.wheel_state().driven[(k-50)as usize].temperature,
+            52..=53=>h.race.wheel_state().driven[(k-52)as usize].energy_j,
+            54=>h.race.wheel_state().peak_transfer_nm,55=>h.race.wheel_state().differential_transfer_nm,
+            56=>h.race.wheel_wear()as f32,57=>h.race.coupling_target_rpm(),58..=59=>h.race.wheel_state().driven[(k-58)as usize].peak_slip,60..=61=>h.race.wheel_state().driven[(k-60)as usize].peak_temperature,_=>0.
     }})
 }
 
@@ -1039,7 +1051,7 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
         if key==0 {return car.redline;}
         let Some(current)=h.garage.current_setup(car) else {return -1.;};
         let (torque,reduction)=crate::race::dyno_third(current,rpm);
-        match key{1=>reduction,2=>torque,3=>crate::race::boost_at(current,rpm),4=>crate::race::fuel_delivery(current,rpm/current.redline,crate::race::boost_at(current,rpm),1.).1*100.,5=>crate::race::fuel_delivery(current,rpm/current.redline,crate::race::boost_at(current,rpm),1.).2*100.,6=>current.heat.coolant,7=>current.heat.oil,8=>current.heat.intake,9=>current.cooling.radiator,10=>current.cooling.oil,11=>current.cooling.charge,12=>(current.drive/0.51).sqrt()*current.fuel_demand_scale,13=>current.clutch.capacity(current.clutch.temperature),14=>current.clutch.temperature,15=>current.clutch.nominal_nm,16=>current.clutch.health,17=>current.clutch.inertia,18=>current.clutch.kinetic_ratio,19=>current.clutch.fade_start,20=>current.clutch.fade_end,21=>current.clutch.heat_capacity,22=>current.gears.relative_efficiency(),23=>current.gears.gearbox_temp,24=>current.gears.axle_temp,25=>current.gears.gearbox_capacity(),26=>current.gears.axle_capacity(),27=>current.gears.mesh_eff,28=>current.gears.axle_eff,29=>current.gears.gearbox_health,30=>current.gears.axle_health,31=>current.gears.gearbox_nm,32=>current.gears.axle_nm,_=>-1.}
+        match key{1=>reduction,2=>torque,3=>crate::race::boost_at(current,rpm),4=>crate::race::fuel_delivery(current,rpm/current.redline,crate::race::boost_at(current,rpm),1.).1*100.,5=>crate::race::fuel_delivery(current,rpm/current.redline,crate::race::boost_at(current,rpm),1.).2*100.,6=>current.heat.coolant,7=>current.heat.oil,8=>current.heat.intake,9=>current.cooling.radiator,10=>current.cooling.oil,11=>current.cooling.charge,12=>(current.drive/0.51).sqrt()*current.fuel_demand_scale,13=>current.clutch.capacity(current.clutch.temperature),14=>current.clutch.temperature,15=>current.clutch.nominal_nm,16=>current.clutch.health,17=>current.clutch.inertia,18=>current.clutch.kinetic_ratio,19=>current.clutch.fade_start,20=>current.clutch.fade_end,21=>current.clutch.heat_capacity,22=>if current.wheels.enabled{current.gears.mesh_eff*current.gears.axle_eff}else{current.gears.relative_efficiency()},23=>current.gears.gearbox_temp,24=>current.gears.axle_temp,25=>current.gears.gearbox_capacity(),26=>current.gears.axle_capacity(),27=>current.gears.mesh_eff,28=>current.gears.axle_eff,29=>current.gears.gearbox_health,30=>current.gears.axle_health,31=>current.gears.gearbox_nm,32=>current.gears.axle_nm,_=>-1.}
     })
 }
 
@@ -1706,7 +1718,7 @@ mod exhaustive_tree_balance{
             // Synthetic isolated tree fixture, same real generator and
             // rank-specific starting assembly, no injected card/XP rewards.
             s.tier=tier;s.highest_tier=tier;
-            s.run=FRun::new(seeded_tree(seed^tier.wrapping_mul(0x85eb_ca6b),60+(tier as u16-2)*8,campaign::tier(tier).reputation)).unwrap();
+            s.run=FRun::new(seeded_tree(seed^tier.wrapping_mul(0x85eb_ca6b),60+(tier as u16-2)*8,s.pace_tier(tier).reputation)).unwrap();
         }
         s.rate();s
     }

@@ -53,6 +53,7 @@ pub struct CarSpec {
     pub heat:crate::powertrain_thermal::State,
     pub clutch:crate::powertrain_clutch::Hardware,
     pub gears:crate::powertrain_gears::Hardware,
+    pub wheels:crate::powertrain_wheels::Hardware,
 }
 
 // Shared settled drivetrain output. The dyno uses the same pull and RPM band
@@ -106,21 +107,28 @@ fn torque_envelope(car:CarSpec,fraction:f32)->f32{
 fn reference_pull(car:CarSpec, gear:usize)->f32 {
     PULL[gear] * 0.78 * car.drive * (1. + car.power / (1. + car.power * 0.85))
 }
-fn driven_pull(car:CarSpec,gear:usize)->f32{reference_pull(car,gear)*car.gears.multiplier(gear)}
-fn gear_limit(car:CarSpec,gear:usize)->f32{CAPS[gear]*car.spread/car.gears.multiplier(gear)}
-pub(crate) fn axle_reduction(car:CarSpec,gear:usize)->f32{car.redline*0.72*std::f32::consts::TAU/60.*0.285/gear_limit(car,gear)}
+fn driven_pull(car:CarSpec,gear:usize)->f32{
+    if car.wheels.enabled{reference_pull(car,3)*CAPS[3]/CAPS[gear]*car.gears.multiplier(gear)}
+    else{reference_pull(car,gear)*car.gears.multiplier(gear)}
+}
+fn crank_torque(car:CarSpec,torque_factor:f32)->f32{
+    let reference_reduction=6900.*std::f32::consts::TAU/60.*0.285/(CAPS[3]*0.82);
+    reference_pull(car,3)*torque_factor*1040.*0.285/reference_reduction
+}
+fn gear_limit(car:CarSpec,gear:usize)->f32{CAPS[gear]*car.spread/car.gears.multiplier(gear)*if car.wheels.enabled{car.redline/6900.}else{1.}}
+pub(crate) fn axle_reduction(car:CarSpec,gear:usize)->f32{car.redline*if car.wheels.enabled{1.}else{0.72}*std::f32::consts::TAU/60.*car.wheels.radius_m/gear_limit(car,gear)}
 pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){dyno_third_loaded(car,rpm,1.)}
 pub(crate) fn dyno_third_loaded(car:CarSpec,rpm:f32,load:f32)->(f32,f32){
     let (raw,ratio)=dyno_third_uncapped(car,rpm,load);
     let limit=car.clutch.capacity(car.clutch.temperature)*ratio/load.clamp(0.001,1.);
-    (raw.min(limit)*car.gears.relative_efficiency(),ratio)
+    (raw.min(limit)*if car.wheels.enabled{car.gears.mesh_eff*car.gears.axle_eff}else{car.gears.relative_efficiency()},ratio)
 }
 pub(crate) fn dyno_third_uncapped(car:CarSpec,rpm:f32,load:f32)->(f32,f32){
     const FIXTURE_MASS_KG:f32=1040.;
     const TIRE_RADIUS_M:f32=0.285;
     let reduction=axle_reduction(car,3);
     let torque=smooth_torque(rpm/car.redline)*pressure_factor(car,boost_at(car,rpm)*load,rpm/car.redline,load);
-    (driven_pull(car,3)*torque*FIXTURE_MASS_KG*TIRE_RADIUS_M,reduction)
+    (if car.wheels.enabled{crank_torque(car,torque)*reduction}else{driven_pull(car,3)*torque*FIXTURE_MASS_KG*TIRE_RADIUS_M},reduction)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,6 +218,7 @@ pub struct Race {
     previous_coupled_rpm:f32,
     crank_demand_nm:f32, transmitted_nm:f32,
     gears:crate::powertrain_gears::State, contact_asymmetry:f32, axle_contact:[f32;2],
+    wheels:crate::powertrain_wheels::State, launch_engage:f32,engine_load:f32,
 }
 
 impl Race {
@@ -225,7 +234,7 @@ impl Race {
         car.fuel_pump=finite(car.fuel_pump,1.34,0.01,3.);
         car.fuel_injectors=finite(car.fuel_injectors,1.29,0.01,3.);
         car.fuel_demand_scale=finite(car.fuel_demand_scale,1.,0.3,3.);
-        car.gears=car.gears.finite();car.clutch=car.clutch.finite();car.cooling=car.cooling.finite();car.heat=car.heat.finite().prepared();
+        car.wheels=car.wheels.finite();car.gears=car.gears.finite();car.clutch=car.clutch.finite();car.cooling=car.cooling.finite();car.heat=car.heat.finite().prepared();
         car.shift_window = finite(car.shift_window, 0., 0., car.redline * 0.25);
         let mut rng = seed ^ 0x9e37_79b9;
         if rng == 0 { rng = 1; }
@@ -239,7 +248,7 @@ impl Race {
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
             cut: 0, shift_sync: None, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
-            shift_grade: 0, result: None, timing:[0.;6],peak_heat:car.heat,clutch:crate::powertrain_clutch::State::new(car.clutch),previous_coupled_rpm:0.,crank_demand_nm:0.,transmitted_nm:0.,gears:crate::powertrain_gears::State::new(car.gears),contact_asymmetry:0.04+(rng%11)as f32*0.012,axle_contact:[0.;2] }
+            shift_grade: 0, result: None, timing:[0.;6],peak_heat:car.heat,clutch:crate::powertrain_clutch::State::new(car.clutch),previous_coupled_rpm:0.,crank_demand_nm:0.,transmitted_nm:0.,gears:crate::powertrain_gears::State::new(car.gears),contact_asymmetry:0.04+(rng%11)as f32*0.012,axle_contact:[0.;2],wheels:crate::powertrain_wheels::State::new(car.wheels,car.redline.mul_add(0.12,0.).clamp(600.,900.)),launch_engage:0.,engine_load:0. }
     }
 
     /// The browser selects the new control physics. Old input logs can still
@@ -277,7 +286,7 @@ impl Race {
     }
 
     fn couple_launch_rpm(&mut self) {
-        if self.gear!=1 {return;}
+        if self.gear!=1||self.car.wheels.enabled {return;}
         let coupled=self.driveline_rpm().max(self.idle_rpm());
         let clutch_slip=(1.-self.speed/7.5).clamp(0.,1.);
         let target=coupled+(self.launch_rpm-coupled).max(0.)*clutch_slip*self.throttle;
@@ -321,10 +330,12 @@ impl Race {
 
     fn driveline_rpm(&self)->f32 {
         if self.gear==0 {return 0.;}
+        if self.car.wheels.enabled{return self.wheels.shaft_omega(axle_reduction(self.car,self.gear))/crate::powertrain_clutch::RPM_TO_RAD;}
         self.car.redline*(0.28+0.72*self.speed/(gear_limit(self.car,self.gear))).clamp(0.,1.)
     }
 
     fn rpm(&self) -> f32 {
+        if self.car.wheels.enabled{return self.engine_rpm;}
         let base=self.base_rpm();
         if self.gear>0&&self.cut==0{(base+self.clutch.excess_rpm).min(self.car.redline)}else{base}
     }
@@ -361,7 +372,7 @@ impl Race {
         for i in 0..=64{
             let rpm=low+(high-low)*i as f32/64.;
             let fraction=rpm/self.car.redline;
-            let next_fraction=0.28+(fraction-0.28)*next_ratio;
+            let next_fraction=if self.car.wheels.enabled{fraction*next_ratio}else{0.28+(fraction-0.28)*next_ratio};
             if next*torque_envelope(self.car,next_fraction)>=current*torque_envelope(self.car,fraction){return rpm;}
         }
         high
@@ -469,7 +480,60 @@ impl Race {
         self.frame()
     }
 
+    fn advance_wheels(&mut self){
+        let ratio=axle_reduction(self.car,self.gear);
+        // 4 fixed substeps; deterministic coupled impulses, no artificial
+        // acceleration cap or forced wheel speed. Engine curve is evaluated
+        // from actual RPM, and clutch torque/shaft RPM feed gearbox losses.
+        let dt=DT/4.;
+        if self.launch_engage==0.{self.wheels.engine_omega=self.engine_rpm*crate::powertrain_clutch::RPM_TO_RAD;}
+        self.launch_engage=(self.launch_engage+DT/(0.36/(1.+self.car.launch.max(0.)))).min(1.);
+        let grip=(self.grip+self.car.grip).clamp(0.2,2.0);
+        let grip=[grip*(1.-self.contact_asymmetry),grip*(1.+self.contact_asymmetry)];
+        let clutch=self.car.clutch;
+        for _ in 0..4{
+            let rpm=self.wheels.engine_omega/crate::powertrain_clutch::RPM_TO_RAD;
+            self.engine_rpm=rpm;
+            if rpm>=self.car.redline{self.limiter_cut=true;}
+            else if rpm<self.car.redline-110.{self.limiter_cut=false;}
+            let shift_engage=self.shift_sync.map_or(1.,|sync|((1.-self.cut as f32/sync.ticks as f32-SHIFT_REENGAGE_START)/(1.-SHIFT_REENGAGE_START)).clamp(0.,1.));
+            let load=if self.cut>0{0.0}else if self.penalty>0{self.throttle*0.71}else{self.throttle};
+            let combustible=if self.limiter_cut{0.}else{load};self.engine_load=combustible;
+            let wanted=boost_at(self.car,rpm)*combustible;
+            let tau=if self.car.induction_kind==1{if wanted>self.boost{0.38}else{0.16}}else{0.055};
+            self.boost+=(wanted-self.boost)*(dt/tau).min(1.);
+            let factor=pressure_factor(self.car,self.boost,rpm/self.car.redline,combustible);
+            let demand=crank_torque(self.car,smooth_torque(rpm/self.car.redline)*factor)*combustible;
+            let drag=(5.+20.*(rpm/self.car.redline).clamp(0.,1.))*(1.-combustible);
+            // Default automatic clutch release avoids the implicit stall of
+            // a no-clutch-control game; no free combustion at redline.
+            let idle_support=((self.idle_rpm()-rpm).max(0.)*0.2).min(25.);
+            let stall_release=((rpm-self.idle_rpm()*0.70)/(self.idle_rpm()*0.30)).clamp(0.,1.);
+            let cap=clutch.capacity(self.clutch.temperature);
+            if demand>cap{self.clutch.overload_seconds+=dt;}
+            self.wheels.step(self.car.wheels,ratio,self.car.gears.mesh_eff*self.car.gears.axle_eff,self.car.gears.bias,self.car.gears.preload_nm,
+                clutch.inertia,demand-drag+idle_support,cap*self.launch_engage*shift_engage*stall_release,clutch.kinetic_ratio,grip,dt);
+            self.engine_rpm=self.wheels.engine_omega/crate::powertrain_clutch::RPM_TO_RAD;
+            self.speed=self.wheels.speed;
+            self.crank_demand_nm=demand;self.transmitted_nm=self.wheels.clutch_nm;
+            let shaft=self.wheels.shaft_omega(ratio);
+            self.clutch.excess_rpm=(self.engine_rpm-shaft/crate::powertrain_clutch::RPM_TO_RAD).max(0.);
+            self.clutch.peak_rpm=self.clutch.peak_rpm.max(self.clutch.excess_rpm);
+            // Work is computed from the joint impulse/relative speed, not an
+            // independent overload or launch estimate.
+            self.clutch.add_heat(clutch,1.,self.wheels.clutch_work_j/dt,dt);
+            self.gears.step(self.car.gears,self.transmitted_nm.abs(),shaft.abs()/crate::powertrain_clutch::RPM_TO_RAD,ratio,dt);
+            self.gears.axle_temp=(self.gears.axle_temp+self.wheels.differential_work_j/9500.).min(300.);
+            self.gears.peak_axle=self.gears.peak_axle.max(self.gears.axle_temp);
+            let supply=fuel_delivery(self.car,rpm/self.car.redline,self.boost,combustible).1;
+            self.car.heat.step(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale,rpm/self.car.redline,combustible*supply*self.car.heat.derate(self.boost),self.boost,self.speed,dt);
+            self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
+        }
+        self.slip=self.wheels.smoke(self.car.wheels);
+        self.axle_contact=self.wheels.driven.map(|w|w.force_n*self.car.wheels.radius_m);
+    }
     fn advance_car(&mut self) {
+        if self.car.wheels.enabled{self.advance_wheels();return;}
         let limit = gear_limit(self.car,self.gear);
         let ratio = self.speed / limit;
         let base=self.base_rpm();
@@ -558,7 +622,7 @@ impl Race {
         } else { self.distance += step_distance; }
         self.cut = self.cut.saturating_sub(1);
         if let Some(mut sync)=self.shift_sync {
-            if self.car.clutch.nominal_nm<100_000.{
+            if !self.car.wheels.enabled&&self.car.clutch.nominal_nm<100_000.{
                 let target=sync.rpm(self.cut,self.driveline_rpm());
                 let ease=((1.-self.cut as f32/sync.ticks as f32-SHIFT_REENGAGE_START)/(1.-SHIFT_REENGAGE_START)).clamp(0.,1.);
                 let free_drag=SHIFT_COAST_BASE_RPM_S+SHIFT_COAST_RPM_FACTOR*sync.from_rpm;
@@ -607,13 +671,16 @@ impl Race {
     /// Coupling target from the existing alpha gear-speed relation.
     pub fn coupling_target_rpm(&self)->f32{self.driveline_rpm()}
     pub fn clutch_torque(&self)->(f32,f32){(self.crank_demand_nm,self.transmitted_nm)}
+    pub fn wheel_state(&self)->crate::powertrain_wheels::State{self.wheels}
+    pub fn physical_wheels(&self)->bool{self.car.wheels.enabled}
+    pub fn wheel_wear(&self)->u8{self.wheels.wear(self.car.wheels)}
     pub fn gear_state(&self)->crate::powertrain_gears::State{self.gears}
     pub fn axle_contact(&self)->[f32;2]{self.axle_contact}
     pub fn clutch_state(&self)->crate::powertrain_clutch::State{self.clutch}
     pub fn peak_temperatures(&self)->crate::powertrain_thermal::State{self.peak_heat}
     pub fn temperatures(&self)->crate::powertrain_thermal::State{self.car.heat}
     pub fn live_boost(&self)->f32{
-        if self.phase==Phase::Racing{self.boost}else{0.}
+        if self.phase==Phase::Racing||(self.car.wheels.enabled&&self.gear>0&&self.phase==Phase::Staged){self.boost}else{0.}
     }
     pub fn frame(&self) -> Frame {
         let elapsed = self.elapsed();
@@ -623,14 +690,14 @@ impl Race {
         Frame { tick: self.tick, phase,
             green: phase != Phase::Ready && self.staged_ticks() >= self.green_after
                 && self.result.map_or(true, |r| r.foul == 0),
-            rpm: self.rpm(), load: match phase {
+            rpm: self.rpm(), load: if self.car.wheels.enabled&&self.gear>0&&matches!(phase,Phase::Staged|Phase::Racing){self.engine_load}else{match phase {
                 Phase::Ready|Phase::Staged if self.revised_launch&&self.gear==0 =>
                     if self.limiter_cut {0.05} else {0.12+0.78*self.throttle},
                 Phase::Staged if self.revised_launch => self.throttle,
                 Phase::Staged => 0.19,
                 Phase::Racing if self.cut > 0 => 0.12,
                 Phase::Racing if self.penalty > 0 => 0.71,
-                Phase::Racing => self.throttle, _ => 0. },
+                Phase::Racing => self.throttle, _ => 0. }},
             speed: self.speed, distance: self.distance, rival_distance: QUARTER_MILE * p * p.sqrt(),
             shift_low, shift_high, elapsed, reaction: self.reaction, slip: self.slip,
             gear: self.gear as u32, result: self.result,
@@ -643,7 +710,7 @@ impl Race {
 mod tests {
     use super::*;
     const CAR: CarSpec = CarSpec { id: "stock", name: "Stock", redline: 6500., drive: 0.66, grip: -0.04,
-        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:crate::powertrain_thermal::Hardware::STOCK, heat:crate::powertrain_thermal::State::WARM, clutch:crate::powertrain_clutch::Hardware::UNLIMITED, gears:crate::powertrain_gears::Hardware::REFERENCE };
+        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:crate::powertrain_thermal::Hardware::STOCK, heat:crate::powertrain_thermal::State::WARM, clutch:crate::powertrain_clutch::Hardware::UNLIMITED, gears:crate::powertrain_gears::Hardware::REFERENCE,wheels:crate::powertrain_wheels::Hardware::LEGACY };
     #[test]
     fn overloaded_gearbox_interrupts_a_pass_without_fake_clutch_slip(){
         let spec=CarSpec{gears:crate::powertrain_gears::Hardware{gearbox_nm:55.,gearbox_health:0.1,..CAR.gears},..CAR};

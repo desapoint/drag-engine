@@ -3,6 +3,8 @@
 use crate::{race::CarSpec,vehicle_rank::{Rank,Thresholds}};
 pub const RANKS:[Rank;7]=[Rank::F,Rank::E,Rank::D,Rank::C,Rank::B,Rank::A,Rank::S];
 pub const THRESHOLDS:[f32;6]=[16.15,14.5,13.5,12.5,11.5,10.5];
+pub const WHEEL_THRESHOLDS:[f32;6]=[16.15,15.45,14.75,14.15,13.6,12.45];
+pub fn wheel_thresholds()->Thresholds{Thresholds::new(WHEEL_THRESHOLDS).expect("ordered physical thresholds")}
 pub fn thresholds()->Thresholds {Thresholds::new(THRESHOLDS).expect("ordered campaign thresholds")}
 pub fn rank(tier:u32)->Option<Rank>{tier.checked_sub(1).and_then(|i|RANKS.get(i as usize)).copied()}
 // Easy remains more forgiving, not a guaranteed victory.
@@ -47,6 +49,17 @@ pub const TIERS:[Tier;7]=[
     Tier{tree_et:13.80,step:0.23,reputation:105,opponents:[0.,12.17,10.45,12.50]},
     Tier{tree_et:12.25,step:0.26,reputation:115,opponents:[0.,10.85,9.3,11.1]},
 ];
+pub const WHEEL_TIERS:[Tier;7]=[
+    Tier{tree_et:20.8,step:0.13,reputation:50,opponents:[0.,18.95,16.8,19.8]},
+    Tier{tree_et:20.7,step:0.38,reputation:65,opponents:[0.,17.55,15.3,17.9]},
+    Tier{tree_et:17.90,step:0.24,reputation:75,opponents:[0.,16.1,14.3,16.4]},
+    Tier{tree_et:16.95,step:0.22,reputation:85,opponents:[0.,15.25,13.6,15.6]},
+    Tier{tree_et:16.45,step:0.18,reputation:95,opponents:[0.,14.5,13.0,14.9]},
+    Tier{tree_et:15.50,step:0.19,reputation:105,opponents:[0.,13.7,12.4,14.1]},
+    Tier{tree_et:13.80,step:0.22,reputation:115,opponents:[0.,12.65,11.1,13.0]},
+];
+pub const WHEEL_FINAL_ET:f32=12.85;
+pub fn wheel_tier(n:u32)->Tier{WHEEL_TIERS[(n.clamp(1,7)-1)as usize]}
 pub fn tier(n:u32)->Tier{TIERS[(n.clamp(1,7)-1) as usize]}
 /// Temporary complete-build workshop packages for Phase 1. These are
 /// unbadged, simulated assemblies, not claimed OEM data or individual parts.
