@@ -24,11 +24,11 @@ const REPAIR_KIT:u16=18;
 const TREE_PACE_FACTOR:[f32;3]=[1.03,1.0,0.97];
 const TREE_RIVAL_GAP_SECONDS:f32=0.05;
 const CHALLENGE_ET_FACTOR:f32=0.92;
-const CHALLENGE_CREDITS:u32=25;
+const CHALLENGE_CREDITS:u32=campaign::CHALLENGE_CREDIT_BASE;
 // Mystery rewards are determined by a separate, frozen seeded draw.
 // Cash fallback preserves jackpot value if both rescue-kit slots are full.
 const MYSTERY_REWARD_CUTOFF:[u32;2]=[50,85];
-const MYSTERY_CREDITS:[u32;3]=[9,18,45];
+const MYSTERY_CREDITS:[u32;3]=campaign::MYSTERY_CREDIT_BASE;
 fn mystery_roll(seed:u32,tier:u32,number:u32,node:u16)->u32{
     let mut z=seed ^ tier.wrapping_mul(0x9e37_79b9) ^ number.wrapping_mul(0x85eb_ca6b)
         ^ u32::from(node).wrapping_mul(0xc2b2_ae35) ^ 0xa9df_02c1;
@@ -263,7 +263,7 @@ impl Session {
     fn rotate_market(&mut self) {
         let condition=|i:usize| if i==6 {self.garage.brake_health()}else{self.garage.condition(PARTS[i])};
         let weak=[0,1,2,3,4,6].into_iter().min_by_key(|&i|condition(i)).filter(|&i|condition(i)<100);
-        self.market.rotate(weak,self.second);
+        self.market.rotate_weighted(weak,self.second,if self.medals!=0{campaign::SECOND_CAR_WEIGHT_AFTER_MEDAL}else{1});
     }
     fn advance_tree(&mut self)->bool {
         if !matches!(self.run.state(),State::Qualified(_)) {return false;}
@@ -284,7 +284,7 @@ impl Session {
             }
             self.highest_tier=new_highest;
             self.rank_preference=0;
-            assert!(self.switch_tree(new_highest));
+            let eligible=self.rating.map_or(1,|r|r.rank as u32+1).min(new_highest);assert!(self.switch_tree(eligible));
         }
         self.result=0;self.reward=0;self.standings.clear();
         true
@@ -328,7 +328,7 @@ impl Session {
         // Existing trees in both ranks are retained, including partial paths.
         if self.rank_preference==0 && self.highest_tier>1 {
             let mixed=variant ^ (variant>>16);
-            let next=if mixed%10<7 {self.highest_tier}else{1+(mixed/10)%(self.highest_tier-1)};
+            let eligible=self.rating.map_or(1,|r|r.rank as u32+1).min(self.highest_tier);let next=if eligible<=1||mixed%10<campaign::AUTO_TOP_PERCENT/10{eligible}else{1+(mixed/10)%(eligible-1)};
             self.switch_tree(next);
         }
     }
@@ -539,11 +539,11 @@ impl Session {
                 match award {
                     2 if self.reward_model==3=>{
                         if let Some(card)=self.mystery_card(id){award=1000+u32::from(card);}
-                        else{self.garage.award(MYSTERY_CREDITS[1]);}
+                        else{self.garage.award(campaign::tree_credits(self.tier,MYSTERY_CREDITS[1]));}
                     },
-                    1|2=>self.garage.award(MYSTERY_CREDITS[(award-1)as usize]),
+                    1|2=>self.garage.award(campaign::tree_credits(self.tier,MYSTERY_CREDITS[(award-1)as usize])),
                     3 if self.kits<2=>self.kits+=1,
-                    3=>{award=4;self.garage.award(MYSTERY_CREDITS[2]);},
+                    3=>{award=4;self.garage.award(campaign::tree_credits(self.tier,MYSTERY_CREDITS[2]));},
                     _=>unreachable!(),
                 }
                 self.mystery_awards.push((self.tier,self.tree_number,id,award));
@@ -699,7 +699,7 @@ impl Session {
                     self.rotate_market();
                     self.reward=prize(kind);
                     self.reputation=self.reputation.saturating_add(10);
-                    if kind==RewardKind::Credits {let cash=campaign::tree_credits(self.tier,18);self.garage.award(cash);self.reward_cash=cash;}
+                    if kind==RewardKind::Credits {let cash=campaign::tree_credits(self.tier,campaign::TREE_CREDIT_BASE);self.garage.award(cash);self.reward_cash=cash;}
                     else {
                         if kind==RewardKind::Challenge {let cash=campaign::tree_credits(self.tier,CHALLENGE_CREDITS);self.garage.award(cash);self.reward_cash=cash;}
                         if self.reward_model==1 {self.draft.open(&DECK).expect("legacy pool");}
@@ -719,7 +719,7 @@ impl Session {
                         }
                     }
                 },
-                Outcome::RivalWon=>{self.rotate_market();self.result=4;self.garage.award(campaign::tree_credits(self.tier,25));self.loop_tree();},
+                Outcome::RivalWon=>{self.rotate_market();self.result=4;self.garage.award(campaign::tree_credits(self.tier,campaign::RIVAL_CREDIT_BASE));self.loop_tree();},
                 Outcome::RunLost=>{},
             },
             Active::Final=>self.finish_final(won),
@@ -856,7 +856,7 @@ impl Session {
             139=>self.tree_level(j/4,j%4),
             140=>self.run.stage(j/4).get(j%4).filter(|n|n.reward_kind!=RewardKind::Mystery).map_or(0,|n|(self.tree_target_et(j/4,n.id)*1000.).round()as u32),
             141=>self.mystery_awards.iter().find(|&&(tier,number,id,_)|tier==self.tier&&number==self.tree_number&&u32::from(id)==i).map_or(0,|&(_,_,_,award)|award),
-            142=>MYSTERY_CREDITS.get(j).copied().unwrap_or(0),
+            142=>MYSTERY_CREDITS.get(j).map_or(0,|&value|campaign::tree_credits(self.tier,value)),
             143=>self.projected_rank(j),
             144=>self.packages[usize::from(self.modified)],
             145=>campaign::package(i).map_or(0,|p|p.price),
@@ -864,7 +864,7 @@ impl Session {
             147=>self.final_score.get(j).copied().unwrap_or(0),
             148=>u32::from(self.final_race),
             149=>u32::from(self.medals&64!=0),
-            150=>if self.reward_model==3{self.reward_cash}else{campaign::tree_credits(self.race_tier,18)},
+            150=>if self.reward_model==3{self.reward_cash}else{campaign::tree_credits(self.race_tier,campaign::TREE_CREDIT_BASE)},
             151=>self.cumulative.owned(i as u16).level.into(),
             152=>card_rewards::definition(i as u16).map_or(0,|d|{let own=self.cumulative.owned(d.id);if own.level==0{d.rarity as u32}else{own.rarity as u32}}),
             153=>card_rewards::definition(i as u16).map_or(0,|d|if d.requirement==card_rewards::Requirement::None{0}else if Equipment::fitted(&self.garage).satisfies(d.requirement){1}else{2}),
@@ -1325,7 +1325,7 @@ mod tree_loop_tests {
             assert!(s.action(34,id.into()));let award=s.status(141,id.into());seen[(award-1)as usize]=true;
             assert_eq!(s.run.stages_done(),stage+1);
             assert_eq!((s.garage.time(),s.garage.condition(Component::Tires),s.reputation,s.draft.bans_left(),s.draft.rerolls_left()),(before.0,before.1,before.2,before.5,before.6));
-            assert_eq!(s.garage.credits()-before.3,match award{1=>9,2=>18,3=>0,4=>45,_=>panic!()});
+            assert_eq!(s.garage.credits()-before.3,match award{1=>campaign::tree_credits(1,MYSTERY_CREDITS[0]),2=>campaign::tree_credits(1,MYSTERY_CREDITS[1]),3=>0,4=>campaign::tree_credits(1,MYSTERY_CREDITS[2]),_=>panic!()});
             assert_eq!(s.kits-before.4,u8::from(award==3));
             assert!(!s.action(34,id.into()));assert!(s.active.is_none());assert!(s.draft.visible().is_none());
             if seen.iter().all(|&v|v){break;}
@@ -1370,7 +1370,8 @@ mod tree_loop_tests {
         let mut higher=0;
         for seed in 0..100 {
             let mut s=Session::configured_route(seed,0,3,2);
-            s.reward_model=2;
+            s.reward_model=3;s.second=true;s.modified=true;s.rate();
+            assert_eq!(s.rating.unwrap().rank as u32+1,2,"eligible E reference assembly");
             s.highest_tier=2;
             s.parked_trees.push(ParkedTree{tier:2,run:FRun::new(seeded_tree(seed,20,65)).unwrap(),number:1,reputation:0});
             assert!(!s.action(33,2),"the API rejects forcing the current highest rank");
@@ -1399,6 +1400,19 @@ mod tree_loop_tests {
     }
 
     #[test]
+    fn auto_never_selects_ranks_above_healthy_assembly(){
+        for seed in 0..100{
+            let mut s=Session::configured_route(seed,0,3,2);s.reward_model=3;
+            s.highest_tier=2;s.parked_trees.push(ParkedTree{tier:2,run:FRun::new(seeded_tree(seed,20,65)).unwrap(),number:1,reputation:0});
+            assert_eq!(s.rating.unwrap().rank as u32+1,1);
+            let e=s.parked_trees[0].run.stage(1).to_vec();
+            s.reputation=50;let rival=s.run.rival_id();drive(&mut s,rival);
+            assert_eq!(s.tier,1);assert_eq!(s.tree_number,2);
+            assert_eq!(s.parked_trees[0].run.stage(1),e);
+            assert!(!s.action(33,2));
+        }
+    }
+    #[test]
     fn repeated_tree_win_preserves_run_and_opens_fresh_frozen_route() {
         fn scenario(seed:u32)->Vec<(u16,Vec<Vec<RaceNode>>)>{
             let mut s=Session::configured_route(seed,0,3,2);
@@ -1420,7 +1434,7 @@ mod tree_loop_tests {
                 assert_eq!(s.run.tree_options().len(),1);
                 assert!(!s.run.rival_available(s.reputation));
                 assert_ne!(s.run.rival_id(),rival);
-                assert_eq!(s.garage.credits(),before.0+25);
+                assert_eq!(s.garage.credits(),before.0+campaign::tree_credits(1,campaign::RIVAL_CREDIT_BASE));
                 assert!(s.garage.time()>before.1);
                 assert!(s.garage.condition(Component::Clutch)<before.2);
                 assert_eq!((s.draft.bans_left(),s.draft.rerolls_left(),s.medals,s.reputation),(before.3,before.4,before.5,before.6));

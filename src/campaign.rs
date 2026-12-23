@@ -6,27 +6,38 @@ pub const THRESHOLDS:[f32;6]=[16.15,14.5,13.5,12.5,11.5,10.5];
 pub fn thresholds()->Thresholds {Thresholds::new(THRESHOLDS).expect("ordered campaign thresholds")}
 pub fn rank(tier:u32)->Option<Rank>{tier.checked_sub(1).and_then(|i|RANKS.get(i as usize)).copied()}
 pub const FINAL_SEED:u32=0x5346_494e;
-pub const FINAL_ET:f32=10.15;
+pub const FINAL_ET:f32=10.55;
 pub const FINAL_TIER:u32=8;
-pub const EDITION_WIN:[u32;7]=[50,50,90,120,150,185,220];
-pub const EDITION_SECOND:[u32;7]=[35,35,65,85,105,130,160];
+pub const EDITION_WIN:[u32;7]=[50,50,110,145,185,230,280];
+pub const EDITION_SECOND:[u32;7]=[35,35,80,110,140,175,215];
 pub fn edition_reward(tier:u32,first:bool)->u32{
     (if first{EDITION_WIN}else{EDITION_SECOND})[(tier.clamp(1,7)-1)as usize]
 }
-pub fn tree_credits(tier:u32,base:u32)->u32{base+8*tier.saturating_sub(2)}
+// Central tunable economy/route pacing. The simulation, UI and benchmark
+// reference the same compiled constants; the save rules version changes
+// when a balance edit affects eligible competition.
+pub const TREE_CREDIT_BASE:u32=36;
+pub const RIVAL_CREDIT_BASE:u32=46;
+pub const CHALLENGE_CREDIT_BASE:u32=44;
+pub const MYSTERY_CREDIT_BASE:[u32;3]=[12,28,65];
+pub const TREE_CREDIT_FLAT:u32=4;
+pub const TREE_CREDIT_RANK_STEP:u32=12;
+pub const AUTO_TOP_PERCENT:u32=70;
+pub const SECOND_CAR_WEIGHT_AFTER_MEDAL:usize=5;
+pub fn tree_credits(tier:u32,base:u32)->u32{base+TREE_CREDIT_FLAT+TREE_CREDIT_RANK_STEP*tier.saturating_sub(2)}
 
 #[derive(Clone,Copy)]
 pub struct Tier {
     pub tree_et:f32,pub step:f32,pub reputation:u32,pub opponents:[f32;4],
 }
 pub const TIERS:[Tier;7]=[
-    Tier{tree_et:20.8,step:0.13,reputation:50,opponents:[0.,18.7,16.8,19.8]},
-    Tier{tree_et:20.7,step:0.45,reputation:65,opponents:[0.,17.55,15.,17.9]},
-    Tier{tree_et:16.5,step:0.29,reputation:75,opponents:[0.,14.95,13.45,15.25]},
-    Tier{tree_et:15.3,step:0.29,reputation:85,opponents:[0.,13.85,12.4,14.15]},
-    Tier{tree_et:14.2,step:0.28,reputation:95,opponents:[0.,12.85,11.4,13.05]},
-    Tier{tree_et:13.2,step:0.28,reputation:105,opponents:[0.,11.85,10.45,12.1]},
-    Tier{tree_et:12.2,step:0.28,reputation:115,opponents:[0.,10.85,9.3,11.1]},
+    Tier{tree_et:20.8,step:0.13,reputation:50,opponents:[0.,18.95,16.8,19.8]},
+    Tier{tree_et:20.7,step:0.38,reputation:65,opponents:[0.,17.55,15.,17.9]},
+    Tier{tree_et:17.30,step:0.27,reputation:75,opponents:[0.,15.5,13.45,16.1]},
+    Tier{tree_et:15.95,step:0.255,reputation:85,opponents:[0.,14.20,12.4,14.55]},
+    Tier{tree_et:14.85,step:0.24,reputation:95,opponents:[0.,13.15,11.4,13.50]},
+    Tier{tree_et:13.80,step:0.23,reputation:105,opponents:[0.,12.17,10.45,12.50]},
+    Tier{tree_et:12.25,step:0.26,reputation:115,opponents:[0.,10.85,9.3,11.1]},
 ];
 pub fn tier(n:u32)->Tier{TIERS[(n.clamp(1,7)-1) as usize]}
 /// Temporary complete-build workshop packages for Phase 1. These are

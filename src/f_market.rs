@@ -44,7 +44,8 @@ impl Market {
     }
     /// Replaces at most one listing. Bias toward the weakest compatible
     /// component, without reserving a slot or ensuring availability.
-    pub fn rotate(&mut self, weak: Option<usize>, owns_second: bool) {
+    pub fn rotate(&mut self, weak: Option<usize>, owns_second: bool) {self.rotate_weighted(weak,owns_second,1);}
+    pub fn rotate_weighted(&mut self, weak: Option<usize>, owns_second: bool, car_weight:usize) {
         let slot = self.tick % SLOTS;
         self.tick = self.tick.wrapping_add(1);
         if self.rand() % 8 == 0 { self.slots[slot]=None; return; }
@@ -53,7 +54,7 @@ impl Market {
             let id=1+i as u8;
             if (id==BRAKE_ID&&!self.running) || (id==CAR_ID && owns_second) ||
                 self.slots.iter().flatten().any(|s|s.id==id) {continue;}
-            let weight=if i==5 {1} else if weak==Some(i) {5} else {3};
+            let weight=if i==5 {car_weight} else if weak==Some(i) {5} else {3};
             pool.extend(std::iter::repeat_n(Listing{id,price,clutch_kind:1,clutch_health:100,running_kind:0,running_health:100}, weight));
         }
         if !pool.is_empty() {

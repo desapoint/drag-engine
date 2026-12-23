@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=12;
+pub const RULESET_VERSION:u32=13;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 pub const MAX_EVENTS:usize=40_000;
@@ -92,8 +92,8 @@ impl Save {
         self.terminal.as_ref().map_or_else(||run_history::elapsed(self.started_ms,run_history::now_ms()),|r|r.elapsed_ms)
     }
 }
-/// The current preview journals without an explicit version use the same v9
-/// rules. Preserve incompatible metadata and original payload for deletion;
+/// Explicit older alpha rule versions are not playable. Preserve
+/// incompatible metadata and original payload for deletion;
 /// never let a bad row discard or partially restore other saves.
 pub fn decode_slots(raw:&str)->Vec<Save>{
     let Ok(values)=serde_json::from_str::<Vec<serde_json::Value>>(raw)else{return Vec::new()};
@@ -204,8 +204,14 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         let s=convert_legacy("drag-engine/f-e-save-v9/a-b",raw.clone()).unwrap();assert!(!s.valid());assert!(s.legacy_key.is_some());assert_eq!(s.incompatible_raw,Some(raw.clone()));
         let mut old=raw.clone();old["events"]=serde_json::json!([["m",2],["a",1,1],["t",1,1,100]]);assert!(!convert_legacy("drag-engine/f-e-save-v9/a-b",old).unwrap().valid());assert!(!convert_legacy("drag-engine/f-e-save-v4/a-b",raw).unwrap().valid());
     }
+    #[test]fn prior_balance_rules_cannot_replay_in_new_alpha(){
+        let mut s=Save::new("Before tuning".into(),450,1,0);
+        s.rules_version=12;assert!(!s.restore());
+        let rows=decode_slots(&serde_json::to_string(&[s]).unwrap());
+        assert_eq!(rows.len(),1);assert!(!rows[0].valid());assert!(rows[0].incompatible_raw.is_some());
+    }
     #[test]fn incompatible_records_remain_isolated(){
-        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":13,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
+        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":14,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
         assert_eq!(v.len(),3);assert!(v[0].restore());assert!(!v[1].valid());assert!(!v[2].valid());assert!(v[1].incompatible_raw.is_some()&&v[2].incompatible_raw.is_some());let copy=decode_slots(&serde_json::to_string(&v).unwrap());assert_eq!(copy[1].name,"Future");assert!(!copy[1].valid());assert_eq!(copy[2].name,"Broken");assert!(!copy[2].valid());
     }
     #[test]fn custom_paint_survives_serialization_without_rules_changes(){
