@@ -16,7 +16,16 @@ try{for(const [kind,mode] of [[10,1],[11,2]]){
  const click=async(x,y,ms=1000)=>{await p.mouse.click(x,y,{delay:150});await p.waitForTimeout(ms)};
  const journal=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
  await click(350,750);await click(350,310,1600);assert.deepEqual(await journal(),save.events);
- await click(430,124,1200);await p.waitForFunction(m=>inductionFrames.some(f=>f[6]===m&&f[0]>600&&f[0]<1000&&f[7]===0),mode,{timeout:60000});
+ // Idle load is 5%; the bypassed turbo at idle has exactly zero modeled boost,
+ // while Roots has a small positive pressure (smooth ramp starts at 8% redline).
+ // Verify the two distinct expected regimes, not a false exact-zero Roots assumption.
+ await click(430,124,1200);
+ try{
+  await p.waitForFunction(m=>inductionFrames.some(f=>f[6]===m&&f[0]>600&&f[0]<1000&&f[1]<=0.06&&f[5]===0&&(m===1?f[7]===0:f[7]>0&&f[7]<0.1)),mode,{timeout:60000});
+ }catch(e){
+  console.log('Idle diagnostic',JSON.stringify(await p.evaluate(()=>({frames:inductionFrames.slice(-12),errors:inductionErrors}))));
+  await p.screenshot({path:path.join(out,'idle-failure-'+kind+'.png')});throw e;
+ }
  await click(970,1019,1800);await p.waitForFunction(m=>inductionFrames.some(f=>f[6]===m&&f[7]>1&&f[0]>3000),mode,{timeout:90000});
  await p.screenshot({path:path.join(out,'dyno-'+kind+'.png')});
  assert.deepEqual(await journal(),save.events,'Dyno may not mutate the journal');

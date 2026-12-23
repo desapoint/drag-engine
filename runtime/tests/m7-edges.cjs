@@ -12,7 +12,13 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2460,0,100),A(1,206)
   const p=await browser.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});
   p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message)});
   await p.addInitScript(({save,pad})=>{
-   if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([save]));
+   // Seed once per tab. Re-injecting the original journal on reload would hide
+   // a real persistence failure and make the subsequent comparison misleading.
+   window.edgeFixtureInjected=false;
+   if(!sessionStorage.getItem('drag-edge-fixture-injected')){
+    if(!localStorage.getItem('drag-runtime-preview-v1')){localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([save]));window.edgeFixtureInjected=true;}
+    sessionStorage.setItem('drag-edge-fixture-injected','1');
+   }
    if(pad){window.testPad={connected:true,mapping:'standard',buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]};window.testPadPolls=0;Object.defineProperty(navigator,'getGamepads',{value:()=>{window.testPadPolls++;return [window.testPad,null,null,null]},configurable:true});}
    else Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});
   },{save,pad});
@@ -53,10 +59,20 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2460,0,100),A(1,206)
   p=await page(JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/pit-kit.json'))));await load(p);await click(p,1380,51);await shot(p,'pit-before');await click(p,250,883);await last(p,[19,0]);await click(p,600,883);await last(p,[15,4]);await shot(p,'pit-after');await p.close();
 
   p=await page(base('Interruption',450,1,0,[A(1,1)]));await load(p);await click(p,950,660,600);await p.keyboard.down('w');await wait(p,550);await p.keyboard.up('w');await click(p,62,32,850);const checkpoint=await journal(p);assert(checkpoint.some(e=>e.Ticks),'active checkpoint saved on exit');await shot(p,'paused');
-  await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'));await wait(p,1500);await load(p);await click(p,62,32,850);const after=await journal(p);
-  // Run-length encoding may extend the final tick record on resumption.
+  // Verify the durable checkpoint at the reload boundary and again after
+  // real UI resume. Keep the original exact prefix assertion; fail at the
+  // first boundary that loses data rather than silently reseeding.
   const expand=events=>events.flatMap(e=>e.Ticks?Array.from({length:e.Ticks[0]},()=>[e.Ticks[1],e.Ticks[2]]):[e.Action]);
-  const before=expand(checkpoint);assert.deepEqual(expand(after).slice(0,before.length),before);assert(expand(after).length>=before.length);await shot(p,'resumed-then-paused');await p.close();
+  const before=expand(checkpoint);
+  await wait(p,600);assert.deepEqual(await journal(p),checkpoint,'Paused journal is stable before reload');
+  await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'));await wait(p,1500);
+  const reloadState=await p.evaluate(()=>({injected:window.edgeFixtureInjected,raw:localStorage.getItem('drag-runtime-preview-v1')}));
+  assert.equal(reloadState.injected,false,'Reload must not re-inject original fixture');assert(reloadState.raw,'Journal missing immediately after reload');
+  const restored=JSON.parse(reloadState.raw)[0].events;
+  assert.deepEqual(expand(restored),before,'Exact checkpoint persisted across reload before UI resume');
+  await load(p);await click(p,62,32,850);const postResume=await journal(p);
+  // Run-length encoding may extend the final tick record on resumption.
+  assert.deepEqual(expand(postResume).slice(0,before.length),before,'Resumed journal preserved the checkpoint');assert(expand(postResume).length>=before.length);await shot(p,'resumed-then-paused');await p.close();
   assert.equal(errors.length,0,errors.join(';'));console.log('Actual UI: digit selection, keyboard tool focus, controller stick/confirm, terminal loss/reset, mystery, pit complete kit and fluid, interrupted pass/reload.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});
