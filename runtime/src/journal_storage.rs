@@ -43,9 +43,11 @@ impl JournalStore{
     }
     pub fn failure(&self)->Option<Failure>{self.failure}
     pub fn mark_write_failure(&mut self){self.failure=Some(Failure::Write);}
-    pub fn persist(&mut self,saves:&[Save])->bool{
+    #[cfg(test)]
+    pub fn persist(&mut self,saves:&[Save])->bool{self.persist_with_archives(saves,&[])}
+    pub fn persist_with_archives(&mut self,saves:&[Save],archives:&[Save])->bool{
         if self.read_blocked{return false}
-        let Ok(raw)=serde_json::to_string(saves)else{self.failure=Some(Failure::Write);return false};
+        let Ok(raw)=serde_json::to_string(&saves.iter().chain(archives).collect::<Vec<_>>())else{self.failure=Some(Failure::Write);return false};
         if self.failure.is_none()&&self.last.as_deref()==Some(&raw){return true}
         #[cfg(target_arch="wasm32")]
         let wrote=write_web(&raw);

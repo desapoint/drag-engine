@@ -425,7 +425,7 @@ impl Runtime{
         let ppm=124.;let anchor=652.;
         let camera=player+f(16);
         let (seed,entries,last)=self.current.and_then(|i|self.saves.get(i)).map_or((0,0,0),|s|{let mut n=0;let mut last=0;for e in &s.events{if let profile::Event::Action(op,arg)=*e{if matches!(op,1|3){n+=1;last=arg;}}}(s.seed,n,last)});
-        let scenic_seed=visual_hash(seed^last.wrapping_mul(0x45d9f3b),entries as i32);
+        let scenic_seed=if status(148)!=0{drag_engine::campaign::FINAL_SEED}else{visual_hash(seed^last.wrapping_mul(0x45d9f3b),entries as i32)};
         tiled_horizon(p,l,&art.horizon,-camera*ppm*0.095,scenic_seed);
         tiled_stands(p,l,&art.stands,-camera*ppm*0.56,scenic_seed);
         tile_road(p,l,&art.road_surface,-camera*ppm);
@@ -520,7 +520,7 @@ impl Runtime{
             }}
         }
         // Original per-race visual seed. No game RNG calls, and no effect on grip.
-        let mut rubber=seed^((entries+1)as u32).wrapping_mul(0x9e3779b1)^last.wrapping_mul(0x45d9f3b);
+        let mut rubber=if status(148)!=0{drag_engine::campaign::FINAL_SEED}else{seed^((entries+1)as u32).wrapping_mul(0x9e3779b1)^last.wrapping_mul(0x45d9f3b)};
         let mut random=||{rubber=rubber.wrapping_mul(1664525).wrapping_add(1013904223);rubber as f64/4294967296.};
         // Two axle-aligned parallel marks per lane. Each pair shares its
         // burnout origin, while width, length, wear breaks and edge vary.

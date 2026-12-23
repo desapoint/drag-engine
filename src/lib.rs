@@ -8,6 +8,7 @@ pub mod f_garage;
 pub mod f_shutdown;
 pub mod f_draft;
 pub mod driver_progress;
+pub mod campaign;
 mod f_browser;
 mod f_market;
 pub mod vehicle_rank;

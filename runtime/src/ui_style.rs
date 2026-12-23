@@ -315,6 +315,10 @@ impl Runtime{
         }}
         txt(p,l,x,21.,10.72,"QUART DE MILLE / HORS LIGNE",GREEN,TextRole::Kicker);
         let at=l.pos(x,40.);let w=ui_type::title(p,l,at,"DRAG",39.,WHITE).x;ui_type::title(p,l,at+vec2(w+4.*l.scale,0.),"ENGINE",39.,GREEN);
+        if !self.fixture{if let Some(save)=self.current.and_then(|i|self.saves.get(i)){
+            txt(p,l,530.,35.,23.,crate::run_history::clock_string(save.elapsed_ms()),WHITE,TextRole::Mono);
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }}
         let nav=[(Scene::Map,"Carte",1210.,88.,Icon::Map),(Scene::Champ,"Championnat",1305.,151.,Icon::Cup),(Scene::Garage,"Garage",1465.,105.,Icon::Garage),(Scene::Market,"Marché",1581.,101.,Icon::Shop),(Scene::Title,"Menu",1707.,96.,Icon::Menu)];
         for (i,(dest,label,x,w,glyph)) in nav.into_iter().enumerate(){
             let selected=self.scene==dest;

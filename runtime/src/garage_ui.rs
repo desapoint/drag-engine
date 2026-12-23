@@ -1,6 +1,6 @@
 use super::*;
 use ui_style::{ButtonContent,ButtonRole,ButtonSkin,ControlSpec,Icon,ControlDensity};
-const TABS:[&str;8]=["Aperçu","Véhicules","Peinture","Dyno","Diagnostic","Entretien","Pièces","Pilote"];
+const TABS:[&str;9]=["Aperçu","Véhicules","Peinture","Dyno","Diagnostic","Entretien","Pièces","Pilote","Préparation"];
 const PARTS:[&str;6]=["Moteur","Boîte","Embrayage","Pneus","Fluides","Freins"];
 pub(super) fn status(k:u32)->u32{de_f_status(k,0)}
 pub(super) fn rank(n:u32)->&'static str{["—","F","E","D","C","B","A","S"].get(n as usize).copied().unwrap_or("—")}
@@ -40,7 +40,7 @@ fn condition_meter(p:&Painter,l:Layout,x:f32,right:f32,y:f32,w:f32,health:Option
 /// Sprites share the same stock and modified wheel anchors. Position the
 /// actual narrow contact shadows using those anchors, not the image bounds.
 /// The studio floor fades back into the workshop background without a box.
-fn studio_floor(p:&Painter,l:Layout,art:&sprite::CarArt,car:Rect){
+pub(super) fn studio_floor(p:&Painter,l:Layout,art:&sprite::CarArt,car:Rect){
     let clip=p.with_clip_rect(l.rect(68.,410.,1132.,566.));
     let s=car.width()/963.;
     let floor_y=car.min.y+346.*s;
@@ -92,6 +92,7 @@ impl Runtime{
         if self.garage_tab==3{self.dyno_screen(ctx,ui,p,l,dt);return}
         if self.garage_tab==6{self.parts_screen(ctx,frame,ui,p,l);return}
         if self.garage_tab==7{self.driver_screen(p,l);return}
+        if self.garage_tab==8{self.preparation_screen(ctx,frame,ui,p,l);return}
         let free=status(73)!=0;let kit_usable=free||(status(0)==2&&status(1)==0&&status(23)==0);
         let head=match self.garage_tab{0=>"Civic EK",1=>"Collection",2=>"Peinture",4=>"Diagnostic",5=>"Entretien",_=>"Civic EK"};
         txt(p,l,68.,207.,12.16,format!("GARAGE / {}",match self.garage_tab{0=>"VÉHICULE ACTIF",1=>"VÉHICULES",2=>"PEINTURE",4=>"DIAGNOSTIC",5=>"ENTRETIEN",_=>"APERÇU"}),GREEN,TextRole::Kicker);

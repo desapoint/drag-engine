@@ -4,6 +4,7 @@ use super::*;
 use garage_ui::{small,status,rank};
 use sprite::texture;
 const NAMES:[&str;19]=["","Mise au point légère","Réglage fin","Optimisation moteur","Cartographie sport","Mise au point piste","Cartographie compétition","Préparation de pointe","Préparation maximale","Carto agressive","Haut régime","Rapports courts","Pneus départ","Pneus route","Gomme tendre","Plaquettes endurance","Plaquettes sprint","Disques ventilés","Kit secours"];
+pub(super)fn card_name(id:u32)->&'static str{NAMES.get(id as usize).copied().unwrap_or("—")}
 const AMBER:Color32=Color32::from_rgb(225,160,100);
 use display_prefs::{number,UNMEASURED};
 fn rarity(id:u32)->(&'static str,Color32){if matches!(id,7|8|9|14){("Épique · III",Color32::from_rgb(182,144,221))}else if matches!(id,1|2|13){("Commune · I",DIM)}else if id==3{("Commune · II",DIM)}else if id==6{("Rare · III",Color32::from_rgb(126,190,229))}else{("Rare · II",Color32::from_rgb(126,190,229))}}
@@ -196,7 +197,7 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     label(19.2,400.,10.4,"depuis le vert.",false,fine);
     let mut notes=Vec::new();
     if status(8)==4{notes.push("Nouvel arbre disponible.".into());}
-    if status(7)==1{notes.push("Récompense : 18 crédits de test.".into());}
+    if status(7)==1{notes.push(format!("Récompense : {} crédits.",status(150)));}
     if status(7)==3{notes.push(format!("Défi réussi : {} crédits et une carte.",status(136)));}
     let note=runoff(units);
     if !note.trim().is_empty(){notes.push(note.trim().into());}

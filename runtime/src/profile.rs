@@ -1,8 +1,10 @@
 //! Presentation-side event journal. The existing Rust rules remain authority.
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
-pub const RULESET_VERSION:u32=10;
+use crate::run_history::{self,Record,Outcome};
+pub const RULESET_VERSION:u32=11;
 fn current_rules()->u32{RULESET_VERSION}
+fn is_false(v:&bool)->bool{!*v}
 pub const MAX_EVENTS:usize=40_000;
 pub const MAX_TICKS:u64=1_000_000;
 pub const DEFAULT_PAINT:[[u32;8];2]=[[0;8],[2,2,0,0,1,1,1,2]];
@@ -14,7 +16,7 @@ pub fn valid_paint(color:u32)->bool{color<5||(CUSTOM_PAINT..=0x01ffffff).contain
 pub fn custom_paint(rgb:[u8;3])->u32{CUSTOM_PAINT|u32::from(rgb[0])<<16|u32::from(rgb[1])<<8|u32::from(rgb[2])}
 pub fn paint_rgb(color:u32)->[u8;3]{if color<5{PAINT_RGB[color as usize]}else if valid_paint(color){[(color>>16)as u8,(color>>8)as u8,color as u8]}else{PAINT_RGB[0]}}
 fn default_paint()->[[u32;8];2]{DEFAULT_PAINT}
-#[derive(Clone,Serialize,Deserialize,Debug,PartialEq,Eq)]
+#[derive(Clone,Copy,Serialize,Deserialize,Debug,PartialEq,Eq)]
 pub enum Event { Action(u32,u32), Ticks(u32,u32,u32) }
 #[derive(Clone,Serialize,Deserialize,Debug,PartialEq,Eq)]
 pub struct Save {
@@ -24,22 +26,30 @@ pub struct Save {
     pub name:String,pub seed:u32,pub difficulty:u32,pub assists:u32,
     #[serde(default)] pub meta:bool,
     #[serde(default)] pub start_xp:[u32;4],
+    #[serde(default)] pub started_ms:u64,
+    #[serde(default,skip_serializing_if="Option::is_none")] pub terminal:Option<Record>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")] pub history:Vec<Record>,
+    #[serde(default,skip_serializing_if="is_false")] pub archive_only:bool,
     #[serde(default)] pub events:Vec<Event>,
     #[serde(default="default_paint")] pub paint:[[u32;8];2],
 }
 impl Save {
     pub fn new(name:String,seed:u32,difficulty:u32,assists:u32)->Self{
-        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,meta:false,start_xp:[0;4],events:Vec::new(),paint:DEFAULT_PAINT}
+        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,meta:false,start_xp:[0;4],started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,events:Vec::new(),paint:DEFAULT_PAINT}
     }
     pub fn valid(&self)->bool{
-        self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&self.events.len()<=MAX_EVENTS&&
+        !self.archive_only&&self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&self.events.len()<=MAX_EVENTS&&
         self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&self.events.iter().map(|e|match *e{Event::Action(_,_)=>0,Event::Ticks(n,_,_)=>u64::from(n)}).sum::<u64>()<=MAX_TICKS&&
-        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=34&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
+        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=37&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
+    }
+    pub fn restore_base(&self)->bool{
+        if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(2)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0{return false}
+        true
     }
     pub fn restore(&self)->bool{
-        if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(2)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0{return false}
+        if !self.restore_base(){return false}
         for e in &self.events{
             match *e{
                 Event::Action(op,arg)=>if de_f_action(op,arg)==0{return false},
@@ -51,13 +61,16 @@ impl Save {
     /// Called while this is the active restored run. The journal is cleared
     /// only after banking earned skill XP according to the locked save mode.
     pub fn next_run(&self,seed:u32)->Self{
-        let mut next=self.clone();next.seed=seed;next.events.clear();
+        let mut next=self.clone();
+        let record=self.terminal.clone().unwrap_or_else(||Record::capture(self,Outcome::Abandoned,run_history::now_ms()));
+        next.history.push(record);next.terminal=None;
+        next.seed=seed;next.events.clear();next.started_ms=run_history::now_ms();
         next.start_xp=if self.meta{std::array::from_fn(|i|de_f_driver_xp(i as u32))}else{[0;4]};
         next
     }
     pub fn action(&mut self,op:u32,arg:u32)->bool{
-        if self.events.len()>=MAX_EVENTS||op>34||arg>65535||de_f_action(op,arg)==0{return false}
-        self.events.push(Event::Action(op,arg));true
+        if self.events.len()>=MAX_EVENTS||op>37||arg>65535||de_f_action(op,arg)==0{return false}
+        self.events.push(Event::Action(op,arg));self.finish_if_terminal();true
     }
     pub fn tick(&mut self,cmd:u32,throttle:u32)->bool{
         if self.events.len()>=MAX_EVENTS||de_f_status(1,0)==0||cmd>2||throttle>100{return false}
@@ -65,9 +78,18 @@ impl Save {
         if ticks>=MAX_TICKS{return false}
         de_f_tick(cmd,throttle as f32/100.);
         if let Some(Event::Ticks(n,c,t))=self.events.last_mut(){
-            if *n<12000&&*c==cmd&&*t==throttle{*n+=1;return true}
+            if *n<12000&&*c==cmd&&*t==throttle{*n+=1;self.finish_if_terminal();return true}
         }
-        self.events.push(Event::Ticks(1,cmd,throttle));true
+        self.events.push(Event::Ticks(1,cmd,throttle));self.finish_if_terminal();true
+    }
+    fn finish_if_terminal(&mut self){
+        if self.terminal.is_some(){return}
+        let outcome=match de_f_status(0,0){5=>Outcome::Defeat,6=>Outcome::Victory,_=>return};
+        // Capture the wall clock before journal inspection.
+        self.terminal=Some(Record::capture(self,outcome,run_history::now_ms()));
+    }
+    pub fn elapsed_ms(&self)->Option<u64>{
+        self.terminal.as_ref().map_or_else(||run_history::elapsed(self.started_ms,run_history::now_ms()),|r|r.elapsed_ms)
     }
 }
 /// The current preview journals without an explicit version use the same v9
@@ -77,7 +99,7 @@ pub fn decode_slots(raw:&str)->Vec<Save>{
     let Ok(values)=serde_json::from_str::<Vec<serde_json::Value>>(raw)else{return Vec::new()};
     values.into_iter().map(|v|{
         if let Ok(mut s)=serde_json::from_value::<Save>(v.clone()){
-            if !s.valid()&&s.incompatible_raw.is_none(){s.incompatible_raw=Some(v);}
+            if !s.archive_only&&!s.valid()&&s.incompatible_raw.is_none(){s.incompatible_raw=Some(v);}
             s
         }else{
             let name=v.get("name").and_then(|n|n.as_str()).filter(|n|!n.trim().is_empty()).unwrap_or("Sauvegarde incompatible").chars().take(32).collect();
@@ -175,7 +197,7 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
     #[test]fn full_fe_legacy_journal(){
         let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).unwrap();assert!(s.restore());
         assert_eq!(de_f_status(46,0),3);assert_eq!(de_f_status(0,0),4);assert_eq!(de_f_status(35,0),2);assert_eq!(de_f_status(41,0),1);assert_eq!(de_f_status(12,0),3);
-        assert!(s.action(16,0));assert_eq!(de_f_status(0,0),0);assert_eq!(de_f_status(137,0),2);assert!(s.restore());assert_eq!(de_f_status(46,0),3);
+        assert!(s.action(16,0));assert_eq!(de_f_status(0,0),0);assert_eq!(de_f_status(137,0),3);assert!(s.restore());assert_eq!(de_f_status(46,0),3);
     }
     #[test]fn legacy_current_rules_only(){
         let raw=serde_json::json!({"version":9,"id":"a-b","name":"Current","seed":450,"difficulty":1,"assists":0,"routeModel":2,"rewardModel":2,"events":[["m",3],["a",20,0]],"paint":[[0,1,2],[2,1,0]]});
@@ -183,7 +205,7 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         let mut old=raw.clone();old["events"]=serde_json::json!([["m",2],["a",1,1],["t",1,1,100]]);assert!(!convert_legacy("drag-engine/f-e-save-v9/a-b",old).unwrap().valid());assert!(!convert_legacy("drag-engine/f-e-save-v4/a-b",raw).unwrap().valid());
     }
     #[test]fn incompatible_records_remain_isolated(){
-        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":11,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
+        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":12,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
         assert_eq!(v.len(),3);assert!(v[0].restore());assert!(!v[1].valid());assert!(!v[2].valid());assert!(v[1].incompatible_raw.is_some()&&v[2].incompatible_raw.is_some());let copy=decode_slots(&serde_json::to_string(&v).unwrap());assert_eq!(copy[1].name,"Future");assert!(!copy[1].valid());assert_eq!(copy[2].name,"Broken");assert!(!copy[2].valid());
     }
     #[test]fn custom_paint_survives_serialization_without_rules_changes(){
@@ -194,4 +216,101 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         s.paint[0][2]=5;assert!(!s.valid());
     }
     #[test]fn old_preview_loads(){let s:Save=serde_json::from_str(r#"{"name":"Old","seed":450,"difficulty":1,"assists":0}"#).unwrap();assert!(s.restore());assert_eq!(s.paint,DEFAULT_PAINT);}
+}
+
+#[cfg(test)]
+mod phase_one_tests{
+    use super::*;
+    fn st(k:u32)->u32{de_f_status(k,0)}
+    fn tickpass(s:&mut Save){
+        assert!(s.tick(1,100));
+        for _ in 0..8000{if st(1)==0{break}assert!(s.tick(0,100));}
+        assert_eq!(st(1),0);
+        assert_ne!(st(8),3);
+        if st(8)==2 {eprintln!("LOSS tier={} rank={} et={} rival={}",st(44),st(35),de_f_slip(8,0),de_f_slip(8,1));}
+    }
+    fn repair(s:&mut Save){
+        if st(69)>0 && (0..5).any(|i|de_f_status(20,i)<65){assert!(s.action(19,0));}
+        for i in 0..5{
+            if de_f_status(20,i)<55 && st(18)>=de_f_status(22,i){
+                if de_f_status(21,i)==0{assert!(s.action(6,i));for _ in 0..2{assert!(s.action(11,0));}}
+                assert!(s.action(7,i));
+            }
+        }
+        if st(117)==0{assert!(s.action(31,0));}
+        if de_f_status(106,1)<45 && st(18)>=de_f_status(111,5){
+            assert!(s.action(28,5));assert!(s.action(11,0));assert!(s.action(11,0));
+            let id=(0..st(100)).find(|&i|de_f_status(102,i)==5&&de_f_status(103,i)==100).map(|i|de_f_status(101,i)).unwrap();
+            assert!(s.action(27,id));
+        }
+        if st(131)<55&&st(18)>=st(132){assert!(s.action(32,0));}
+    }
+    fn fund(s:&mut Save,target:u32){
+        for _ in 0..200{
+            repair(s);
+            if st(18)>=target && (0..5).all(|i|de_f_status(20,i)>=55) && st(27)!=0{return}
+            if st(70)!=0{assert!(s.action(20,0));}
+            if st(137)>1&&st(138)!=1{assert!(s.action(33,1));}
+            if st(27)==0 {continue}
+            let n=st(2);
+            if n>0{
+                let i=(0..n).find(|&i|de_f_status(4,i)==1).or_else(||(0..n).find(|&i|de_f_status(4,i)==4)).or_else(||(0..n).find(|&i|de_f_status(4,i)==2)).unwrap_or(0);
+                let id=de_f_status(3,i);
+                if de_f_status(4,i)==4{assert!(s.action(34,id));continue}
+                assert!(s.action(1,id));
+            }else{assert!(st(6)>0);assert!(s.action(1,st(47)));}
+            tickpass(s);assert_ne!(st(0),5);
+            if st(23)>0{
+                let ids=(0..st(23)).map(|i|de_f_status(24,i)).collect::<Vec<_>>();
+                let id=ids.iter().find(|&&i|i==18).or_else(||ids.iter().find(|&&i|(15..=17).contains(&i))).or_else(||ids.iter().find(|&&i|i==11)).unwrap_or(&ids[0]);
+                assert!(s.action(8,*id));
+            }
+        }
+        panic!("funding failed cash={} health={:?} brakes={} chassis={} ready={} target={target}",st(18),(0..5).map(|i|de_f_status(20,i)).collect::<Vec<_>>(),de_f_status(106,1),st(131),st(27));
+    }
+    #[test]
+    fn complete_seeded_campaign_through_final(){
+        let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).unwrap();
+        s.started_ms=run_history::now_ms().saturating_sub(3_600_000);
+        assert!(s.restore());assert!(s.action(16,0));
+        assert!(!s.action(36,0));assert!(!s.action(35,7));
+        for tier in 3..=7{
+            fund(&mut s,de_f_status(145,tier));
+            assert!(s.action(35,tier));
+            let rank=st(35);
+            eprintln!("Package tier={tier} measured rank={rank} ET={} cash={}",st(36),st(18));
+            if st(46)&(1<<(rank-1))==0{
+                assert!(s.action(2,rank));
+                for _ in 0..3{assert!(s.action(3,0));tickpass(&mut s);}
+                assert_eq!(st(0),4,"failed rank {rank}, cash={}",st(18));
+                assert!(s.action(16,0));
+            }
+        }
+        assert!(st(46)&64!=0);
+        fund(&mut s,0);assert_eq!(st(35),7);
+        assert!(s.action(36,0));
+        for _ in 0..3{if st(0)!=2{break}if st(69)>0 && st(125)>0{assert!(s.action(19,0));}assert!(s.action(3,0));tickpass(&mut s);}
+        assert_eq!(st(0),6,"final score {}:{}",de_f_status(147,0),de_f_status(147,1));
+        assert_eq!(de_f_status(147,0),2);
+        assert!(!s.action(3,0));assert!(!s.action(36,0));assert!(!s.action(1,st(47)));
+        let r=s.terminal.as_ref().expect("record automatically captured on second win");
+        assert_eq!(r.outcome,Outcome::Victory);assert!(r.eligible());assert_eq!(r.medals,127);
+        assert!(r.elapsed_ms.unwrap()>=3_600_000);assert!(r.trace.iter().any(|t|t=="Finale · 2 : 0"));
+        assert!(r.trace.iter().any(|t|t.starts_with("Arbre F #")));assert!(r.races>=23);
+        let journal=serde_json::to_string(&s).unwrap();
+        let frozen:Save=serde_json::from_str(&journal).unwrap();
+        assert!(frozen.restore());assert_eq!(st(0),6);assert_eq!(de_f_status(147,0),2);
+        eprintln!("full campaign complete medals={}, actions={}, cash={}",st(46),s.events.len(),st(18));
+        if let Ok(path)=std::env::var("DRAG_CAMPAIGN_WITNESS"){std::fs::write(path,journal).unwrap();}
+        let next=frozen.next_run(3);assert!(next.restore());assert_eq!(next.history.len(),1);assert!(next.terminal.is_none());assert_eq!(next.history[0],*r);assert_eq!(st(46),0);
+        assert_eq!(next.start_xp,[0;4]);
+    }
+    #[test]
+    fn aborted_attempt_retains_seed_trace_and_time(){
+        let mut s=Save::new("Abandon".into(),450,1,0);s.started_ms=run_history::now_ms().saturating_sub(20_000);
+        assert!(s.restore());assert!(s.action(20,0));let n=s.next_run(123);
+        assert_eq!(n.history.len(),1);assert_eq!(n.history[0].outcome,Outcome::Abandoned);assert_eq!(n.history[0].seed,450);
+        assert!(n.history[0].elapsed_ms.unwrap()>=20_000);assert!(!n.history[0].eligible());assert_eq!(n.history[0].trace,vec!["Contrat atelier"]);assert!(n.restore());
+
+    }
 }

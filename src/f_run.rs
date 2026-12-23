@@ -14,6 +14,8 @@ pub enum State {
     ChampionshipTie,
     Qualified(Rank),
     RunLost,
+    Final { wins:u8, losses:u8 },
+    Completed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,6 +138,22 @@ impl FRun {
         Ok(self.state)
     }
 
+    /// The final is separate from rank events and never qualifies by points.
+    pub fn start_final(&mut self, has_s_medal:bool, car:Rank)->Result<(),Error>{
+        if self.state!=State::Free{return Err(Error::WrongState)}
+        if !has_s_medal||car!=Rank::S{return Err(Error::Ineligible)}
+        self.championship=None;self.state=State::Final{wins:0,losses:0};Ok(())
+    }
+    pub fn report_final(&mut self,won:bool)->Result<State,Error>{
+        let State::Final{mut wins,mut losses}=self.state else{return Err(Error::WrongState)};
+        if won{wins+=1}else{losses+=1}
+        self.state=if wins==2{State::Completed}else if losses==2{State::RunLost}else{State::Final{wins,losses}};
+        Ok(self.state)
+    }
+    pub fn dismiss_tie(&mut self)->Result<(),Error>{
+        if self.state!=State::ChampionshipTie{return Err(Error::WrongState)}
+        self.championship=None;self.state=State::Free;Ok(())
+    }
     pub fn standings(&self) -> Option<Vec<Standing>> {
         self.championship.as_ref().map(ChampionshipF::standings)
     }
@@ -196,6 +214,20 @@ mod tests {
         r.report_tree_pass(2,false).unwrap();
         assert_eq!(r.state(),State::RunLost);
         assert_eq!(r.start_championship(Rank::F,true),Err(Error::WrongState));
+    }
+    #[test]
+    fn finale_requires_two_wins_or_two_losses_and_s_medal_and_car(){
+        let mut r=FRun::new(tree()).unwrap();
+        assert_eq!(r.start_final(false,Rank::S),Err(Error::Ineligible));
+        assert_eq!(r.start_final(true,Rank::A),Err(Error::Ineligible));
+        r.start_final(true,Rank::S).unwrap();
+        assert_eq!(r.report_final(true),Ok(State::Final{wins:1,losses:0}));
+        assert_eq!(r.report_final(false),Ok(State::Final{wins:1,losses:1}));
+        assert_eq!(r.report_final(true),Ok(State::Completed));
+        assert_eq!(r.report_final(true),Err(Error::WrongState));
+        let mut r=FRun::new(tree()).unwrap();r.start_final(true,Rank::S).unwrap();
+        assert_eq!(r.report_final(false),Ok(State::Final{wins:0,losses:1}));
+        assert_eq!(r.report_final(false),Ok(State::RunLost));
     }
     #[test]
     fn unresolved_tie_does_not_silently_promote() {

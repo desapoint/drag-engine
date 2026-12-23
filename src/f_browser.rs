@@ -2,6 +2,7 @@
 use std::cell::RefCell;
 use crate::{
     championship::{PassTime, Standing},
+    campaign,
     civic::STOCK,
     f_shutdown::{self,Hardware,Runoff},
     f_draft::{Draft, BASE_LIMITS},
@@ -11,7 +12,7 @@ use crate::{
     f_tree::{Outcome, RaceNode, RewardKind, TreeSpec, seeded_tree},
     race::{Action, Frame, Phase, Race},
     driver_progress::{DriverProgress,PassSkills},
-    vehicle_rank::{self,Rank,Rating,Thresholds},
+    vehicle_rank::{self,Rating},
 };
 const PARTS: [Component; 5] = [Component::Engine,Component::Gearbox,Component::Clutch,Component::Tires,Component::Fluids];
 const DECK: [u16; 8] = [1,2,3,4,5,6,7,8];
@@ -60,19 +61,19 @@ const FIXTURE: Policy = Policy {
     wear_per_pass: [7,5,12,8,6],
 };
 #[derive(Clone,Copy)]
-enum Active { Tree(u16), Heat(usize) }
+enum Active { Tree(u16), Heat(usize), Final }
 struct ParkedTree { tier:u32, run:FRun, number:u32, reputation:u32 }
 struct Session {
-    driver:DriverProgress,pass_skills:PassSkills,driver_targets:[f32;6],
+    packages:[u32;2],final_score:[u32;2],final_race:bool,driver:DriverProgress,pass_skills:PassSkills,driver_targets:[f32;6],
     seed:u32, difficulty:u32, assists:u32, route_model:u32, green_wait:u32, launch_delay:u32, run:FRun, garage:Garage, draft:Draft, race:Race, active:Option<Active>,
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
-    tier:u32, tree_number:u32, highest_tier:u32, rank_preference:u32, parked_tree:Option<ParkedTree>, race_tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
+    tier:u32, tree_number:u32, highest_tier:u32, rank_preference:u32, parked_trees:Vec<ParkedTree>, race_tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     mystery_awards:Vec<(u32,u32,u16,u32)>,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32, runoff:Runoff, runoff_profile:[f32;5],
     revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
-    State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5 } }
+    State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5,State::Final{..}=>2,State::Completed=>6 } }
 fn prize(r:RewardKind)->u32 { match r {RewardKind::Credits=>1,RewardKind::PartCards=>2,RewardKind::Challenge=>3,RewardKind::Mystery=>4} }
 fn time(s:f32)->PassTime { PassTime::from_seconds(s).unwrap_or(PassTime::NoTime) }
 fn expanded_tree(base:u16, forks:[RewardKind;2], upper:[RewardKind;2], shortcut_reputation:u32)->TreeSpec {
@@ -97,30 +98,32 @@ impl Session {
         use RewardKind::{Credits as C,PartCards as P};
         let tree=if route_model==2 {seeded_tree(seed,0,50)}else{expanded_tree(0,[C,P],[C,P],50)};
         let mut s=Self {
-            driver:DriverProgress::default(),pass_skills:PassSkills::default(),driver_targets:[0.;6],
+            packages:[0;2],final_score:[0;2],final_race:false,driver:DriverProgress::default(),pass_skills:PassSkills::default(),driver_targets:[0.;6],
             seed,difficulty,assists,route_model,green_wait:0,launch_delay:0,run:FRun::new(tree).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
-            standings:vec![],reward:0,result:0,reputation:0,tier:1,tree_number:1,highest_tier:1,rank_preference:0,parked_tree:None,race_tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
+            standings:vec![],reward:0,result:0,reputation:0,tier:1,tree_number:1,highest_tier:1,rank_preference:0,parked_trees:Vec::new(),race_tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
             mystery_awards:Vec::new(),second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
         };
         s.rate(); s
     }
     fn tuning_points(&self)->u16 { self.cards[usize::from(self.modified)] }
-    fn build_for_points(&self,points:u16)->crate::race::CarSpec { Self::build_points_on(&self.garage,self.modified,points) }
-    fn build_points_on(garage:&Garage,modified:bool,points:u16)->crate::race::CarSpec {
+    fn build_for_points(&self,points:u16)->crate::race::CarSpec { Self::build_points_on(&self.garage,self.modified,points,self.packages[usize::from(self.modified)]) }
+    fn build_points_on(garage:&Garage,modified:bool,points:u16,package:u32)->crate::race::CarSpec {
+        let mut car=campaign::apply(package,STOCK);
+        if package==0 {car.power+=if modified{0.23}else{0.};car.grip+=if modified{0.024}else{0.};}
         crate::race::CarSpec {
-            power: STOCK.power + 0.007 * f32::from(points) + if modified {0.23}else{0.},
-            grip: STOCK.grip + if modified {0.024}else{0.},
+            power: car.power + 0.007 * f32::from(points) ,
+            grip: car.grip,
             shift_lag:STOCK.shift_lag+garage.healthy_clutch_lag(),
-            ..STOCK
+            ..car
         }
     }
     fn build_for_perks(&self,p:[u16;3])->crate::race::CarSpec{
-        Self::build_perks_on(&self.garage,self.modified,self.tuning_points(),p)
+        Self::build_perks_on(&self.garage,self.modified,self.tuning_points(),p,self.packages[usize::from(self.modified)])
     }
-    fn build_perks_on(garage:&Garage,modified:bool,points:u16,p:[u16;3])->crate::race::CarSpec {
-        let mut car=Self::build_points_on(garage,modified,points);
+    fn build_perks_on(garage:&Garage,modified:bool,points:u16,p:[u16;3],package:u32)->crate::race::CarSpec {
+        let mut car=Self::build_points_on(garage,modified,points,package);
         match p[0]{
             9=>car.power+=0.14,
             10=>{car.power+=0.06;car.redline+=400.;},
@@ -155,7 +158,7 @@ impl Session {
         let brake=BrakeProfile{bite:bite*tuned.bite,fade:(fade+tuned.fade-0.60).clamp(0.,0.96),cooling:cooling*tuned.cooling};
         let wear=extra_wear(p);
         let condition=|part|self.garage.condition(part) as f32;
-        let grip=0.88+healthy.grip-self.build_for_points(0).grip + (self.garage.fitted_running(false).kind.grip_factor()-1.) - 0.10*(1.-condition(Component::Tires)/100.) - 0.09*(1.-f32::from(self.garage.chassis())/100.);
+        let grip=0.88+healthy.grip-(if self.packages[usize::from(self.modified)]>0{STOCK.grip}else{self.build_for_points(0).grip}) + (self.garage.fitted_running(false).kind.grip_factor()-1.) - 0.10*(1.-condition(Component::Tires)/100.) - 0.09*(1.-f32::from(self.garage.chassis())/100.);
         let health=0.16+0.84*self.garage.brake_health() as f32/100.;
         let brake_force=8.5*(0.21+0.79*health)*brake.bite;
         match key{
@@ -194,7 +197,7 @@ impl Session {
     fn rating_on(&self,garage:&Garage,healthy:crate::race::CarSpec)->Option<Rating>{
         let current=garage.current_setup(healthy);
         let healthy=crate::race::CarSpec{grip:garage.nominal_tire_grip(healthy.grip),..healthy};
-        let test=Thresholds::new([16.15,14.5,13.5,12.5,11.5,10.5]).unwrap();
+        let test=campaign::thresholds();
         let mut rating=vehicle_rank::estimate_for_rules(healthy,current.unwrap_or(healthy),5,test,self.reward_model==2);
         if current.is_none() {
             if let Some(r)=rating.as_mut() {r.current_et_seconds=None;}
@@ -208,7 +211,7 @@ impl Session {
         if i==usize::from(self.modified){return self.rating.map_or(0,|r|r.rank as u32+1)}
         let mut garage=self.garage.clone();let mut parked=self.parked_health;
         garage.swap_condition(&mut parked);
-        let spec=Self::build_perks_on(&garage,i==1,self.cards[i],self.perks[i]);
+        let spec=Self::build_perks_on(&garage,i==1,self.cards[i],self.perks[i],self.packages[i]);
         self.rating_on(&garage,spec).map_or(0,|r|r.rank as u32+1)
     }
     fn rate(&mut self) { self.rating=self.rating_for(self.build()); }
@@ -219,35 +222,36 @@ impl Session {
     }
     fn advance_tree(&mut self)->bool {
         if !matches!(self.run.state(),State::Qualified(_)) {return false;}
-        if self.highest_tier==2 {
-            // No D content yet; keep the current route playable after E.
-            self.run.resume_after_qualification().unwrap();
-            self.result=0;self.reward=0;self.standings.clear();
-            return true;
-        }
+        let new_highest=self.highest_tier.max((self.edition+1).min(7));
         let salt=self.run.path_signature(self.garage.time());
-        let mut variant=self.seed ^ salt.wrapping_mul(0x9e3779b9);
-        variant ^= variant>>16;
-        let base = 20 + (variant%4) as u16 * 10;
-        use RewardKind::{Credits as C,PartCards as P};
-        let forks=if variant&4==0 { [C,P] } else { [P,C] };
-        let tree=if self.route_model==2 {seeded_tree(variant,base,65)}else{expanded_tree(base,forks,[forks[1],forks[0]],65)};
         self.run.resume_after_qualification().unwrap();
-        let old=std::mem::replace(&mut self.run,FRun::new(tree).expect("valid E fixture"));
-        self.parked_tree=Some(ParkedTree{tier:self.tier,run:old,number:self.tree_number,reputation:self.reputation});
-        self.tier=2;self.highest_tier=2;self.rank_preference=0;self.tree_number=1;self.reputation=0;self.standings.clear();
-        self.result=0;self.reward=0;
+        if new_highest>self.highest_tier{
+            for tier in self.highest_tier+1..=new_highest{
+                let mut variant=self.seed ^ salt.wrapping_mul(0x9e3779b9);
+                if tier>2{variant^=tier.wrapping_mul(0x85eb_ca6b);}
+                variant^=variant>>16;
+                let base=if tier==2{20+(variant%4)as u16*10}else{60+(tier as u16-3)*8+(variant%4)as u16};
+                use RewardKind::{Credits as C,PartCards as P};
+                let forks=if variant&4==0{[C,P]}else{[P,C]};
+                let shortcut=campaign::tier(tier).reputation;
+                let tree=if self.route_model==2{seeded_tree(variant,base,shortcut)}else{expanded_tree(base,forks,[forks[1],forks[0]],shortcut)};
+                self.parked_trees.push(ParkedTree{tier,run:FRun::new(tree).expect("valid rank tree"),number:1,reputation:0});
+            }
+            self.highest_tier=new_highest;
+            self.rank_preference=0;
+            assert!(self.switch_tree(new_highest));
+        }
+        self.result=0;self.reward=0;self.standings.clear();
         true
     }
-    /// Changing the viewed/active rank swaps the existing route, never
-    /// regenerates it or resets its reputation, rewards or completed path.
+    /// Swap a frozen tree, retaining every unlocked rank independently.
     fn switch_tree(&mut self,rank:u32)->bool {
-        if rank==self.tier {return true;}
-        if rank==0 || rank>self.highest_tier || self.run.state()!=State::Free{return false;}
-        if !self.parked_tree.as_ref().is_some_and(|p|p.tier==rank){return false;}
-        let other=self.parked_tree.take().unwrap();
+        if rank==self.tier{return true}
+        if rank==0||rank>self.highest_tier||self.run.state()!=State::Free{return false}
+        let Some(idx)=self.parked_trees.iter().position(|p|p.tier==rank)else{return false};
+        let other=self.parked_trees.swap_remove(idx);
         let old=std::mem::replace(&mut self.run,other.run);
-        self.parked_tree=Some(ParkedTree{tier:self.tier,run:old,number:self.tree_number,reputation:self.reputation});
+        self.parked_trees.push(ParkedTree{tier:self.tier,run:old,number:self.tree_number,reputation:self.reputation});
         self.tier=other.tier;self.tree_number=other.number;self.reputation=other.reputation;
         true
     }
@@ -269,7 +273,7 @@ impl Session {
         // Bound the node identifier namespace (seeded_tree uses base*20).
         // Adjacent loops have different IDs, without limiting run length.
         let base=100+((self.tree_number-2)%3000) as u16;
-        let shortcut=self.reputation.saturating_add(if self.tier==1 {50}else{65});
+        let shortcut=self.reputation.saturating_add(campaign::tier(self.tier).reputation);
         use RewardKind::{Credits as C,PartCards as P};
         let forks=if variant&4==0 {[C,P]}else{[P,C]};
         let tree=if self.route_model==2 {seeded_tree(variant,base,shortcut)}
@@ -277,9 +281,9 @@ impl Session {
         self.run=FRun::new(tree).expect("valid repeated tree");
         // Default Auto mode chooses a rank only on a real rival victory.
         // Existing trees in both ranks are retained, including partial paths.
-        if self.rank_preference==0 && self.highest_tier==2 {
+        if self.rank_preference==0 && self.highest_tier>1 {
             let mixed=variant ^ (variant>>16);
-            let next=if mixed%10<7 {2}else{1};
+            let next=if mixed%10<7 {self.highest_tier}else{1+(mixed/10)%(self.highest_tier-1)};
             self.switch_tree(next);
         }
     }
@@ -308,7 +312,7 @@ impl Session {
         if order[0]==index{1}else if order[1]==index{3}else{2}
     }
     fn tree_base_et(&self,local:f32)->f32{
-        if self.tier==1 {20.8-local*0.13} else {20.7-local*0.45}
+        let t=campaign::tier(self.tier);t.tree_et-local*t.step
     }
     fn tree_target_et(&self,stage:usize,id:u16)->f32 {
         if id==self.run.rival_id(){return self.tree_base_et(8.)*self.rival_scale();}
@@ -327,11 +331,12 @@ impl Session {
     fn prepare(&mut self, a:Active, et:f32) {
         // A map selection must not change the championship's shutdown
         // geometry. Preserve the existing direct-entry F/E fixture track.
-        self.race_tier=match a{Active::Tree(_)=>self.tier,Active::Heat(_)=>if self.edition==1{1}else{self.highest_tier}};
+        self.final_race=matches!(a,Active::Final);
+        self.race_tier=match a{Active::Tree(_)=>self.tier,Active::Heat(_)=>self.edition,Active::Final=>7};
         let healthy=self.build();
         let tuning=self.garage.current_setup(healthy).expect("checked operability");
-        let i=match a {Active::Tree(id)=>u32::from(id),Active::Heat(other)=>32+other as u32};
-        let stage_seed=self.seed ^ i.wrapping_mul(6107);
+        let i=match a {Active::Tree(id)=>u32::from(id),Active::Heat(other)=>32+other as u32,Active::Final=>0};
+        let stage_seed=if self.final_race{campaign::FINAL_SEED}else{self.seed ^ i.wrapping_mul(6107)};
         self.race=Race::new(stage_seed,tuning,et,1.);
         self.race.configure_launch(self.revised_launch,self.two_step[usize::from(self.modified)]);
         self.race.configure_strict_launch_motion(self.strict_launch);
@@ -502,16 +507,35 @@ impl Session {
                 self.prepare(Active::Tree(arg as u16),et);true
             },
             2 if free && ready => {
-                let (edition,rank,times) = match arg {
-                    0 | 1 if self.medals&1==0 => (1,Rank::F,[0.,18.7,16.8,19.8]),
-                    2 if self.medals&2==0 => (2,Rank::E,[0.,17.55,15.0,17.9]),
-                    _=>return false,
-                };
+                let edition=arg.max(1);
+                let Some(rank)=campaign::rank(edition)else{return false};
+                if self.medals&(1<<(edition-1))!=0{return false}
+                let times=campaign::tier(edition).opponents;
                 let Some(car)=self.rating.map(|r|r.rank) else {return false;};
                 if self.run.start_rank_edition(rank,car,true).is_err() {return false;}
                 self.edition=edition;self.driver_times=times.map(|t|t*self.rival_scale());
                 self.garage.set_in_event(true); self.result=0; self.reward=0;self.pit_ticks=0;
                 self.drain_ai(); true
+            },
+            35 if free && ready=>{
+                let Some(p)=campaign::package(arg)else{return false};
+                let i=usize::from(self.modified);
+                if arg>self.highest_tier||arg<=self.packages[i]||self.garage.debit(p.price).is_err(){return false}
+                self.garage.inspect(FIXTURE.service_ticks).expect("free workshop");
+                self.packages[i]=arg;self.rate();true
+            },
+            37 if arg==0 && self.run.state()==State::ChampionshipTie=>{self.run.dismiss_tie().unwrap();self.standings.clear();self.result=0;true},
+            36 if free && ready && arg==0=>{
+                let Some(rank)=self.rating.map(|r|r.rank)else{return false};
+                if self.run.start_final(self.medals&64!=0,rank).is_err(){return false}
+                self.edition=campaign::FINAL_TIER;self.final_score=[0;2];self.standings.clear();
+                self.garage.set_in_event(true);self.pit_ticks=0;self.result=0;self.reward=0;true
+            },
+            3 if matches!(self.run.state(),State::Final{..})=>{
+                self.garage.idle_pit(self.pit_ticks);self.pit_ticks=0;
+                if ready{self.prepare(Active::Final,campaign::FINAL_ET*self.rival_scale());}
+                else{self.result=3;self.finish_final(false);}
+                true
             },
             3 => {
                 let Some((0,b))=self.run.next_pairing() else {return false;};
@@ -561,6 +585,12 @@ impl Session {
             },
             _=>false,
         }
+    }
+    fn finish_final(&mut self,won:bool){
+        self.final_score[usize::from(!won)]+=1;
+        let state=self.run.report_final(won).expect("active final");
+        self.pit_ticks=if matches!(state,State::Final{..}){FIXTURE.service_ticks}else{0};
+        if self.pit_ticks==0{self.garage.set_in_event(false);}
     }
     fn step(&mut self, cmd:u32, throttle:f32) {
         let Some(active)=self.active else {return;};
@@ -619,9 +649,9 @@ impl Session {
                     self.rotate_market();
                     self.reward=prize(kind);
                     self.reputation=self.reputation.saturating_add(10);
-                    if kind==RewardKind::Credits {self.garage.award(18);}
+                    if kind==RewardKind::Credits {self.garage.award(campaign::tree_credits(self.tier,18));}
                     else {
-                        if kind==RewardKind::Challenge {self.garage.award(CHALLENGE_CREDITS);}
+                        if kind==RewardKind::Challenge {self.garage.award(campaign::tree_credits(self.tier,CHALLENGE_CREDITS));}
                         if self.reward_model==1 {self.draft.open(&DECK).expect("legacy pool");}
                         else{
                             let equipped=self.installed();
@@ -633,19 +663,20 @@ impl Session {
                         }
                     }
                 },
-                Outcome::RivalWon=>{self.rotate_market();self.result=4;self.garage.award(25);self.loop_tree();},
+                Outcome::RivalWon=>{self.rotate_market();self.result=4;self.garage.award(campaign::tree_credits(self.tier,25));self.loop_tree();},
                 Outcome::RunLost=>{},
             },
+            Active::Final=>self.finish_final(won),
             Active::Heat(b)=>{
                 self.run.report_next_heat(pass,time(self.driver_times[b])).unwrap();
                 self.drain_ai();
                 self.pit_ticks=if state(self.run.state())==2 {FIXTURE.service_ticks} else {0};
                 if let State::Qualified(rank)=self.run.state() {
-                    self.medals |= if rank==Rank::F {1} else {2};
+                    self.medals |= 1<<(rank as u32);
                     self.reputation=self.reputation.saturating_add(35);
                     self.rotate_market();
                     if let Some(p)=self.standings.iter().find(|s|s.driver==0) {
-                        self.garage.award(if p.place==1 {50} else {35});
+                        self.garage.award(campaign::edition_reward(self.edition,p.place==1));
                     }
                 }
             }
@@ -765,12 +796,19 @@ impl Session {
             130=>if self.garage.thermal().fluid>=0.66{2}else{u32::from(self.garage.thermal().rotor>=0.17)},
             131=>self.garage.chassis().into(),132=>self.garage.chassis_quote(),
             133=>self.runoff.samples.len() as u32,134=>f_shutdown::pavement(if self.active.is_some()||self.result!=0{self.race_tier}else{self.tier}) as u32,
-            135=>self.tree_number,136=>CHALLENGE_CREDITS,137=>self.highest_tier,138=>self.rank_preference,
+            135=>self.tree_number,136=>campaign::tree_credits(self.tier,CHALLENGE_CREDITS),137=>self.highest_tier,138=>self.rank_preference,
             139=>self.tree_level(j/4,j%4),
             140=>self.run.stage(j/4).get(j%4).filter(|n|n.reward_kind!=RewardKind::Mystery).map_or(0,|n|(self.tree_target_et(j/4,n.id)*1000.).round()as u32),
             141=>self.mystery_awards.iter().find(|&&(tier,number,id,_)|tier==self.tier&&number==self.tree_number&&u32::from(id)==i).map_or(0,|&(_,_,_,award)|award),
             142=>MYSTERY_CREDITS.get(j).copied().unwrap_or(0),
             143=>self.projected_rank(j),
+            144=>self.packages[usize::from(self.modified)],
+            145=>campaign::package(i).map_or(0,|p|p.price),
+            146=>if campaign::package(i).is_some(){let p=self.installed();let spec=Self::build_perks_on(&self.garage,self.modified,self.tuning_points(),p,i);self.rating_for(spec).map_or(0,|r|r.rank as u32+1)}else{0},
+            147=>self.final_score.get(j).copied().unwrap_or(0),
+            148=>u32::from(self.final_race),
+            149=>u32::from(self.medals&64!=0),
+            150=>campaign::tree_credits(self.race_tier,18),
             _=>0,
         }
     }
@@ -1229,9 +1267,9 @@ mod tree_loop_tests {
             let mut s=Session::configured_route(seed,0,3,2);
             s.reward_model=2;
             s.highest_tier=2;
-            s.parked_tree=Some(ParkedTree{tier:2,run:FRun::new(seeded_tree(seed,20,65)).unwrap(),number:1,reputation:0});
+            s.parked_trees.push(ParkedTree{tier:2,run:FRun::new(seeded_tree(seed,20,65)).unwrap(),number:1,reputation:0});
             assert!(!s.action(33,2),"the API rejects forcing the current highest rank");
-            let e=s.parked_tree.as_ref().unwrap().run.stage(1).to_vec();
+            let e=s.parked_trees.iter().find(|p|p.tier==2).unwrap().run.stage(1).to_vec();
             assert!(s.action(33,1));assert!(s.action(33,0));
             assert_eq!(s.tier,1,"returning to Auto cannot force E");
             s.reputation=50;
@@ -1249,7 +1287,7 @@ mod tree_loop_tests {
             }else{
                 assert_eq!(s.tree_number,2);
                 assert!(!s.action(33,2));
-                assert_eq!(s.parked_tree.as_ref().unwrap().run.stage(1),e);
+                assert_eq!(s.parked_trees.iter().find(|p|p.tier==2).unwrap().run.stage(1),e);
             }
         }
         assert!((55..=85).contains(&higher),"observed {higher}/100 highest-rank routes");
@@ -1298,5 +1336,29 @@ mod tree_loop_tests {
         }
         assert_eq!(scenario(6),scenario(6));
         assert_ne!(scenario(6),scenario(95));
+    }
+}
+
+#[cfg(test)]
+mod phase_one_campaign_tests{
+    use super::*;
+    #[test]
+    fn actual_rank_skip_unlocks_every_lower_tree_and_final_uses_fixed_seed(){
+        let mut s=Session::configured_route(17,0,3,2);s.reward_model=2;
+        // Synthetic mounted S-spec fixture to test the skip eligibility
+        // independent of the economy and package availability.
+        s.packages[0]=7;s.rate();assert_eq!(s.status(35,0),7);
+        assert!(!s.action(36,0));assert!(!s.action(2,6));
+        assert!(s.action(2,7));
+        for _ in 0..3{assert!(s.action(3,0));s.step(1,1.);for _ in 0..12000{if s.active.is_none(){break}s.step(0,1.);}}
+        assert_eq!(state(s.run.state()),4);assert_eq!(s.medals,64);
+        assert!(s.action(16,0));assert_eq!(s.highest_tier,7);assert_eq!(s.parked_trees.len(),6);
+        assert!(!s.action(33,7));for tier in 1..7{assert!(s.action(33,tier));assert_eq!(s.tier,tier);}
+        assert!(s.action(36,0));assert!(s.action(3,0));assert_eq!(s.race_tier,7);
+        let mut t=Session::configured_route(9876,0,3,2);t.reward_model=2;t.packages[0]=7;t.rate();t.medals=64;
+        assert!(t.action(36,0));assert!(t.action(3,0));
+        s.step(1,1.);t.step(1,1.);
+        for _ in 0..600{assert_eq!(s.race.frame().green,t.race.frame().green);if s.race.frame().green{break}s.step(0,1.);t.step(0,1.);}
+        assert!(s.race.frame().green);assert!(t.race.frame().green);
     }
 }
