@@ -13,9 +13,10 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2460,0,100),A(1,206)
   p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message)});
   await p.addInitScript(({save,pad})=>{
    if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([save]));
-   if(pad){window.testPad={connected:true,mapping:'standard',buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]};Object.defineProperty(navigator,'getGamepads',{value:()=>[window.testPad,null,null,null],configurable:true});}
+   if(pad){window.testPad={connected:true,mapping:'standard',buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]};window.testPadPolls=0;Object.defineProperty(navigator,'getGamepads',{value:()=>{window.testPadPolls++;return [window.testPad,null,null,null]},configurable:true});}
+   else Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});
   },{save,pad});
-  await p.goto(url);await p.waitForFunction(()=>!document.getElementById('boot'),{timeout:30000});await p.waitForTimeout(1500);return p;
+  await p.goto(url);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1500);return p;
  }
  const wait=(p,ms=700)=>p.waitForTimeout(ms);
  const click=async(p,x,y,ms=700)=>{await p.mouse.click(x,y,{delay:150});await wait(p,ms)};
@@ -23,15 +24,27 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2460,0,100),A(1,206)
  const journal=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
  const load=async p=>{await click(p,350,750);await click(p,350,310,1000)};
  const last=async(p,expected)=>{await p.waitForFunction(e=>JSON.stringify(JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.at(-1)?.Action)===JSON.stringify(e),expected,{timeout:20000});assert.deepEqual((await journal(p)).at(-1).Action,expected);};
- const draft=async p=>{await load(p);await wait(p,1800);await click(p,1777,610,1300);};
+ // Wait for the real rendered continuation control: the receipt rolls out
+ // asynchronously and a fixed delay can click before it exists in slow CI.
+ const draft=async p=>{await load(p);
+  let visible=false;
+  for(let i=0;i<100;i++){
+   const png=await p.screenshot({clip:{x:1740,y:615,width:4,height:4}});
+   visible=await p.evaluate(async b64=>{const a=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const bm=await createImageBitmap(new Blob([a],{type:'image/png'}));const cn=document.createElement('canvas');cn.width=4;cn.height=4;const c=cn.getContext('2d');c.drawImage(bm,0,0);const v=c.getImageData(0,0,4,4).data;return v[0]>165&&v[1]>180&&v[2]>100&&v[2]<180},png.toString('base64'));
+   if(visible)break;
+   await wait(p,1000);
+  }
+  assert(visible,'Receipt continuation is visibly ready');await click(p,1777,610,1300);
+ };
+ const sampled=async(p,change,arg)=>{const before=await p.evaluate(change,arg);await wait(p,350);await p.waitForFunction(n=>window.testPadPolls>=n+2,before,{timeout:30000});};
  try{
   let p=await page(reward);await draft(p);await p.keyboard.press('3',{delay:200});await wait(p,900);await shot(p,'digit-preview');await p.keyboard.press('Enter',{delay:200});await last(p,[8,2]);await p.close();
   p=await page(reward);await draft(p);
   for(let i=0;i<3;i++){await p.keyboard.press('Tab',{delay:150});await wait(p,650);}
   await shot(p,'tab-reroll');await p.keyboard.press('Enter',{delay:200});await last(p,[10,0]);await p.close();
   p=await page(reward,true);await draft(p);
-  await p.evaluate(()=>testPad.axes[0]=.85);await wait(p,350);await p.evaluate(()=>testPad.axes[0]=0);await wait(p,300);await shot(p,'stick-preview');
-  await p.evaluate(()=>testPad.buttons[0]={pressed:true,value:1});await wait(p,350);await p.evaluate(()=>testPad.buttons[0]={pressed:false,value:0});await last(p,[8,1]);await p.close();
+  await sampled(p,()=>{testPad.axes[0]=.85;return testPadPolls});await sampled(p,()=>{testPad.axes[0]=0;return testPadPolls});await shot(p,'stick-preview');
+  await sampled(p,()=>{testPad.buttons[0]={pressed:true,value:1};return testPadPolls});await sampled(p,()=>{testPad.buttons[0]={pressed:false,value:0};return testPadPolls});await last(p,[8,1]);await p.close();
 
   p=await page(base('Défaite',6,0,0,[A(1,1),T(1,1,100),T(1,2,100)]));await load(p);await shot(p,'loss');await click(p,760,605,1200);assert.deepEqual(await journal(p),[]);await shot(p,'fresh-run-after-loss');await p.close();
 
