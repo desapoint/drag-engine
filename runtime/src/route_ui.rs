@@ -86,10 +86,58 @@ fn icon(p:&Painter,c:Pos2,s:f32,n:&Node,col:Color32){
         line(&[(9.,4.),(19.,4.),(19.,19.),(9.,19.),(9.,4.)]);line(&[(6.,7.),(3.,8.),(6.,21.),(13.,20.)]);line(&[(12.,9.),(16.,9.)]);line(&[(12.,13.),(16.,13.)]);
     }
 }
-fn badge(p:&Painter,l:Layout,center:Pos2,label:&str,col:Color32){
-    let g=ui_type::galley(p,l,label,11.2,TextRole::Mono,0.03,col);
-    let r=Rect::from_center_size(center,g.size()+vec2(12.,6.)*l.scale);
-    p.rect_filled(r,2.*l.scale,rgb(0x121e29));p.rect_stroke(r,2.*l.scale,Stroke::new(l.scale,col),StrokeKind::Inside);p.galley(r.center()-g.size()*0.5,g,col);
+// Logical dimensions are shared by painting and the layout test. The node
+// grows in place, without altering its seeded centre or interaction target.
+const NODE_SIZE:f32=55.;
+const NODE_TITLE_Y:f32=33.;
+const NODE_REWARD_Y:f32=61.;
+const NODE_BADGE_Y:f32=95.;
+const NODE_TEXT_WIDTH:f32=136.;
+const NODE_TITLE_HEIGHT:f32=25.;
+const NODE_REWARD_HEIGHT:f32=20.;
+fn node_label(p:&Painter,l:Layout,at:Pos2,label:&str,size:f32,role:TextRole,color:Color32,height:f32)->Rect{
+    // Keep the longest translated reward (including the completed checkmark)
+    // within the existing hit rectangle. Font fitting is reserved for labels
+    // that actually exceed the allotted width/height.
+    let max=vec2(NODE_TEXT_WIDTH,height)*l.scale;
+    let mut font_size=size;
+    let mut g=ui_type::galley(p,l,label,font_size,role,0.,color);
+    let fit=(max.x/g.size().x.max(1.)).min(max.y/g.size().y.max(1.)).min(1.);
+    if fit<1.{font_size*=fit*0.97;g=ui_type::galley(p,l,label,font_size,role,0.,color);}
+    let at=at-vec2(g.size().x*0.5,0.);
+    let bounds=Rect::from_min_size(at,g.size()+vec2(0.,1.2)*l.scale);
+    // Subtle text shadow keeps characters legible over diagonal connections
+    // without adding opaque label boxes or breaking the graph lines.
+    let shadow=Color32::from_black_alpha(170);
+    p.galley(at+vec2(0.,1.2)*l.scale,ui_type::galley(p,l,label,font_size,role,0.,shadow),shadow);
+    p.galley(at,g,color);
+    bounds
+}
+fn badge(p:&Painter,l:Layout,center:Pos2,label:&str,col:Color32)->Rect{
+    let g=ui_type::galley(p,l,label,12.8,TextRole::Mono,0.03,col);
+    let r=Rect::from_center_size(center,g.size()+vec2(14.,6.)*l.scale);
+    p.rect_filled(r,2.*l.scale,rgb(0x121e29));p.rect_stroke(r,2.*l.scale,Stroke::new(1.15*l.scale,col),StrokeKind::Inside);p.galley(r.center()-g.size()*0.5,g,col);
+    r
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum LinkState{Locked,Done,Reachable,Driving}
+fn link_state(route:&Route,a:usize,b:usize,drive:Option<Drive>)->LinkState{
+    if drive.is_some_and(|d|d.from==a&&d.to==b){LinkState::Driving}
+    else if route.nodes[a].state==NodeState::Done&&route.nodes[b].state==NodeState::Done{LinkState::Done}
+    else if route.nodes[a].state==NodeState::Done&&route.nodes[b].state==NodeState::Open{LinkState::Reachable}
+    else{LinkState::Locked}
+}
+fn paint_link(p:&Painter,l:Layout,ends:[Pos2;2],state:LinkState){
+    let (color,width)=match state{
+        LinkState::Locked=>(rgb(0x71859c).gamma_multiply(0.32),1.2),
+        LinkState::Done=>(rgb(0x82a9ac),3.45),
+        LinkState::Reachable=>(rgb(0xf0dfaa),3.85),
+        LinkState::Driving=>(rgb(0xffedbb),4.4),
+    };
+    if matches!(state,LinkState::Reachable|LinkState::Driving){
+        p.line_segment(ends,Stroke::new((width+3.)*l.scale,Color32::from_rgba_unmultiplied(240,223,170,36)));
+    }
+    p.line_segment(ends,Stroke::new(width*l.scale,color));
 }
 /// Place a measured tooltip outside the hovered node; prefer the least
 /// obstructed neighbouring area, and keep the panel inside the map.
@@ -216,9 +264,13 @@ impl Runtime{
             p.text(r.center(),Align2::CENTER_CENTER,if i==7{"Auto"}else{rank(value)},l.font(16.,TextRole::Mono),rgb(fg));
             if res.clicked()&&allowed&&self.run_action(frame,33,value){self.route=Some(std::sync::Arc::new(Route::read()));}
         }
-        for &(a,b)in &route.links{
-            let from=&route.nodes[a];let to=&route.nodes[b];let (c,w)=if from.state==NodeState::Done&&to.state==NodeState::Done{(rgb(0x82a9ac),3.15)}else if from.state==NodeState::Done&&to.state==NodeState::Open{(rgb(0xf0dfaa),3.3)}else{(rgb(0x71859c).gamma_multiply(0.36),1.2)};
-            p.line_segment([route.point(l,a),route.point(l,b)],Stroke::new(w*l.scale,c));
+        // Draw low-priority connections first, so the reachable and currently
+        // driven edges stay distinct where they meet other links at a node.
+        for pass in [LinkState::Locked,LinkState::Done,LinkState::Reachable,LinkState::Driving]{
+            for &(a,b)in &route.links{
+                let state=link_state(&route,a,b,self.drive);
+                if state==pass{paint_link(p,l,[route.point(l,a),route.point(l,b)],state);}
+            }
         }
         // One miniature sprite follows the exact authored graph edge beneath
         // the nodes. This uses the active car's paint and wheels without
@@ -245,7 +297,7 @@ impl Runtime{
         let fixture_hover=self.fixture_route_hover.and_then(|kind|route.nodes.iter().position(|n|!n.start&&if kind==0{n.state==NodeState::Open}else{n.reward==kind}));
         let mut hovered=None;
         for (i,n)in route.nodes.iter().enumerate(){
-            let c=route.point(l,i);let r=Rect::from_center_size(c,vec2(48.,48.)*l.scale);
+            let c=route.point(l,i);let r=Rect::from_center_size(c,vec2(NODE_SIZE,NODE_SIZE)*l.scale);
             let touch=node_hit(c,l);
             let can=n.state==NodeState::Open&&self.drive.is_none()&&!self.mystery_reveal;
             let response=nav_ui::preferred(ui,touch,Id::new(("route",n.id)),if can{Sense::click()}else{Sense::hover()});
@@ -253,21 +305,22 @@ impl Runtime{
             if hot{hovered=Some(i);}
             let style=node_style(n);
             let edge=if hot{rgb(0xf1e6bc)}else{style.edge};
-            p.rect_filled(r,5.3*l.scale,style.bg);
+            p.rect_filled(r,6.*l.scale,style.bg);
             if n.state==NodeState::Skipped{
                 let dash=5.*l.scale;let gap=3.*l.scale;let stroke=Stroke::new(l.scale,edge);
                 for (a,b)in [(r.left_top(),r.right_top()),(r.right_top(),r.right_bottom()),(r.right_bottom(),r.left_bottom()),(r.left_bottom(),r.left_top())]{
                     let delta=b-a;let len=delta.length();let unit=delta/len;let mut t=4.*l.scale;
                     while t<len-4.*l.scale{p.line_segment([a+t*unit,a+(t+dash).min(len-4.*l.scale)*unit],stroke);t+=dash+gap;}
                 }
-            }else{p.rect_stroke(r,5.3*l.scale,Stroke::new(l.scale,edge),StrokeKind::Inside);}
-            icon(p,c,1.43*l.scale,n,style.fg);
-            p.text(c+vec2(0.,31.*l.scale),Align2::CENTER_TOP,&n.title,l.font(16.,TextRole::Heavy),style.label);
+            }else{p.rect_stroke(r,6.*l.scale,Stroke::new(if can{1.4*l.scale}else{l.scale},edge),StrokeKind::Inside);}
+            icon(p,c,1.64*l.scale,n,style.fg);
+            node_label(p,l,c+vec2(0.,NODE_TITLE_Y*l.scale),&n.title,18.,TextRole::Heavy,style.label,NODE_TITLE_HEIGHT);
             if !n.start{
                 let detail=if n.state==NodeState::Done{format!("✓ {}",reward(n))}else{reward(n).to_string()};
-                p.text(c+vec2(0.,59.*l.scale),Align2::CENTER_TOP,detail,l.font(12.,TextRole::Body),rgb(0xb2bfd3));
+                let detail_col=if n.state==NodeState::Open{rgb(0xe1d9c5)}else{rgb(0xb2bfd3)};
+                node_label(p,l,c+vec2(0.,NODE_REWARD_Y*l.scale),&detail,13.8,TextRole::Body,detail_col,NODE_REWARD_HEIGHT);
                 let (label,cc)=difficulty(n.level);if !label.is_empty(){
-                    badge(p,l,c+vec2(0.,94.*l.scale),label,cc);
+                    badge(p,l,c+vec2(0.,NODE_BADGE_Y*l.scale),label,cc);
                 }
             }
             if response.clicked()&&can{if n.rival&&!route.links.contains(&(route.last,i)){if self.run_action(frame,1,n.id){self.enter_race(ctx);return}}else{let span=(route.point(l,i)-route.point(l,route.last)).length()/l.scale;self.drive=Some(Drive{from:route.last,to:i,elapsed:0.,duration:(0.465+span*0.00093).clamp(0.55,0.92)});ctx.request_repaint();}}
@@ -305,6 +358,25 @@ impl Runtime{
 }
 #[cfg(test)] mod tests{
     use super::*;
+    #[test]fn enlarged_node_labels_fit_unchanged_hit_targets(){
+        let ctx=Context::default();ctx.set_fonts(ui_type::fonts());
+        let _=ctx.run(eframe::egui::RawInput::default(),|ctx|{
+            let p=ctx.layer_painter(eframe::egui::LayerId::background());
+            let l=Layout{origin:pos2(0.,0.),scale:1.};
+            // A four-node stage is the tightest allowed vertical layout.
+            let centers=[14.,38.,62.,86.].map(|y|l.pos(960.,242.+6.6*y));
+            for &c in &centers{
+                let hit=node_hit(c,l);
+                let tile=Rect::from_center_size(c,vec2(NODE_SIZE,NODE_SIZE));
+                let title=node_label(&p,l,c+vec2(0.,NODE_TITLE_Y),"Mystère 5D",18.,TextRole::Heavy,WHITE,NODE_TITLE_HEIGHT);
+                let details=node_label(&p,l,c+vec2(0.,NODE_REWARD_Y),"✓ Récompense aléatoire",13.8,TextRole::Body,WHITE,NODE_REWARD_HEIGHT);
+                let badge=badge(&p,l,c+vec2(0.,NODE_BADGE_Y),"DIFFICILE",WHITE);
+                for r in [tile,title,details,badge]{assert!(hit.contains_rect(r),"{r:?} not in {hit:?}");}
+                assert!(tile.bottom()<title.top()&&title.bottom()<details.top()&&details.bottom()<badge.top());
+                for &other in &centers{if c!=other{assert!(!hit.intersects(node_hit(other,l)));}}
+            }
+        });
+    }
     #[test]fn reference_route_450(){
         assert!(profile::Save::new("test".into(),450,1,0).restore());let r=Route::read();assert_eq!(r.cols,7);assert!(r.nodes.iter().any(|n|n.title=="Mystère 2A"));assert_eq!(r.nodes.iter().filter(|n|n.state==NodeState::Open).count(),1);
         for &(a,b)in &r.links{assert_eq!(r.nodes[a].col+1,r.nodes[b].col);}

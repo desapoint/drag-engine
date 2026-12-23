@@ -169,6 +169,23 @@ impl BenchSprite{
         p.image(self.tex.id(),r,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);
     }
 }
+/// The approved 10% C-bay camera crop, anchored horizontally at the car
+/// and vertically near its lower half. Both bench modes share the same
+/// transform. Future longer vehicles reduce zoom rather than clip hardware.
+fn scene_camera(bounds:Rect,rig:Rig)->Rect{
+    let base=Rect::from_center_size(bounds.center(),vec2(bounds.width(),bounds.width()*1080./1920.));
+    let anchors=[project3(-(rig.w/(2.*near_scale())+0.755).min(3.45),-1.57,0.035),
+        project3((rig.w/(2.*near_scale())+0.755).min(3.45),-1.57,0.035)];
+    let min_x=(rig.x-60.).min(anchors[0].0-35.);
+    let max_x=(rig.x+rig.w+60.).max(anchors[1].0+35.);
+    let half=(960.-min_x).max(max_x-960.).max(1.);
+    let zoom=(1.10_f64.min(960./half)).max(1.) as f32;
+    let size=base.size()*zoom;
+    // Crop the approved 1.10x reference around 50% X, 63% Y,
+    // preserving original proportions and the entire vehicle/rig.
+    let extra=size-base.size();
+    Rect::from_min_size(base.min-vec2(extra.x*0.50,extra.y*0.63),size)
+}
 struct BayArt{background:TextureHandle,chocks:[BenchSprite;2],front:[BenchSprite;2],back:[BenchSprite;2]}
 impl BayArt{
     fn new(ctx:&Context)->Self{
@@ -241,7 +258,7 @@ impl Dyno{
         // Same approved C view, aspect-fit (not stretched) and independent
         // reusable equipment sprites from the actual modeled geometry.
         p.rect_filled(bounds,0.,Color32::from_rgb(26,39,46));
-        let scene=Rect::from_center_size(bounds.center(),vec2(bounds.width(),bounds.width()*1080./1920.));
+        let scene=scene_camera(bounds,self.rig);
         let clip=p.with_clip_rect(bounds);
         clip.image(self.art.background.id(),scene,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);
         let sl=Layout{origin:scene.min,scale:scene.width()/1920.};
@@ -404,6 +421,16 @@ impl Runtime{
         assert!(roller_angle(0.01)>0.);
         let (a,b)=(project3(0.1,NEAR_Y,0.),project3(0.1*0.2_f64.cos(),NEAR_Y,0.1*0.2_f64.sin()));
         assert!(b.1<a.1); // positive world rotation is counter-clockwise on screen
+    }
+    #[test]fn approved_camera_zoom_keeps_rig_and_tethers_inside_viewport(){
+        let viewport=Rect::from_min_size(Pos2::ZERO,vec2(1100.,650.));
+        let rig=Rig::fit(&Geometry::civic()).unwrap();let scene=scene_camera(viewport,rig);
+        assert!((scene.width()/viewport.width()-1.10).abs()<0.0001);
+        assert!((scene.width()/scene.height()-1920./1080.).abs()<0.0001);
+        let to_screen=|x:f64,y:f64|scene.min+vec2(x as f32/1920.*scene.width(),y as f32/1080.*scene.height());
+        for side in 0..2{for (x,y) in strap_points(rig,side,-0.02,-4.){assert!(viewport.contains(to_screen(x,y)));}}
+        assert!(viewport.contains(to_screen(rig.x,rig.y)));
+        assert!(viewport.contains(to_screen(rig.x+rig.w,rig.y+rig.h)));
     }
     #[test]fn geometry_handles_fwd_rwd_awd(){for mode in [[false,true],[true,false],[true,true]]{let mut g=Geometry::civic();g.driven_axles=mode;let rig=Rig::fit(&g).unwrap();for(i,a)in rig.axles.into_iter().enumerate(){assert_eq!(a.drums.is_some(),mode[i]);if let Some(drums)=a.drums{for d in drums{assert!(((d.x-a.x).hypot(d.y-a.y)-(d.r+a.r)).abs()<1e-8);}}}let angles=rig.angles(1.0);for i in 0..2{assert_eq!(angles[i]!=0.,mode[i]);}}}
 }

@@ -22,6 +22,46 @@ fn vehicle_ranks(ctx:&Context,save:Option<&Save>,slot:Option<usize>)->[u32;2]{
     let r=[de_f_status(143,0),if status(40)>0{de_f_status(143,1)}else{0}];
     ctx.data_mut(|d|d.insert_temp(id,(key,r)));r
 }
+const CONDITION_WARN:Color32=Color32::from_rgb(224,193,138);
+const CONDITION_FAULT:Color32=Color32::from_rgb(235,174,112);
+pub(super) fn condition_color(health:Option<u32>)->Color32{match health{None=>DIM,Some(v)if v<50=>CONDITION_FAULT,Some(_)=>GREEN}}
+/// Empty track for an unmeasured part; only a known reading may fill it.
+/// Both workspaces use the same meter and the same right-aligned text.
+fn condition_meter(p:&Painter,l:Layout,x:f32,right:f32,y:f32,w:f32,health:Option<u32>){
+    let r=l.rect(x,y-4.5,w,9.);let col=condition_color(health);
+    p.rect_filled(r,2.*l.scale,DARK);
+    if let Some(v)=health{
+        p.rect_filled(Rect::from_min_size(r.min,vec2(r.width()*v.min(100) as f32/100.,r.height())),2.*l.scale,col);
+    }else{
+        p.rect_stroke(r,2.*l.scale,Stroke::new(l.scale,Color32::from_rgb(76,94,102)),StrokeKind::Inside);
+    }
+    p.text(l.pos(right,y),Align2::RIGHT_CENTER,display_prefs::condition_percent(health),l.font(13.,TextRole::Body),col);
+}
+/// Sprites share the same stock and modified wheel anchors. Position the
+/// actual narrow contact shadows using those anchors, not the image bounds.
+/// The studio floor fades back into the workshop background without a box.
+fn studio_floor(p:&Painter,l:Layout,art:&sprite::CarArt,car:Rect){
+    let clip=p.with_clip_rect(l.rect(68.,410.,1132.,566.));
+    let s=car.width()/963.;
+    let floor_y=car.min.y+346.*s;
+    let clear=Color32::TRANSPARENT;
+    let tint=Color32::from_rgba_unmultiplied(111,141,154,15);
+    let mut m=Mesh::default();
+    for (i,y) in [floor_y-130.*s,floor_y-30.*s,floor_y+85.*s].into_iter().enumerate(){
+        for (j,x) in [l.pos(68.,0.).x,car.center().x,l.pos(1200.,0.).x].into_iter().enumerate(){
+            m.colored_vertex(pos2(x,y),if i==1&&j==1{tint}else{clear});
+        }
+    }
+    for i in 0..2{for j in 0..2{let a=(i*3+j)as u32;m.add_triangle(a,a+1,a+4);m.add_triangle(a,a+4,a+3);}}
+    clip.add(Shape::mesh(m));
+    // Broad, soft chassis shadow behind the smaller tire contact patches.
+    art.shadow(&clip,Rect::from_center_size(pos2(car.center().x,floor_y-4.*s),vec2(920.*s,66.*s)));
+    for (x,y,r) in [(156.,270.,75.),(774.,269.,78.)]{
+        let contact=car.min+vec2(x,y+r)*s;
+        art.shadow(&clip,Rect::from_center_size(contact+vec2(0.,2.*s),vec2(r*1.65*s,22.*s)));
+        art.shadow(&clip,Rect::from_center_size(contact,vec2(r*1.08*s,8.*s)));
+    }
+}
 fn diagnostic_pill(p:&Painter,l:Layout,r:Rect,status:&str,color:Color32){ui_style::pill(p,l,r,status,color);}
 fn symptom()->&'static str{match status(71){1=>"Comportement dégradé signalé.",2=>"Véhicule immobilisé.",_=>"Aucun symptôme notable rapporté."}}
 impl Runtime{
@@ -60,7 +100,7 @@ impl Runtime{
             label(p,l,68.,340.,&format!("Civic EK {} · Rang {}{}",if preview==0{"d’origine"}else{"bricolée"},rank(shown_rank),if preview!=trim{" · Aperçu"}else{""}));
             if self.garage_tab==0{label(p,l,68.,365.,&format!("Arbre {} #{} · {} / {} étapes · {} rép.",rank(status(44)),status(135),status(5),status(48),status(17)));}
             let car=l.rect(141.,505.,987.,987.*357./963.);
-            self.art.shadow(p,Rect::from_center_size(car.center_bottom()+vec2(0.,-22.*l.scale),vec2(car.width()*1.02,117.*l.scale)));
+            studio_floor(p,l,&self.art,car);
             if self.garage_tab==1{self.art.preview_vehicle(ctx,p,car,preview_palette,preview==1,WHITE);}else{self.art.vehicle(p,car,trim==1,0.,0.,WHITE);}
         }
         if self.garage_tab==0{
@@ -79,8 +119,7 @@ impl Runtime{
                 for(i,(name,value))in summary.iter().enumerate(){row(&right,l,305.+i as f32*39.,name,value);}
                 for(i,k)in [0u32,2,3,6].into_iter().enumerate(){let known=if k==6{status(117)!=0}else{de_f_status(74,k)!=0};let v=if k==6{de_f_status(106,1)}else{de_f_status(20,k)};
                     let y=553.+i as f32*28.;label(&right,l,1275.,y,if k==6{"Freins"}else{PARTS[k as usize]});
-                    if known{let rr=l.rect(1550.,y+6.,170.,9.);right.rect_filled(rr,2.,DARK);right.rect_filled(Rect::from_min_size(rr.min,vec2(rr.width()*v.min(100)as f32/100.,rr.height())),2.,GREEN);}
-                    right.text(l.pos(1830.,y+10.),Align2::RIGHT_CENTER,display_prefs::condition_percent(known.then_some(v)),l.font(13.,TextRole::Body),DIM);
+                    condition_meter(&right,l,1532.,1828.,y+10.,160.,known.then_some(v));
                 }
                 txt(&right,l,1270.,672.,15.2,symptom(),DIM,TextRole::Body);
                 let diag=ButtonContent::new("Ouvrir le diagnostic");let ds=diag.measure(&right,l,ButtonRole::Secondary);if ui_style::content_button(ui,&right,l,l.rect(1270.,705.,ds.x,42.),"diag-open",diag,ControlSpec::new(ButtonRole::Secondary)){self.garage_tab=4;}
@@ -119,15 +158,15 @@ impl Runtime{
                     txt(p,l,138.,y,15.2,*title,WHITE,TextRole::Strong);label(p,l,138.,y+23.,methods[i]);
                     let outcome=if i<3{de_f_status(72,i as u32)}else{u32::from(known)};
                     if i==3{label(p,l,138.,y+44.,match status(130){2=>"Freins très chauds. Laisser refroidir.",1=>"Freins encore chauds.",_=>"Freins refroidis."});}
-                    else if outcome>0{txt(p,l,138.,y+44.,15.2,results[i][(outcome-1).min(1) as usize],if outcome==2{Color32::from_rgb(224,193,138)}else{GREEN},TextRole::Body);}
+                    else if outcome>0{txt(p,l,138.,y+44.,15.2,results[i][(outcome-1).min(1) as usize],if outcome==2{CONDITION_WARN}else{GREEN},TextRole::Body);}
                     let confirmed=(i==2&&outcome==2)||(i==3&&known&&health<100);
-                    let (tag,col)=if confirmed{("Confirmé",Color32::from_rgb(235,174,112))}else if outcome==2{("Écart mesuré",Color32::from_rgb(224,193,138))}else if outcome>0{("Mesuré",GREEN)}else{("Non mesuré",DIM)};
+                    let (tag,col)=if confirmed{("Confirmé",CONDITION_FAULT)}else if outcome==2{("Écart mesuré",CONDITION_WARN)}else if outcome>0{("Mesuré",GREEN)}else{("Non mesuré",DIM)};
                     diagnostic_pill(p,l,l.rect(858.,y+13.,126.,28.),tag,col);
                     if outcome==0{
                         let title=format!("Contrôler · {}",display_prefs::day_text(if i==3{status(124)}else{de_f_status(75,i as u32)},day));
                         let c=ButtonContent::new(&title).icon(Icon::Clock).density(ControlDensity::Compact);
                         if ui_style::content_button(ui,p,l,l.rect(1000.,y+8.,189.,ControlDensity::Compact.height()),("diagnostic-test",i),c,ControlSpec::new(ButtonRole::Secondary).enabled(free)){self.run_action(frame,if i==3{31}else{21},if i==3{0}else{i as u32});}
-                    }else if i==3{p.text(l.pos(1189.,y+27.),Align2::RIGHT_CENTER,display_prefs::condition_percent(Some(health)),l.font(15.2,TextRole::Strong),WHITE);}
+                    }else if i==3{condition_meter(p,l,1010.,1189.,y+27.,85.,Some(health));}
                     p.line_segment([l.pos(68.,y+77.),l.pos(1200.,y+77.)],Stroke::new(l.scale,Color32::from_rgb(49,67,80)));
                 }
                 txt(&right,l,1270.,197.,12.16,"ÉTAT DU VÉHICULE",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Constat",48.,WHITE);
@@ -143,7 +182,7 @@ impl Runtime{
             }
             5=>{
                 txt(p,l,68.,336.,15.2,"Pièces, commandes et remplacements.",DIM,TextRole::Body);
-                p.rect_filled(l.rect(68.,367.,1132.,34.),0.,Color32::from_rgb(37,54,68));for (x,name)in [(78.,"PIÈCE"),(465.,"STOCK"),(645.,"ATELIER")]{txt(p,l,x,377.,12.,name,DIM,TextRole::TableHead);}p.text(l.pos(408.,387.),Align2::RIGHT_CENTER,"ÉTAT",l.font(12.,TextRole::TableHead),DIM);
+                p.rect_filled(l.rect(68.,367.,1132.,34.),0.,Color32::from_rgb(37,54,68));for (x,name)in [(78.,"PIÈCE"),(465.,"STOCK"),(645.,"ATELIER")]{txt(p,l,x,377.,12.,name,DIM,TextRole::TableHead);}p.text(l.pos(430.,387.),Align2::RIGHT_CENTER,"ÉTAT",l.font(12.,TextRole::TableHead),DIM);
                 txt(&right,l,1270.,197.,12.16,"ATELIER",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Réglages",48.,WHITE);
                 // Keep tuning and repair table visible simultaneously.
                 {
@@ -172,7 +211,7 @@ impl Runtime{
                 for(i,name)in PARTS.iter().enumerate(){let y=403.+i as f32*62.;let k=i as u32;let rolling=i==3||i==5;let cat=if i==5{6}else{k};
                     let known=if i==5{status(117)!=0}else{de_f_status(74,k)!=0};let health=if rolling{de_f_status(106,u32::from(i==5))}else{de_f_status(20,k)};
                     self.parts.category_art(ctx,p,l.rect(78.,y+8.,parts_ui::CATEGORY_SLOT,parts_ui::CATEGORY_SLOT),cat,DIM);
-                    txt(p,l,134.,y+15.,15.2,*name,WHITE,TextRole::Strong);p.text(l.pos(408.,y+24.),Align2::RIGHT_CENTER,display_prefs::condition_percent(known.then_some(health)),l.font(15.2,TextRole::Body),if known{WHITE}else{DIM});
+                    txt(p,l,134.,y+15.,15.2,*name,WHITE,TextRole::Strong);condition_meter(p,l,242.,430.,y+24.,78.,known.then_some(health));
                     let (count,due)=parts_ui::maintenance_stock(cat);label(p,l,465.,y+7.,&format!("{count}"));
                     if let Some(d)=due{ui_style::icon(p,l.rect(465.,y+30.,16.,16.),Icon::Clock,DIM);label(p,l,487.,y+30.,&display_prefs::day_text(d,day));}
                     if rolling{
@@ -211,6 +250,15 @@ impl Runtime{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn workshop_condition_palette_preserves_unknown_state(){
+        assert_eq!(condition_color(None),DIM);
+        assert_eq!(condition_color(Some(100)),GREEN);
+        assert_eq!(condition_color(Some(0)),CONDITION_FAULT);
+        assert_eq!(condition_color(Some(49)),CONDITION_FAULT);
+        assert_eq!(condition_color(Some(50)),GREEN);
+        assert_eq!(display_prefs::condition_percent(None),display_prefs::UNMEASURED);
+    }
     #[test]
     fn vehicle_rank_preview_preserves_save_and_matches_activation(){
         let mut save:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).unwrap();

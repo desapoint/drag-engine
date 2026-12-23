@@ -8,7 +8,7 @@ use race_fx::{Gap,Smoke,Suspension};
 const END:f32=402.336;
 const STEP:f32=1./120.;
 fn f(k:u32)->f32{de_f_frame(k)}
-pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:[TextureHandle;2],horizon:TextureHandle,road_surface:TextureHandle,island:TextureHandle,vapor:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
+pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:[TextureHandle;4],horizon:TextureHandle,road_surface:TextureHandle,island:TextureHandle,vapor:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
 // The original seed and stone sizes are visual only. Build once as a
 // cached tile, with no dependency on the race or wall-clock RNG.
 fn aggregate_svg()->String{
@@ -70,7 +70,12 @@ impl RaceArt{
         // Split at the transparent gap between the two centre grandstands.
         let mut stand_strip=svg(include_bytes!("../assets/track/stands.svg"),2600,350);
         for p in stand_strip.pixels_mut(){p[3]=(p[3]as f32*0.84).round() as u8;}
-        let stands=std::array::from_fn(|i|texture(ctx,&format!("stands-{i}"),image::imageops::crop_imm(&stand_strip,i as u32*1300,0,1300,350).to_image()));
+        let stands=[
+            texture(ctx,"stands-0",image::imageops::crop_imm(&stand_strip,0,0,1300,350).to_image()),
+            texture(ctx,"stands-1",image::imageops::crop_imm(&stand_strip,1300,0,1300,350).to_image()),
+            repeat("stands-covered",include_bytes!("../assets/track/stands-covered.svg"),1300,350,0.84),
+            repeat("stands-service",include_bytes!("../assets/track/stands-service.svg"),1300,350,0.84),
+        ];
         Self{dash:a("cockpit",include_bytes!("../assets/track/dash.svg"),1920,420),rim:a("rim",include_bytes!("../assets/track/rim.svg"),980,350),gauge_face:a("gauge-face",include_bytes!("../assets/track/gauge-face.svg"),320,320),
             stands,horizon:repeat("horizon",include_bytes!("../assets/track/horizon.svg"),1420,250,0.84),
             road_surface:asphalt_surface(ctx),
@@ -122,12 +127,25 @@ fn tiled(p:&Painter,l:Layout,t:&TextureHandle,y:f32,height:f32,w:f32,offset:f32)
     let u=(-offset).rem_euclid(w)/w;
     p.image(t.id(),l.rect(0.,y,1920.,height),Rect::from_min_max(pos2(u,0.),pos2(u+1920./w,1.)),WHITE);
 }
-fn tiled_stands(p:&Painter,l:Layout,tiles:&[TextureHandle;2],offset:f32){
-    let travelled=(-offset).rem_euclid(2600.);
-    let base=(travelled/1300.).floor() as usize;
+// Artwork-only hash; the signed world module index is stable even when
+// reversing or when an adjacent tile first enters at the screen edge.
+fn visual_hash(seed:u32,index:i32)->u32{
+    let mut v=seed^((index as u32).wrapping_mul(0x9e3779b9));
+    v^=v>>16;v=v.wrapping_mul(0x7feb352d);v^=v>>15;v=v.wrapping_mul(0x846ca68b);v^(v>>16)
+}
+fn stand_variant(seed:u32,index:i32)->usize{
+    // The two original stands dominate, with a sparse covered stand / officials
+    // shelter module, never adjacent. No selection from mutable race RNG.
+    if index.rem_euclid(3)==(seed%3)as i32 && visual_hash(seed,index)%4!=0{
+        2+(visual_hash(seed,index^125)&1)as usize
+    }else{index.rem_euclid(2)as usize}
+}
+fn tiled_stands(p:&Painter,l:Layout,tiles:&[TextureHandle;4],offset:f32,seed:u32){
+    let travelled=-offset;
+    let base=(travelled/1300.).floor() as i32;
     let x=-(travelled.rem_euclid(1300.));
     for i in 0..3{let left=x+i as f32*1300.;if left>=1920.{break}
-        p.image(tiles[(base+i)%2].id(),l.rect(left,104.,1300.,327.),Rect::from_min_max(pos2(0.,0.),pos2(1.,1.)),WHITE);
+        p.image(tiles[stand_variant(seed,base+i)].id(),l.rect(left,104.,1300.,327.),Rect::from_min_max(pos2(0.,0.),pos2(1.,1.)),WHITE);
     }
 }
 fn tile_road(p:&Painter,l:Layout,t:&TextureHandle,offset:f32){
@@ -157,6 +175,42 @@ fn road_mark_xy(x:f32,along:f32,y:f32)->(f32,f32){
     (x+along*depth/0.933-(y-643.)*17./278.,y)
 }
 fn road_mark(l:Layout,x:f32,along:f32,y:f32)->Pos2{let (x,y)=road_mark_xy(x,along,y);l.pos(x,y)}
+// Small resurfaced areas and worn longitudinal seams. Use soft-edged meshes
+// projected in the same road coordinate system as paint; world position and
+// shape never depend on frame time. Draw before gravel, marks and vehicles.
+fn local_road_wear(p:&Painter,l:Layout,offset:f32,seed:u32){
+    let travelled=-offset;
+    let period=710.;
+    let base=(travelled/period).floor()as i32;
+    for i in -1..5{
+        let idx=base+i;
+        let bits=visual_hash(seed^0xe4318af7,idx);
+        let x=i as f32*period-travelled.rem_euclid(period)+(bits&127)as f32;
+        let y=510.+((bits>>7)&127)as f32*1.7;
+        let half=64.+((bits>>14)&127)as f32*0.8;
+        let radius=5.+((bits>>21)&15)as f32*0.8;
+        let mut m=Mesh::default();
+        for step in 0..=8{
+            let t=step as f32/8.;
+            let t2=(t*std::f32::consts::PI).sin();
+            let y=y+(t-0.5)*6.;
+            for (k,c) in [(-1.,0.),(-0.66,1.),(0.,0.9),(0.66,1.),(1.,0.)]{
+                let at=road_mark(l,x,(t*2.-1.)*half,y+k*radius);
+                m.colored_vertex(at,Color32::from_black_alpha((c*t2*if bits&1==0{24.}else{16.}) as u8));
+            }
+            if step>0{for j in 0..4{
+                let a=(step-1)*5+j;let b=step*5+j;
+                m.add_triangle(a,b,a+1);m.add_triangle(a+1,b,b+1);
+            }}
+        }
+        p.add(Shape::mesh(m));
+        if bits%4==0{
+            let y=y+radius+2.;
+            let pts=(0..=7).map(|j|{let t=j as f32/7.;road_mark(l,x,(t*2.-1.)*half,y+((bits.rotate_left(j*3)&3) as f32-1.5)*0.6)}).collect();
+            p.add(Shape::line(pts,Stroke::new(0.9*l.scale,Color32::from_black_alpha(22))));
+        }
+    }
+}
 fn lane_progress(p:&Painter,l:Layout,y:f32,dist:f32,col:Color32){p.rect_filled(l.rect(45.,y,1830.,4.),0.,Color32::from_rgb(53,75,89));p.rect_filled(l.rect(45.,y,1830.*(dist/END).clamp(0.,1.),4.),0.,col);let progress=(dist/END).clamp(0.,1.);if progress>0.&&progress<1.{p.rect_filled(l.rect(45.+1830.*progress-1.,y,2.,4.),0.,mix(col,WHITE,0.42));}}
 /// Presentation-only configurable gauge arc; car layouts supply sizes and
 /// sensor ranges. A fitted auxiliary gauge can use another arc without changing
@@ -173,17 +227,19 @@ fn gauge(p:&Painter,l:Layout,c:Pos2,diam:f32,max:f32,value:f32,n:usize,label:&st
     let arc=GaugeArc{start:142.,sweep:256.,min:0.,max};let angle=|v:f32|arc.angle(v*max);
     let arc=(0..=48).map(|i|{let a=angle(i as f32/48.);c+vec2(a.cos(),a.sin())*(r-5.*u)}).collect();
     p.add(Shape::line(arc,Stroke::new(1.15*u,Color32::from_rgb(106,128,143))));
-    for i in 0..=n*4{
-        let a=angle(i as f32/(n*4)as f32);let d=vec2(a.cos(),a.sin());let major=i%4==0;
-        p.line_segment([c+d*(r-if major{15.*u}else{9.*u}),c+d*(r-5.*u)],Stroke::new(if major{1.8*u}else{1.1*u},if major{Color32::from_rgb(242,245,237)}else{Color32::from_rgb(120,137,149)}));
-        if major{let v=max*i as f32/(n*4)as f32;p.text(c+d*(r-27.*u),Align2::CENTER_CENTER,format!("{v:.0}"),FontId::monospace(14.*u),WHITE);}
-    }
+    // Place the red band before the ticks so the engraved markings remain
+    // legible throughout the entire operating range.
     if let Some(limit)=redline{
         let start=(limit/max).clamp(0.,1.);
-        // The red band begins at the actual fitted engine's redline,
-        // not at an arbitrary last tick on the dial.
         let pts=(0..=40).map(|i|{let a=angle(start+(1.-start)*i as f32/40.);c+vec2(a.cos(),a.sin())*(r-5.*u)}).collect();
-        p.add(Shape::line(pts,Stroke::new(5.*u,Color32::from_rgb(227,82,72))));
+        p.add(Shape::line(pts,Stroke::new(5.*u,Color32::from_rgb(230,91,78))));
+    }
+    for i in 0..=n*4{
+        let a=angle(i as f32/(n*4)as f32);let d=vec2(a.cos(),a.sin());let major=i%4==0;
+        let hot=redline.is_some_and(|limit|max*i as f32/(n*4)as f32>=limit);
+        let tint=if hot{if major{Color32::from_rgb(255,238,225)}else{Color32::from_rgb(253,176,143)}}else if major{Color32::from_rgb(248,249,242)}else{Color32::from_rgb(151,169,179)};
+        p.line_segment([c+d*(r-if major{15.*u}else{9.*u}),c+d*(r-5.*u)],Stroke::new(if major{1.9*u}else{1.2*u},tint));
+        if major{let v=max*i as f32/(n*4)as f32;p.text(c+d*(r-27.*u),Align2::CENTER_CENTER,format!("{v:.0}"),FontId::monospace(14.*u),WHITE);}
     }
     let a=angle(value/max);let d=vec2(a.cos(),a.sin());let side=vec2(-d.y,d.x);
     let pointer=vec![c-d*12.*u-side*2.8*u,c+d*(r-18.*u)-side*1.8*u,c+d*(r-9.*u),c+d*(r-18.*u)+side*1.8*u,c-d*12.*u+side*2.8*u];
@@ -293,9 +349,12 @@ impl Runtime{
         gradient(p,l.rect(0.,88.,1920.,370.),Color32::from_rgb(45,60,76),Color32::from_rgb(79,99,108),true);
         let ppm=124.;let anchor=652.;
         let camera=player+f(16);
+        let (seed,entries,last)=self.current.and_then(|i|self.saves.get(i)).map_or((0,0,0),|s|{let mut n=0;let mut last=0;for e in &s.events{if let profile::Event::Action(op,arg)=*e{if matches!(op,1|3){n+=1;last=arg;}}}(s.seed,n,last)});
+        let scenic_seed=visual_hash(seed^last.wrapping_mul(0x45d9f3b),entries as i32);
         tiled(p,l,&art.horizon,88.,315.,1420.,-camera*ppm*0.095);
-        tiled_stands(p,l,&art.stands,-camera*ppm*0.56);
+        tiled_stands(p,l,&art.stands,-camera*ppm*0.56,scenic_seed);
         tile_road(p,l,&art.road_surface,-camera*ppm);
+        local_road_wear(p,l,-camera*ppm,scenic_seed);
         let arrestor=652.+(END+status(134)as f32-camera)*ppm;
         if arrestor<1920.{let x=arrestor.max(0.);let u=(x-arrestor)/80.;p.image(art.gravel.id(),l.rect(x,553.,1920.-x,527.),Rect::from_min_max(pos2(u,0.),pos2(u+(1920.-x)/80.,527./55.)),WHITE);
             if arrestor>=0.{for y in (553..1080).step_by(24){p.rect_filled(l.rect(x,y as f32,4.,12.),0.,Color32::from_rgb(208,195,164));}}
@@ -350,7 +409,14 @@ impl Runtime{
             p.line_segment([l.pos(x+56.,376.),l.pos(x,432.)],Stroke::new(l.scale,Color32::from_white_alpha(22)));
         }
         gradient(p,l.rect(0.,430.,1920.,29.),Color32::from_rgb(165,170,162),Color32::from_rgb(78,85,81),true);
-        for i in 0..21{let x=i as f32*104.-(camera*ppm*0.83).rem_euclid(104.);
+        for i in -1..21{let offset=camera*ppm*0.83;let x=i as f32*104.-offset.rem_euclid(104.);
+            let block=visual_hash(scenic_seed,(offset/104.).floor()as i32+i);
+            let stain=x+14.+(block&31)as f32;
+            p.line_segment([l.pos(stain,454.),l.pos(stain+18.+((block>>5)&15)as f32,453.)],Stroke::new(1.3*l.scale,Color32::from_black_alpha(22)));
+            if block%5==0{
+                p.line_segment([l.pos(x-2.,378.),l.pos(x+48.,429.)],Stroke::new(2.3*l.scale,Color32::from_rgb(84,99,101)));
+                p.line_segment([l.pos(x+1.,378.),l.pos(x+50.,429.)],Stroke::new(l.scale,Color32::from_rgb(130,142,142)));
+            }
             p.line_segment([l.pos(x,430.),l.pos(x,459.)],Stroke::new(2.*l.scale,Color32::from_rgb(49,57,58)));
             p.rect_filled(l.rect(x-3.,376.,6.,55.),0.,Color32::from_rgb(70,86,90));
             p.rect_filled(l.rect(x-3.,376.,2.,55.),0.,Color32::from_rgb(124,138,139));
@@ -379,7 +445,6 @@ impl Runtime{
             }}
         }
         // Original per-race visual seed. No game RNG calls, and no effect on grip.
-        let (seed,entries,last)=self.current.and_then(|i|self.saves.get(i)).map_or((0,0,0),|s|{let mut n=0;let mut last=0;for e in &s.events{if let profile::Event::Action(op,arg)=*e{if matches!(op,1|3){n+=1;last=arg;}}}(s.seed,n,last)});
         let mut rubber=seed^((entries+1)as u32).wrapping_mul(0x9e3779b1)^last.wrapping_mul(0x45d9f3b);
         let mut random=||{rubber=rubber.wrapping_mul(1664525).wrapping_add(1013904223);rubber as f64/4294967296.};
         // Two axle-aligned parallel marks per lane. Each pair shares its
@@ -539,3 +604,5 @@ impl Runtime{
 #[cfg(test)] mod gauge_tests{use super::*;#[test]fn gauge_arc_clamps_sensor_values(){let a=GaugeArc{start:10.,sweep:180.,min:-5.,max:15.};assert!((a.angle(5.).to_degrees()-100.).abs()<0.001);assert!((a.angle(-40.).to_degrees()-10.).abs()<0.001);assert!((a.angle(30.).to_degrees()-190.).abs()<0.001);}}
 
 #[cfg(test)] mod road_mark_tests{use super::*;#[test]fn paint_projects_continuously_across_asphalt(){let x=800.;assert_eq!(road_mark_xy(x,0.,643.),(x,643.));let far=road_mark_xy(x,35.,458.).0-road_mark_xy(x,-35.,458.).0;let near=road_mark_xy(x,35.,1080.).0-road_mark_xy(x,-35.,1080.).0;assert!(near>far);assert!(road_mark_xy(x,0.,1080.).0<road_mark_xy(x,0.,458.).0);assert_eq!(road_mark_xy(x,0.,1080.).1,1080.);}}
+
+#[cfg(test)] mod scenery_tests{use super::*;#[test]fn seeded_scenery_keeps_occurrences_sparse_and_reproducible(){for seed in [0,31,99991]{let tiles=(-100..100).map(|i|stand_variant(seed,i)).collect::<Vec<_>>();assert!(tiles.contains(&2));assert!(tiles.contains(&3));assert!(tiles.windows(2).all(|w|w[0]<2||w[1]<2));assert!((30..=75).contains(&tiles.iter().filter(|&&v|v>=2).count()));assert_eq!(tiles,(-100..100).map(|i|stand_variant(seed,i)).collect::<Vec<_>>());}assert_ne!((0..20).map(|i|stand_variant(0,i)).collect::<Vec<_>>(),(0..20).map(|i|stand_variant(31,i)).collect::<Vec<_>>());}}

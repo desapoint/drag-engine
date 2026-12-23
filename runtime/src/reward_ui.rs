@@ -93,6 +93,52 @@ fn paper_mesh(edge: usize, feed:f32, texture: TextureId, tr: impl Fn(f32,f32)->P
     mesh
 }
 
+// The shadow follows the actual fed silhouette (including the torn edge)
+// rather than the full rectangle. Several small, low-opacity offsets soften
+// the contact shadow without altering the paper mesh or its texture UVs.
+const PAPER_SHADOW_SAMPLES: [(f32,f32,u8); 7] = [
+    (2.,3.,31),(4.,6.,28),(7.,9.,21),(10.,13.,14),
+    (5.,12.,13),(11.,7.,11),(14.,16.,8),
+];
+fn paper_shadow(mesh:&Mesh,scale:f32,dx:f32,dy:f32,opacity:u8)->Mesh{
+    let mut shadow=Mesh::default();
+    shadow.indices=mesh.indices.clone();
+    for v in &mesh.vertices{
+        let alpha=((u16::from(v.color.a())*u16::from(opacity)+127)/255)as u8;
+        shadow.colored_vertex(v.pos+vec2(dx,dy)*scale,Color32::from_black_alpha(alpha));
+    }
+    shadow
+}
+
+// A mild light-catching curl at the advancing edge. Clamp each band to the
+// same visible contour as the underlying sheet, so the curl cannot draw over
+// a serration or leave a separate seam when the paper is fully extended.
+fn paper_curl(sheet:&Mesh, feed:f32, tr:impl Fn(f32,f32)->Pos2)->Mesh {
+    let mut curl=Mesh::default();
+    let settle=1.-smooth((feed-(PAPER_H-18.))/30.);
+    let fade_in=smooth(feed/20.);
+    let opacity=(settle*fade_in).clamp(0.,1.);
+    for col in sheet.vertices.chunks_exact(3){
+        let x=col[2].uv.x*PAPER_W;
+        let bottom=col[2].uv.y*PAPER_H;
+        for (behind,alpha,white) in [(22.,0.,true),(14.,15.,true),(7.,33.,true),(3.,9.,false),(0.,0.,false)]{
+            let y=(feed-behind).clamp(0.,bottom);
+            // Degenerate rows beyond an already exposed portion of the cut
+            // carry no extra area, keeping all four signatures continuous.
+            let a=(alpha*opacity*((feed-y)/(PAPER_H*0.02)).clamp(0.,1.)).round() as u8;
+            let color=if white{Color32::from_white_alpha(a)}else{Color32::from_black_alpha(a)};
+            curl.colored_vertex(tr(x,y),color);
+        }
+    }
+    for i in 0..sheet.vertices.len()/3-1{
+        for j in 0..4{
+            let a=(i*5+j)as u32;let b=a+5;
+            curl.add_triangle(a,b,a+1);curl.add_triangle(a+1,b,b+1);
+        }
+    }
+    curl
+}
+
 fn paper_pixel(x:u32,y:u32)->image::Rgba<u8>{
     let u=x as f32/479.;
     let v=y as f32/470.;
@@ -121,7 +167,12 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     let feed=h*smooth(age/1.03)*1.03;
     let clip=p.with_clip_rect(l.rect(x-16.,y-9.,w+32.,feed+9.));
     let ink=Color32::from_rgb(39,40,34);
-    p.add(Shape::mesh(paper_mesh(edge,feed,art.1.id(),tr)));
+    let sheet=paper_mesh(edge,feed,art.1.id(),tr);
+    for &(dx,dy,alpha) in &PAPER_SHADOW_SAMPLES{
+        p.add(Shape::mesh(paper_shadow(&sheet,l.scale,dx,dy,alpha)));
+    }
+    let curl=paper_curl(&sheet,feed,tr);
+    p.add(Shape::mesh(sheet));
     let label=|xx:f32,yy:f32,size:f32,s:&str,right:bool,color:Color32|{
         let galley=clip.layout_no_wrap(s.into(),FontId::monospace(size*l.scale),color);
         let origin=tr(xx-if right{galley.size().x/l.scale}else{0.},yy);
@@ -153,6 +204,7 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
         let galley=clip.layout(notes.join(" "),FontId::monospace(11.*l.scale),Color32::from_rgb(56,67,61),(w-38.4)*l.scale);
         clip.add(eframe::egui::epaint::TextShape::new(tr(19.2,414.),galley,ink).with_angle(angle));
     }
+    p.add(Shape::mesh(curl));
     if age>=0.83{let title=if status(8)==4{"Arbre suivant"}else{"Continuer"};
         let size=ui_layout::ButtonSize{min_width:145.,height:43.,..ui_layout::ButtonSize::NORMAL}.measure(l,p,title,ui_type::font(l,20.,ui_type::Role::Strong));
         small(ui,p,l,ui_layout::Box2::new(x,y+h+15.,w,size.y).bottom_right(size.x,size.y).screen(l),"result-continue",title,true,true)}else{false}
@@ -179,12 +231,46 @@ const REWARD_ART: [&[u8];18] = [
     include_bytes!("../assets/rewards/brake-vented.webp"),
     include_bytes!("../assets/rewards/rescue-kit.webp"),
 ];
-pub(super) struct RewardArt([TextureHandle;18],TextureHandle);
+#[derive(Clone, Copy, Debug)]
+struct IconFrame{side:f32,offset:Vec2}
+fn normalize_icon(img:&mut image::RgbaImage)->IconFrame{
+    let (w,h)=img.dimensions();
+    let (mut left,mut top,mut right,mut bottom)=(w,h,0,0);
+    let (mut solid,mut mass,mut lum)=(0u32,0f32,0f32);
+    for (x,y,p) in img.enumerate_pixels(){
+        let a=f32::from(p[3])/255.;
+        if p[3]>30{
+            left=left.min(x);top=top.min(y);right=right.max(x+1);bottom=bottom.max(y+1);
+        }
+        if p[3]>=128{solid+=1;}
+        mass+=a;lum+=a*(0.213*p[0]as f32+0.715*p[1]as f32+0.072*p[2]as f32);
+    }
+    let span=(right-left).max(bottom-top) as f32;
+    debug_assert!(span>0.&&w==h);
+    let density=solid as f32/span.powi(2);
+    // A slightly larger optical footprint for sparse gears, tools and
+    // brake silhouettes, without stretching their original proportions.
+    let target=158.-14.*((density-0.15)/0.60).clamp(0.,1.);
+    let side=target*w as f32/span;
+    let center=vec2((left+right)as f32/(2.*w as f32),(top+bottom)as f32/(2.*h as f32));
+    // Dark rubber needs more readable midtones against the slate card. Keep
+    // alpha, black outlines, specular highlights and relative material hues.
+    let mean=lum/mass;
+    let gamma=1.-0.25*((108.-mean)/30.).clamp(0.,1.);
+    if gamma<0.999{
+        for p in img.pixels_mut().filter(|p|p[3]>0){
+            for i in 0..3{p[i]=(255.*(p[i]as f32/255.).powf(gamma)).round()as u8;}
+        }
+    }
+    IconFrame{side,offset:(vec2(0.5,0.5)-center)*side}
+}
+pub(super) struct RewardArt([(TextureHandle,IconFrame);18],TextureHandle);
 impl RewardArt{
     pub fn new(ctx:&Context)->Self{
         let icons=std::array::from_fn(|i|{
-            let img=image::load_from_memory(REWARD_ART[i]).expect("bundled reward model render").into_rgba8();
-            texture(ctx,&format!("reward-icon-{}",i+1),img)
+            let mut img=image::load_from_memory(REWARD_ART[i]).expect("bundled reward model render").into_rgba8();
+            let frame=normalize_icon(&mut img);
+            (texture(ctx,&format!("reward-icon-{}",i+1),img),frame)
         });
         let paper=texture(ctx,"receipt-paper",image::RgbaImage::from_fn(
             PAPER_W as u32,PAPER_H as u32,paper_pixel,
@@ -214,8 +300,9 @@ fn card(p:&Painter,l:Layout,art:&RewardArt,id:u32,center:Pos2,angle:f32,scale:f3
     p.add(Shape::closed_line(pts,Stroke::new(if selected{2.7*sc}else{1.7*sc},alpha(border))));
     let a=points(-89.,-119.,178.,211.);quad(p,a,[alpha(mix(hi,col,0.08)),alpha(hi),alpha(lo),alpha(lo)],None);p.add(Shape::closed_line(a.to_vec(),Stroke::new(sc,alpha(mix(hi,col,0.25)))));
     if let Some(art_index)=index(id){
-        let side=165.;
-        quad(p,points(-side/2.,-13.5-side/2.,side,side),[alpha(WHITE);4],Some(art.0[art_index].id()));
+        let (tex,frame)=&art.0[art_index];
+        let side=frame.side;
+        quad(p,points(-side/2.+frame.offset.x,-13.5-side/2.+frame.offset.y,side,side),[alpha(WHITE);4],Some(tex.id()));
     }
     let text_at=|x,y,s:&str,size:f32,color:Color32,width:f32,role:TextRole|{let galley=p.layout(s.into(),l.font(size,role),alpha(color),width*sc/l.scale);p.add(eframe::egui::epaint::TextShape::new(tr(x,y),galley,alpha(color)).with_angle(angle));};
     text_at(-89.,-144.,rarity(id).0,12.*scale,col,180.,TextRole::Mono);text_at(-89.,104.,NAMES.get(id as usize).copied().unwrap_or("Pièce"),18.3*scale,WHITE,178.,TextRole::Strong);
@@ -227,7 +314,7 @@ fn stats(p:&Painter,l:Layout,id:u32){
     txt(p,l,1298.,152.,13.,"MONTAGE",GREEN,TextRole::Kicker);txt(p,l,1298.,176.,34.,NAMES.get(id as usize).copied().unwrap_or("Récompense"),rarity(id).1,TextRole::Heavy);
     txt(p,l,1298.,232.,12.,"STATISTIQUE",DIM,TextRole::Kicker);p.text(l.pos(1710.,232.),Align2::RIGHT_TOP,"ACTUEL",l.font(12.,TextRole::Mono),DIM);p.text(l.pos(1885.,232.),Align2::RIGHT_TOP,"APERÇU",l.font(12.,TextRole::Mono),DIM);
     let groups:[(&str,&[(&str,u32,i32)]);6]=[("CLASSE",&[("Rang",0,0)]),("MOTEUR",&[("Couple",1,1),("Régime max.",2,0),("Rapports",15,0)]),("MOTRICITÉ",&[("Patinage",3,-1)]),("FREINAGE",&[("Freins froids",5,1),("Freins chauds",17,1),("Refroidissement",8,1)]),("USURE / PASSE",&[("Pneus",9,-1),("Embrayage",10,-1),("Moteur",13,-1),("Boîte",14,-1)]),("CONDITION",&[("Pneus",11,1),("Embrayage",12,1),("Kits secours",16,1)])];
-    let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,TextRole::Kicker);y+=26.;for &(name,k,dir) in rows{let a=value(0,k);let b=value(id,k);let aa=format_value(a,k);let bb=format_value(b,k);let c=if b<0.{DIM}else if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,TextRole::Body);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,TextRole::Body),if a<0.{DIM}else{WHITE});p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,bb,l.font(15.,TextRole::Body),c);p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
+    let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,TextRole::Kicker);y+=26.;for &(name,k,dir) in rows{let a=value(0,k);let b=value(id,k);let aa=format_value(a,k);let bb=format_value(b,k);let changed=aa!=bb;let c=if b<0.{DIM}else if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,TextRole::Body);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,TextRole::Body),if a<0.{DIM}else{WHITE});let preview=p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,&bb,l.font(15.,TextRole::Body),c);if changed{p.line_segment([pos2(preview.min.x,preview.max.y+1.8*l.scale),pos2(preview.max.x,preview.max.y+1.8*l.scale)],Stroke::new(1.5*l.scale,c));}p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
     txt(p,l,1298.,y+18.,12.,"Estimations : piste sèche · départ de référence",DIM,TextRole::Body);
 }
 #[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,navigating:bool,tool_focus:Option<u8>,last_mouse:Option<Pos2>,pointer_down_card:Option<u32>,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
@@ -347,6 +434,30 @@ pub(super) fn catalog(p:&Painter,l:Layout,art:&RewardArt){
             assert!(images.insert(img.into_raw()),"duplicate art for {id}");
         }
     }
+    #[test]fn normalized_art_is_centered_preserves_alpha_and_corrects_dark_tires(){
+        for id in 1..=18{
+            let mut img=image::load_from_memory(REWARD_ART[index(id).unwrap()]).unwrap().into_rgba8();
+            let original=img.clone();
+            let frame=normalize_icon(&mut img);
+            let mut lo=vec2(f32::MAX,f32::MAX);let mut hi=vec2(f32::MIN,f32::MIN);
+            let(mut before,mut after)=(0u64,0u64);
+            for ((x,y,p),q) in img.enumerate_pixels().zip(original.pixels()){
+                assert_eq!(p[3],q[3]);
+                if p[3]>30{
+                    let position=vec2(x as f32-255.5,y as f32-255.5)*frame.side/512.+frame.offset;
+                    lo=lo.min(position);hi=hi.max(position);
+                    before+=u64::from(q[3])*(u64::from(q[0])+u64::from(q[1])+u64::from(q[2]));
+                    after+=u64::from(p[3])*(u64::from(p[0])+u64::from(p[1])+u64::from(p[2]));
+                }
+            }
+            assert!((lo+hi).length()<0.001,"icon {id} is not centered");
+            let longest=(hi-lo).x.max((hi-lo).y);
+            assert!((141.0..159.0).contains(&longest),"icon {id} footprint {longest}");
+            if (12..=14).contains(&id){assert!(after>before*12/10,"tires need readable midtones");}
+            assert!(after>=before);
+        }
+    }
+
 }
 
 #[cfg(test)]
@@ -367,6 +478,34 @@ mod receipt_tests {
                 assert_eq!(col[0].pos, pos2(x, 0.));
                 assert_eq!(col[2].pos, pos2(x, PAPER_H - depth));
                 assert_eq!(col[2].color.a(), 255);
+            }
+        }
+    }
+
+
+    #[test]
+    fn shadow_and_curl_follow_feed_and_cut_without_moving_paper_vertices(){
+        for variant in 0..4{
+            for step in 0..=500{
+                let feed=PAPER_H*1.03*step as f32/500.;
+                let sheet=paper_mesh(variant,feed,TextureId::User(1),pos2);
+                for &(dx,dy,alpha) in &PAPER_SHADOW_SAMPLES{
+                    let shadow=paper_shadow(&sheet,1.,dx,dy,alpha);
+                    assert_eq!(shadow.indices,sheet.indices);
+                    for (source,cast) in sheet.vertices.iter().zip(&shadow.vertices){
+                        assert!(cast.pos.distance(source.pos+vec2(dx,dy))<0.00001);
+                        assert!(cast.color.a()<=source.color.a());
+                    }
+                }
+                let curl=paper_curl(&sheet,feed,pos2);
+                for (source,band) in sheet.vertices.chunks_exact(3).zip(curl.vertices.chunks_exact(5)){
+                    assert!(band.windows(2).all(|p|p[0].pos.y<=p[1].pos.y));
+                    for point in band{
+                        assert!((point.pos.x-source[2].pos.x).abs()<0.001);
+                        assert!(point.pos.y<=source[2].pos.y+0.001);
+                        if step==0||step==500{assert_eq!(point.color.a(),0);}
+                    }
+                }
             }
         }
     }

@@ -2,10 +2,19 @@
 //! session opcodes, with a snapshot checked at confirmation. No stock,
 //! prices, part performance or wear are calculated by presentation.
 use super::*;
-use garage_ui::{small,status,rank};
+use garage_ui::{small,status,rank,condition_color};
 const CATEGORIES:[(u32,&str);8]=[(99,"Toutes"),(0,"Moteur"),(1,"Boîte"),(2,"Embrayage"),(3,"Pneus"),(4,"Fluides"),(6,"Freins"),(5,"Véhicules")];
 pub(super) const CATEGORY_SLOT:f32=42.;
 const ROW_STEP:f32=67.;
+// A single table geometry for inventory, market and deliveries. Headers
+// and values share anchors; separate clips prevent a long name/spec from
+// entering the next logical column.
+const LIST_NAME_X:f32=438.;
+const LIST_STATUS_X:f32=824.;
+const LIST_HEALTH_RIGHT:f32=1087.;
+const LIST_TRAILING_RIGHT:f32=1208.;
+const LIST_NAME_WIDTH:f32=LIST_STATUS_X-LIST_NAME_X-18.;
+const ART_PAD:f32=12.;
 const TABLE_LINE:Color32=Color32::from_rgb(55,73,85);
 const STATUS_GOOD:Color32=Color32::from_rgb(215,232,175);
 const STATUS_WARN:Color32=Color32::from_rgb(224,193,138);
@@ -34,7 +43,7 @@ impl Part{
         self.at!=Where::Installed&&self.kind>0&&self.kind!=(if self.rolling_kind(){st(105,u32::from(self.cat==6))}else{status(85)})
     }
     fn chips(&self)->Vec<(String,Color32)>{
-        let condition=(self.health_text(),if self.health.is_some_and(|h|h<50){STATUS_WARN}else{STATUS_NEUTRAL});
+        let condition=(self.health_text(),condition_color(self.health));
         match self.at{
             Where::Installed=>vec![("Installée".into(),STATUS_GOOD),condition],
             Where::Delivery=>vec![("En livraison".into(),STATUS_NEUTRAL),(format!("Arrivée · {}",day_text(self.due)),STATUS_GOOD)],
@@ -90,6 +99,27 @@ struct Art([Option<TextureHandle>;7],[TextureHandle;10]);
 const ICONS:[&str;10]=["engine","gearbox","clutch","tire","fluid","all","brake","box","vehicle","market"];
 /// Normalize the visible stroke bounds, not the SVG canvas. Keep each
 /// symbol's aspect ratio and reserve equal optical padding inside the same slot.
+fn alpha_bounds(img:&image::RgbaImage)->Option<(u32,u32,u32,u32)>{
+    let (w,h)=img.dimensions();let(mut left,mut top,mut right,mut bottom)=(w,h,0,0);
+    for (x,y,p) in img.enumerate_pixels(){if p[3]>=12{left=left.min(x);top=top.min(y);right=right.max(x+1);bottom=bottom.max(y+1);}}
+    if left>=right||top>=bottom{return None}
+    Some((left,top,right,bottom))
+}
+/// Crop only transparent margins from the approved art; do not resample or
+/// stretch it. Detail artwork therefore shares a visible bounding box
+/// regardless of the original image margins or selected workspace.
+fn crop_detail_art(img:&image::RgbaImage)->image::RgbaImage{
+    let Some((left,top,right,bottom))=alpha_bounds(img)else{return img.clone()};
+    let pad=2;
+    let left=left.saturating_sub(pad);let top=top.saturating_sub(pad);
+    let right=(right+pad).min(img.width());let bottom=(bottom+pad).min(img.height());
+    image::imageops::crop_imm(img,left,top,right-left,bottom-top).to_image()
+}
+fn detail_art_rect(area:Rect,size:Vec2,scale:f32)->Rect{
+    let box_size=area.shrink(ART_PAD*scale).size();
+    let k=(box_size.x/size.x.max(1.)).min(box_size.y/size.y.max(1.));
+    Rect::from_center_size(area.center(),size*k)
+}
 fn normalize_icon(img:&image::RgbaImage)->image::RgbaImage{
     let (w,h)=img.dimensions();let(mut left,mut top,mut right,mut bottom)=(w,h,0,0);
     for (x,y,p) in img.enumerate_pixels(){if p[3]>=12{left=left.min(x);top=top.min(y);right=right.max(x+1);bottom=bottom.max(y+1);}}
@@ -106,7 +136,7 @@ fn category_icon(ctx:&Context,index:usize)->TextureHandle{
     sprite::texture(ctx,&format!("part-icon-{}",ICONS[index]),normalize_icon(&sprite::svg(data[index],128,128)))
 }
 impl Art{
-    fn new(ctx:&Context)->Self{let imgs:[Option<&[u8]>;7]=[Some(include_bytes!("../../web/parts-art/engine.webp")),Some(include_bytes!("../../web/parts-art/gearbox.webp")),Some(include_bytes!("../../web/parts-art/clutch.webp")),Some(include_bytes!("../../web/parts-art/tire.webp")),Some(include_bytes!("../../web/parts-art/fluid.webp")),None,Some(include_bytes!("../../web/parts-art/brake.webp"))];Self(std::array::from_fn(|i|imgs[i].map(|b|sprite::texture(ctx,&format!("part-art-{i}"),image::load_from_memory(b).expect("bundled part artwork").into_rgba8()))),std::array::from_fn(|i|category_icon(ctx,i)))}
+    fn new(ctx:&Context)->Self{let imgs:[Option<&[u8]>;7]=[Some(include_bytes!("../../web/parts-art/engine.webp")),Some(include_bytes!("../../web/parts-art/gearbox.webp")),Some(include_bytes!("../../web/parts-art/clutch.webp")),Some(include_bytes!("../../web/parts-art/tire.webp")),Some(include_bytes!("../../web/parts-art/fluid.webp")),None,Some(include_bytes!("../../web/parts-art/brake.webp"))];Self(std::array::from_fn(|i|imgs[i].map(|b|sprite::texture(ctx,&format!("part-art-{i}"),crop_detail_art(&image::load_from_memory(b).expect("bundled part artwork").into_rgba8())))),std::array::from_fn(|i|category_icon(ctx,i)))}
     fn icon(&self,p:&Painter,r:Rect,cat:u32,tint:Color32){let i=match cat{99=>5,5=>8,9=>9,_=>cat.min(7) as usize};p.image(self.1[i].id(),r,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),tint);}
 }
 // Status labels are purely painted and cannot take pointer or keyboard focus.
@@ -172,9 +202,9 @@ impl Runtime{
         let filters:&[&str]=match v{View::Inventory=>&["Toutes","Installées","En réserve"],View::Market=>&["Toutes","Compatibles","Neuves","Usagées"],View::Orders=>&["En cours"]};
         for(i,name)in filters.iter().enumerate(){if ui_style::nav_button(ui,p,l,l.row(365.,335.,155.,40.,15.,i),("part-filter",i),name,!modal,self.parts.filter==i as u8,None){self.parts.filter=i as u8;self.parts.selected=None;self.parts.list_scroll=0.;}}
         let list=ui_layout::PARTS_LIST.screen(l);let max=(data.len()as f32*ROW_STEP-list.height()/l.scale).max(0.);
-        txt(p,l,377.,390.,12.,"PIÈCE",DIM,TextRole::TableHead);txt(p,l,814.,390.,12.,"STATUT",DIM,TextRole::TableHead);
-        right_text(p,l,1087.,390.,12.,"ÉTAT",DIM,TextRole::TableHead);
-        right_text(p,l,1208.,390.,12.,if v==View::Market{"PRIX"}else if v==View::Orders{"ARRIVÉE"}else{"LIEU"},DIM,TextRole::TableHead);
+        txt(p,l,377.,390.,12.,"PIÈCE",DIM,TextRole::TableHead);txt(p,l,LIST_STATUS_X,390.,12.,"STATUT",DIM,TextRole::TableHead);
+        right_text(p,l,LIST_HEALTH_RIGHT,390.,12.,"ÉTAT",DIM,TextRole::TableHead);
+        right_text(p,l,LIST_TRAILING_RIGHT,390.,12.,if v==View::Market{"PRIX"}else if v==View::Orders{"ARRIVÉE"}else{"LIEU"},DIM,TextRole::TableHead);
         if !modal{if let Some(r)=nav_ui::focused_rect(ctx).filter(|r|r.intersects(list)){let d=nav_ui::direction(ctx);if d==input::Direction::Down&&r.bottom()>list.bottom()-90.*l.scale{self.parts.list_scroll=(self.parts.list_scroll+67.).min(max);}else if d==input::Direction::Up&&r.top()<list.top()+90.*l.scale{self.parts.list_scroll=(self.parts.list_scroll-67.).max(0.);}}}
         ui_layout::divider(p,l,365.,1235.,407.,TABLE_LINE);
         // The scrollbar is outside row hit-testing; scrolling never selects a row.
@@ -184,10 +214,10 @@ impl Runtime{
         for (i,item) in data.iter().enumerate(){let y=415.+i as f32*67.-self.parts.list_scroll;let row=ui_layout::PARTS_LIST.row(i,63.,4.);let r=ui_layout::Box2::new(row.x,row.y-self.parts.list_scroll,row.w-14.,row.h).screen(l);if !r.intersects(list_content){continue}let hit=nav_ui::interact(ui,r.intersect(list_content),Id::new(("part-row",&item.key)),if modal{Sense::hover()}else{Sense::click()});let chosen=Some(&item.key)==self.parts.selected.as_ref();if chosen||hit.hovered(){listp.rect_filled(r,0.,if chosen{Color32::from_rgb(43,64,55)}else{Color32::from_rgb(42,57,70)});}
             if chosen{listp.rect_filled(Rect::from_min_size(r.min,vec2(3.*l.scale,r.height())),0.,STATUS_GOOD);}
             ui_layout::divider(&listp,l,365.,1221.,y+ROW_STEP-1.,TABLE_LINE);
-            self.parts.art.as_ref().unwrap().icon(&listp,l.rect(380.,y+10.,CATEGORY_SLOT,CATEGORY_SLOT),item.cat,if chosen{GREEN}else{DIM});ui_type::draw(&listp,l,l.pos(438.,y+8.),&item.name,16.,ui_type::Role::Strong,0.,WHITE);let subtitle=if v==View::Market&&item.kind>0{format!("{} · {}",item.spec,if item.compatible(){"Montage direct"}else{"Incompatible"})}else{item.spec.clone()};let subp=listp.with_clip_rect(l.rect(438.,y+30.,370.,30.));txt(&subp,l,438.,y+37.,13.,subtitle,DIM,TextRole::Body);
-            txt(&listp,l,814.,y+20.,13.,match item.at{Where::Installed=>"Installée",Where::Spare=>"En réserve",Where::Stock=>"En stock",Where::Order=>"Sur commande",Where::Delivery=>"En livraison"},DIM,TextRole::Body);
-            right_text(&listp,l,1087.,y+20.,13.,&item.health_text(),if item.health.is_some_and(|h|h<50){Color32::from_rgb(229,165,105)}else{WHITE},TextRole::Body);
-            let last=if v==View::Market{format!("{} cr",item.price)}else if v==View::Orders{day_text(item.due)}else{item.loc().into()};right_text(&listp,l,1208.,y+20.,13.,&last,WHITE,TextRole::Body);
+            self.parts.art.as_ref().unwrap().icon(&listp,l.rect(380.,y+10.,CATEGORY_SLOT,CATEGORY_SLOT),item.cat,if chosen{GREEN}else{DIM});let namep=listp.with_clip_rect(l.rect(LIST_NAME_X,y,LIST_NAME_WIDTH,63.));ui_type::draw(&namep,l,l.pos(LIST_NAME_X,y+8.),&item.name,16.,ui_type::Role::Strong,0.,WHITE);let subtitle=if v==View::Market&&item.kind>0{format!("{} · {}",item.spec,if item.compatible(){"Montage direct"}else{"Incompatible"})}else{item.spec.clone()};txt(&namep,l,LIST_NAME_X,y+37.,13.,subtitle,DIM,TextRole::Body);
+            txt(&listp,l,LIST_STATUS_X,y+23.,13.,match item.at{Where::Installed=>"Installée",Where::Spare=>"En réserve",Where::Stock=>"En stock",Where::Order=>"Sur commande",Where::Delivery=>"En livraison"},DIM,TextRole::Body);
+            right_text(&listp,l,LIST_HEALTH_RIGHT,y+23.,13.,&item.health_text(),condition_color(item.health),TextRole::Body);
+            let last=if v==View::Market{format!("{} cr",item.price)}else if v==View::Orders{day_text(item.due)}else{item.loc().into()};right_text(&listp,l,LIST_TRAILING_RIGHT,y+23.,13.,&last,WHITE,TextRole::Body);
             if hit.clicked(){self.parts.selected=Some(item.key.clone());self.parts.info_scroll=0.;ctx.request_repaint();}
         }
         if v==View::Market&&small(ui,p,l,l.rect(925.,994.,308.,43.),"market-refresh",&format!("Changer une annonce · {} cr",status(42)),!modal&&status(73)!=0&&status(18)>=status(42),false){self.run_action(frame,12,0);}
@@ -197,7 +227,7 @@ impl Runtime{
             for (label,color) in item.chips(){chip_x=stat_pill(p,l,chip_x,308.,&label,color);}
             let comparison=item.has_comparison();
             let area=ui_layout::PARTS_ART.screen(l);
-            if let Some(t)=self.parts.art.as_ref().and_then(|a|a.0[item.cat.min(6)as usize].as_ref()){let size=t.size_vec2();let k=(area.width()/size.x).min(area.height()/size.y);p.image(t.id(),Rect::from_center_size(area.center(),size*k),Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);}else if item.cat==5{let car=Rect::from_center_size(area.center(),vec2(area.width(),area.width()*357./963.));let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[1],|s|s.paint[1]);self.art.preview_vehicle(ctx,p,car,palette,true,WHITE);}
+            if let Some(t)=self.parts.art.as_ref().and_then(|a|a.0[item.cat.min(6)as usize].as_ref()){p.image(t.id(),detail_art_rect(area,t.size_vec2(),l.scale),Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);}else if item.cat==5{let car=Rect::from_center_size(area.center(),vec2(area.width(),area.width()*357./963.));let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[1],|s|s.paint[1]);self.art.preview_vehicle(ctx,p,car,palette,true,WHITE);}
             let info=ui_layout::PARTS_INFO.screen(l);let info_content=Rect::from_min_max(info.min,info.max-vec2(14.*l.scale,0.));let ip=p.with_clip_rect(info_content);let specs=spec(&item,self.units);let acts=actions(&item,v);
             let header_h=36.;
             let note_h=if item.at==Where::Delivery{0.}else{41.};
@@ -247,6 +277,18 @@ impl Runtime{
         let out=normalize_icon(&img);let mut xs=Vec::new();let mut ys=Vec::new();for(x,y,p)in out.enumerate_pixels(){if p[3]>=128{xs.push(x);ys.push(y);}}
         let w=xs.iter().max().unwrap()-xs.iter().min().unwrap()+1;let h=ys.iter().max().unwrap()-ys.iter().min().unwrap()+1;
         assert!((w as f32/h as f32-0.5).abs()<0.04);assert!(h>=106&&h<=116);assert!((125..=129).contains(&(xs.iter().max().unwrap()+xs.iter().min().unwrap())));
+    }
+
+    #[test]fn detail_art_is_optically_centered_without_stretch(){
+        let mut img=image::RgbaImage::new(100,100);
+        for y in 5..25{for x in 20..80{img.put_pixel(x,y,image::Rgba([255,255,255,255]));}}
+        let crop=crop_detail_art(&img);assert_eq!(crop.dimensions(),(64,24));assert_eq!(alpha_bounds(&crop),Some((2,2,62,22)));
+        let a=Rect::from_min_size(pos2(10.,20.),vec2(220.,100.));
+        let r=detail_art_rect(a,vec2(64.,24.),1.);
+        assert_eq!(a.center(),r.center());
+        assert!(a.shrink(ART_PAD).contains_rect(r));
+        assert!((r.width()/r.height()-64./24.).abs()<0.001);
+        assert_eq!(detail_art_rect(a,vec2(24.,64.),1.).height(),76.);
     }
 
     #[test]fn contextual_part_chips_and_nominal_comparison(){
