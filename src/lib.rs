@@ -7,6 +7,7 @@ pub mod f_run;
 pub mod f_garage;
 pub mod f_shutdown;
 pub mod f_draft;
+pub mod driver_progress;
 mod f_browser;
 mod f_market;
 pub mod vehicle_rank;
@@ -36,5 +37,5 @@ pub fn career_car(c: &progression::Campaign) -> CarSpec {
 /// Existing alpha session entry points, shared by the legacy bridge and native client.
 pub mod session {
     pub use crate::f_browser::{de_f_configure_route, de_f_launch_model, de_f_reward_model,
-        de_f_status, de_f_action, de_f_tick, de_f_frame, de_f_vehicle_stat, de_f_dyno, de_f_slip, de_f_rival_timing, de_f_runoff, de_f_instrument_mask, de_f_instrument};
+        de_f_status, de_f_action, de_f_tick, de_f_frame, de_f_vehicle_stat, de_f_dyno, de_f_slip, de_f_rival_timing, de_f_runoff, de_f_instrument_mask, de_f_instrument, de_f_driver_start, de_f_driver_xp, de_f_driver_last, de_f_driver_level};
 }

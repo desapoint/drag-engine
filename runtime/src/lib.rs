@@ -3,6 +3,7 @@ mod profile;
 mod journal_storage;
 mod paint_ui;
 mod garage_ui;
+mod driver_ui;
 mod route_ui;
 mod race_ui;
 mod race_fx;
@@ -42,7 +43,7 @@ fn live_slot_summary()->String{
     if de_f_status(0,0)==5{format!("Rang {rank} · Run terminée")}
     else{format!("Rang {rank} · Arbre {tier} {done}/{total}")}
 }
-pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","paint","dyno","dyno-hub","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm"];
+pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","paint","dyno","dyno-hub","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm"];
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
@@ -80,7 +81,7 @@ impl Motion{
     }
 }
 pub struct Runtime {
-    art:CarArt, paint:paint_ui::PaintUi, sound:audio_output::Sound, units:display_prefs::Display, parts:parts_ui::PartsUi, dyno:Option<dyno_ui::Dyno>, scene:Scene, front_from:Scene, settings_origin:Scene, race_origin:Scene, resume_scene:Scene, reset_seed:String, pending_reset:Option<(usize,u32)>, slot_summary_page:Option<usize>, slot_summaries:Vec<Option<String>>, saves:Vec<Save>, journal:journal_storage::JournalStore, pending_legacy_deletions:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,
+    art:CarArt, paint:paint_ui::PaintUi, sound:audio_output::Sound, units:display_prefs::Display, parts:parts_ui::PartsUi, dyno:Option<dyno_ui::Dyno>, scene:Scene, front_from:Scene, settings_origin:Scene, race_origin:Scene, resume_scene:Scene, reset_seed:String, pending_reset:Option<(usize,u32)>, slot_summary_page:Option<usize>, slot_summaries:Vec<Option<String>>, saves:Vec<Save>, journal:journal_storage::JournalStore, pending_legacy_deletions:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,meta:bool,
     pad:input::Pad, pad_frame:input::PadFrame, nav:Option<usize>, motion:std::collections::HashMap<Id,Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize, last_time:Option<f64>, fixture:bool, fixture_route_hover:Option<u32>, garage_tab:usize, details:bool, detail_scroll:f32, route:Option<std::sync::Arc<route_ui::Route>>, drive:Option<route_ui::Drive>, mystery_reveal:bool, race_art:Option<race_ui::RaceArt>,race:race_ui::RaceView, #[cfg(not(target_arch="wasm32"))] capture:Option<(std::path::PathBuf,u8)>,
 }
 impl Runtime {
@@ -88,17 +89,17 @@ impl Runtime {
         cc.egui_ctx.set_fonts(ui_type::fonts());cc.egui_ctx.set_visuals(Visuals::dark());
         let (journal,mut saves)=journal_storage::JournalStore::load(cc.storage);
         profile::append_legacy_slots(&mut saves);
-        Self {art:CarArt::new(&cc.egui_ctx),paint:paint_ui::PaintUi::load(cc.storage),sound:audio_output::Sound::load(cc.storage),units:display_prefs::Display::load(cc.storage),parts:parts_ui::PartsUi::default(),dyno:None,scene:Scene::Title,front_from:Scene::Title,settings_origin:Scene::Garage,race_origin:Scene::Map,resume_scene:Scene::Garage,reset_seed:String::new(),pending_reset:None,slot_summary_page:None,slot_summaries:Vec::new(),saves,journal,pending_legacy_deletions:Vec::new(),current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,pad:input::Pad::default(),pad_frame:input::PadFrame::default(),nav:None,motion:Default::default(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,fixture_route_hover:None,garage_tab:0,details:false,detail_scroll:0.,route:None,drive:None,mystery_reveal:false,race_art:None,race:race_ui::RaceView::default(),#[cfg(not(target_arch="wasm32"))] capture:None}
+        Self {art:CarArt::new(&cc.egui_ctx),paint:paint_ui::PaintUi::load(cc.storage),sound:audio_output::Sound::load(cc.storage),units:display_prefs::Display::load(cc.storage),parts:parts_ui::PartsUi::default(),dyno:None,scene:Scene::Title,front_from:Scene::Title,settings_origin:Scene::Garage,race_origin:Scene::Map,resume_scene:Scene::Garage,reset_seed:String::new(),pending_reset:None,slot_summary_page:None,slot_summaries:Vec::new(),saves,journal,pending_legacy_deletions:Vec::new(),current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,meta:false,pad:input::Pad::default(),pad_frame:input::PadFrame::default(),nav:None,motion:Default::default(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,fixture_route_hover:None,garage_tab:0,details:false,detail_scroll:0.,route:None,drive:None,mystery_reveal:false,race_art:None,race:race_ui::RaceView::default(),#[cfg(not(target_arch="wasm32"))] capture:None}
     }
     pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
         let mut app=Self::new(cc);app.fixture=true;app.saves.clear();app.current=None;app.nav=None;
         let paper_variant=name.strip_prefix("receipt-feed-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,reward_ui::fixture_partial_age(i))).or_else(||name.strip_prefix("receipt-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,2.)));
         let reset_confirmation=name=="settings-reset-confirm";let demo_instruments=name=="race-instruments";
         let name=if paper_variant.is_some(){"receipt"}else if reset_confirmation{"settings"}else if demo_instruments{"race-active"}else{name};
-        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"vehicles"|"paint"|"paint-picker"|"dyno"|"dyno-hub"|"diagnostic"|"maintenance"|"parts"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"=>Scene::Champ,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"loss"=>Scene::Race,_=>Scene::Title};
+        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"driver"|"vehicles"|"paint"|"paint-picker"|"dyno"|"dyno-hub"|"diagnostic"|"maintenance"|"parts"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"=>Scene::Champ,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"loss"=>Scene::Race,_=>Scene::Title};
         if !matches!(name,"title"|"create"|"slots-empty"|"ui-kit"|"ui-kit-variants"|"ui-kit-dialogs"|"reward-catalog"){
             use profile::Event::{Action,Ticks};
-            let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if name=="vehicles"{(3,0,3)}else if matches!(name,"champ"|"receipt"|"draft"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"race-crossing"|"race-finish-approach"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else{(450,1,0)};
+            let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if name=="vehicles"{(3,0,3)}else if matches!(name,"driver"|"champ"|"receipt"|"draft"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"race-crossing"|"race-finish-approach"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else{(450,1,0)};
             let mut s=Save::new("Sauvegarde 1".into(),seed,difficulty,assists);
             s.events=match name{
                 "market"|"market-confirm"=>vec![Action(20,0)],
@@ -106,6 +107,7 @@ impl Runtime {
                 "deliveries"=>vec![Action(20,0),Action(28,5)],
                 "vehicles"=>{let f:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).expect("real F/E fixture");f.events[..18].to_vec()},
                 "mystery-reveal"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)],
+                "driver"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)],
                 "race-active"=>vec![Action(1,1),Ticks(1,1,100),Ticks(1200,0,100)],
                 "race-crossing"=>vec![Action(1,1),Ticks(1,1,100),Ticks(500,0,100)],
                 "race-finish-approach"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2448,0,100)],
@@ -143,6 +145,7 @@ impl Runtime {
                 "race"=>{assert_eq!(de_f_action(1,de_f_status(3,0)),1);}
                 "receipt"|"draft"|"draft-block"|"loss"=>{app.race=race_ui::RaceView::fixture_result(matches!(name,"draft"|"draft-block"));if name=="draft-block"{app.race.fixture_block();}}
                 "vehicles"=>app.garage_tab=1,
+                "driver"=>app.garage_tab=7,
                 "deliveries"=>app.parts.reset(parts_ui::View::Orders),
                 "paint"=>app.garage_tab=2,"paint-picker"=>{app.garage_tab=2;app.paint.open_fixture(0,0,profile::custom_paint([151,77,207]));},"dyno"|"dyno-hub"=>{app.garage_tab=3;app.dyno=Some(if name=="dyno-hub"{dyno_ui::Dyno::fixture_mode(&cc.egui_ctx,true)}else{dyno_ui::Dyno::fixture_completed(&cc.egui_ctx)});},"diagnostic"=>app.garage_tab=4,"maintenance"=>app.garage_tab=5,
                 "parts"=>{app.garage_tab=6;app.parts.reset(parts_ui::View::Inventory);}
@@ -163,7 +166,7 @@ impl Runtime {
     }
     fn change(&mut self,scene:Scene){
         if self.scene==Scene::Race&&scene!=Scene::Race{self.sound.silence();}if self.scene==Scene::Garage&&scene!=Scene::Garage&&self.garage_tab==3{self.leave_dyno();}if scene==Scene::Title&&!matches!(self.scene,Scene::Title|Scene::Slots|Scene::Create){self.resume_scene=self.scene;}self.parts.close_modal();self.paint.close_modal();self.front_from=self.scene;self.scene=scene;self.scene_time=0.;self.nav=None;self.drive=None;self.mystery_reveal=false;self.message.clear();self.delete=None;self.pending_reset=None;self.slot_summary_page=None;self.slot_summaries.clear();self.slot_page=0;self.motion.clear();
-        if scene==Scene::Create{self.name=default_name(&self.saves);self.seed=random_seed().to_string();self.difficulty=1;self.assists=0;}
+        if scene==Scene::Create{self.name=default_name(&self.saves);self.seed=random_seed().to_string();self.difficulty=1;self.assists=0;self.meta=false;}
     }
     fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.parts.reset(parts_ui::View::Inventory);self.current=Some(index);self.garage_tab=0;if de_f_status(1,0)!=0||de_f_status(23,0)!=0||de_f_status(0,0)==5{self.race_origin=Self::origin(s);self.race=if de_f_status(1,0)==0{race_ui::RaceView::restored()}else{race_ui::RaceView::default()};self.change(Scene::Race);}else{self.change(Scene::Garage);}}else{if let Some(previous)=self.current.and_then(|i|self.saves.get(i)){let _=previous.restore();}self.message="Sauvegarde incompatible".into();}}}
     fn origin(s:&Save)->Scene{if s.events.iter().rev().find_map(|e|match e{profile::Event::Action(op,_) if matches!(op,1|3)=>Some(*op),_=>None})==Some(3){Scene::Champ}else{Scene::Map}}
@@ -224,7 +227,7 @@ impl Runtime {
         if self.current.is_some()&&de_f_status(1,0)!=0&&garage_ui::small(ui,p,l,l.rect(950.,830.,425.,52.),"resume-race","Reprendre la course",true,true){self.enter_race(ctx);return}
         if let Some(save)=self.current.and_then(|i|self.saves.get(i)){
             let difficulty=["Facile","Moyen","Difficile"][save.difficulty.min(2)as usize];let assist=match save.assists{0=>"Aucune",1=>"Départ automatique",2=>"Vitesses automatiques",_=>"Départ et vitesses automatiques"};
-            txt(p,l,125.,600.,29.,"SESSION",GREEN,TextRole::Heavy);txt(p,l,125.,646.,22.,format!("{} · {} · Aides : {}",save.name,difficulty,assist),DIM,TextRole::Body);txt(p,l,125.,677.,18.,"Réglages verrouillés pour la sauvegarde.",DIM,TextRole::Body);
+            txt(p,l,125.,600.,29.,"SESSION",GREEN,TextRole::Heavy);txt(p,l,125.,646.,22.,format!("{} · {} · Aides : {}",save.name,difficulty,assist),DIM,TextRole::Body);txt(p,l,125.,677.,18.,if save.meta{"Avec méta-progression · Réglages verrouillés"}else{"Sans méta-progression · Réglages verrouillés"},DIM,TextRole::Body);
             txt(p,l,125.,740.,20.,"Seed de la nouvelle tentative",WHITE,TextRole::Body);
             let r=l.rect(125.,776.,505.,51.);
             if self.pending_reset.is_none(){Self::field(ui,p,l,r,&mut self.reset_seed,10,"reset-seed");}
@@ -241,7 +244,7 @@ impl Runtime {
             txt(p,l,640.,390.,32.,"RECOMMENCER LA RUN ?",WHITE,TextRole::Display);
             txt(p,l,640.,451.,22.,"La progression de cette tentative sera effacée.",DIM,TextRole::Body);
             txt(p,l,640.,487.,19.,format!("Nouvelle seed : {seed}"),WHITE,TextRole::Strong);
-            txt(p,l,640.,518.,18.,"Les réglages de la sauvegarde sont conservés.",DIM,TextRole::Body);
+            txt(p,l,640.,518.,18.,if self.saves.get(i).is_some_and(|s|s.meta){"Réglages et XP pilote conservés."}else{"Réglages conservés · XP pilote réinitialisée."},DIM,TextRole::Body);
             let cancel=ui_style::button(ui,p,l,l.rect(970.,580.,290.,64.),"reset-cancel","Annuler",ui_style::ControlSpec::new(ui_style::ButtonRole::Secondary).density(ui_style::ControlDensity::Standard));
             let close=ui_style::close_button(ui,p,l,panel,"reset-close");
             // Register Cancel first: keyboard/controller default is safe.
@@ -250,7 +253,7 @@ impl Runtime {
                 self.pending_reset=None;
                 if self.current==Some(i)&&de_f_status(1,0)==0&&!self.fixture{
                     if let Some(s)=self.saves.get(i){
-                        let mut next=s.clone();next.seed=seed;next.events.clear();
+                        let next=s.next_run(seed);
                         if next.restore(){self.saves[i]=next;self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.route=None;self.parts.reset(parts_ui::View::Inventory);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);}
                         else{let _=self.saves[i].restore();self.message="Impossible de recommencer.".into();}
                     }
@@ -269,7 +272,7 @@ impl Runtime {
     fn create(&mut self,frame:&mut eframe::Frame) {
         let Ok(seed)=self.seed.parse::<u32>() else{self.message="Seed invalide (0–4294967295)".into();return};
         let name=self.name.trim();if name.is_empty() || name.chars().count()>32 {self.message="Nom requis (32 caractères maximum)".into();return}
-        let s=Save::new(name.into(),seed,self.difficulty,self.assists);
+        let mut s=Save::new(name.into(),seed,self.difficulty,self.assists);s.meta=self.meta;
         if !start_save(&s){self.message="Impossible de créer la sauvegarde".into();return}
         self.sound.vehicle(de_f_status(15,0));self.saves.push(s);self.current=Some(self.saves.len()-1);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);
     }
@@ -394,13 +397,15 @@ impl Runtime {
                     let r=l.stack(125.,441.,500.,43.,5.,i);
                     if ui_style::toggle(ui,&p,l,r,Id::new(("difficulty",i)),label,self.difficulty==i as u32,true){self.difficulty=i as u32;}
                 }
-                ui_layout::divider(&p,l,125.,730.,596.,Color32::from_rgb(55,73,84));
+                ui_layout::divider(&p,l,125.,860.,596.,Color32::from_rgb(55,73,84));
                 txt(&p,l,125.,611.,16.,"Aides au pilotage",WHITE,TextRole::Strong);
                 for(i,label)in ["Départ automatique","Changement de vitesse automatique"].iter().enumerate(){
                     let r=l.stack(125.,645.,540.,40.,5.,i);
                     if ui_style::toggle(ui,&p,l,r,Id::new(("assist",i)),label,self.assists&(1<<i)!=0,false){self.assists^=1<<i;}
                 }
-                ui_layout::divider(&p,l,125.,730.,742.,Color32::from_rgb(55,73,84));
+                txt(&p,l,650.,611.,16.,"Méta-progression",WHITE,TextRole::Strong);
+                if ui_style::toggle(ui,&p,l,l.rect(650.,645.,210.,40.),Id::new("meta-progression"),"Conserver les acquis",self.meta,false){self.meta=!self.meta;}
+                ui_layout::divider(&p,l,125.,860.,742.,Color32::from_rgb(55,73,84));
                 txt(&p,l,125.,754.,16.,"Seed du parcours",WHITE,TextRole::Strong);
                 Self::field(ui,&p,l,l.rect(125.,786.,440.,50.),&mut self.seed,10,"save-seed");
                 if ui_style::copy_button(ui,&p,l,l.rect(577.,786.,50.,50.),Id::new("copy-seed"),self.copied>0.){ctx.copy_text(self.seed.clone());self.copied=1.5;}
@@ -415,7 +420,7 @@ impl Runtime {
                 let modal=self.delete.is_some();
                 for i in 0..n {
                     let s=&self.saves[offset+i];let valid=s.valid();let name=s.name.clone();let difficulty=["Facile","Moyen","Difficile"][s.difficulty.min(2) as usize];let assist=match s.assists{0=>"aucune",1=>"départ",2=>"vitesses",_=>"départ + vitesses"};
-                    let desc=if valid{format!("{difficulty} · Aides : {assist}")}else{"Ancienne version · incompatible".into()};
+                    let desc=if valid{format!("{difficulty} · Aides : {assist} · {}",if s.meta{"Méta"}else{"Run"})}else{"Ancienne version · incompatible".into()};
                     let y=285.+i as f32*67.;let r=l.rect(125.,y,610.,61.);let trash=l.rect(745.,y,66.,61.);
                     let row=nav_ui::interact(ui,r,Id::new(("save-row",i)),if valid&&!modal{Sense::click()}else{Sense::hover()});let hot=valid&&!modal&&(row.hovered()||row.has_focus());
                     let m=&mut self.motion.entry(Id::new(("save-row",offset+i))).or_default();ui_style::Sweep::Momentum.advance(m,hot,dt);ui_style::sweep(&p,r,l,m,ui_style::Sweep::Momentum);

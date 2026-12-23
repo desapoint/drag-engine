@@ -281,6 +281,27 @@ impl Race {
         self.driveline_rpm()
     }
 
+    // Optimum within the existing game-model clean shift window: first
+    // crossover of settled tractive pull, or latest clean RPM if no crossover
+    // occurs. This is a fixture-model target, not an OEM dyno measurement.
+    pub(crate) fn driver_shift_optimum(&self,gear:usize)->f32{
+        let (low,high)=self.band();
+        // Leave a small margin against crossing the clean upper bound
+        // between samples at the fixed 120 Hz tick rate.
+        let high=(high-80.).max(low);
+        if gear==0||gear>=CAPS.len()-1{return high;}
+        let next_ratio=CAPS[gear]/CAPS[gear+1];
+        let current=driven_pull(self.car,gear);
+        let next=driven_pull(self.car,gear+1);
+        for i in 0..=64{
+            let rpm=low+(high-low)*i as f32/64.;
+            let fraction=rpm/self.car.redline;
+            let next_fraction=0.28+(fraction-0.28)*next_ratio;
+            if next*smooth_torque(next_fraction)>=current*smooth_torque(fraction){return rpm;}
+        }
+        high
+    }
+
     fn band(&self) -> (f32, f32) {
         (self.car.redline * 0.793 - self.car.shift_window,
          (self.car.redline * 0.924 + self.car.shift_window).min(self.car.redline - 80.))

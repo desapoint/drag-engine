@@ -1,7 +1,7 @@
 //! Presentation-side event journal. The existing Rust rules remain authority.
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
-pub const RULESET_VERSION:u32=9;
+pub const RULESET_VERSION:u32=10;
 fn current_rules()->u32{RULESET_VERSION}
 pub const MAX_EVENTS:usize=40_000;
 pub const MAX_TICKS:u64=1_000_000;
@@ -22,20 +22,24 @@ pub struct Save {
     #[serde(default,skip_serializing_if="Option::is_none")] pub incompatible_raw:Option<serde_json::Value>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub legacy_key:Option<String>,
     pub name:String,pub seed:u32,pub difficulty:u32,pub assists:u32,
+    #[serde(default)] pub meta:bool,
+    #[serde(default)] pub start_xp:[u32;4],
     #[serde(default)] pub events:Vec<Event>,
     #[serde(default="default_paint")] pub paint:[[u32;8];2],
 }
 impl Save {
     pub fn new(name:String,seed:u32,difficulty:u32,assists:u32)->Self{
-        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,events:Vec::new(),paint:DEFAULT_PAINT}
+        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,meta:false,start_xp:[0;4],events:Vec::new(),paint:DEFAULT_PAINT}
     }
     pub fn valid(&self)->bool{
         self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&self.events.len()<=MAX_EVENTS&&
+        self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
+        self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&self.events.iter().map(|e|match *e{Event::Action(_,_)=>0,Event::Ticks(n,_,_)=>u64::from(n)}).sum::<u64>()<=MAX_TICKS&&
         self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=34&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
     }
     pub fn restore(&self)->bool{
-        if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(2)==0||de_f_launch_model(3)==0{return false}
+        if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(2)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0{return false}
         for e in &self.events{
             match *e{
                 Event::Action(op,arg)=>if de_f_action(op,arg)==0{return false},
@@ -43,6 +47,13 @@ impl Save {
             }
         }
         true
+    }
+    /// Called while this is the active restored run. The journal is cleared
+    /// only after banking earned skill XP according to the locked save mode.
+    pub fn next_run(&self,seed:u32)->Self{
+        let mut next=self.clone();next.seed=seed;next.events.clear();
+        next.start_xp=if self.meta{std::array::from_fn(|i|de_f_driver_xp(i as u32))}else{[0;4]};
+        next
     }
     pub fn action(&mut self,op:u32,arg:u32)->bool{
         if self.events.len()>=MAX_EVENTS||op>34||arg>65535||de_f_action(op,arg)==0{return false}
@@ -90,30 +101,9 @@ fn convert_legacy(key:&str,raw:serde_json::Value)->Option<Save>{
     let difficulty=raw.get("difficulty").and_then(|v|v.as_u64()).and_then(|v|u32::try_from(v).ok()).unwrap_or(3);
     let assists=raw.get("assists").and_then(|v|v.as_u64()).and_then(|v|u32::try_from(v).ok()).unwrap_or(4);
     let mut s=Save::new(name,seed,difficulty,assists);s.legacy_key=Some(key.into());s.rules_version=version;
-    let same=version==RULESET_VERSION&&raw.get("version").and_then(|v|v.as_u64())==Some(9)&&raw.get("id").and_then(|v|v.as_str())==Some(id)&&raw.get("routeModel").and_then(|v|v.as_u64())==Some(2)&&raw.get("rewardModel").and_then(|v|v.as_u64())==Some(2);
-    if !same{s.incompatible_raw=Some(raw);return Some(s)}
-    // The migration does NOT retain obsolete launch/physics variants. A v9
-    // journal with actual ticks under old launch rules is incompatible.
-    let mut strict=false;let mut bad=false;
-    if let Some(events)=raw.get("events").and_then(|v|v.as_array()){
-        for v in events{
-            let Some(a)=v.as_array()else{bad=true;break};
-            let number=|i:usize|a.get(i).and_then(|v|v.as_u64()).and_then(|v|u32::try_from(v).ok());
-            match (a.first().and_then(|v|v.as_str()),a.len()){
-                (Some("m"),2)=>{strict=number(1)==Some(3);if !strict&&!s.events.is_empty(){bad=true;break}},
-                (Some("a"),3)=>{if let (Some(op),Some(arg))=(number(1),number(2)){s.events.push(Event::Action(op,arg))}else{bad=true;break}},
-                (Some("t"),4) if strict=>{if let (Some(n),Some(cmd),Some(gas))=(number(1),number(2),number(3)){s.events.push(Event::Ticks(n,cmd,gas))}else{bad=true;break}},
-                _=>{bad=true;break},
-            }
-        }
-    }else{bad=true;}
-    if let Some(panel)=raw.get("panelPaint"){
-        if panel.get("version").and_then(|v|v.as_u64())==Some(1){if let Ok(p)=serde_json::from_value::<[[u32;8];2]>(panel.get("colors").cloned().unwrap_or_default()){s.paint=p}else{bad=true}}
-        else{bad=true;}
-    }else if let Some(paint)=raw.get("paint"){
-        if let Ok(p)=serde_json::from_value::<[[u32;3];2]>(paint.clone()){s.paint=p.map(|[rear,door,front]|[rear,rear,door,door,front,front,front,rear]);}else{bad=true;}
-    }
-    if bad||!s.valid(){s.events.clear();s.incompatible_raw=Some(raw);}
+    // All legacy browser saves predate driver progression. Preserve only
+    // metadata and raw content for display/deletion, not old gameplay rules.
+    let _=id;s.incompatible_raw=Some(raw);
     Some(s)
 }
 #[cfg(target_arch="wasm32")]
@@ -144,6 +134,19 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         let mut m=Save::new("Mystère".into(),450,0,3);use Event::{Action,Ticks};m.events=vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)];assert!(m.restore());
         let before=(de_f_status(19,0),de_f_status(17,0),de_f_status(18,0));
         assert!(m.action(34,204));assert_eq!(de_f_status(141,204),3);assert_eq!((de_f_status(19,0),de_f_status(17,0),de_f_status(18,0)),before);assert!(!m.action(34,204));
+    }
+    #[test]fn progression_replay_and_meta_reset(){
+        for meta in [false,true]{
+            let mut s=Save::new("XP".into(),450,0,3);s.meta=meta;
+            assert!(s.restore());assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));
+            for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}
+            assert_eq!(de_f_status(1,0),0);
+            let earned:[u32;4]=std::array::from_fn(|i|de_f_driver_xp(i as u32));assert_eq!(earned,[0,0,5,5]);
+            let copy:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+            assert!(copy.restore());assert_eq!(std::array::from_fn::<_,4,_>(|i|de_f_driver_xp(i as u32)),earned);
+            let next=copy.next_run(999);assert!(next.events.is_empty());assert!(next.restore());
+            assert_eq!(std::array::from_fn::<_,4,_>(|i|de_f_driver_xp(i as u32)),if meta{earned}else{[0;4]});
+        }
     }
     #[test]fn persistent_action_matches_core(){
         let mut s=Save::new("Test".into(),450,1,0);
@@ -176,11 +179,11 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
     }
     #[test]fn legacy_current_rules_only(){
         let raw=serde_json::json!({"version":9,"id":"a-b","name":"Current","seed":450,"difficulty":1,"assists":0,"routeModel":2,"rewardModel":2,"events":[["m",3],["a",20,0]],"paint":[[0,1,2],[2,1,0]]});
-        let s=convert_legacy("drag-engine/f-e-save-v9/a-b",raw.clone()).unwrap();assert!(s.restore());assert_eq!(s.paint[0],[0,0,1,1,2,2,2,0]);assert!(s.legacy_key.is_some());
+        let s=convert_legacy("drag-engine/f-e-save-v9/a-b",raw.clone()).unwrap();assert!(!s.valid());assert!(s.legacy_key.is_some());assert_eq!(s.incompatible_raw,Some(raw.clone()));
         let mut old=raw.clone();old["events"]=serde_json::json!([["m",2],["a",1,1],["t",1,1,100]]);assert!(!convert_legacy("drag-engine/f-e-save-v9/a-b",old).unwrap().valid());assert!(!convert_legacy("drag-engine/f-e-save-v4/a-b",raw).unwrap().valid());
     }
     #[test]fn incompatible_records_remain_isolated(){
-        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":10,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
+        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":11,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
         assert_eq!(v.len(),3);assert!(v[0].restore());assert!(!v[1].valid());assert!(!v[2].valid());assert!(v[1].incompatible_raw.is_some()&&v[2].incompatible_raw.is_some());let copy=decode_slots(&serde_json::to_string(&v).unwrap());assert_eq!(copy[1].name,"Future");assert!(!copy[1].valid());assert_eq!(copy[2].name,"Broken");assert!(!copy[2].valid());
     }
     #[test]fn custom_paint_survives_serialization_without_rules_changes(){

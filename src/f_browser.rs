@@ -10,6 +10,7 @@ use crate::{
     f_market::{Market,CAR_ID,REFRESH_COST},
     f_tree::{Outcome, RaceNode, RewardKind, TreeSpec, seeded_tree},
     race::{Action, Frame, Phase, Race},
+    driver_progress::{DriverProgress,PassSkills},
     vehicle_rank::{self,Rank,Rating,Thresholds},
 };
 const PARTS: [Component; 5] = [Component::Engine,Component::Gearbox,Component::Clutch,Component::Tires,Component::Fluids];
@@ -62,6 +63,7 @@ const FIXTURE: Policy = Policy {
 enum Active { Tree(u16), Heat(usize) }
 struct ParkedTree { tier:u32, run:FRun, number:u32, reputation:u32 }
 struct Session {
+    driver:DriverProgress,pass_skills:PassSkills,driver_targets:[f32;6],
     seed:u32, difficulty:u32, assists:u32, route_model:u32, green_wait:u32, launch_delay:u32, run:FRun, garage:Garage, draft:Draft, race:Race, active:Option<Active>,
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
     tier:u32, tree_number:u32, highest_tier:u32, rank_preference:u32, parked_tree:Option<ParkedTree>, race_tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
@@ -95,6 +97,7 @@ impl Session {
         use RewardKind::{Credits as C,PartCards as P};
         let tree=if route_model==2 {seeded_tree(seed,0,50)}else{expanded_tree(0,[C,P],[C,P],50)};
         let mut s=Self {
+            driver:DriverProgress::default(),pass_skills:PassSkills::default(),driver_targets:[0.;6],
             seed,difficulty,assists,route_model,green_wait:0,launch_delay:0,run:FRun::new(tree).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
@@ -335,7 +338,9 @@ impl Session {
         if self.reward_model==2{self.race.configure_traction_feedback();}
         self.race.set_rival_reaction([0.22,0.13,0.075][self.difficulty as usize]);
         self.green_wait=0;
-        self.launch_delay=15+stage_seed.rotate_left(15)%10;
+        self.launch_delay=self.driver.launch_delay(stage_seed);
+        self.pass_skills=PassSkills::default();
+        self.driver_targets=std::array::from_fn(|gear|self.race.driver_shift_optimum(gear));
         self.active=Some(a);self.result=0;self.reward=0;
     }
     fn drain_ai(&mut self) {
@@ -570,13 +575,18 @@ impl Session {
             },
             Phase::Staged if cmd==2=>Action::Launch,
             Phase::Racing if self.assists&2!=0 => {
-                if f.gear<5 && f.rpm>=f.shift_low+(f.shift_high-f.shift_low)*0.65 { Action::Shift }
+                if f.gear<5 && f.rpm>=self.driver.assisted_shift_target(f.shift_low+(f.shift_high-f.shift_low)*0.65,self.driver_targets[f.gear as usize]) { Action::Shift }
                 else {Action::None}
             },
             Phase::Racing if cmd==2 && f.gear<5=>Action::Shift,
             _=>Action::None
         };
-        let Some(slip)=self.race.step_controlled(input,throttle).result else {return;};
+        let shift_target=if input==Action::Shift{self.driver_targets.get(f.gear as usize).copied().unwrap_or(0.)}else{0.};
+        let after=self.race.step_controlled(input,throttle);
+        if input==Action::Launch&&self.assists&1!=0&&f.gear==0&&after.gear==1{self.pass_skills.assisted_launch=true;}
+        if input==Action::Shift&&after.gear>f.gear{self.pass_skills.shift(f.rpm,shift_target,self.assists&2!=0);}
+        let Some(slip)=after.result else {return;};
+        self.driver.finish(self.pass_skills,slip.foul==0,slip.reaction,self.assists);
         let pass=PassTime::from_slip(slip).unwrap_or(PassTime::NoTime);
         let [grip,bite,fade,cooling]=[4,6,7,8].map(|key|self.vehicle_stat(0,key));
         let health=0.16+0.84*self.garage.brake_health() as f32/100.;
@@ -798,6 +808,18 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
     }})
 }
 
+// Initialize the replay baseline before any action. The active session
+// always earns subsequent XP from deterministic accepted driving events.
+#[no_mangle] pub extern "C" fn de_f_driver_start(a:u32,b:u32,c:u32,d:u32)->u32{
+    HOST.with(|h|{let mut s=h.borrow_mut();
+        if s.active.is_some()||s.garage.time()!=0||s.run.stages_done()!=0||s.medals!=0{return 0;}
+        let Some(progress)=DriverProgress::with_start([a,b,c,d])else{return 0;};
+        s.driver=progress;1
+    })
+}
+#[no_mangle] pub extern "C" fn de_f_driver_xp(i:u32)->u32{HOST.with(|h|h.borrow().driver.xp(i as usize))}
+#[no_mangle] pub extern "C" fn de_f_driver_last(i:u32)->u32{HOST.with(|h|h.borrow().driver.last(i as usize))}
+#[no_mangle] pub extern "C" fn de_f_driver_level(i:u32)->u32{HOST.with(|h|h.borrow().driver.level(i as usize) as u32)}
 /// Read-only fitted instrument interface: bit 0 = boost (psi), bit 1 =
 /// fuel (%), bit 2 = coolant (°C). The alpha vehicle has no advertised
 /// live sensors yet. Never substitute garage estimates or placeholder values.
@@ -857,6 +879,31 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 #[cfg(test)]
 mod garage_release_tests {
     use super::*;
+    #[test]
+    fn actual_assistance_levels_reduce_launch_delay_without_manual_bonus(){
+        let drive=|xp|{let mut s=Session::configured_route(450,0,3,2);s.strict_launch=true;s.reward_model=2;
+            s.driver=DriverProgress::with_start(xp).unwrap();
+            assert!(s.action(1,1));s.step(1,1.);
+            for _ in 0..8000{if s.active.is_none(){break}s.step(0,1.);}
+            let result=s.race.frame().result.unwrap();assert_eq!(result.foul,0);
+            (result.reaction,s.driver.xp(2),s.driver.xp(3))
+        };
+        let base=drive([0;4]);let trained=drive([0,0,300,300]);
+        assert!(trained.0<base.0);assert_eq!((base.1,base.2),(5,5));assert_eq!((trained.1,trained.2),(305,305));
+    }
+    #[test]
+    fn actual_valid_loss_awards_assist_xp_but_foul_does_not(){
+        let mut s=Session::configured_route(450,0,3,2);s.reward_model=2;s.strict_launch=true;
+        assert!(s.action(1,1));s.prepare(Active::Tree(1),1.0);
+        s.step(1,1.);for _ in 0..8000{if s.active.is_none(){break} s.step(0,1.);}
+        let slip=s.race.frame().result.unwrap();assert_eq!(slip.foul,0);assert!(!slip.won);assert_eq!(s.run.state(),State::RunLost);
+        assert_eq!((s.driver.xp(0),s.driver.xp(1),s.driver.xp(2),s.driver.xp(3)),(0,0,5,5));
+        let mut f=Session::configured_route(6,0,0,2);f.strict_launch=true;
+        assert!(f.action(1,1));f.step(1,1.);f.step(2,1.);
+        for _ in 0..2000{if f.active.is_none(){break}f.step(0,0.);}
+        assert_ne!(f.race.frame().result.unwrap().foul,0);assert_eq!((f.driver.xp(0),f.driver.xp(1)),(0,0));
+    }
+
 
     #[test]
     fn owned_vehicle_rank_preview_matches_switch_without_mutation(){
