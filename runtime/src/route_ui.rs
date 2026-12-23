@@ -3,30 +3,30 @@
 use super::*;
 use garage_ui::{rank,status};
 #[derive(Clone,Copy,PartialEq,Eq,Debug)] pub(super) enum NodeState{Done,Skipped,Locked,Open}
-#[derive(Clone,Debug)] pub(super) struct Node{pub id:u32,pub title:String,pub reward:u32,pub level:u32,pub state:NodeState,pub col:usize,pub y:f32,pub rival:bool,pub start:bool}
+#[derive(Clone,Debug)] pub(super) struct Node{pub id:u32,pub title:String,pub reward:u32,pub level:u32,pub points:u32,pub state:NodeState,pub col:usize,pub y:f32,pub rival:bool,pub start:bool}
 #[derive(Clone,Debug)] pub(super) struct Route{pub nodes:Vec<Node>,pub links:Vec<(usize,usize)>,pub last:usize,pub cols:usize,pub rank:u32,pub highest:u32,pub preference:u32}
 impl Route{
     pub fn read()->Self{
         let steps=status(48)as usize;let current=status(5)as usize;
         let open:Vec<u32>=(0..status(2)).map(|i|de_f_status(3,i)).collect();
-        let mut nodes=vec![Node{id:0,title:"Départ".into(),reward:0,level:0,state:NodeState::Done,col:0,y:50.,rival:false,start:true}];
+        let mut nodes=vec![Node{id:0,title:"Départ".into(),reward:0,level:0,points:0,state:NodeState::Done,col:0,y:50.,rival:false,start:true}];
         let mut columns=vec![vec![0]];let mut last=0;
         for stage in 0..steps{
             let n=de_f_status(49,stage as u32)as usize;let completed=de_f_status(54,stage as u32);
             let mut col=vec![];
             for j in 0..n{
-                let k=(stage*4+j)as u32;let id=de_f_status(64,k);let reward=de_f_status(65,k);let level=de_f_status(139,k);
+                let k=(stage*4+j)as u32;let id=de_f_status(64,k);let reward=de_f_status(65,k);let level=de_f_status(139,k);let points=de_f_status(166,k);
                 let kind=match reward{3=>"Défi",4=>"Mystère",_=>"Course"};
                 let suffix=if n==1{"".into()}else{char::from(b'A'+j as u8).to_string()};
                 let state=if id==completed{NodeState::Done}else if stage<current{NodeState::Skipped}else if open.contains(&id){NodeState::Open}else{NodeState::Locked};
                 let y=match n{1=>50.,2=>[32.,68.][j],3=>[14.,50.,86.][j],_=>[14.,38.,62.,86.][j]};
                 let index=nodes.len();if state==NodeState::Done{last=index}
-                col.push(index);nodes.push(Node{id,title:format!("{kind} {}{suffix}",stage+1),reward,level,state,col:stage+1,y,rival:false,start:false});
+                col.push(index);nodes.push(Node{id,title:format!("{kind} {}{suffix}",stage+1),reward,level,points,state,col:stage+1,y,rival:false,start:false});
             }
             columns.push(col);
         }
         columns.push(vec![nodes.len()]);
-        nodes.push(Node{id:status(47),title:format!("Rival {}",status(47)),reward:0,level:3,state:if status(55)!=0{NodeState::Done}else if status(6)!=0{NodeState::Open}else{NodeState::Locked},col:steps+1,y:50.,rival:true,start:false});
+        nodes.push(Node{id:status(47),title:format!("Rival {}",status(47)),reward:0,level:3,points:status(167),state:if status(55)!=0{NodeState::Done}else if status(6)!=0{NodeState::Open}else{NodeState::Locked},col:steps+1,y:50.,rival:true,start:false});
         let mut links=vec![];
         for i in 0..columns.len()-1{
             for (j,&from)in columns[i].iter().enumerate(){for(k,&to)in columns[i+1].iter().enumerate(){
@@ -161,7 +161,7 @@ fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Di
     let n=&route.nodes[i];let style=node_style(n);let (level,cc)=difficulty(n.level);
     let state=match n.state{NodeState::Open=>"Disponible",NodeState::Done=>"Terminé",NodeState::Skipped=>"Non choisie",NodeState::Locked=>"Verrouillé"};
     let reward_label=if n.reward==4&&n.state==NodeState::Done{let award=de_f_status(141,n.id);mystery_heading(award)}else{reward(n).to_owned()};
-    let rows=if n.reward==4{1}else if level.is_empty(){2}else{3};
+    let rows=(if n.reward==4{1}else if level.is_empty(){2}else{3})+u32::from(n.points>0);
     let hint=if n.rival{Some("Défaite : fin de run.")}else if n.reward==3{Some("Défi facultatif · adversaire plus rapide.")}else if n.reward==4{Some("Avance une étape sans temps de jeu.")}else{None};
     let w=340.;let h=89.+rows as f32*34.+if hint.is_some(){31.}else{0.};let r=tooltip_rect(route,l,i,w,h);let x=(r.left()-l.origin.x)/l.scale;let y=(r.top()-l.origin.y)/l.scale;
     p.rect_filled(r.translate(vec2(3.,6.)*l.scale),5.*l.scale,Color32::from_black_alpha(76));
@@ -177,6 +177,7 @@ fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Di
     let mut cy=94.;
     if n.reward!=4&&!level.is_empty(){row(cy,"Difficulté",level,cc);cy+=34.;}
     row(cy,if n.rival{"Épreuve"}else{"Récompense"},&reward_label,style.fg);cy+=34.;
+    if n.points>0{row(cy,"Progression",&format!("+{} pts",n.points),GREEN);cy+=34.;}
     if n.reward!=4{row(cy,"Distance",&units.distance(402.336),WHITE);}
     if let Some(t)=hint{ui_layout::divider(p,l,x+16.,x+w-16.,y+h-41.,rgb(0x354754));p.text(l.pos(x+16.,y+h-21.),Align2::LEFT_CENTER,t,l.font(13.4,TextRole::Body),DIM);}
 }

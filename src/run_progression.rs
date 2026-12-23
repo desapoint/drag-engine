@@ -14,6 +14,9 @@ pub const STANDARD_COST:[[u32;3];COUNT]=[[14,24,0],[6,10,16],[10,18,0],[8,14,22]
 pub const META_COST:[[u32;3];COUNT]=[[12,22,0],[5,9,14],[8,15,0],[7,12,20],[7,12,20],[9,16,23]];
 pub const STANDARD_EARN:[u32;4]=[3,6,5,10]; // ordinary win, challenge, rival, championship qualification
 pub const META_EARN:[u32;4]=[1,3,2,4];
+// A harder ordinary race must offer a reason to accept its extra risk.
+// Challenge nodes retain their own larger reward, never double-stacking.
+pub const HARD_TREE_POINT_BONUS:u32=1;
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
 pub struct Progression{pub meta:bool,pub points:u32,pub levels:[u8;COUNT]}
 impl Progression{
@@ -31,9 +34,13 @@ impl Progression{
         if self.points<cost{return false}
         self.points-=cost;self.levels[index]+=1;true
     }
-    pub fn award(&mut self,kind:usize)->u32{
+    pub fn reward(self,kind:usize,hard_ordinary:bool)->u32{
         let values=if self.meta{META_EARN}else{STANDARD_EARN};
-        let n=values.get(kind).copied().unwrap_or(0);
+        values.get(kind).copied().unwrap_or(0)+if kind==0&&hard_ordinary{HARD_TREE_POINT_BONUS}else{0}
+    }
+    pub fn award(&mut self,kind:usize)->u32{self.award_race(kind,false)}
+    pub fn award_race(&mut self,kind:usize,hard_ordinary:bool)->u32{
+        let n=self.reward(kind,hard_ordinary);
         let old=self.points;self.points=self.points.saturating_add(n);self.points-old
     }
     pub fn draft_limits(self)->Limits{Limits{choices:BASE_LIMITS.choices+usize::from(self.levels[0]),bans:BASE_LIMITS.bans+self.levels[1],rerolls:BASE_LIMITS.rerolls+self.levels[2]}}
@@ -79,6 +86,16 @@ fn complements(cat:u8)->u8{match cat{1=>2|4|16,2=>1|4,4=>1|2|8,8=>4|16,16=>1|8,_
         let old=p;assert!(!p.buy(0));assert_eq!(p,old);
         assert_eq!(unpack(p.packed()),Some(p.levels));assert!(Progression::from_start(false,1,p.packed()).is_none());
         assert!(Progression::from_start(true,p.points,p.packed()).is_some());
+    }
+    #[test]fn hard_ordinary_risk_reward_is_previewable_and_never_stacks(){
+        for meta in [false,true]{
+            let mut p=Progression{meta,..Default::default()};
+            let base=p.reward(0,false);assert_eq!(p.reward(0,true),base+1);
+            assert_eq!(p.reward(1,false),p.reward(1,true));
+            assert!(p.reward(1,false)>p.reward(0,true));
+            assert_eq!(p.award_race(0,true),base+1);assert_eq!(p.points,base+1);
+            assert_eq!(p.reward(2,true),p.reward(2,false));
+        }
     }
     #[test]fn purchased_bias_changes_only_weights_not_eligibility(){
         let mut c=Collection::default();assert!(c.obtain(1));let pool=c.offers(0,false);let mut actual=pool.clone();

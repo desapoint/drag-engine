@@ -7,7 +7,7 @@ const [file,out]=process.argv.slice(2);if(!file||!out)throw Error('Usage: m15-re
  const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));
  // Supply all canonical fields, so a delayed normal serialization is not
  // mistaken for a mutation caused by cancel/X. Exact equality stays required.
- await p.addInitScript(()=>{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{rules_version:18,meta:false,start_xp:[0,0,0,0],start_progression_points:0,start_progression_levels:0,started_ms:0,paint:[[0,0,0,0,0,0,0,0],[2,2,0,0,1,1,1,2]],name:'Sauvegarde test',seed:450,difficulty:1,assists:0,events:[{Action:[20,0]}]}]));});
+ await p.addInitScript(()=>{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{rules_version:19,meta:false,start_xp:[0,0,0,0],start_progression_points:0,start_progression_levels:0,started_ms:0,paint:[[0,0,0,0,0,0,0,0],[2,2,0,0,1,1,1,2]],name:'Sauvegarde test',seed:450,difficulty:1,assists:0,events:[{Action:[20,0]}]}]));});
  await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1800);
  const click=async(x,y)=>{await p.mouse.click(x,y,{delay:420});await p.waitForTimeout(1000)};
  const save=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);

@@ -674,11 +674,17 @@ impl Session {
         self.rate();
         let won=slip.foul==0 && slip.et<slip.rival_et;
         self.result=if slip.foul!=0 {3} else if won {1} else {2};self.progression_grant=0;
+        // Capture the actual completed node before the route advances.
+        let hard_ordinary=match active{
+            Active::Tree(id)=>{let stage=self.run.stages_done();self.run.stage(stage).iter().position(|n|n.id==id)
+                .is_some_and(|i|self.tree_level(stage,i)==3)},
+            _=>false,
+        };
         match active {
             Active::Tree(id)=>match self.run.report_tree_pass(id,won).unwrap() {
                 Outcome::StageWon(kind)=>{
                     self.rotate_market();
-                    if self.reward_model==3{self.progression_grant=self.progression.award(usize::from(kind==RewardKind::Challenge));}
+                    if self.reward_model==3{self.progression_grant=self.progression.award_race(usize::from(kind==RewardKind::Challenge),hard_ordinary);}
                     self.reward=prize(kind);
                     self.reputation=self.reputation.saturating_add(10);
                     if kind==RewardKind::Credits {let cash=campaign::tree_credits(self.tier,campaign::TREE_CREDIT_BASE);self.garage.award(cash);self.reward_cash=cash;}
@@ -866,6 +872,14 @@ impl Session {
             163=>u32::from(self.progression.meta),
             164=>self.progression_grant,
             165=>self.progression.packed(),
+            // Actual award preview, no RNG or hidden forecast. No points
+            // from mystery; final rival has its separate guaranteed value.
+            166=>self.run.stage(j/4).get(j%4).map_or(0,|n|{
+                if self.reward_model!=3||n.reward_kind==RewardKind::Mystery{0}else{
+                    self.progression.reward(usize::from(n.reward_kind==RewardKind::Challenge),self.tree_level(j/4,j%4)==3)
+                }
+            }),
+            167=>if self.reward_model==3{self.progression.reward(2,false)}else{0},
             _=>0,
         }
     }
@@ -1212,6 +1226,34 @@ mod tree_loop_tests {
             s.step(0,1.);
         }
         assert!(s.active.is_none());
+    }
+
+    #[test]
+    fn hard_route_point_preview_matches_real_win_and_foul(){
+        for meta in [false,true]{
+            for foul in [false,true]{
+                let mut s=Session::configured_route(6,0,3,2);s.reward_model=3;
+                s.progression=crate::run_progression::Progression{meta,..Default::default()};
+                drive(&mut s,1);
+                if let Some(id)=s.draft.visible().and_then(|offer|offer.first()).copied(){assert!(s.action(8,id.into()));}
+                let stage=s.run.stages_done();
+                let (i,id)=s.run.tree_options().into_iter().find_map(|n|{
+                    let i=s.run.stage(stage).iter().position(|m|m.id==n.id)?;
+                    (s.tree_level(stage,i)==3).then_some((i,n.id))
+                }).expect("seed 6 has reachable hard ordinary race");
+                let expected=s.status(166,(stage*4+i)as u32);
+                assert_eq!(expected,s.progression.reward(0,false)+1);
+                let before=s.progression.points;
+                if foul{
+                    s.assists=0;assert!(s.action(1,id.into()));s.step(1,1.);s.step(2,1.);
+                    for _ in 0..12000{if s.active.is_none(){break;}s.step(0,1.);}
+                    assert_eq!(s.result,3);assert_eq!(s.progression.points,before);assert_eq!(s.progression_grant,0);
+                }else{
+                    drive(&mut s,id);assert_eq!(s.result,1);assert_eq!(s.progression.points,before+expected);
+                    assert_eq!(s.progression_grant,expected);
+                }
+            }
+        }
     }
 
     #[test]

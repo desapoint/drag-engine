@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RANKS = {i: c for i, c in enumerate("FEDCBAS", 1)}
 DIFFICULTY = {0: "Easy", 1: "Normal", 2: "Hard"}
 POLICIES = {0: "F fallback", 1: "2 ranks lower", 2: "1 rank lower", 3: "Auto conservative",
-            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming", 20: "Speculative clutch + perks", 21: "Speculative tire + perks", 22: "Random route/card + perks", 23: "Adaptive long farming"}
+            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming", 20: "Speculative clutch + perks", 21: "Speculative tire + perks", 22: "Random route/card + perks", 23: "Adaptive long farming", 24: "F-only farming", 25: "Auto ceiling, same preparation", 26: "Cards-first, same preparation", 27: "Cash-first, same preparation", 28: "Challenges-first, same preparation", 29: "No perk spend, same preparation", 30: "Adaptive + draft tools", 31: "Free draft tools only", 32: "Draft choices/relances first", 33: "Category/synergy first", 34: "Owned-card promotion first", 35: "Hard ordinary races first"}
 STRATEGIES = {0: "Generalist", 1: "Clutch specialist", 2: "Tire specialist"}
 
 def run(cmd, dest, env):
@@ -163,6 +163,36 @@ def progression_summary(rows, careers, attempts):
                     elif nxt["start_points"]!="0" or nxt["start_perks"]!="0":raise ValueError("Standard progression failed to reset")
             ends.append(h[-1])
         clear=[r for r in ends if r["first_clear"]=="true"]
+        route_stats={}
+        if "route_rank_f_to_s" in g[0]:
+            hist=[0]*7
+            for row in g:
+                ranks=list(map(int,row["route_rank_f_to_s"].split("-")))
+                if len(ranks)!=7 or any(n<0 for n in ranks) or sum(ranks)>int(row["run_races"]):
+                    raise ValueError("Invalid actual route-rank histogram")
+                if not 0<=int(row["lower_rank_passes"])<=sum(ranks):
+                    raise ValueError("Invalid lower-rank race count")
+                if sum(int(row[f"selected_{k}"]) for k in ("cash","cards","challenge"))>sum(ranks):
+                    raise ValueError("Invalid race node count")
+                if any(not 0<=int(row[f"won_{k}"])<=int(row[f"selected_{k}"]) for k in ("cash","cards","challenge")):
+                    raise ValueError("Invalid selected/won node count")
+                if not 0<=int(row["ending_active_card_types"])<=int(row["ending_card_types"])<=int(row["ending_card_levels"]):
+                    raise ValueError("Invalid card inventory counts")
+                hist=[a+b for a,b in zip(hist,ranks)]
+            route_stats=dict(route_rank_counts=dict(zip(RANKS.values(),hist)),
+                lower_rank_passes=sum(int(r["lower_rank_passes"]) for r in g),
+                selected_nodes={k:sum(int(r[f"selected_{k}"]) for r in g) for k in ("cash","cards","challenge","mystery")},
+                won_nodes={k:sum(int(r[f"won_{k}"]) for r in g) for k in ("cash","cards","challenge")},
+                median_ending_cash=median(ends,"ending_cash"),
+                median_ending_card_levels=median(ends,"ending_card_levels"),
+                median_ending_active_card_types=median(ends,"ending_active_card_types"))
+            if "hard_ordinary_selected" in g[0]:
+                for row in g:
+                    if not 0<=int(row["hard_ordinary_wins"])<=int(row["hard_ordinary_selected"]):
+                        raise ValueError("Invalid hard ordinary race counts")
+                route_stats.update(hard_ordinary_selected=sum(int(r["hard_ordinary_selected"]) for r in g),
+                                   hard_ordinary_wins=sum(int(r["hard_ordinary_wins"]) for r in g),
+                                   hard_ordinary_points=sum(int(r["hard_ordinary_points"]) for r in g))
         results["/".join(key)]=dict(careers=careers,cleared=len(clear),clear_pct=pct(len(clear),careers),
             first_run_clears=sum(r["attempt"]=="1" for r in clear),censored=careers-len(clear),
             final_outcomes=dict(collections.Counter(r.get("outcome","unknown") for r in ends)),
@@ -178,8 +208,37 @@ def progression_summary(rows, careers, attempts):
             cleared_by_attempt={str(n):sum(int(r["attempt"])<=n for r in clear) for n in range(1,attempts+1)},
             total_perk_purchases=sum(int(r.get("perk_purchases",0)) for r in g),
             total_perk_points_spent=sum(int(r.get("perk_spend",0)) for r in g),
+            **route_stats,
             **{f"total_{k}": sum(int(r.get(k,0)) for r in g) for k in ("part_spend","part_fits","part_sales","repair_spend","package_spend","vehicle_spend","workshop_credits","waits","failed_editions","bans","rerolls")})
     return results
+
+def matched_policy_comparisons(rows, baseline=23):
+    """Paired outcomes on the same career/seed sequence and driver settings.
+    A censored/blocked run is not classified as a defeat; time deltas use
+    only pairs that both reach genuine victory."""
+    comparisons=[]
+    for key,g in sorted(group(rows,["difficulty","assists","meta"]).items()):
+        policies=group(g,["policy"])
+        def career_ends(roster):
+            return {k[0]:max(h,key=lambda r:int(r["attempt"])) for k,h in group(roster,["career"]).items()}
+        if (str(baseline),) not in policies:continue
+        ref=career_ends(policies[(str(baseline),)])
+        for (policy,),roster in sorted(policies.items(),key=lambda x:int(x[0][0])):
+            if not ((baseline==23 and (24<=int(policy)<=29 or int(policy)==35)) or (baseline==30 and 31<=int(policy)<=34)):continue
+            test=career_ends(roster)
+            if set(test)!=set(ref):raise ValueError("Missing matched policy career")
+            pairs=[(ref[k],test[k]) for k in ref]
+            both=[(r,t) for r,t in pairs if r["first_clear"]==t["first_clear"]=="true"]
+            outcomes=collections.Counter(("clear" if r["first_clear"]=="true" else "defeat" if r["outcome"] in ("lost","route_loss") else "unresolved",
+                                          "clear" if t["first_clear"]=="true" else "defeat" if t["outcome"] in ("lost","route_loss") else "unresolved") for r,t in pairs)
+            comparisons.append(dict(difficulty=key[0],assists=key[1],meta=key[2],baseline=baseline,policy=int(policy),pairs=len(pairs),
+                both_clear=len(both),baseline_only=sum(r["first_clear"]=="true" and t["first_clear"]!="true" for r,t in pairs),
+                alternative_only=sum(r["first_clear"]!="true" and t["first_clear"]=="true" for r,t in pairs),
+                neither_clear=sum(r["first_clear"]==t["first_clear"]=="false" for r,t in pairs),
+                outcomes={f"{a}/{b}":n for (a,b),n in sorted(outcomes.items())},
+                median_paired_race_delta=statistics.median(int(t["cumulative_races"])-int(r["cumulative_races"]) for r,t in both) if both else None,
+                median_paired_day_delta=round(statistics.median(float(t["cumulative_days"])-float(r["cumulative_days"]) for r,t in both),2) if both else None))
+    return comparisons
 
 def assert_matching_profiles(current, previous):
     keys=("seed_counts","ranks","difficulties","assists","policies","driver_xp")
@@ -283,6 +342,22 @@ def report(data, warnings):
     lines += [f"- {w}" for w in warnings]
     if not zero and not warnings: lines.append("- None.")
     lines += ["","See raw CSVs and summary.json for seed-level comparisons and matched cash/card paths. A rate change in either direction may be intentional; never adjust merely to reach 50%.",""]
+    matched=data.get("matched_policy_comparisons",[])
+    if matched:
+        lines += ["","## Controlled route and spending comparisons","",
+                  "Same preparation and matched career seed sequences; the compared choice changes only the ceiling, reward preference, or whether points are spent. Time deltas are alternative minus baseline on pairs where both truly clear. Unresolved observations are not defeats.","",
+                  "| Difficulty | Controls | Mode | Baseline | Alternative | Both clear | Baseline only | Alt only | Neither | Paired Δ races | Paired Δ days |",
+                  "|---|---|---|---|---|---:|---:|---:|---:|---:|---:|"]
+        for m in matched:
+            lines.append(f"| {DIFFICULTY[int(m['difficulty'])]} | {m['assists']} | {'Meta' if m['meta']=='true' else 'Standard'} | {POLICIES[m['baseline']]} | {POLICIES[m['policy']]} | {m['both_clear']} | {m['baseline_only']} | {m['alternative_only']} | {m['neither_clear']} | {m['median_paired_race_delta']} | {m['median_paired_day_delta']} |")
+        lines += ["","| Difficulty | Controls | Mode | Policy | F–S race counts | Below unlocked rank | Cash / cards / challenge / mystery choices | Challenge wins | Hard ordinary wins/selected | Ending active cards |",
+                  "|---|---|---|---|---|---:|---|---:|---:|---:|"]
+        for k,v in data.get("progression",{}).items():
+            d,a,p,meta=k.split("/")
+            if not 23<=int(p)<=35 or "route_rank_counts" not in v:continue
+            ranks="/".join(str(n) for n in v["route_rank_counts"].values())
+            selected="/".join(str(v["selected_nodes"][n]) for n in ("cash","cards","challenge","mystery"))
+            lines.append(f"| {DIFFICULTY[int(d)]} | {a} | {'Meta' if meta=='true' else 'Standard'} | {POLICIES[int(p)]} | {ranks} | {v['lower_rank_passes']} | {selected} | {v['won_nodes']['challenge']} | {v.get('hard_ordinary_wins','–')}/{v.get('hard_ordinary_selected','–')} | {v['median_ending_active_card_types']} |")
     return "\n".join(lines)
 
 def main():
@@ -350,6 +425,7 @@ def main():
         run(["cargo","run","--locked","--release","--example","balance_campaign","--","--progression",str(args.progression_careers),str(args.progression_attempts),args.policies],dest/"progression.log",env)
         progression=parse(dest/"progression.log",dest/"progression.csv","career,difficulty,assists",lambda f: len(f)>1 and f[0].isdigit() and f[1].isdigit())
         data["progression"]=progression_summary(progression,args.progression_careers,args.progression_attempts)
+        data["matched_policy_comparisons"]=matched_policy_comparisons(progression)+matched_policy_comparisons(progression,30)
         if len(data["progression"])!=2*n_d*n_a*n_p: raise ValueError("Missing matched retry mode group")
     data["metadata"]=dict(commit=commit,dirty=bool(dirty),profile=args.profile,seed_counts=list(counts),ranks=args.ranks,difficulties=args.difficulties,assists=args.assists,policies=args.policies,driver_xp=args.driver_xp,driver_profile=args.driver_profile,race_limit=args.race_limit,decision_limit=args.decision_limit,career_seed_start=args.career_seed_start,progression_attempts=args.progression_attempts,progression_careers=args.progression_careers if args.progression_attempts else 0,seconds=round(time.time()-t,2))
     warnings=[]
