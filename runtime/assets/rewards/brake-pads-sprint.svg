@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <title>Slotted sprint brake pads</title>
+  <g stroke="#17222a" stroke-width="3" stroke-linejoin="round">
+    <path fill="#474556" d="m24 49 10-9 6 3 7-11 21-7 29 2 17 7 4 10 10 1 12 10-2 11-17 12-58 8-35-8-9-15z"/>
+    <path fill="#827393" d="m24 49 10-9 6 3 7-11 21-7 29 2 17 7 4 10 10 1 12 10-22 13-55 8-36-9-8-4z"/>
+    <path fill="#3c4650" d="m39 49 12-13 18-6 27 1 17 8 5 11-12 10-42 7-23-8z"/>
+    <path fill="#74818b" d="m44 48 13-10 15-4 22 1 17 7-17-2-25 4-20 10z" stroke="none"/>
+    <path d="m63 40 6 24m22-27 6 22" fill="none" stroke="#222b31" stroke-width="4"/>
+    <path fill="#4d475f" d="m26 101 12-15 9 1 7-10 28-10 29 2 13 7 4 11 12 2 10 11-3 12-21 14-59 10-32-5-10-15z"/>
+    <path fill="#a197b8" d="m26 101 12-15 9 1 7-10 28-10 29 2 13 7 4 11 12 2 10 11-23 15-60 11-32-7-10-3z"/>
+    <path fill="#414c56" d="m44 100 14-17 25-10 27 1 12 8 6 14-15 10-50 11-19-8z"/>
+    <path fill="#82909a" d="m49 98 16-13 20-8 23 1 10 6-30 1-23 8-16 12z" stroke="none"/>
+    <path d="m73 84 7 25m22-30 7 24" fill="none" stroke="#232d35" stroke-width="4"/>
+    <path d="m35 112 24 7m56-6 24-12" fill="none" stroke="#dbccdf" stroke-width="2"/>
+  </g>
+</svg>

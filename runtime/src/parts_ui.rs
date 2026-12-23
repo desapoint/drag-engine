@@ -214,7 +214,7 @@ impl Runtime{
             else if v==View::Inventory&&item.kind==0{let r=l.rect(1283.,y,555.,43.);if r.intersects(info_content)&&small(ui,&ip,l,r,"part-maint-nav","Ouvrir l’entretien",!modal,true){self.garage_tab=5;self.details=false;return}}
         }else{txt(p,l,1283.,219.,31.,"Aucune pièce",WHITE,TextRole::Heavy);}
         txt(p,l,365.,999.,17.,&self.message,DIM,TextRole::Body);
-        if let Some(tx)=self.parts.pending.clone(){ui_style::modal(ctx,p,l,l.rect(570.,300.,780.,465.),GREEN,165);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28);
+        if let Some(tx)=self.parts.pending.clone(){let panel=l.rect(570.,300.,780.,465.);ui_style::modal(ctx,p,l,panel,GREEN,165);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28);
             txt(p,l,615.,340.,20.,"ATELIER / CONFIRMATION",GREEN,TextRole::Kicker);txt(p,l,615.,380.,47.,if install{"Remplacer la pièce"}else if sell{"Revendre la pièce"}else if order{"Commander la pièce"}else if a.op==31{"Contrôler les freins"}else{"Acheter la pièce"},WHITE,TextRole::Display);
             txt(p,l,615.,453.,28.,&tx.part.name,WHITE,TextRole::Strong);txt(p,l,615.,492.,20.,tx.part.health_text(),DIM,TextRole::Body);
             let note=if install{format!("Coût : 0 cr · Temps : {} / {} j · Pièce déposée conservée.",status(93),status(30))}else if sell{format!("Revente : {} cr · Solde : {} cr.",a.price,status(18)+a.price)}else if a.op==31{format!("Temps de contrôle : {} / {} j.",status(124),status(30))}else{format!("Prix : {} cr · Solde après achat : {} cr.",a.price,status(18).saturating_sub(a.price))};txt(p,l,615.,535.,20.,note,DIM,TextRole::Body);
@@ -224,7 +224,7 @@ impl Runtime{
             // Vector close is the identical cancel path; it never executes an opcode.
             let cancel=small(ui,p,l,l.rect(956.,681.,342.,52.),"part-cancel","Annuler",true,false);
             let confirm=small(ui,p,l,l.rect(615.,681.,320.,52.),"part-confirm","Confirmer",true,true);
-            let close=ui_style::close_button(ui,p,l,l.rect(1260.,320.,42.,42.),"part-close");
+            let close=ui_style::close_button(ui,p,l,panel,"part-close");
             if cancel||close{self.parts.close_modal();return}
             if confirm{self.parts.pending=None;let unchanged=parts(tx.view).into_iter().find(|q|q.key==tx.part.key).is_some_and(|q|q==tx.part);if unchanged&&self.parts.view==tx.view{if self.run_action(frame,a.op,a.arg){self.message=if install{"Installation terminée.".into()}else if sell{"Pièce revendue.".into()}else if order{"Commande enregistrée.".into()}else{"Action effectuée.".into()};}}else{self.message="La sélection a changé.".into();}}
         }

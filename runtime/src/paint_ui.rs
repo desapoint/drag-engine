@@ -119,10 +119,9 @@ impl Runtime {
     pub(super) fn paint_modal(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         let Some(editor)=self.paint.editor.as_mut()else{return};
         // Modal sits over the paint list; the vehicle remains visible for preview.
-        ui_style::modal(ctx,p,l,l.rect(1235.,150.,630.,872.),GREEN,78);
+        let panel=l.rect(1235.,150.,630.,872.);ui_style::modal(ctx,p,l,panel,GREEN,78);
         txt(p,l,1270.,176.,30.,"Couleur personnalisée",WHITE,TextRole::Strong);
-        let close_r=l.rect(1787.,172.,43.,43.);
-        let close=ui_style::close_button(ui,p,l,close_r,"paint-close");
+        let close=ui_style::close_button(ui,p,l,panel,"paint-close");
         txt(p,l,1270.,220.,17.,sprite::PANEL_NAMES[editor.panel],DIM,TextRole::Body);
         txt(p,l,1270.,268.,14.,"Couleur",DIM,TextRole::Strong);
         visual_color(ui,p,l,editor);

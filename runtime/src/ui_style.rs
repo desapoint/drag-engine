@@ -224,7 +224,12 @@ pub(super) fn icon(p:&Painter,r:Rect,kind:Icon,c:Color32){
 }
 /// A vector close icon: always the same cancellation affordance, never a
 /// confirmation action. Callers must route its result through their cancel path.
-pub(super) fn close_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash)->bool{
+pub(super) fn dialog_close_rect(l:Layout,panel:Rect)->Rect{
+    let side=42.*l.scale;let right=panel.right()-18.*l.scale;
+    Rect::from_min_size(pos2(right-side,panel.top()+15.*l.scale),vec2(side,side))
+}
+pub(super) fn close_button(ui:&mut Ui,p:&Painter,l:Layout,panel:Rect,id:impl std::hash::Hash)->bool{
+    let r=dialog_close_rect(l,panel);
     let spec=ControlSpec::new(ButtonRole::Secondary).skin(ButtonSkin::Square);
     let Some(c)=control(ui,p,r,Id::new(id),spec)else{return false};let fg=button_frame(p,l,r,spec,c.state);
     paint_close_glyph(p,l,r,fg);c.clicked()
@@ -441,6 +446,6 @@ pub(super) fn kit_dialogs(p:&Painter,l:Layout){
     for (i,(name,title,action,skin,accent)) in samples.into_iter().enumerate(){let x=68.+(i%3)as f32*602.;let y=225.+(i/3)as f32*390.;let r=l.rect(x,y,550.,315.);txt(p,l,x,y-25.,16.,name,DIM,TextRole::Strong);dialog_skin(p,l,r,skin,accent);txt(p,l,x+30.,y+30.,12.,"DRAG ENGINE",accent,TextRole::Kicker);txt(p,l,x+30.,y+62.,28.,title,WHITE,if i==1||i==4{TextRole::Display}else{TextRole::Strong});
         let spec=ControlSpec::new(if i==4{ButtonRole::Danger}else{ButtonRole::Primary});let b=l.rect(x+30.,y+238.,180.,40.);let fg=button_frame(p,l,b,spec,ControlState{enabled:true,hot:false,pressed:false,selected:false});paint_content(p,l,b,ButtonContent::new(action),spec.role,fg);
         if i==1||i==3||i==4||i==5{let b=l.rect(x+222.,y+238.,155.,40.);let spec=ControlSpec::new(ButtonRole::Secondary);let fg=button_frame(p,l,b,spec,ControlState{enabled:true,hot:false,pressed:false,selected:false});paint_content(p,l,b,ButtonContent::new(if i==1{"Menu principal"}else{"Annuler"}),spec.role,fg);}
-        if i==3||i==4||i==5{let b=l.rect(x+485.,y+16.,42.,42.);let spec=ControlSpec::new(ButtonRole::Secondary).skin(ButtonSkin::Square);let fg=button_frame(p,l,b,spec,ControlState{enabled:true,hot:false,pressed:false,selected:false});paint_close_glyph(p,l,b,fg);}
+        if i==3||i==4||i==5{let b=dialog_close_rect(l,r);let spec=ControlSpec::new(ButtonRole::Secondary).skin(ButtonSkin::Square);let fg=button_frame(p,l,b,spec,ControlState{enabled:true,hot:false,pressed:false,selected:false});paint_close_glyph(p,l,b,fg);}
     }
 }

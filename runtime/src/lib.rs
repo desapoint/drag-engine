@@ -31,14 +31,14 @@ const DIM:Color32=Color32::from_rgb(163,183,190);
 const DARK:Color32=Color32::from_rgb(12,22,29);
 const SAVE_KEY:&str="drag-runtime-preview-v1";
 const DESIGN:Vec2=Vec2::new(1920.,1080.);
-pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","paint","dyno","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-block","slots-empty","vehicles","deliveries","race-active","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker"];
+pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","paint","dyno","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-block","slots-empty","vehicles","deliveries","race-active","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog"];
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
 }
 fn random_seed()->u32 {let mut b=[0u8;4];getrandom::fill(&mut b).expect("OS or browser entropy");u32::from_le_bytes(b)}
 fn start_save(s:&Save)->bool {s.restore()}
-#[derive(Copy,Clone,PartialEq,Eq)] enum Scene { Title, Slots, Create, Garage, Map, Race, Champ, Market, Settings, UiKit, UiKitVariants, UiKitDialogs }
+#[derive(Copy,Clone,PartialEq,Eq)] enum Scene { Title, Slots, Create, Garage, Map, Race, Champ, Market, Settings, UiKit, UiKitVariants, UiKitDialogs, RewardCatalog }
 fn txt(p:&Painter,l:Layout,x:f32,y:f32,size:f32,value:impl ToString,color:Color32,role:TextRole) {
     ui_type::draw(p,l,l.pos(x,y),&value.to_string(),size,role,role.tracking(),color);
 }
@@ -81,8 +81,8 @@ impl Runtime {
     }
     pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
         let mut app=Self::new(cc);app.fixture=true;app.saves.clear();app.current=None;app.nav=None;
-        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"vehicles"|"paint"|"paint-picker"|"dyno"|"diagnostic"|"maintenance"|"parts"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"=>Scene::Champ,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-block"|"race-active"|"loss"=>Scene::Race,_=>Scene::Title};
-        if !matches!(name,"title"|"create"|"slots-empty"|"ui-kit"|"ui-kit-variants"|"ui-kit-dialogs"){
+        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"vehicles"|"paint"|"paint-picker"|"dyno"|"diagnostic"|"maintenance"|"parts"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"=>Scene::Champ,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-block"|"race-active"|"loss"=>Scene::Race,_=>Scene::Title};
+        if !matches!(name,"title"|"create"|"slots-empty"|"ui-kit"|"ui-kit-variants"|"ui-kit-dialogs"|"reward-catalog"){
             use profile::Event::{Action,Ticks};
             let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if name=="vehicles"{(3,0,3)}else if matches!(name,"champ"|"receipt"|"draft"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else{(450,1,0)};
             let mut s=Save::new("Sauvegarde 1".into(),seed,difficulty,assists);
@@ -355,10 +355,10 @@ impl Runtime {
                 if self.slot_page>0 && self.button(ui,&p,l,40,l.rect(125.,815.,300.,50.),"← PRÉCÉDENT",dt,false)&&!modal{self.slot_page-=1;self.nav=None;}
                 if offset+n<self.saves.len() && self.button(ui,&p,l,41,l.rect(435.,815.,300.,50.),"SUIVANT →",dt,false)&&!modal{self.slot_page+=1;self.nav=None;}
                 if let Some(i)=self.delete{
-                    ui_style::modal(ctx,&p,l,l.rect(590.,360.,740.,320.),Color32::from_rgb(219,134,125),184);
+                    let panel=l.rect(590.,360.,740.,320.);ui_style::modal(ctx,&p,l,panel,Color32::from_rgb(219,134,125),184);
                     txt(&p,l,640.,410.,32.,"SUPPRIMER LA SAUVEGARDE ?",WHITE,TextRole::Display);txt(&p,l,640.,482.,25.,&self.saves[i].name,WHITE,TextRole::Body);txt(&p,l,640.,517.,18.,"Cette action est définitive.",DIM,TextRole::Body);
                     let cancel=ui_style::button(ui,&p,l,l.rect(970.,560.,290.,64.),"delete-cancel","Annuler",ui_style::ControlSpec::new(ui_style::ButtonRole::Secondary).density(ui_style::ControlDensity::Standard));
-                    let close=ui_style::close_button(ui,&p,l,l.rect(1270.,375.,42.,42.),"delete-close");
+                    let close=ui_style::close_button(ui,&p,l,panel,"delete-close");
                     if cancel||close{self.delete=None;ctx.request_repaint();return;}
                     if ui_style::button(ui,&p,l,l.rect(640.,560.,290.,64.),"delete-confirm","Supprimer",ui_style::ControlSpec::new(ui_style::ButtonRole::Danger).density(ui_style::ControlDensity::Standard)){profile::delete_legacy_slot(&self.saves[i]);self.saves.remove(i);self.current=self.current.and_then(|cur|if cur==i{None}else if cur>i{Some(cur-1)}else{Some(cur)});self.slot_page=self.slot_page.min(self.saves.len().saturating_sub(1)/8);self.store(frame);self.delete=None;self.nav=None;}
                 }
@@ -372,6 +372,7 @@ impl Runtime {
             Scene::UiKit=>ui_style::kit(ctx,ui,&p,l),
             Scene::UiKitVariants=>ui_style::kit_variants(ctx,ui,&p,l),
             Scene::UiKitDialogs=>ui_style::kit_dialogs(&p,l),
+            Scene::RewardCatalog=>{if self.race_art.is_none(){self.race_art=Some(race_ui::RaceArt::new(ctx));}self.race_art.as_ref().unwrap().reward_catalog(&p,l);},
         }
         // Fade-in scene content, not a DOM transition. A consistent GPU overlay
         // eases away at every navigation and never changes the hitboxes.

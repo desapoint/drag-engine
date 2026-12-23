@@ -69,19 +69,34 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
         let size=ui_layout::ButtonSize{min_width:145.,height:43.,..ui_layout::ButtonSize::NORMAL}.measure(l,p,title,ui_type::font(l,20.,ui_type::Role::Strong));
         small(ui,p,l,ui_layout::Box2::new(x,y+h+15.,w,size.y).bottom_right(size.x,size.y).screen(l),"result-continue",title,true,true)}else{false}
 }
-const TUNE_SYMBOL:&str="<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><path d='M8 31a16 16 0 1 1 32 0H8z M15 27l-3-1 M18 18l-2-3 M24 16v-4 M30 26l7-8 M14 36h20' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/></svg>";
-pub(super) struct RewardArt([TextureHandle;5],TextureHandle);
+// One authored, cel-shaded illustration for every known card ID. Historical
+// point-tuning cards are kept distinct from current perks. No generic fallback.
+const REWARD_ART: [&[u8];18] = [
+    include_bytes!("../assets/rewards/tune-01.svg"),
+    include_bytes!("../assets/rewards/tune-02.svg"),
+    include_bytes!("../assets/rewards/tune-03.svg"),
+    include_bytes!("../assets/rewards/tune-04.svg"),
+    include_bytes!("../assets/rewards/tune-05.svg"),
+    include_bytes!("../assets/rewards/tune-06.svg"),
+    include_bytes!("../assets/rewards/tune-07.svg"),
+    include_bytes!("../assets/rewards/tune-08.svg"),
+    include_bytes!("../assets/rewards/tune-09.svg"),
+    include_bytes!("../assets/rewards/tune-10.svg"),
+    include_bytes!("../assets/rewards/tune-11.svg"),
+    include_bytes!("../assets/rewards/tire-launch.svg"),
+    include_bytes!("../assets/rewards/tire-road.svg"),
+    include_bytes!("../assets/rewards/tire-soft.svg"),
+    include_bytes!("../assets/rewards/brake-pads.svg"),
+    include_bytes!("../assets/rewards/brake-pads-sprint.svg"),
+    include_bytes!("../assets/rewards/brake-vented.svg"),
+    include_bytes!("../assets/rewards/rescue-kit.svg"),
+];
+pub(super) struct RewardArt([TextureHandle;18],TextureHandle);
 impl RewardArt{
     pub fn new(ctx:&Context)->Self{
         let icons=std::array::from_fn(|i|{
-            let img=match i{
-                0=>svg(TUNE_SYMBOL.as_bytes(),160,160),
-                1=>image::load_from_memory(include_bytes!("../../web/parts-art/tire.webp")).expect("bundled tire artwork").into_rgba8(),
-                2=>svg(include_bytes!("../assets/rewards/brake-pads.svg"),160,160),
-                3=>svg(include_bytes!("../../web/civic-sprite/rotor.svg"),160,160),
-                _=>svg(include_bytes!("../assets/rewards/rescue-kit.svg"),160,160),
-            };
-            texture(ctx,&format!("reward-icon-{i}"),img)
+            let img=svg(REWARD_ART[i],320,320);
+            texture(ctx,&format!("reward-icon-{}",i+1),img)
         });
         // Original thermal paper colors and fine feed lines are one cached image;
         // receipt tear polygons sample this rather than drawing outside the edge.
@@ -94,7 +109,7 @@ impl RewardArt{
         Self(icons,paper)
     }
 }
-fn index(id:u32)->usize{match id{12..=14=>1,15..=16=>2,17=>3,18=>4,_=>0}}
+fn index(id:u32)->Option<usize>{id.checked_sub(1).filter(|&i|i<REWARD_ART.len()as u32).map(|i|i as usize)}
 fn quad(p:&Painter,pts:[Pos2;4],colors:[Color32;4],tex:Option<TextureId>){let mut m=tex.map_or_else(Mesh::default,Mesh::with_texture);for(i,(pos,color))in pts.into_iter().zip(colors).enumerate(){if tex.is_some(){m.vertices.push(eframe::egui::epaint::Vertex{pos,color,uv:[pos2(0.,0.),pos2(1.,0.),pos2(1.,1.),pos2(0.,1.)][i]})}else{m.colored_vertex(pos,color)}}m.add_triangle(0,1,2);m.add_triangle(0,2,3);p.add(Shape::mesh(m));}
 fn card(p:&Painter,l:Layout,art:&RewardArt,id:u32,center:Pos2,angle:f32,scale:f32,opacity:f32,selected:bool,blocking:bool){
     let (_,col)=rarity(id);let alpha=|c:Color32|c.gamma_multiply(opacity);let sc=l.scale*scale;
@@ -115,14 +130,10 @@ fn card(p:&Painter,l:Layout,art:&RewardArt,id:u32,center:Pos2,angle:f32,scale:f3
     let border=if blocking&&selected{Color32::from_rgb(255,178,148)}else{col};
     p.add(Shape::closed_line(pts,Stroke::new(if selected{2.7*sc}else{1.7*sc},alpha(border))));
     let a=points(-89.,-119.,178.,211.);quad(p,a,[alpha(mix(hi,col,0.08)),alpha(hi),alpha(lo),alpha(lo)],None);p.add(Shape::closed_line(a.to_vec(),Stroke::new(sc,alpha(mix(hi,col,0.25)))));
-    let art_index=index(id);
-    let (w,h,tint)=match art_index{
-        0=>(90.,90.,col),
-        1=>(130.,133.,WHITE),
-        3=>(164.,164.,WHITE), // Layered car rotor has generous transparent inset.
-        _=>(153.,153.,WHITE),
-    };
-    quad(p,points(-w/2.,-13.5-h/2.,w,h),[alpha(tint);4],Some(art.0[art_index].id()));
+    if let Some(art_index)=index(id){
+        let side=165.;
+        quad(p,points(-side/2.,-13.5-side/2.,side,side),[alpha(WHITE);4],Some(art.0[art_index].id()));
+    }
     let text_at=|x,y,s:&str,size:f32,color:Color32,width:f32,role:TextRole|{let galley=p.layout(s.into(),l.font(size,role),alpha(color),width*sc/l.scale);p.add(eframe::egui::epaint::TextShape::new(tr(x,y),galley,alpha(color)).with_angle(angle));};
     text_at(-89.,-144.,rarity(id).0,12.*scale,col,180.,TextRole::Mono);text_at(-89.,104.,NAMES.get(id as usize).copied().unwrap_or("Pièce"),18.3*scale,WHITE,178.,TextRole::Strong);
 }
@@ -225,5 +236,30 @@ impl Draft{
             p.text(l.pos(633.,825.),Align2::CENTER_TOP,"Choisis la carte à bloquer. Elle ne sera pas remplacée.",l.font(16.,TextRole::Body),AMBER);
         }
         ctx.request_repaint();Choice::None
+    }
+}
+
+
+// Fixture-only gallery uses the exact card renderer; it does not touch
+// progression, the journal, reward eligibility, or the random sequence.
+pub(super) fn catalog(p:&Painter,l:Layout,art:&RewardArt){
+    txt(p,l,68.,40.,18.,"DRAG ENGINE / ILLUSTRATIONS",GREEN,TextRole::Kicker);
+    txt(p,l,68.,70.,55.,"Récompenses",WHITE,TextRole::Display);
+    txt(p,l,68.,160.,25.,"Cartes actuelles",WHITE,TextRole::Strong);
+    for id in 9..=18{card(p,l,art,id,l.pos(104.+190.*(id-9)as f32,350.),0.,0.82,1.,false,false);}
+    txt(p,l,68.,552.,25.,"Anciennes cartes de mise au point",DIM,TextRole::Strong);
+    for id in 1..=8{card(p,l,art,id,l.pos(160.+228.*(id-1)as f32,796.),0.,0.90,1.,false,false);}
+}
+#[cfg(test)] mod art_tests{
+    use super::*;
+    #[test]fn every_known_card_has_nonempty_unique_bundled_art(){
+        let mut images=std::collections::HashSet::new();
+        assert_eq!(REWARD_ART.len()+1,NAMES.len());
+        assert_eq!(index(0),None);assert_eq!(index(19),None);
+        for id in 1..=18{
+            let img=svg(REWARD_ART[index(id).unwrap()],160,160);
+            assert!(img.pixels().filter(|p|p[3]>0).count()>1000,"empty art for {id}");
+            assert!(images.insert(img.into_raw()),"duplicate art for {id}");
+        }
     }
 }

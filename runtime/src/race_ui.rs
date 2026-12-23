@@ -51,7 +51,8 @@ fn asphalt_surface(ctx:&Context)->TextureHandle{
     ctx.load_texture("asphalt-composite",ColorImage::from_rgba_unmultiplied([w,h],&pixels),TextureOptions::LINEAR_REPEAT)
 }
 impl RaceArt{
-    fn new(ctx:&Context)->Self{
+    pub(super) fn reward_catalog(&self,p:&Painter,l:Layout){reward_ui::catalog(p,l,&self.rewards);}
+    pub(super) fn new(ctx:&Context)->Self{
         let a=|name,bytes,w,h|texture(ctx,name,svg(bytes,w,h));
         let repeat=|name,bytes,w,h,opacity:f32|{
             let mut im=svg(bytes,w,h);

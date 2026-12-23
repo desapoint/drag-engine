@@ -11,7 +11,7 @@ from PIL import Image
 native, web, out = map(Path, sys.argv[1:])
 out.mkdir(parents=True, exist_ok=True)
 failed = False
-for scene in ("title", "create", "slots", "delete-confirm", "garage", "paint", "dyno", "diagnostic", "maintenance", "parts", "market", "market-confirm", "champ", "settings", "map", "map-hover", "map-hover-challenge", "map-hover-mystery", "race", "receipt", "draft", "draft-block", "slots-empty", "vehicles", "deliveries", "race-active", "loss", "mystery-reveal", "champ-failed", "ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker"):
+for scene in ("title", "create", "slots", "delete-confirm", "garage", "paint", "dyno", "diagnostic", "maintenance", "parts", "market", "market-confirm", "champ", "settings", "map", "map-hover", "map-hover-challenge", "map-hover-mystery", "race", "receipt", "draft", "draft-block", "slots-empty", "vehicles", "deliveries", "race-active", "loss", "mystery-reveal", "champ-failed", "ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog"):
     a=np.asarray(Image.open(native / f"{scene}.png").convert("RGB"), dtype=np.int16)
     b=np.asarray(Image.open(web / f"{scene}.png").convert("RGB"), dtype=np.int16)
     if a.shape != (1080,1920,3) or a.shape != b.shape:
