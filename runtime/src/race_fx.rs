@@ -45,7 +45,8 @@ pub struct Smoke{puffs:Vec<Puff>,clock:f32,seed:u32,last_cam:Option<f32>}
 impl Default for Smoke{fn default()->Self{Self{puffs:Vec::with_capacity(65),clock:0.,seed:137,last_cam:None}}}
 impl Smoke{
     fn random(&mut self)->f32{self.seed=self.seed.wrapping_mul(1664525).wrapping_add(1013904223);(f64::from(self.seed)/4294967296.)as f32}
-    pub fn render(&mut self,p:&Painter,l:Layout,texture:&TextureHandle,active:bool,slip:f32,dt:f32,camera:f32,near:Rect){
+    pub fn render(&mut self,p:&Painter,l:Layout,texture:&TextureHandle,active:bool,slip:f32,dt:f32,camera:f32,near:Rect){self.render_axle(p,l,texture,active,slip,dt,camera,near,false);}
+    pub fn render_axle(&mut self,p:&Painter,l:Layout,texture:&TextureHandle,active:bool,slip:f32,dt:f32,camera:f32,near:Rect,rear:bool){
         let prev=self.last_cam.replace(camera).unwrap_or(camera);let moved=(camera-prev)*124.;
         if !active{self.puffs.clear();self.clock=0.;return}
         let dt=dt.clamp(0.,0.05);for q in &mut self.puffs{q.x-=moved;q.age+=dt;q.x+=q.dx*dt;q.y+=q.dy*dt;}
@@ -53,8 +54,8 @@ impl Smoke{
         self.clock+=dt*slip.clamp(0.,1.)*70.;
         while self.clock>=1.&&self.puffs.len()<65{self.clock-=1.;let life=0.38+self.random()*0.42;let dx=(-6.-self.random()*13.)*2.;let dy=(-6.-self.random()*12.)*2.;
             // Exact front contact: manifest axle x=774,y=269,r=78.
-            let x=(near.left()-l.origin.x)/l.scale+near.width()/l.scale*774./963.;
-            let y=(near.top()-l.origin.y)/l.scale+near.height()/l.scale*347./357.;
+            let x=(near.left()-l.origin.x)/l.scale+near.width()/l.scale*if rear{156./963.}else{774./963.};
+            let y=(near.top()-l.origin.y)/l.scale+near.height()/l.scale*if rear{345./357.}else{347./357.};
             self.puffs.push(Puff{x,y,age:0.,life,size:6.+near.width()/l.scale*0.028,dx,dy,alpha:0.22+slip*0.38});
         }
         self.clock=self.clock.min(1.);

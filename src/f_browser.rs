@@ -243,7 +243,7 @@ impl Session {
             28=>(0..=40).map(|i|{let (nm,ratio)=crate::race::dyno_third_uncapped(healthy,healthy.redline*i as f32/40.,1.);nm/ratio}).fold(0.,f32::max),
             29=>healthy.clutch.nominal_nm,
             35=>healthy.clutch.inertia,
-            36=>healthy.gears.gearbox_nm,37=>healthy.gears.axle_nm,38=>healthy.gears.final_scale,40=>self.garage.wheel_hardware(false,true).temperatures[0],41=>self.garage.wheel_hardware(false,true).temperatures[1],42=>healthy.wheels.inertia_kgm2,39=>{let peak=(0..=40).map(|i|{let (nm,r)=crate::race::dyno_third_uncapped(healthy,healthy.redline*i as f32/40.,1.);nm/r}).fold(0.,f32::max);peak*crate::race::axle_reduction(healthy,1)*healthy.gears.mesh_eff},
+            36=>healthy.gears.gearbox_nm,37=>healthy.gears.axle_nm,38=>healthy.gears.final_scale,40=>self.garage.wheel_hardware(false,true).temperatures[0],41=>self.garage.wheel_hardware(false,true).temperatures[1],42=>healthy.wheels.inertia_kgm2,43=>self.garage.tire_temperatures()[2],44=>self.garage.tire_temperatures()[3],39=>{let peak=(0..=40).map(|i|{let (nm,r)=crate::race::dyno_third_uncapped(healthy,healthy.redline*i as f32/40.,1.);nm/r}).fold(0.,f32::max);peak*crate::race::axle_reduction(healthy,1)*healthy.gears.mesh_eff},
             _=>-1.,
         }
     }
@@ -671,7 +671,12 @@ impl Session {
         self.runoff_profile=[grip,bite,fade,cooling,health];
         let input=Hardware{grip,health,bite,fade,cooling,wear:self.garage.fitted_running(true).kind.brake_wear(),
             fluid_health:self.garage.condition(Component::Fluids) as f32/100.};
-        self.runoff=f_shutdown::simulate(slip.trap,self.garage.thermal(),input,f_shutdown::pavement(self.race_tier));
+        self.runoff=if self.race.physical_wheels(){
+            let t=self.garage.tire_temperatures();
+            f_shutdown::simulate_coupled(slip.trap,self.garage.thermal(),input,f_shutdown::pavement(self.race_tier),
+                self.race.wheel_hardware(),self.race.wheel_state(),[t[2],t[3]],self.race.wheel_asymmetry(),self.race.coast_engine())
+        }else{f_shutdown::simulate(slip.trap,self.garage.thermal(),input,f_shutdown::pavement(self.race_tier))};
+        if self.runoff.physical{self.runoff.tires=self.runoff.tires.saturating_add(self.garage.carry_shutdown_wear(self.runoff.slip_wear_points)).min(100);}
         self.active=None;
         self.job_available=true;
         if slip.foul==0||slip.foul==4 {
@@ -687,10 +692,10 @@ impl Session {
             self.runoff.thermal=heat;
             self.garage.apply_runoff(&self.runoff);
         }
-        self.garage.apply_powertrain_heat(self.race.temperatures(),self.race.peak_temperatures(),self.garage.fitted_induction().kind.boost_psi()>0.,self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.,slip.foul==0);
-        self.garage.apply_clutch_heat(self.race.clutch_state(),self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.);
-        self.garage.apply_gear_wear(self.race.gear_state(),self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.);
-        if self.race.physical_wheels(){self.garage.apply_wheel_state(self.race.wheel_state(),self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.,if slip.foul!=0&&slip.foul!=4{self.race.wheel_wear()}else{0});}
+        self.garage.apply_powertrain_heat(self.race.temperatures(),self.race.peak_temperatures(),self.garage.fitted_induction().kind.boost_psi()>0.,if self.runoff.physical{self.runoff.seconds}else{self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.},slip.foul==0);
+        self.garage.apply_clutch_heat(self.race.clutch_state(),if self.runoff.physical{self.runoff.seconds}else{self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.});
+        self.garage.apply_gear_wear(self.race.gear_state(),if self.runoff.physical{self.runoff.seconds}else{self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.});
+        if self.race.physical_wheels(){self.garage.apply_shutdown_tires(&self.runoff,if slip.foul!=0&&slip.foul!=4{self.race.wheel_wear().saturating_add(self.runoff.tires)}else{0});}
         self.clear_inspection();
         self.rate();
         let won=slip.foul==0 && slip.et<slip.rival_et;
@@ -872,7 +877,7 @@ impl Session {
                 120=>(bite*1000.).round() as u32,121=>(fade*1000.).round() as u32,122=>(cooling*1000.).round() as u32,_=>kind.brake_wear().into()}
             }),
             124=>1,
-            125=>((5..=10).any(|i|self.garage.fitted_family(i).health<100)||self.garage.fitted_family(3).health<100||self.garage.fitted_family(4).health<100||self.garage.fitted_induction().health<100||self.garage.chassis()<100 || self.garage.brake_health()<100 || PARTS.into_iter().any(|c|self.garage.condition(c)<100)).into(),
+            125=>self.garage.needs_full_restore().into(),
             126=>u32::from(self.runoff.missed) | (u32::from(self.runoff.hot)<<1) | (u32::from(self.runoff.boil)<<2) | (u32::from(self.runoff.entry>0.)<<3),
             127=>self.runoff.tires.into(),128=>self.runoff.chassis.into(),
             129=>((self.runoff.entry*10.).round()) as u32,
@@ -1029,13 +1034,12 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 }
 #[no_mangle] pub extern "C" fn de_f_runoff(tick:u32,key:u32)->f32 {
     HOST.with(|host|{
-        let h=host.borrow();let n=h.runoff.samples.len();
-        if n==0{return 0.;}
-        let i=(tick/f_shutdown::SAMPLE_EVERY) as usize;
-        let a=h.runoff.samples[i.min(n-1)];
-        let b=h.runoff.samples[(i+1).min(n-1)];
-        let f=(tick%f_shutdown::SAMPLE_EVERY) as f32/f_shutdown::SAMPLE_EVERY as f32;
-        if key==0{a.x+(b.x-a.x)*f}else{a.v+(b.v-a.v)*f}
+        let h=host.borrow();let a=h.runoff.at(tick);
+        match key{0=>a.x,1=>a.v,2..=5=>a.angles[(key-2)as usize],6..=9=>a.slip[(key-6)as usize],
+            10..=13=>a.omega[(key-10)as usize],14=>a.pressure,15=>a.rotor,16=>a.fluid,
+            17..=20=>a.smoke[(key-17)as usize],21..=24=>h.runoff.rotor_work[(key-21)as usize],
+            25..=28=>h.runoff.lock_seconds[(key-25)as usize],29..=32=>h.runoff.max_brake_slip[(key-29)as usize],
+            33=>h.runoff.tire_work_j,34=>h.runoff.peak_rotor,35=>u32::from(h.runoff.physical)as f32,36=>h.runoff.seconds,37=>a.rpm,_=>0.}
     })
 }
 #[no_mangle] pub extern "C" fn de_f_vehicle_stat(card:u32,key:u32)->f32 {
@@ -1089,7 +1093,7 @@ mod garage_release_tests {
         s.garage.apply_powertrain_heat(hot,hot,false,0.,false);
         let mut parked=[100;5];s.garage.swap_condition(&mut parked);assert_eq!(s.garage.powertrain_heat(),State::COLD);
         s.garage.swap_condition(&mut parked);assert_eq!(s.garage.powertrain_heat(),hot);
-        assert!(s.garage.emergency_restore());assert_eq!(s.garage.powertrain_heat(),hot);assert_eq!(s.garage.fitted_family(5).health,100);
+        assert!(s.garage.emergency_restore());assert_eq!(s.garage.powertrain_heat(),State::COLD);assert_eq!(s.garage.fitted_family(5).health,100);
         assert!(s.action(11,0));assert!(s.garage.powertrain_heat().coolant<23.);
     }
     #[test]
@@ -1328,6 +1332,21 @@ mod running_integration_tests {
         assert_eq!((std.0,std.1),(sprint.0,sprint.1));
         assert!(sprint.2>std.2 && sprint.3<std.3);
         assert!(drag.0<std.0);
+    }
+
+    #[test]
+    fn physical_brakes_affect_shutdown_without_changing_the_timed_pass(){
+        let run=|kind|{
+            let mut s=Session::configured_route(95,0,3,2);s.reward_model=3;
+            s.garage.buy_running(kind,100,0).unwrap();let id=s.garage.running_spares().last().unwrap().id;
+            assert!(s.action(27,id.into()));assert!(s.action(1,1));s.step(1,1.);
+            for _ in 0..12000{if s.active.is_none(){break;}s.step(0,1.);}
+            let slip=s.race.frame().result.unwrap();assert!(s.runoff.physical);assert_eq!(s.runoff.samples.last().unwrap().v,0.);
+            assert_eq!(s.garage.tire_temperatures(),s.runoff.tire_temperatures);
+            (slip.et,slip.trap,s.runoff.peak_rotor,s.garage.brake_health())
+        };
+        let a=run(RunningPartKind::StandardBrake);let b=run(RunningPartKind::EnduranceBrake);
+        assert_eq!((a.0,a.1),(b.0,b.1));assert!(b.2<a.2);assert!(b.3>=a.3);
     }
 
     #[test]

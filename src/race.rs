@@ -673,6 +673,9 @@ impl Race {
     pub fn clutch_torque(&self)->(f32,f32){(self.crank_demand_nm,self.transmitted_nm)}
     pub fn wheel_state(&self)->crate::powertrain_wheels::State{self.wheels}
     pub fn physical_wheels(&self)->bool{self.car.wheels.enabled}
+    pub fn wheel_hardware(&self)->crate::powertrain_wheels::Hardware{self.car.wheels}
+    pub fn wheel_asymmetry(&self)->f32{self.contact_asymmetry}
+    pub fn coast_engine(&self)->crate::f_shutdown::CoastEngine{crate::f_shutdown::CoastEngine{inertia:self.car.clutch.inertia,idle_rpm:self.idle_rpm(),redline:self.car.redline}}
     pub fn wheel_wear(&self)->u8{self.wheels.wear(self.car.wheels)}
     pub fn gear_state(&self)->crate::powertrain_gears::State{self.gears}
     pub fn axle_contact(&self)->[f32;2]{self.axle_contact}

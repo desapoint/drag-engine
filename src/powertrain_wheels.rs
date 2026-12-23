@@ -54,19 +54,8 @@ impl State{
         let cap=clutch_cap.max(0.)*dt*if slip_before.abs()>12.{kinetic_ratio.clamp(0.5,1.)}else{1.};
         let mut limits=[0.;2];let mut softness=[0.;2];
         for i in 0..2{
-            let k=slip_ratio(omega[i]*r,old_v);
-            // Smooth transition from peak grip to kinetic sliding grip.
-            let beyond=((k.abs()-h.peak_slip)/0.30).max(0.);
-            let slide=h.sliding_ratio+(1.-h.sliding_ratio)/(1.+beyond*beyond);
-            // Cold/mildly warmed tire is reference; extreme heat reduces grip.
-            let thermal=(1.-0.30*((self.driven[i].temperature-95.)/120.).clamp(0.,1.)).max(0.5);
-            let mu=h.peak_mu*grip[i].clamp(0.,2.5)*thermal;
-            let peak=mu*front*0.5;
-            limits[i]=peak*slide*dt;
-            // Finite longitudinal slip stiffness, implicit low-speed contact.
-            // force = peak/(peak_slip*reference_speed) * slip velocity.
-            let kvel=peak/(h.peak_slip*old_v.abs().max(1.5));
-            softness[i]=1./(dt*kvel.max(1.));
+            let (limit,soft)=contact_limits(h,grip[i],front*0.5,self.driven[i].temperature,omega[i],old_v,dt);
+            limits[i]=limit;softness[i]=soft;
         }
         // Sequential impulse projection. A shared clutch impulse is limited
         // once per substep, not once per iteration. All tire forces act on car.
@@ -111,11 +100,94 @@ impl State{
         self.rear_angle=(self.rear_angle+(old_v+self.speed)*0.5/r*dt).rem_euclid(std::f32::consts::TAU);
     }
 }
+/// Shared longitudinal contact model for acceleration and braking.
+/// Road-specific multipliers are supplied by the caller, never copied
+/// from the strip to a different pavement without a surface adjustment.
+fn contact_limits(h:Hardware,grip:f32,normal:f32,temperature:f32,omega:f32,speed:f32,dt:f32)->(f32,f32){
+    let k=slip_ratio(omega*h.radius_m,speed);
+    let beyond=((k.abs()-h.peak_slip)/0.30).max(0.);
+    let slide=h.sliding_ratio+(1.-h.sliding_ratio)/(1.+beyond*beyond);
+    let thermal=(1.-0.30*((temperature-95.)/120.).clamp(0.,1.)).max(0.5);
+    let peak=h.peak_mu*grip.clamp(0.,2.5)*thermal*normal;
+    let kvel=peak/(h.peak_slip*speed.abs().max(1.5));
+    (peak*slide*dt,1./(dt*kvel.max(1.)))
+}
+/// Four independent rolling contacts for the post-finish vehicle. At the
+/// beam the driveline is released (clutch open); no brake torque can change
+/// an already committed timing slip. Wheel order FL, FR, RL, RR.
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct BrakingState {
+    pub wheels:[Wheel;4],pub speed:f32,pub accel:f32,
+    pub rotor_work:[f32;4],pub lock_seconds:[f32;4],pub max_brake_slip:[f32;4],
+}
+impl BrakingState {
+    pub fn from_pass(h:Hardware,pass:State,speed:f32,rear_temperatures:[f32;2])->Self {
+        let h=h.finite();let speed=if speed.is_finite(){speed.clamp(0.,150.)}else{0.};
+        let mut wheels=[pass.driven[0],pass.driven[1],Wheel::new(rear_temperatures[0]),Wheel::new(rear_temperatures[1])];
+        // Reset runoff-only work counters. Angular state and temperature are continuous.
+        for i in 0..4{
+            if i>=2{wheels[i].omega=speed/h.radius_m;wheels[i].angle=pass.rear_angle;}
+            wheels[i].energy_j=0.;wheels[i].peak_slip=0.;wheels[i].torque_nm=0.;
+        }
+        Self{wheels,speed,accel:pass.accel,rotor_work:[0.;4],lock_seconds:[0.;4],max_brake_slip:[0.;4]}
+    }
+    pub fn wheel_smoke(&self,h:Hardware,i:usize)->f32{
+        let w=self.wheels[i];if self.speed<0.6{return 0.}
+        (((self.speed-w.omega*h.radius_m)-0.8)/7.0).clamp(0.,1.)*((-w.slip-h.peak_slip*0.85)/0.30).clamp(0.,1.)
+    }
+    /// Brake torque is a bounded, dissipative wheel impulse. The contact
+    /// force uses the same stiffness/sliding law as the driven axle; load
+    /// moves from rear to front during deceleration. No ideal-grip speed cap.
+    pub fn step(&mut self,h:Hardware,grip:[f32;4],torque:[f32;4],resistance:f32,dt:f32){
+        let h=h.finite();let old_v=self.speed;let r=h.radius_m;let mass=h.mass_kg;let iw=h.inertia_kgm2;
+        let old=self.wheels.map(|w|w.omega);
+        let front=(mass*(G*h.front_weight-self.accel*h.cg_height_m/h.wheelbase_m)).clamp(mass*G*0.08,mass*G*0.95);
+        let rear=mass*G-front;let normals=[front*0.5,front*0.5,rear*0.5,rear*0.5];
+        self.speed=(self.speed-resistance.max(0.)*dt).max(0.);
+        let mut omega=old;let mut brake=[0.;4];let mut tire=[0.;4];let mut limits=[0.;4];let mut soft=[0.;4];
+        for i in 0..4{(limits[i],soft[i])=contact_limits(h,grip[i],normals[i],self.wheels[i].temperature,omega[i],old_v,dt);}
+        for _ in 0..5 {
+            for i in 0..4{
+                let j=(brake[i]+omega[i]*iw).clamp(0.,torque[i].max(0.)*dt);
+                omega[i]-=(j-brake[i])/iw;brake[i]=j;
+                let relative=omega[i]*r-self.speed;
+                let j=(tire[i]+(relative-soft[i]*tire[i])/(r*r/iw+1./mass+soft[i])).clamp(-limits[i],limits[i]);
+                let dj=j-tire[i];tire[i]=j;omega[i]-=dj*r/iw;self.speed+=dj/mass;
+            }
+        }
+        self.speed=self.speed.max(0.);
+        // No reversal at the stationary contact, no artificial distance snap.
+        for i in 0..4{omega[i]=omega[i].max(0.);}
+        if self.speed<0.02&&omega.iter().all(|&w|w*r<0.035){self.speed=0.;omega=[0.;4];}
+        self.accel=0.72*self.accel+0.28*(self.speed-old_v)/dt;
+        for i in 0..4{
+            let w=&mut self.wheels[i];let mid=(old[i]+omega[i])*0.5;
+            w.omega=omega[i];w.angle+=mid*dt;w.slip=slip_ratio(w.omega*r,self.speed);
+            w.normal_n=normals[i];w.force_n=tire[i]/dt;w.torque_nm=-brake[i]/dt;
+            let work=(tire[i]*(mid*r-(old_v+self.speed)*0.5)).abs();
+            w.energy_j+=work;w.temperature=(cool(w.temperature,dt)+work/4200.).min(260.);w.peak_temperature=w.peak_temperature.max(w.temperature);
+            self.rotor_work[i]+=(brake[i]*mid).max(0.);
+            if self.speed>1.5{self.max_brake_slip[i]=self.max_brake_slip[i].max(-w.slip);if w.slip< -0.85{self.lock_seconds[i]+=dt;}}
+        }
+    }
+}
 pub fn slip_ratio(surface:f32,speed:f32)->f32{(surface-speed)/speed.abs().max(1.5)}
 pub fn cool(t:f32,seconds:f32)->f32{AMBIENT+(t-AMBIENT)*(-seconds.max(0.)/180.).exp()}
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn brake_lock_is_a_real_contact_condition_not_a_speed_cap(){
+    let h=Hardware::FWD;let mut drive=State::new(h,4000.);drive.speed=30.;for w in &mut drive.driven{w.omega=30./h.radius_m;}
+    let mut brakes=BrakingState::from_pass(h,drive,30.,[22.;2]);
+    let energy=|s:BrakingState|0.5*h.mass_kg*s.speed*s.speed+0.5*h.inertia_kgm2*s.wheels.iter().map(|w|w.omega*w.omega).sum::<f32>();
+    let before=energy(brakes);
+    for _ in 0..240{brakes.step(h,[0.12,1.,1.,1.],[2500.,450.,200.,200.],0.1,1./480.);}
+    assert!(brakes.lock_seconds[0]>0.&&brakes.max_brake_slip[0]>0.85);
+    assert!(brakes.wheels[0].omega<brakes.wheels[1].omega);
+    assert!(brakes.wheels[0].energy_j>0.&&brakes.wheels[0].temperature>22.);
+    assert!(brakes.wheels[0].normal_n>h.mass_kg*G*h.front_weight/2.);
+    assert!(energy(brakes)<before);
+ }
  #[test]fn contact_and_differential_conserve_torque_and_response(){
     let h=Hardware::FWD;let run=|bias|{let mut s=State::new(h,4000.);for _ in 0..2400{s.step(h,10.,0.95,bias,0.,0.27,220.,250.,0.86,[0.25,1.1],1./480.);}s};
     let a=run(1.);let b=run(3.);

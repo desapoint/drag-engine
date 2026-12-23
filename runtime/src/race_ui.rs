@@ -94,27 +94,19 @@ impl RaceArt{
             tree_cast:texture(ctx,"tree-cast",svg(br##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="66"><defs><filter id="blur"><feGaussianBlur stdDeviation="5"/></filter><filter id="narrow"><feGaussianBlur stdDeviation="1.3"/></filter><linearGradient id="fade"><stop stop-color="#101611" stop-opacity=".55"/><stop offset="1" stop-color="#101611" stop-opacity=".12"/></linearGradient></defs><g transform="translate(3 55) rotate(-18)"><rect x="0" y="-3" width="82" height="6" fill="url(#fade)" filter="url(#narrow)"/><rect x="76" y="-22" width="70" height="41" rx="5" fill="url(#fade)" filter="url(#blur)"/></g></svg>"##,160,66))}
     }
 }
-// Only rival presentation, ported from the legacy drawTrack runoff;
-// the player's runoff/damage remains the authoritative Rust sample array.
-#[derive(Clone,Copy)]struct RivalCar{x:f64,v:f64,brake:f64,heat:f64,clock:f64}
-#[derive(Clone,Copy)]struct RivalPlan{coast:f64,service:f64}
-fn rival_step(car:&mut RivalCar,plan:RivalPlan){
-    if car.v<=0.{return}
-    let dt=1./120.;let fade=1.-0.6*((car.heat-0.32)/0.67).clamp(0.,1.);
-    let limit=(9.81_f64*0.81*0.86).min(8.5*fade);
-    let drag=0.075+0.00045*car.v*car.v;let demand=if car.clock<plan.coast{0.}else{plan.service.min(limit).min((2.*5.2*car.v).sqrt())};
-    car.brake=limit.min(car.brake+(demand-car.brake).clamp(-5.2*dt,3.8*dt));let decel=drag+car.brake;
-    let used=dt.min(car.v/decel);let next=(car.v-decel*used).max(0.);car.x+=(car.v+next)*0.5*used;
-    car.heat=(car.heat+used*(car.brake*car.v/2050.-car.heat*(0.06+car.v*0.0013))).max(0.);car.v=if used<dt{0.}else{next};car.clock+=dt;
+// Rival is still an authored race pace, but the same post-finish
+// four-contact solver is used for its synthetic reference vehicle.
+fn rival_shutdown(v:f32,paved:f32)->drag_engine::f_shutdown::Runoff{
+    use drag_engine::{f_shutdown,powertrain_wheels};
+    let h=powertrain_wheels::Hardware::FWD;
+    let mut pass=powertrain_wheels::State::new(h,3500.);
+    pass.speed=v;pass.rear_angle=END/h.radius_m;
+    for w in &mut pass.driven{w.omega=v/h.radius_m;w.angle=pass.rear_angle;}
+    f_shutdown::simulate_physical(v,f_shutdown::Thermal::default(),
+        f_shutdown::Hardware{grip:0.81,health:1.,fluid_health:1.,bite:1.,fade:0.6,cooling:1.,wear:3},
+        paved,h,pass,[22.;2],0.)
 }
-fn rival_plan(car:RivalCar)->RivalPlan{
-    let capacity=(9.81_f64*0.81*0.86).min(8.5);let comfortable=5.3_f64.min(capacity);let target=f64::from(END)+201.9;
-    let estimate=|coast,service|{let mut copy=car;let plan=RivalPlan{coast,service};for _ in 0..7200{if copy.v<=0.{break}rival_step(&mut copy,plan);}copy.x};
-    let search=|mut lo:f64,mut hi:f64,want:&dyn Fn(f64)->bool|{for _ in 0..13{let mid=(lo+hi)*0.5;if want(mid){lo=mid}else{hi=mid}}(lo+hi)*0.5};
-    if estimate(0.,comfortable)>target{let service=if estimate(0.,capacity)>target{capacity}else{search(comfortable,capacity,&|s|estimate(0.,s)>target)};RivalPlan{coast:0.,service}}
-    else{RivalPlan{coast:search(0.,18.,&|t|estimate(t,comfortable)<target),service:comfortable}}
-}
-#[derive(Default)] pub(super) struct RaceView{carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,fixture_edge:Option<usize>,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<(RivalCar,RivalPlan,u32)>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,slip:f32,fixture_instruments:Option<(u32,[f32;3])>}
+#[derive(Default)] pub(super) struct RaceView{carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,fixture_edge:Option<usize>,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<drag_engine::f_shutdown::Runoff>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,rear_smoke:Smoke,slip:f32,fixture_instruments:Option<(u32,[f32;3])>}
 impl RaceView {
     pub(super) fn restored()->Self{Self{restored:true,..Self::default()}}
     pub(super) fn fixture_result(draft:bool)->Self{Self{restored:true,result_visible:true,draft,receipt_age:2.,reward:reward_ui::Draft::fixture(),..Self::default()}}
@@ -397,23 +389,21 @@ impl Runtime{
             if std::mem::take(&mut self.race.restored){self.race.runoff=14400;self.race.finish_clock+=120.;self.race.parked=0.24;self.race.rpm=((status(58)as f32)*0.12).clamp(650.,900.);}
             self.race.playback_age+=dt.min(0.06);self.race.runoff_carry+=dt.min(0.06)*(1.+0.5*smooth(self.race.playback_age/0.65));
             while self.race.runoff_carry>=STEP{self.race.runoff_carry-=STEP;self.race.runoff+=1;self.race.finish_clock+=STEP;}
-            player=if mechanical{f(5)}else{END}+de_f_runoff(self.race.runoff,0);velocity=de_f_runoff(self.race.runoff,1);
+            player=(if mechanical{f(5)}else{END})+de_f_runoff(self.race.runoff,0);velocity=de_f_runoff(self.race.runoff,1);
             let end=de_f_rival_timing(8);let rt=de_f_rival_timing(0);
             if self.race.finish_clock<end{let x=((self.race.finish_clock-rt)/(end-rt).max(0.001)).clamp(0.,1.);rival=END*x*x.sqrt();}
             else{
-                if self.race.rival_stop.is_none(){let car=RivalCar{x:f64::from(END),v:1.5*f64::from(END)/f64::from((end-rt).max(0.001)),brake:0.,heat:0.,clock:0.};self.race.rival_stop=Some((car,rival_plan(car),0));}
-                let (car,plan,tick)=self.race.rival_stop.as_mut().unwrap();
+                if self.race.rival_stop.is_none(){self.race.rival_stop=Some(rival_shutdown(1.5*END/(end-rt).max(0.001),status(134)as f32));}
                 let ticks=((self.race.finish_clock-end)/STEP).floor().max(0.)as u32;
-                while *tick<ticks&&car.v>0.{rival_step(car,*plan);*tick+=1;}
-                rival=car.x as f32;
+                rival=END+self.race.rival_stop.as_ref().unwrap().at(ticks).x;
             }
             let idle=((status(58)as f32)*0.12).clamp(650.,900.);
             let coupled=idle+(f(2)-idle).max(0.)*velocity/f(4).max(1.);
             let target=if mechanical||velocity<3.5{idle}else{coupled};
-            self.race.rpm+=(target-self.race.rpm)*(dt.min(0.06)*7.5).min(1.);
+            if de_f_runoff(self.race.runoff,35)>0.&&!mechanical{self.race.rpm=de_f_runoff(self.race.runoff,37);}else{self.race.rpm+=(target-self.race.rpm)*(dt.min(0.06)*7.5).min(1.);}
             self.race.wheel+=velocity*dt.min(0.06)/0.285;
-            if !self.fixture&&ctx.input(|i|i.focused)&&!self.race.loss{self.race.audio_age+=dt.min(0.06);if self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:self.race.rpm,load:0.10*(velocity/12.).clamp(0.,1.),slip:0.,on:true,speed:velocity,induction:status(172),boost:0.});}}
-            let rv=self.race.rival_stop.as_ref().map(|(c,_,_)|c.v).unwrap_or_else(||{let dur=(end-rt).max(0.001);(1.5*END*((self.race.finish_clock-rt)/dur).clamp(0.,1.).sqrt()/dur)as f64});
+            if !self.fixture&&ctx.input(|i|i.focused)&&!self.race.loss{self.race.audio_age+=dt.min(0.06);if self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:self.race.rpm,load:0.10*(velocity/12.).clamp(0.,1.),slip:(17..=20).map(|i|de_f_runoff(self.race.runoff,i)).fold(0.,f32::max),on:true,speed:velocity,induction:status(172),boost:0.});}}
+            let rv=self.race.rival_stop.as_ref().map(|r|r.at(((self.race.finish_clock-end)/STEP).floor().max(0.)as u32).v as f64).unwrap_or_else(||{let dur=(end-rt).max(0.001);(1.5*END*((self.race.finish_clock-rt)/dur).clamp(0.,1.).sqrt()/dur)as f64});
             self.race.springs[0].advance(velocity as f64,0.,dt as f64);
             self.race.springs[1].advance(rv,0.,dt as f64);
             if velocity<=0.001{self.race.parked+=dt.min(0.06);}else{self.race.parked=0.;}
@@ -557,7 +547,9 @@ impl Runtime{
         let width=ppm*4.35;let rr=anchor+((rival-camera)*0.88+front*(1.-0.88)+0.14)*ppm;
         let far=l.rect(rr-width*0.88/2.,610.-width*0.88*357./963.,width*0.88,width*0.88*357./963.);
         self.art.shadow(p,Rect::from_center_size(far.center_bottom(),vec2(far.width(),42.*l.scale)));
-        self.art.race_vehicle(p,far,true,true,self.race.springs[1].pose(rival as f64),Color32::from_gray(213));
+        let mut rival_pose=self.race.springs[1].pose(rival as f64);
+        if let Some(r)=&self.race.rival_stop{let a=r.at(((self.race.finish_clock-de_f_rival_timing(8))/STEP).max(0.)as u32);rival_pose.angles=[a.angles[2],a.angles[0]];}
+        self.art.race_vehicle(p,far,true,true,rival_pose,Color32::from_gray(213));
         if tree_x>-300.&&tree_x<2220.{
             p.add(Shape::convex_polygon(vec![l.pos(tree_x-24.,634.),l.pos(tree_x+13.,623.),l.pos(tree_x+39.,625.),l.pos(tree_x+24.,641.)],Color32::from_black_alpha(56),Stroke::NONE));
             gradient(p,l.rect(tree_x-6.,552.,12.,86.),Color32::from_rgb(126,139,137),Color32::from_rgb(55,65,65),false);
@@ -579,7 +571,13 @@ impl Runtime{
             }
         }
         let near=l.rect(anchor-width/2.,714.-width*357./963.,width,width*357./963.);
-        self.art.shadow(p,Rect::from_center_size(near.center_bottom(),vec2(near.width(),46.*l.scale)));self.race.smoke.render(p,l,&art.vapor,active,self.race.slip,dt,camera,near);let mut pose=self.race.springs[0].pose(player as f64);if f(36)>0.{let roll=if finish{de_f_runoff(self.race.runoff,0)/0.285}else{0.};let quant=|angle:f32|((angle/std::f32::consts::TAU*96.).round().rem_euclid(96.))*std::f32::consts::TAU/96.;pose.angles=[quant(f(43)+roll),quant(f(41)+roll)];}self.art.race_vehicle(p,near,false,trim,pose,WHITE);
+        self.art.shadow(p,Rect::from_center_size(near.center_bottom(),vec2(near.width(),46.*l.scale)));let braking=finish&&de_f_runoff(self.race.runoff,35)>0.;
+        let front_smoke=if braking{de_f_runoff(self.race.runoff,17).max(de_f_runoff(self.race.runoff,18))}else{self.race.slip};
+        let rear_smoke=if braking{de_f_runoff(self.race.runoff,19).max(de_f_runoff(self.race.runoff,20))}else{0.};
+        self.race.smoke.render(p,l,&art.vapor,active||braking&&velocity>0.01,front_smoke,dt,camera,near);
+        self.race.rear_smoke.render_axle(p,l,&art.vapor,braking&&velocity>0.01,rear_smoke,dt,camera,near,true);
+        let mut pose=self.race.springs[0].pose(player as f64);if f(36)>0.{let quant=|angle:f32|((angle/std::f32::consts::TAU*96.).round().rem_euclid(96.))*std::f32::consts::TAU/96.;
+            pose.angles=if braking{[quant(de_f_runoff(self.race.runoff,4)),quant(de_f_runoff(self.race.runoff,2))]}else{[quant(f(43)),quant(f(41))]};}self.art.race_vehicle(p,near,false,trim,pose,WHITE);
         let (gy,diam,sx,rx)=(926.,178.,820.,1100.);
         draw_texture(p,&art.dash,l.rect(0.,770.,1920.,310.),255);
         let face=&art.gauge_face;let rpm=if finish{self.race.rpm}else{f(2)};

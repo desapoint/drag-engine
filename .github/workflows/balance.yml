@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, progression, economy, engine, thermal, drivetrain, wheels, easy-calibration]
+        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -86,6 +86,12 @@ jobs:
           cargo run --locked --release --example wheel_probe > balance-results/wheel-probe.csv
           cargo run --locked --release --example wheel_probe -- --trace > balance-results/wheel-trace.csv
           python3 scripts/balance.py --profile quick --campaign-seeds 1 --tree-seeds 1 --strategy-seeds 1 --ranks 1 --difficulties 0,1,2 --assists 0,3 --policies 64,65,66 --driver-profile average --career-seed-start 20000 --race-limit 450 --decision-limit 3500 --progression-careers 2 --progression-attempts 3 --output balance-results/wheels
+      - name: Compare actual braking and paid brake hardware
+        if: ${{ matrix.group == 'braking' }}
+        run: |
+          cargo run --locked --release --example brake_probe > balance-results/brake-probe.csv
+          cargo run --locked --release --example brake_probe -- --trace > balance-results/brake-trace.csv
+          python3 scripts/balance.py --profile quick --campaign-seeds 1 --tree-seeds 1 --strategy-seeds 1 --ranks 1 --difficulties 0,1,2 --assists 0,3 --policies 67,68,69 --driver-profile average --career-seed-start 22000 --race-limit 450 --decision-limit 3500 --progression-careers 2 --progression-attempts 3 --output balance-results/braking
       - name: Guard Easy rushed versus prepared pacing
         if: ${{ matrix.group == 'easy-calibration' }}
         run: python3 scripts/easy_balance_guard.py --output balance-results/easy-calibration

@@ -53,7 +53,7 @@ pub const DEFINITIONS:[Definition;20]=[
     Definition{id:15,name:"Gestion thermique",rarity:Rare,requirement:Any,description:"Refroidissement + · Mordant −"},
     Definition{id:16,name:"Attaque freinage",rarity:Rare,requirement:SprintBrake,description:"Mordant + · Fading +"},
     Definition{id:17,name:"Freins maîtrisés",rarity:Epic,requirement:EnduranceBrake,description:"Refroidissement + · Fading −"},
-    Definition{id:18,name:"Kit secours",rarity:Rare,requirement:Any,description:"Réparation complète"},
+    Definition{id:18,name:"Kit secours",rarity:Rare,requirement:Any,description:"État 100 % · refroidissement complet"},
     Definition{id:19,name:"Boost augmenté",rarity:Rare,requirement:Turbo,description:"Boost + · Usure moteur +"},
     Definition{id:20,name:"Poulie courte",rarity:Rare,requirement:Supercharger,description:"Boost + · Usure moteur +"},
 ];

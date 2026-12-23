@@ -7,7 +7,8 @@ const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/route-450
  const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.addInitScript(s=>{
   Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});window.wheelFrames=[];window.wheelSeeded=false;
-  if(!sessionStorage.getItem('m38-seeded')){sessionStorage.setItem('m38-seeded','1');window.wheelSeeded=true;localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([s]));}
+  // Keep a separate durable sentinel: file:// reloads may reset sessionStorage.
+  if(!localStorage.getItem('m38-seeded')){localStorage.setItem('m38-seeded','1');window.wheelSeeded=true;localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([s]));}
   window.AudioWorkletNode=new Proxy(AudioWorkletNode,{construct(target,args){const n=new target(...args);const post=n.port.postMessage.bind(n.port);n.port.postMessage=d=>{if(d.frame)wheelFrames.push(Array.from(d.frame));return post(d)};return n}});
  },{...fixture,events:expected.slice(0,1)});
  const click=async(x,y,ms=900)=>{await p.mouse.click(x,y,{delay:150});await p.waitForTimeout(ms)};const shot=n=>p.screenshot({path:path.join(out,n+'.png')});
@@ -18,7 +19,11 @@ const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/route-450
  await p.waitForFunction(()=>wheelFrames.some(f=>f[2]>0.5&&f[5]>0.3),null,{timeout:120000});await shot('wheelspin');
  await p.waitForFunction(()=>wheelFrames.some(f=>f[2]<0.12&&f[5]>15),null,{timeout:120000});await shot('grip-recovered');
  await p.waitForFunction(e=>{let j=JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events;return j.length>e.length||j.length===e.length&&j.at(-1).Ticks?.[0]>=e.at(-1).Ticks[0]},expected,{timeout:240000});
- await p.keyboard.up('w');assert.deepEqual(await journal(),expected);const frames=await p.evaluate(()=>wheelFrames);fs.writeFileSync(path.join(out,'audio-frames.json'),JSON.stringify(frames));await shot('race-end');
- await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);assert.equal(await p.evaluate(()=>window.wheelSeeded),false);assert.deepEqual(await journal(),expected);assert.deepEqual(errors,[]);
- console.log('Actual physical launch and tire spin/recovery audio frames, exact current journal & reload passed.');
+ await p.keyboard.up('w');assert.deepEqual(await journal(),expected);const finishFrame=await p.evaluate(()=>wheelFrames.length);await shot('race-end');
+ // Finish playback is the genuine coupled four-wheel shutdown. The audio
+ // receives actual decreasing road speed and the decoupled engine's idle.
+ await p.waitForFunction(n=>{const a=wheelFrames.slice(n);const moving=a.findIndex(f=>f[5]>5);return moving>=0&&a.slice(moving+1).some(f=>f[5]<0.1&&f[0]>=600&&f[0]<=900)},finishFrame,{timeout:240000});await shot('shutdown-stopped');
+ const frames=await p.evaluate(()=>wheelFrames);fs.writeFileSync(path.join(out,'audio-frames.json'),JSON.stringify(frames));assert.deepEqual(await journal(),expected);
+ await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);assert.equal(await p.evaluate(()=>window.wheelSeeded),false,'Reload must never inject the initial fixture');assert.equal(await p.evaluate(()=>localStorage.getItem('m38-seeded')),'1');assert.deepEqual(await journal(),expected);assert.deepEqual(errors,[]);
+ console.log('Actual physical launch, tire spin/recovery and continuous braking to idle, exact journal and non-reseeded reload passed.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})
