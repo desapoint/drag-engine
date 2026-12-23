@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=20;
+pub const RULESET_VERSION:u32=21;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 // No cumulative run/event cap. Individual tick records are bounded by
@@ -359,6 +359,26 @@ mod phase_one_tests{
             assert!(s.action(27,id));assert_eq!(de_f_dyno(2,rpm).to_bits(),after);assert!(s.restore());
             if let Ok(dir)=std::env::var("DRAG_INDUCTION_WITNESS"){std::fs::write(std::path::Path::new(&dir).join(format!("induction-{kind}.json")),serde_json::to_string(&s).unwrap()).unwrap();}
         }
+    }
+    #[test]
+    fn fuel_upgrade_real_orders_and_replay(){
+        let mut s=Save::new("Fuel support".into(),15,0,3);assert!(s.restore());
+        assert!(s.action(20,0));assert!(s.action(2,1));
+        for _ in 0..3{assert!(s.action(3,0));tickpass(&mut s);}
+        assert_eq!(st(0),4);assert!(s.action(16,0));
+        for _ in 0..3{
+            assert!(s.action(1,st(3)));tickpass(&mut s);
+            if st(23)>0{assert!(s.action(8,st(24)));}
+            if st(70)>0{assert!(s.action(20,0));}
+        }
+        let cash=st(18);let price=de_f_status(111,14)+de_f_status(111,17);
+        assert!(cash>=price);assert!(s.action(28,14));assert!(s.action(28,17));assert_eq!(st(18),cash-price);
+        assert!(s.action(11,0));assert!(s.action(11,0));
+        for (family,kind) in [(3,14),(4,17)]{let id=(0..st(100)).find(|&i|de_f_status(102,i)==kind).map(|i|de_f_status(101,i)).unwrap();
+            assert!(s.action(27,id));assert_eq!(de_f_status(105,family),kind);}
+        let snapshot=s.events.clone();assert!(s.restore());assert_eq!(s.events,snapshot);
+        assert_eq!((de_f_status(105,3),de_f_status(105,4)),(14,17));
+        if let Ok(dir)=std::env::var("DRAG_FUEL_WITNESS"){std::fs::write(std::path::Path::new(&dir).join("fuel-upgrades.json"),serde_json::to_string(&s).unwrap()).unwrap();}
     }
     #[test]
     fn generate_fe_fixture(){

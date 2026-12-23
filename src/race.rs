@@ -45,6 +45,9 @@ pub struct CarSpec {
     pub shift_window: f32,
     pub induction_kind:u8,
     pub boost_psi:f32,
+    pub fuel_pump:f32,
+    pub fuel_injectors:f32,
+    pub fuel_demand_scale:f32,
 }
 
 // Shared settled drivetrain output. The dyno uses the same pull and RPM band
@@ -70,11 +73,21 @@ pub(crate) fn boost_at(car:CarSpec,rpm:f32)->f32{
     let ramp=|a:f32,b:f32|{let t=((u-a)/(b-a)).clamp(0.,1.);t*t*(3.-2.*t)};
     car.boost_psi * match car.induction_kind{1=>ramp(0.30,0.68)*(1.-0.12*ramp(0.85,1.)),2=>ramp(0.08,0.30),_=>0.}
 }
-fn pressure_factor(car:CarSpec,boost:f32)->f32{
-    1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.}
+/// Realistic direction of a fuel-flow bottleneck, simplified as safe torque
+/// derating; no invented rail pressure, AFR or hardware damage.
+pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f32,f32,f32){
+    let demand=car.fuel_demand_scale*(0.20+0.80*rpm_fraction.clamp(0.,1.))*(1.+boost.max(0.)/14.7)*load.clamp(0.,1.);
+    // Flow scales with square root of differential pressure in this proxy.
+    let pump_fraction=if demand>0.{(car.fuel_pump/demand).clamp(0.,1.)}else{1.};
+    let pressure=pump_fraction*pump_fraction;
+    let ratio=if demand>0.{(car.fuel_injectors*pump_fraction/demand).min(pump_fraction).clamp(0.,1.)}else{1.};(demand,ratio,pressure)
+}
+fn pressure_factor(car:CarSpec,boost:f32,rpm_fraction:f32,load:f32)->f32{
+    let (_,delivery,_)=fuel_delivery(car,rpm_fraction,boost,load);
+    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery
 }
 fn torque_envelope(car:CarSpec,fraction:f32)->f32{
-    smooth_torque(fraction)*pressure_factor(car,boost_at(car,fraction*car.redline))
+    smooth_torque(fraction)*pressure_factor(car,boost_at(car,fraction*car.redline),fraction,1.)
 }
 fn driven_pull(car:CarSpec, gear:usize)->f32 {
     PULL[gear] * 0.78 * car.drive * (1. + car.power / (1. + car.power * 0.85))
@@ -182,6 +195,9 @@ impl Race {
         car.power = finite(car.power, 0., -0.4, 1.8);
         car.launch = finite(car.launch, 0., 0., 0.85);
         car.boost_psi=finite(car.boost_psi,0.,0.,18.);
+        car.fuel_pump=finite(car.fuel_pump,1.34,0.01,3.);
+        car.fuel_injectors=finite(car.fuel_injectors,1.29,0.01,3.);
+        car.fuel_demand_scale=finite(car.fuel_demand_scale,1.,0.3,3.);
         car.shift_window = finite(car.shift_window, 0., 0., car.redline * 0.25);
         let mut rng = seed ^ 0x9e37_79b9;
         if rng == 0 { rng = 1; }
@@ -423,7 +439,7 @@ impl Race {
         let demand=boost_at(self.car,rpm)*self.throttle*if self.cut>0{0.12}else{1.};
         let tau=if self.car.induction_kind==1{if demand>self.boost{0.38}else{0.16}}else{0.055};
         self.boost+=(demand-self.boost)*(DT/tau).min(1.);
-        let factor=pressure_factor(self.car,self.boost);
+        let factor=pressure_factor(self.car,self.boost,rpm/self.car.redline,self.throttle*if self.cut>0{0.12}else{1.});
         let torque = smooth_torque(rpm/self.car.redline)*factor;
         let load = if self.cut > 0 { 0.12 } else if self.penalty > 0 { 0.71 } else { 1. };
         let pull = driven_pull(self.car,self.gear);
@@ -523,7 +539,26 @@ impl Race {
 mod tests {
     use super::*;
     const CAR: CarSpec = CarSpec { id: "stock", name: "Stock", redline: 6500., drive: 0.66, grip: -0.04,
-        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0. };
+        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1. };
+    #[test]
+    fn fuel_bottlenecks_reduce_loaded_output_but_not_part_throttle_or_na(){
+        let stock=CarSpec{boost_psi:7.,induction_kind:1,..CAR};
+        let pump=CarSpec{fuel_pump:1.85,..stock};
+        let injectors=CarSpec{fuel_injectors:1.85,..stock};
+        let both=CarSpec{fuel_pump:1.85,fuel_injectors:1.85,..stock};
+        let rpm=stock.redline;
+        let boost=boost_at(stock,rpm);
+        let (_,a,pa)=fuel_delivery(stock,1.,boost,1.);
+        let (_,b,pb)=fuel_delivery(pump,1.,boost,1.);
+        let (_,c,pc)=fuel_delivery(injectors,1.,boost,1.);
+        let (_,d,pd)=fuel_delivery(both,1.,boost,1.);
+        assert!(a<b&&a<c&&b<d&&c<d);
+        assert!(pa<1.&&pb==1.&&pa==pc&&pd==1.);
+        assert_eq!(d,1.);
+        assert!(dyno_third(both,rpm).0>dyno_third(stock,rpm).0);
+        assert_eq!(fuel_delivery(stock,1.,boost,0.3).1,1.);
+        assert_eq!(dyno_third(CAR,rpm),dyno_third(CarSpec{fuel_pump:1.85,fuel_injectors:1.85,..CAR},rpm));
+    }
     #[test]
     fn induction_envelopes_are_distinct_smooth_and_spool_is_not_instant(){
         let turbo=CarSpec{induction_kind:1,boost_psi:7.,..CAR};

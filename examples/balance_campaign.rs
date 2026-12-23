@@ -7,7 +7,7 @@ fn si(k:u32,i:u32)->u32{de_f_status(k,i)}
 fn act(op:u32,arg:u32)->bool{de_f_action(op,arg)==1}
 // Controlled route-economy cohorts: keep the adaptive preparation policy
 // identical, changing only the decision under study (no future RNG access).
-fn preparation(policy:u32)->u32{if (24..=38).contains(&policy){23}else{policy}}
+fn preparation(policy:u32)->u32{if (24..=43).contains(&policy){23}else{policy}}
 fn initial_xp(a:u32)->[u32;4]{
     let xp=std::env::var("BALANCE_DRIVER_XP").ok().and_then(|v|v.parse().ok()).unwrap_or(0);
     [if a&1==0{xp}else{0},if a&2==0{xp}else{0},if a&1!=0{xp}else{0},if a&2!=0{xp}else{0}]
@@ -44,12 +44,12 @@ fn drive(seed:u32,assists:u32,pass:u32)->Pass{
     Pass{won:matches!(st(8),1|4),et:de_f_slip(8,0),rival:de_f_slip(8,1),foul:de_f_frame(13)as u32,ticks}
 }
 #[derive(Default,Debug)]
-struct Metrics{races:u32,race_ticks:u64,actions:u32,tree:u32,champ:u32,final_pass:u32,losses:u32,fouls:u32,repair:u32,part_spend:u32,part_fits:u32,part_sales:u32,perk_spend:u32,perk_purchases:u32,package:u32,vehicle:u32,job:u32,reward:u32,refresh:u32,kits:u32,orders:u32,waits:u32,mystery:u32,editions:u32,failed_editions:u32,repairs:u32,runoff:u32,bans:u32,rerolls:u32,champ_fail:[u32;7],rank_at_pass:[u32;8],route_rank:[u32;7],route_choices:[u32;4],route_wins:[u32;3],lower_rank_passes:u32,hard_ordinary_selected:u32,hard_ordinary_wins:u32,hard_ordinary_points:u32,induction_buys:u32,induction_spend:u32,induction_passes:u32,active_boost_passes:u32}
+struct Metrics{races:u32,race_ticks:u64,actions:u32,tree:u32,champ:u32,final_pass:u32,losses:u32,fouls:u32,repair:u32,part_spend:u32,part_fits:u32,part_sales:u32,perk_spend:u32,perk_purchases:u32,package:u32,vehicle:u32,job:u32,reward:u32,refresh:u32,kits:u32,orders:u32,waits:u32,mystery:u32,editions:u32,failed_editions:u32,repairs:u32,runoff:u32,bans:u32,rerolls:u32,champ_fail:[u32;7],rank_at_pass:[u32;8],route_rank:[u32;7],route_choices:[u32;4],route_wins:[u32;3],lower_rank_passes:u32,hard_ordinary_selected:u32,hard_ordinary_wins:u32,hard_ordinary_points:u32,induction_buys:u32,induction_spend:u32,induction_passes:u32,active_boost_passes:u32,fuel_buys:u32,fuel_spend:u32,fuel_supported_passes:u32,fuel_limited_passes:u32}
 impl Metrics{
     fn action(&mut self,op:u32,arg:u32)->bool{
-        let before=st(18);let before_points=st(159);let induction_buy=(op==26&&si(113,arg)>=9)||(op==28&&(arg&15)>=9);if !act(op,arg){return false}
+        let before=st(18);let before_points=st(159);let induction_buy=(op==26&&(9..=12).contains(&si(113,arg)))||(op==28&&(9..=12).contains(&(arg&31)));let fuel_buy=op==28&&(13..=18).contains(&(arg&31));if !act(op,arg){return false}
         self.actions+=1;let after=st(18);
-        let spend=before.saturating_sub(after);if induction_buy{self.induction_buys+=1;self.induction_spend+=spend;}
+        let spend=before.saturating_sub(after);if induction_buy{self.induction_buys+=1;self.induction_spend+=spend;}if fuel_buy{self.fuel_buys+=1;self.fuel_spend+=spend;}
         match op{
             9=>self.bans+=1,10=>self.rerolls+=1,38=>{self.perk_spend+=before_points.saturating_sub(st(159));self.perk_purchases+=1;},
             6|24|28=>{self.repair+=spend;self.orders+=1;}
@@ -68,7 +68,7 @@ impl Metrics{
     }
     fn pass(&mut self,seed:u32,assists:u32,kind:u32)->Pass{
         let before=st(18);let tier=st(35);self.races+=1;
-        if matches!(si(105,2),10|11){self.induction_passes+=1;if si(153,19)==1&&si(151,19)>0||si(153,20)==1&&si(151,20)>0{self.active_boost_passes+=1;}}
+        if matches!(si(105,2),10|11){self.induction_passes+=1;if si(105,3)==14&&si(105,4)==17{self.fuel_supported_passes+=1;}if de_f_vehicle_stat(0,24)<99.9{self.fuel_limited_passes+=1;}if si(153,19)==1&&si(151,19)>0||si(153,20)==1&&si(151,20)>0{self.active_boost_passes+=1;}}
         self.rank_at_pass[tier.min(7)as usize]+=1;
         match kind{0=>{self.tree+=1;self.route_rank[(st(44).clamp(1,7)-1) as usize]+=1;self.lower_rank_passes+=u32::from(st(44)<st(137));},1=>self.champ+=1,_=>self.final_pass+=1}
         let p=drive(seed,assists,self.races);self.race_ticks+=u64::from(p.ticks);
@@ -126,7 +126,7 @@ fn card(m:&mut Metrics,priority:bool,policy:u32){
     ids.sort_by_key(|&id|std::cmp::Reverse({
         let base=base_id(id as u16);let active=si(153,id)!=2;
         if base==18&&st(69)<2{if healthy_min()<75{10000}else{85}}
-        else if (raw_policy==36&&base==19)||(raw_policy==37&&base==20)||(raw_policy==38&&matches!(base,19|20)){9000}
+        else if (matches!(raw_policy,36|39|41|42)&&base==19)||(matches!(raw_policy,37|40)&&base==20)||(matches!(raw_policy,38|43)&&matches!(base,19|20)){9000}
         else if matches!(policy,7|20)&&base==11||matches!(policy,8|21)&&base==12{9000}
         else if policy==22{((u32::from(id).wrapping_mul(0x9e3779b9)^m.races.wrapping_mul(0x85ebca6b)).rotate_left(13)%1000)+2} else if !active{1}
         else if priority{let rank=de_f_vehicle_stat(id,0).max(0.) as u32;100*rank+match base{9=>50,12|13=>35,11=>25,10=>20,15=>15,17=>10,1|14=>30,_=>5}}
@@ -176,11 +176,11 @@ fn prepare_parts(m:&mut Metrics,policy:u32){
     }
 }
 fn prepare_induction(m:&mut Metrics,policy:u32){
-    if !matches!(policy,36..=38){return}
+    if !matches!(policy,36..=43){return}
     let current=si(105,2);
     // No free refreshes, no clairvoyance, no credit injection. An early
     // speculative card-first profile can get stuck without its hardware.
-    let wanted=match policy{36=>10,37=>11,_=>if si(151,19)>si(151,20){10}else if si(151,20)>0{11}else{return}};
+    let wanted=match policy{36|39|41|42=>10,37|40=>11,_=>if si(151,19)>si(151,20){10}else if si(151,20)>0{11}else{return}};
     if current==wanted{
         if st(168)==0{m.action(31,1);}
         if si(106,2)>=50{return}
@@ -194,6 +194,25 @@ fn prepare_induction(m:&mut Metrics,policy:u32){
     if let Some(id)=(0..st(100)).find(|&i|si(102,i)==wanted&&si(103,i)>=50).map(|i|si(101,i)){m.action(27,id);return}
     if let Some(slot)=(0..4).find(|&i|si(38,i)==8&&si(113,i)==wanted&&si(115,i)>=65&&st(18)>=si(114,i)+75){
         if m.action(26,slot){if let Some(id)=(0..st(100)).find(|&i|si(102,i)==wanted&&si(103,i)>=65).map(|i|si(101,i)){m.action(27,id);}}
+    }
+}
+fn prepare_fuel(m:&mut Metrics,policy:u32){
+    // All profiles can recover an exhausted fuel component; specialist
+    // profiles compare the value of supporting hardware. No free orders.
+    for family in 3..=4{
+        let current=si(105,family);
+        let want_upgrade=match policy{39|40=>st(172)>0,41=>family==3&&st(172)>0,42=>family==4&&st(172)>0,43=>si(151,19)>0||si(151,20)>0,_=>false};
+        if st(172)==0&&!want_upgrade&&st(27)!=0{continue}
+        if si(174,family)==0{m.action(31,family-1);}
+        let health=si(106,family);
+        let wanted=if want_upgrade{if family==3{14}else{17}}else{current};
+        if current==wanted&&health>=if want_upgrade{55}else{15}{continue}
+        let reserve=if health==0{0}else{65};
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==wanted&&si(103,i)>if current==wanted{health}else{0}).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
+        if st(18)>=si(111,wanted)+reserve&&m.action(28,wanted){
+            for _ in 0..2{m.action(11,0);}
+            if let Some(id)=(0..st(100)).find(|&i|si(102,i)==wanted&&si(103,i)==100).map(|i|si(101,i)){m.action(27,id);}
+        }
     }
 }
 fn spend_progression(m:&mut Metrics,policy:u32){
@@ -288,7 +307,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
             continue
         }
         if st(70)>0&&(!matches!(plan,4|13|14|17|20|21|22)||st(18)<35){m.action(20,0);}
-        repair(&mut m,match plan{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55});specialist(&mut m,policy);prepare_parts(&mut m,policy);prepare_induction(&mut m,policy);spend_progression(&mut m,policy);
+        repair(&mut m,match plan{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55});specialist(&mut m,policy);prepare_parts(&mut m,policy);prepare_induction(&mut m,policy);prepare_fuel(&mut m,policy);spend_progression(&mut m,policy);
         if st(27)==0{
             if st(70)>0&&m.action(20,0){continue}
             if (0..5).any(|i|si(29,i)>0)||st(86)>0||st(107)>0{if m.action(11,0){continue}}
@@ -342,7 +361,7 @@ fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{
     campaign_run_with_start(seed,d,a,policy,initial_xp(a),false,0,0)
 }
 fn progression(careers:u32,max_attempts:u32,policies:&[u32],diffs:&[u32],assists:&[u32]){
-    println!("career,difficulty,assists,policy,meta,attempt,seed,outcome,rank,medals,run_races,run_race_ticks,run_actions,run_days,cumulative_races,cumulative_race_ticks,cumulative_actions,cumulative_days,start_xp,end_xp,start_points,end_points,start_perks,end_perks,perk_spend,perk_purchases,part_spend,part_fits,part_sales,repair_spend,package_spend,vehicle_spend,workshop_credits,waits,failed_editions,bans,rerolls,first_clear,route_rank_f_to_s,lower_rank_passes,selected_cash,selected_cards,selected_challenge,selected_mystery,won_cash,won_cards,won_challenge,ending_cash,ending_card_types,ending_card_levels,ending_active_card_types,hard_ordinary_selected,hard_ordinary_wins,hard_ordinary_points,induction_buys,induction_spend,induction_passes,active_boost_passes");
+    println!("career,difficulty,assists,policy,meta,attempt,seed,outcome,rank,medals,run_races,run_race_ticks,run_actions,run_days,cumulative_races,cumulative_race_ticks,cumulative_actions,cumulative_days,start_xp,end_xp,start_points,end_points,start_perks,end_perks,perk_spend,perk_purchases,part_spend,part_fits,part_sales,repair_spend,package_spend,vehicle_spend,workshop_credits,waits,failed_editions,bans,rerolls,first_clear,route_rank_f_to_s,lower_rank_passes,selected_cash,selected_cards,selected_challenge,selected_mystery,won_cash,won_cards,won_challenge,ending_cash,ending_card_types,ending_card_levels,ending_active_card_types,hard_ordinary_selected,hard_ordinary_wins,hard_ordinary_points,induction_buys,induction_spend,induction_passes,active_boost_passes,fuel_buys,fuel_spend,fuel_supported_passes,fuel_limited_passes");
     for &d in diffs{for &a in assists{for &policy in policies{for career in 0..careers{for meta in [false,true]{
         let mut xp=initial_xp(a);let(mut points,mut levels)=(0u32,0u32);let(mut races,mut ticks,mut actions,mut days)=(0u32,0u64,0u32,0f32);
         for attempt in 1..=max_attempts{
@@ -357,11 +376,11 @@ fn progression(careers:u32,max_attempts:u32,policies:&[u32],diffs:&[u32],assists
             let end:[u32;4]=std::array::from_fn(|i|de_f_driver_xp(i as u32));xp=end;
             races+=e.m.races;ticks+=e.m.race_ticks;actions+=e.m.actions;days+=e.days;
             let pack=|x:[u32;4]|x.iter().map(|v|v.to_string()).collect::<Vec<_>>().join("-");
-            println!("{career},{d},{a},{policy},{meta},{attempt},{seed},{},{},{},{},{},{},{:.3},{races},{ticks},{actions},{days:.3},{},{},{begin_points},{points},{begin_levels},{levels},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",e.result,e.rank,e.medals,e.m.races,e.m.race_ticks,e.m.actions,e.days,pack(begin),pack(end),e.m.perk_spend,e.m.perk_purchases,e.m.part_spend,e.m.part_fits,e.m.part_sales,e.m.repair,e.m.package,e.m.vehicle,e.m.job,e.m.waits,e.m.failed_editions,e.m.bans,e.m.rerolls,e.result=="win",
+            println!("{career},{d},{a},{policy},{meta},{attempt},{seed},{},{},{},{},{},{},{:.3},{races},{ticks},{actions},{days:.3},{},{},{begin_points},{points},{begin_levels},{levels},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}, {}, {}, {}",e.result,e.rank,e.medals,e.m.races,e.m.race_ticks,e.m.actions,e.days,pack(begin),pack(end),e.m.perk_spend,e.m.perk_purchases,e.m.part_spend,e.m.part_fits,e.m.part_sales,e.m.repair,e.m.package,e.m.vehicle,e.m.job,e.m.waits,e.m.failed_editions,e.m.bans,e.m.rerolls,e.result=="win",
                 e.m.route_rank.iter().map(|v|v.to_string()).collect::<Vec<_>>().join("-"),e.m.lower_rank_passes,
                 e.m.route_choices[0],e.m.route_choices[1],e.m.route_choices[2],e.m.route_choices[3],
                 e.m.route_wins[0],e.m.route_wins[1],e.m.route_wins[2],e.cash,st(156),
-                (1..=u32::from(drag_engine::card_rewards::MAX_CARD)).map(|id|si(151,id)).sum::<u32>(),(1..=u32::from(drag_engine::card_rewards::MAX_CARD)).filter(|&id|si(151,id)>0&&si(153,id)!=2).count(),e.m.hard_ordinary_selected,e.m.hard_ordinary_wins,e.m.hard_ordinary_points,e.m.induction_buys,e.m.induction_spend,e.m.induction_passes,e.m.active_boost_passes);
+                (1..=u32::from(drag_engine::card_rewards::MAX_CARD)).map(|id|si(151,id)).sum::<u32>(),(1..=u32::from(drag_engine::card_rewards::MAX_CARD)).filter(|&id|si(151,id)>0&&si(153,id)!=2).count(),e.m.hard_ordinary_selected,e.m.hard_ordinary_wins,e.m.hard_ordinary_points,e.m.induction_buys,e.m.induction_spend,e.m.induction_passes,e.m.active_boost_passes,e.m.fuel_buys,e.m.fuel_spend,e.m.fuel_supported_passes,e.m.fuel_limited_passes);
             if e.result=="win"||!matches!(e.result,"lost"|"route_loss"){break}
         }
     }}}}}

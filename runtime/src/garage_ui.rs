@@ -173,16 +173,28 @@ impl Runtime{
                     }else if i==3{condition_meter(p,l,1010.,1189.,y+27.,85.,Some(health));}
                     p.line_segment([l.pos(68.,y+77.),l.pos(1200.,y+77.)],Stroke::new(l.scale,Color32::from_rgb(49,67,80)));
                 }
+                for (j,title) in ["Débit de pompe","Contrôle des injecteurs"].iter().enumerate(){
+                    let family=3+j as u32;let y=732.+j as f32*88.;
+                    self.parts.category_art(ctx,p,l.rect(78.,y+8.,parts_ui::CATEGORY_SLOT,parts_ui::CATEGORY_SLOT),10,DIM);
+                    txt(p,l,138.,y,15.2,*title,WHITE,TextRole::Strong);
+                    label(p,l,138.,y+23.,if j==0{"Mesurer la capacité d’alimentation."}else{"Tester le débit du jeu d’injecteurs."});
+                    let measured=de_f_status(174,family)!=0;
+                    diagnostic_pill(p,l,l.rect(858.,y+13.,126.,28.),if measured{"Mesuré"}else{"Non mesuré"},if measured{GREEN}else{DIM});
+                    if !measured{if small(ui,p,l,l.rect(1000.,y+8.,189.,36.),("fuel-test",family),"Contrôler",free,false){self.run_action(frame,31,family-1);}}
+                    else{condition_meter(p,l,1010.,1189.,y+27.,85.,Some(de_f_status(106,family)));}
+                    p.line_segment([l.pos(68.,y+77.),l.pos(1200.,y+77.)],Stroke::new(l.scale,Color32::from_rgb(49,67,80)));
+                }
                 txt(&right,l,1270.,197.,12.16,"ÉTAT DU VÉHICULE",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Constat",48.,WHITE);
                 label(&right,l,1270.,305.,symptom());
                 let confirmed=de_f_status(72,2)==2;let brake_issue=known&&health<100;
+                let fuel_issue=(3..=4).any(|i|de_f_status(174,i)!=0&&de_f_status(106,i)<100);
                 let incomplete=de_f_status(72,0)==2||de_f_status(72,1)==2;
                 let tested=known||(0..3).any(|i|de_f_status(72,i)>0);
                 ui_layout::divider(&right,l,1270.,1850.,345.,Color32::from_rgb(55,73,84));txt(&right,l,1270.,360.,15.2,"Conclusion",WHITE,TextRole::Strong);
-                let conclusion=if confirmed{"Embrayage en cause. Autres défauts non exclus."}else if brake_issue{"Usure des freins constatée."}else if incomplete{"Écart observé. Aucune pièce confirmée."}else if tested{"Aucune pièce à remplacer confirmée."}else{"Aucune cause confirmée. Choisis un contrôle."};
+                let conclusion=if confirmed{"Embrayage en cause. Autres défauts non exclus."}else if brake_issue{"Usure des freins constatée."}else if fuel_issue{"Usure d’alimentation constatée."}else if incomplete{"Écart observé. Aucune pièce confirmée."}else if tested{"Aucune pièce à remplacer confirmée."}else{"Aucune cause confirmée. Choisis un contrôle."};
                 label(&right,l,1270.,388.,conclusion);
-                if (confirmed||brake_issue)&&small(ui,&right,l,l.rect(1270.,460.,280.,42.),"diag-maint","Ouvrir l’entretien",true,true){self.garage_tab=5;self.details=false;}
-                label(&right,l,1270.,if confirmed||brake_issue{522.}else{460.},"Les contrôles ne réparent pas les pièces.");
+                if (confirmed||brake_issue||fuel_issue)&&small(ui,&right,l,l.rect(1270.,460.,280.,42.),"diag-maint","Ouvrir l’entretien",true,true){self.garage_tab=5;self.details=false;}
+                label(&right,l,1270.,if confirmed||brake_issue||fuel_issue{522.}else{460.},"Les contrôles ne réparent pas les pièces.");
             }
             5=>{
                 txt(p,l,68.,336.,15.2,"Pièces, commandes et remplacements.",DIM,TextRole::Body);
@@ -234,6 +246,7 @@ impl Runtime{
                 }
                 if status(131)<100{label(p,l,70.,footer+4.,&format!("Châssis · {} %",status(131)));if small(ui,p,l,l.rect(645.,footer,310.,42.),"chassis",&format!("Réparer · {} cr",status(132)),free&&status(18)>=status(132),false){self.run_action(frame,32,0);}footer+=50.;}
                 if status(43)>0&&status(1)==0&&de_f_status(21,4)>0&&small(ui,p,l,l.rect(645.,footer,310.,42.),"maint-pit-fluid","Aux puits · Fluides",true,false){self.run_action(frame,15,4);}
+                if small(ui,&right,l,l.rect(1270.,735.,280.,38.),"fuel-maint","Alimentation carburant",true,false){self.parts.open_category(10);self.garage_tab=6;}
                 if status(69)>0&&status(125)!=0{
                     ui_layout::divider(&right,l,1270.,1830.,785.,Color32::from_rgb(55,73,85));
                     txt(&right,l,1270.,807.,17.,"Récupération",WHITE,TextRole::Strong);

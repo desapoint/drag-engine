@@ -226,6 +226,32 @@ def blower():
     for x in [1.61,1.70,1.79,1.88]:
         rod((x-.033,0,.53),(x+.033,0,.53),.39,steel,64)
     rod((1.90,0,.53),(1.98,0,.53),.14,bright,24)
+def fuel_pump():
+    # Inline in-tank electric pump cartridge with inlet strainer and outlet nipple.
+    cyl((0,0,.85),.37,1.35,steel)
+    ring([(.38,.21),(.39,.31),(.34,.31),(.34,.21)],dark)
+    ring([(.38,1.40),(.39,1.52),(.31,1.52),(.31,1.40)],bright)
+    cyl((0,0,1.53),.30,.16,dark)
+    rod((-.10,0,1.59),(-.10,0,1.85),.105,bright)
+    for z in [1.67,1.76]:cyl((-.10,0,z),.115,.045,gold)
+    box((.17,0,1.64),(.23,.24,.21),black,.025)
+    for x in [.13,.22]:box((x,0,1.78),(.035,.065,.12),gold,.005)
+    cyl((0,0,.12),.20,.24,dark)
+    box((-.32,0,.045),(1.12,.67,.11),friction,.06)
+    for i in range(8):box((-.78+i*.13,0,.10),(.018,.57,.018),steel,.002)
+def fuel_injectors():
+    # Four port injectors with sealed inlet, solenoid body and spray nozzle.
+    for x in [-.90,-.30,.30,.90]:
+        cyl((x,0,.78),.20,.68,dark,n=32)
+        cyl((x,0,1.21),.126,.20,steel,n=24)
+        cyl((x,0,1.34),.147,.075,black,n=32)
+        cyl((x,0,.36),.113,.20,steel,n=24)
+        cyl((x,0,.27),.13,.072,black,n=32)
+        cyl((x,0,.17),.079,.14,bright,n=24)
+        cyl((x,0,.09),.045,.04,black,n=12)
+        box((x,-.24,.91),(.23,.25,.22),black,.035)
+        box((x,-.38,.91),(.16,.03,.13),dark,.01)
+        for a in [-.045,.045]:box((x+a,-.407,.91),(.026,.028,.06),gold,.004)
 def clear():
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 def render(name,target=None,view=(4.8,-7.8,6.5)):
@@ -247,7 +273,7 @@ def render(name,target=None,view=(4.8,-7.8,6.5)):
     S.display.render_aa='16';S.view_settings.view_transform='Standard'; S.view_settings.look='None';S.render.filepath=os.path.join(OUT,name+'.png')
     bpy.ops.render.render(write_still=True)
     print('DONE',name,flush=True)
-jobs=[('tune-01',lambda:wrench(a=-.45)),('tune-02',lambda:(wrench(.47,.05,-.3,.82),screwdriver(-.46,-.12,.30,.88))),('tune-03',lambda:(tester(-.44,.05,.84),wrench(.60,.04,-.31,.66))),('tune-04',lambda:ecu(aqua)),('tune-05',lambda:tester(col=gold)),('tune-06',lambda:(tester(-.60,.12,.73,gold),ecu(orange,.57,-.31,.58))),('tune-07',lambda:(gear(-.40,0,.1,.68,13),wrench(.62,0,-.20,.79))),('tune-08',lambda:(tester(-.42,.05,.86,violet),screwdriver(.61,.02,-.21,.72))),('tune-09',lambda:ecu(orange)),('tune-10',tach),('tune-11',gears),('tire-launch',lambda:tire(0)),('tire-road',lambda:tire(1)),('tire-soft',lambda:tire(2)),('brake-pads',lambda:pads(False)),('brake-pads-sprint',lambda:pads(True)),('brake-vented',rotor),('rescue-kit',kit),('turbo',turbo),('supercharger',blower)]
+jobs=[('tune-01',lambda:wrench(a=-.45)),('tune-02',lambda:(wrench(.47,.05,-.3,.82),screwdriver(-.46,-.12,.30,.88))),('tune-03',lambda:(tester(-.44,.05,.84),wrench(.60,.04,-.31,.66))),('tune-04',lambda:ecu(aqua)),('tune-05',lambda:tester(col=gold)),('tune-06',lambda:(tester(-.60,.12,.73,gold),ecu(orange,.57,-.31,.58))),('tune-07',lambda:(gear(-.40,0,.1,.68,13),wrench(.62,0,-.20,.79))),('tune-08',lambda:(tester(-.42,.05,.86,violet),screwdriver(.61,.02,-.21,.72))),('tune-09',lambda:ecu(orange)),('tune-10',tach),('tune-11',gears),('tire-launch',lambda:tire(0)),('tire-road',lambda:tire(1)),('tire-soft',lambda:tire(2)),('brake-pads',lambda:pads(False)),('brake-pads-sprint',lambda:pads(True)),('brake-vented',rotor),('rescue-kit',kit),('turbo',turbo),('supercharger',blower),('fuel-pump',fuel_pump),('fuel-injectors',fuel_injectors)]
 if os.environ.get('FIRST_ONLY'):jobs=[j for j in jobs if j[0]==os.environ['FIRST_ONLY']]
 # Render current cards first.
 jobs.sort(key=lambda j:(j[0].startswith('tune-') and int(j[0].split('-')[-1])<9,j[0]))

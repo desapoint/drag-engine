@@ -11,7 +11,7 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
     localStorage.setItem('drag-engine/f-e-save-v8/old-test',JSON.stringify({name:'Ancienne sauvegarde'}));
     localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([
       {rules_version:9,name:'Ancienne sauvegarde',seed:450,difficulty:1,assists:0,legacy_key:'drag-engine/f-e-save-v8/old-test',events:[]},
-      {rules_version:20,name:'Compatible',seed:450,difficulty:1,assists:0,events:[{Action:[20,0]}]}
+      {rules_version:21,name:'Compatible',seed:450,difficulty:1,assists:0,events:[{Action:[20,0]}]}
     ]));
     localStorage.setItem('unrelated-test','leave me alone');
   });
@@ -27,7 +27,7 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
   await click(785,591); // confirm
   await p.waitForFunction(()=>localStorage.getItem('drag-engine/f-e-save-v8/old-test')===null,null,{timeout:15000});
   const saves=await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')));
-  assert.equal(saves.length,1);assert.equal(saves[0].name,'Compatible');assert.equal(saves[0].rules_version,20);assert.deepEqual(saves[0].events,[{Action:[20,0]}]);
+  assert.equal(saves.length,1);assert.equal(saves[0].name,'Compatible');assert.equal(saves[0].rules_version,21);assert.deepEqual(saves[0].events,[{Action:[20,0]}]);
   await click(350,310);
   await click(400,1018); // valid imported journal resumes and accepts a new action
   const after=await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);assert.deepEqual(after.events,[{Action:[20,0]},{Action:[11,0]}]);
