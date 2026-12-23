@@ -21,7 +21,7 @@ impl Outcome{pub fn name(self)->&'static str{match self{Self::Victory=>"Réussie
 #[derive(Clone,Serialize,Deserialize,Debug,PartialEq,Eq)]
 pub struct Record{
     pub seed:u32,pub rules:u32,pub difficulty:u32,pub assists:u32,pub meta:bool,
-    pub start_xp:[u32;4],pub started_ms:u64,pub ended_ms:u64,pub elapsed_ms:Option<u64>,
+    pub start_xp:[u32;4],#[serde(default)] pub start_progression_points:u32,#[serde(default)] pub start_progression_levels:u32,pub started_ms:u64,pub ended_ms:u64,pub elapsed_ms:Option<u64>,
     pub outcome:Outcome,pub rank:u32,pub medals:u32,pub day_ticks:u32,pub races:u32,
     pub trees:u32,pub trace:Vec<String>,pub events:Vec<Event>,
 }
@@ -46,6 +46,7 @@ fn action_label(op:u32,arg:u32)->String{
         33=>format!("Préférence d’arbre · {}",if arg==0{"Auto"}else{rank(arg)}),
         34=>format!("Mystère · Arbre {} #{} · Nœud {arg}",rank(st(44)),st(135)),
         35=>format!("Préparation installée · {}",drag_engine::campaign::package(arg).map_or("—",|p|p.name)),
+        38=>format!("Investissement · {} · Niveau {}",drag_engine::run_progression::NAMES.get(arg as usize).copied().unwrap_or("—"),de_f_status(160,arg)+1),
         36=>"Inscription · Championnat final".into(),37=>"Égalité · Retour aux parcours".into(),_=>format!("Action {op} · {arg}"),
     }
 }
@@ -88,7 +89,7 @@ impl Record{
                 }
             }
         }
-        Self{seed:save.seed,rules:save.rules_version,difficulty:save.difficulty,assists:save.assists,meta:save.meta,start_xp:save.start_xp,started_ms:save.started_ms,ended_ms:end,elapsed_ms:elapsed(save.started_ms,end),outcome,rank:st(35),medals:st(46),day_ticks:st(19),races,trees,trace,events:save.events.clone()}
+        Self{seed:save.seed,rules:save.rules_version,difficulty:save.difficulty,assists:save.assists,meta:save.meta,start_xp:save.start_xp,start_progression_points:save.start_progression_points,start_progression_levels:save.start_progression_levels,started_ms:save.started_ms,ended_ms:end,elapsed_ms:elapsed(save.started_ms,end),outcome,rank:st(35),medals:st(46),day_ticks:st(19),races,trees,trace,events:save.events.clone()}
     }
     pub fn eligible(&self)->bool{self.outcome==Outcome::Victory&&self.elapsed_ms.is_some()&&self.rules==crate::profile::RULESET_VERSION}
 }

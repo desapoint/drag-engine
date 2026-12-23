@@ -211,7 +211,7 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
         clip.add(eframe::egui::epaint::TextShape::new(tr(19.2,414.),galley,ink).with_angle(angle));
     }
     p.add(Shape::mesh(curl));
-    if age>=0.83{let xp=(0..4).map(|i|de_f_driver_last(i)).sum::<u32>();if xp>0{txt(p,l,x,y+h+26.,18.,format!("+{xp} XP pilote"),GREEN,TextRole::Strong);}let title=if status(8)==4{"Arbre suivant"}else{"Continuer"};
+    if age>=0.83{let xp=(0..4).map(|i|de_f_driver_last(i)).sum::<u32>();let pts=status(164);let mut gains=Vec::new();if xp>0{gains.push(format!("+{xp} XP pilote"));}if pts>0{gains.push(format!("+{pts} pts progression"));}if !gains.is_empty(){txt(p,l,x,y+h+26.,16.,gains.join(" · "),GREEN,TextRole::Strong);}let title=if status(8)==4{"Arbre suivant"}else{"Continuer"};
         let size=ui_layout::ButtonSize{min_width:145.,height:43.,..ui_layout::ButtonSize::NORMAL}.measure(l,p,title,ui_type::font(l,20.,ui_type::Role::Strong));
         small(ui,p,l,ui_layout::Box2::new(x,y+h+15.,w,size.y).bottom_right(size.x,size.y).screen(l),"result-continue",title,true,true)}else{false}
 }

@@ -319,13 +319,18 @@ impl Runtime{
             txt(p,l,530.,35.,23.,crate::run_history::clock_string(save.elapsed_ms()),WHITE,TextRole::Mono);
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
         }}
+        let progress_selected=self.scene==Scene::Garage&&self.garage_tab==10;
+        if nav_button(ui,p,l,l.rect(1020.,30.,173.,42.),"progression-shortcut","Progression",self.current.is_some(),progress_selected,Some(Icon::Wrench))&&!progress_selected{
+            self.garage_tab=10;self.change(Scene::Garage);return true
+        }
         let nav=[(Scene::Map,"Carte",1210.,88.,Icon::Map),(Scene::Champ,"Championnat",1305.,151.,Icon::Cup),(Scene::Garage,"Garage",1465.,105.,Icon::Garage),(Scene::Market,"Marché",1581.,101.,Icon::Shop),(Scene::Title,"Menu",1707.,96.,Icon::Menu)];
         for (i,(dest,label,x,w,glyph)) in nav.into_iter().enumerate(){
-            let selected=self.scene==dest;
+            let selected=self.scene==dest&&!(dest==Scene::Garage&&progress_selected);
             if nav_button(ui,p,l,l.rect(x,30.,w,42.),("nav",i),label,self.current.is_some(),selected,Some(glyph))&&!selected{
                 match dest {
                     Scene::Map=>{if garage_ui::status(1)!=0||garage_ui::status(23)!=0||garage_ui::status(0)==5{self.enter_race(ctx);}else{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));self.change(Scene::Map);}}
                     Scene::Market=>{self.parts.reset(parts_ui::View::Market);self.change(dest);}
+                    Scene::Garage if progress_selected=>{self.garage_tab=0;self.change(dest);}
                     _=>self.change(dest)
                 }
                 return true
@@ -342,7 +347,7 @@ impl Runtime{
     }
     pub(super) fn session_budget(&self,p:&Painter,l:Layout,y:f32){
         let day=garage_ui::status(30).max(1);let time=garage_ui::status(19);
-        p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} crédits · Jour {} · {}/{}",garage_ui::status(18),1+time/day,time%day,day),l.font(17.,TextRole::Body),GREEN);
+        p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} crédits · {} pts · Jour {} · {}/{}",garage_ui::status(18),garage_ui::status(159),1+time/day,time%day,day),l.font(17.,TextRole::Body),GREEN);
     }
 }
 

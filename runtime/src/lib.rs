@@ -7,6 +7,7 @@ mod paint_ui;
 mod garage_ui;
 mod driver_ui;
 mod card_collection_ui;
+mod progression_ui;
 mod preparation_ui;
 mod route_ui;
 mod race_ui;
@@ -47,7 +48,7 @@ fn live_slot_summary()->String{
     if de_f_status(0,0)==5{format!("Rang {rank} · Run terminée")}else if de_f_status(0,0)==6{format!("Rang {rank} · Run réussie")}
     else{format!("Rang {rank} · Arbre {tier} {done}/{total}")}
 }
-pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","paint","dyno","dyno-hub","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history"];
+pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history"];
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
@@ -101,10 +102,10 @@ impl Runtime {
         let paper_variant=name.strip_prefix("receipt-feed-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,reward_ui::fixture_partial_age(i))).or_else(||name.strip_prefix("receipt-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,2.)));
         let reset_confirmation=name=="settings-reset-confirm";let demo_instruments=name=="race-instruments";
         let name=if paper_variant.is_some(){"receipt"}else if reset_confirmation{"settings"}else if demo_instruments{"race-active"}else{name};
-        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"driver"|"bonus"|"preparation"|"vehicles"|"paint"|"paint-picker"|"dyno"|"dyno-hub"|"diagnostic"|"maintenance"|"parts"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"|"final-ready"|"final-won"=>Scene::Champ,"history"=>Scene::History,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"loss"=>Scene::Race,_=>Scene::Title};
+        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"driver"|"bonus"|"progression"|"preparation"|"vehicles"|"paint"|"paint-picker"|"dyno"|"dyno-hub"|"diagnostic"|"maintenance"|"parts"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"|"final-ready"|"final-won"=>Scene::Champ,"history"=>Scene::History,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"loss"=>Scene::Race,_=>Scene::Title};
         if !matches!(name,"title"|"create"|"slots-empty"|"ui-kit"|"ui-kit-variants"|"ui-kit-dialogs"|"reward-catalog"){
             use profile::Event::{Action,Ticks};
-            let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if name=="vehicles"{(3,0,3)}else if matches!(name,"bonus"|"driver"|"champ"|"receipt"|"draft"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"race-crossing"|"race-finish-approach"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else{(450,1,0)};
+            let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if matches!(name,"vehicles"|"progression"){(3,0,3)}else if matches!(name,"bonus"|"driver"|"champ"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"race-crossing"|"race-finish-approach"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else{(450,1,0)};
             let mut s=Save::new("Sauvegarde 1".into(),seed,difficulty,assists);
             s.events=match name{
                 "market"|"market-confirm"=>vec![Action(20,0)],
@@ -112,13 +113,14 @@ impl Runtime {
                 "deliveries"=>vec![Action(20,0),Action(28,5)],
                 "vehicles"=>{let f:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).expect("real F/E fixture");f.events[..18].to_vec()},
                 "mystery-reveal"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)],
+                "progression"=>{let f:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).expect("real F/E fixture");let mut events=f.events[..16].to_vec();events.push(Action(38,1));events},
                 "bonus"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100),Action(1,206),Ticks(1,1,100),Ticks(2476,0,100),Action(8,8)],
                 "driver"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)],
                 "race-active"=>vec![Action(1,1),Ticks(1,1,100),Ticks(1200,0,100)],
                 "race-crossing"=>vec![Action(1,1),Ticks(1,1,100),Ticks(500,0,100)],
                 "race-finish-approach"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2448,0,100)],
                 "champ"=>vec![Action(2,1),Action(3,0),Ticks(1,1,100),Ticks(2446,0,100),Action(3,0),Ticks(1,1,100),Ticks(2467,0,100),Action(3,0),Ticks(1,1,100),Ticks(2530,0,100)],
-                "receipt"|"draft"|"draft-block"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100),Action(1,206),Ticks(1,1,100),Ticks(2476,0,100)],
+                "receipt"|"draft"|"draft-expanded"|"draft-block"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100),Action(1,206),Ticks(1,1,100),Ticks(2476,0,100)],
                 _=>Vec::new()
             };
             if matches!(name,"preparation"|"final-ready"|"final-won"|"history"){
@@ -126,6 +128,7 @@ impl Runtime {
                 if name=="preparation"{s.events.truncate(s.events.iter().position(|e|matches!(e,Action(35,3))).expect("package C/D witness"));s.terminal=None;}
                 if name=="final-ready"{s.events.truncate(s.events.iter().position(|e|matches!(e,Action(36,0))).expect("final witness"));s.terminal=None;}
             }
+            if name=="draft-expanded"{s.meta=true;s.start_progression_levels=drag_engine::run_progression::pack([2,0,0,0,0,0]);}
             assert!(s.restore());
             if name=="loss"{
                 assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));assert!(s.tick(2,100));
@@ -154,10 +157,11 @@ impl Runtime {
             match name{
                 "slots"|"delete-confirm"=>{app.current=None;let mut old=Save::new("Sauvegarde ancienne".into(),123,1,0);old.rules_version=8;app.saves.push(old);if name=="delete-confirm"{app.delete=Some(0);}}
                 "race"=>{assert_eq!(de_f_action(1,de_f_status(3,0)),1);}
-                "receipt"|"draft"|"draft-block"|"loss"=>{app.race=race_ui::RaceView::fixture_result(matches!(name,"draft"|"draft-block"));if name=="draft-block"{app.race.fixture_block();}}
+                "receipt"|"draft"|"draft-expanded"|"draft-block"|"loss"=>{app.race=race_ui::RaceView::fixture_result(matches!(name,"draft"|"draft-expanded"|"draft-block"));if name=="draft-block"{app.race.fixture_block();}}
                 "vehicles"=>app.garage_tab=1,
                 "driver"=>app.garage_tab=7,
                 "bonus"=>app.garage_tab=9,
+                "progression"=>app.garage_tab=10,
                 "preparation"=>app.garage_tab=8,
                 "deliveries"=>app.parts.reset(parts_ui::View::Orders),
                 "paint"=>app.garage_tab=2,"paint-picker"=>{app.garage_tab=2;app.paint.open_fixture(0,0,profile::custom_paint([151,77,207]));},"dyno"|"dyno-hub"=>{app.garage_tab=3;app.dyno=Some(if name=="dyno-hub"{dyno_ui::Dyno::fixture_mode(&cc.egui_ctx,true)}else{dyno_ui::Dyno::fixture_completed(&cc.egui_ctx)});},"diagnostic"=>app.garage_tab=4,"maintenance"=>app.garage_tab=5,

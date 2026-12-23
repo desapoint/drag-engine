@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=15;
+pub const RULESET_VERSION:u32=16;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 // No cumulative run/event cap. Individual tick records are bounded by
@@ -26,6 +26,8 @@ pub struct Save {
     pub name:String,pub seed:u32,pub difficulty:u32,pub assists:u32,
     #[serde(default)] pub meta:bool,
     #[serde(default)] pub start_xp:[u32;4],
+    #[serde(default)] pub start_progression_points:u32,
+    #[serde(default)] pub start_progression_levels:u32,
     #[serde(default)] pub started_ms:u64,
     #[serde(default,skip_serializing_if="Option::is_none")] pub terminal:Option<Record>,
     #[serde(default,skip_serializing_if="Vec::is_empty")] pub history:Vec<Record>,
@@ -35,17 +37,17 @@ pub struct Save {
 }
 impl Save {
     pub fn new(name:String,seed:u32,difficulty:u32,assists:u32)->Self{
-        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,meta:false,start_xp:[0;4],started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,events:Vec::new(),paint:DEFAULT_PAINT}
+        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,meta:false,start_xp:[0;4],start_progression_points:0,start_progression_levels:0,started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,events:Vec::new(),paint:DEFAULT_PAINT}
     }
     pub fn valid(&self)->bool{
         !self.archive_only&&self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&
-        self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
+        drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
-        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=37&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
+        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=38&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
     }
     pub fn restore_base(&self)->bool{
-        if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0{return false}
+        if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
         true
     }
     pub fn restore(&self)->bool{
@@ -66,10 +68,11 @@ impl Save {
         next.history.push(record);next.terminal=None;
         next.seed=seed;next.events.clear();next.started_ms=run_history::now_ms();
         next.start_xp=if self.meta{std::array::from_fn(|i|de_f_driver_xp(i as u32))}else{[0;4]};
+        next.start_progression_points=if self.meta{de_f_status(159,0)}else{0};next.start_progression_levels=if self.meta{de_f_status(165,0)}else{0};
         next
     }
     pub fn action(&mut self,op:u32,arg:u32)->bool{
-        if op>37||arg>65535||de_f_action(op,arg)==0{return false}
+        if op>38||arg>65535||de_f_action(op,arg)==0{return false}
         self.events.push(Event::Action(op,arg));self.finish_if_terminal();true
     }
     pub fn tick(&mut self,cmd:u32,throttle:u32)->bool{
@@ -155,6 +158,26 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         let before=(de_f_status(19,0),de_f_status(17,0),de_f_status(18,0));
         assert!(m.action(34,204));assert_eq!(de_f_status(141,204),3);assert_eq!((de_f_status(19,0),de_f_status(17,0),de_f_status(18,0)),before);assert!(!m.action(34,204));
     }
+    #[test]fn purchased_progression_replays_and_carries_only_in_meta_mode(){
+        for meta in [false,true]{
+            let mut s=Save::new("Perks".into(),450,0,3);s.meta=meta;
+            assert!(s.restore());assert_eq!(de_f_status(159,0),0);assert!(!s.action(38,1));
+            assert!(s.action(2,1));
+            for _ in 0..3{assert!(s.action(3,0));assert!(s.tick(1,100));for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}}
+            assert_eq!(de_f_status(0,0),4);assert!(s.action(16,0));
+            assert!(s.action(1,1));assert!(s.tick(1,100));for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}
+            assert_eq!(de_f_status(8,0),1);
+            let before=de_f_status(159,0);let price=de_f_status(161,1);assert!(before>=price);
+            assert!(s.action(38,1));assert_eq!(de_f_status(159,0),before-price);
+            assert_eq!(de_f_status(160,1),1);assert_eq!(de_f_status(25,0),4);
+            let packed=de_f_status(165,0);let points=de_f_status(159,0);
+            let same:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+            assert!(same.restore());assert_eq!((de_f_status(159,0),de_f_status(165,0)),(points,packed));
+            let new=same.next_run(99);assert!(new.restore());
+            assert_eq!((de_f_status(159,0),de_f_status(165,0)),if meta{(points,packed)}else{(0,0)});
+            assert_eq!(de_f_status(25,0),if meta{4}else{3});
+        }
+    }
     #[test]fn progression_replay_and_meta_reset(){
         for meta in [false,true]{
             let mut s=Save::new("XP".into(),450,0,3);s.meta=meta;
@@ -221,12 +244,12 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
     }
     #[test]fn prior_balance_rules_cannot_replay_in_new_alpha(){
         let mut s=Save::new("Before tuning".into(),450,1,0);
-        s.rules_version=14;assert!(!s.restore());
+        s.rules_version=15;assert!(!s.restore());
         let rows=decode_slots(&serde_json::to_string(&[s]).unwrap());
         assert_eq!(rows.len(),1);assert!(!rows[0].valid());assert!(rows[0].incompatible_raw.is_some());
     }
     #[test]fn incompatible_records_remain_isolated(){
-        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":16,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
+        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":17,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
         assert_eq!(v.len(),3);assert!(v[0].restore());assert!(!v[1].valid());assert!(!v[2].valid());assert!(v[1].incompatible_raw.is_some()&&v[2].incompatible_raw.is_some());let copy=decode_slots(&serde_json::to_string(&v).unwrap());assert_eq!(copy[1].name,"Future");assert!(!copy[1].valid());assert_eq!(copy[2].name,"Broken");assert!(!copy[2].valid());
     }
     #[test]fn custom_paint_survives_serialization_without_rules_changes(){

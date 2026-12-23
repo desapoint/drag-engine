@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RANKS = {i: c for i, c in enumerate("FEDCBAS", 1)}
 DIFFICULTY = {0: "Easy", 1: "Normal", 2: "Hard"}
 POLICIES = {0: "F fallback", 1: "2 ranks lower", 2: "1 rank lower", 3: "Auto conservative",
-            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming"}
+            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming"}
 STRATEGIES = {0: "Generalist", 1: "Clutch specialist", 2: "Tire specialist"}
 
 def run(cmd, dest, env):
@@ -75,6 +75,8 @@ def summaries(campaigns, paths, strategies, roster, catalog):
         blocked=len(g)-result["wins"]-terminal_losses-censored
         result.update(defeats=terminal_losses,censored=censored,blocked=blocked,
                       resolved_win_pct=pct(result["wins"],result["wins"]+terminal_losses),
+                      median_perk_spend=median(g,"perk_spend") if "perk_spend" in g[0] else None,
+                      median_perk_purchases=median(g,"perk_purchases") if "perk_purchases" in g[0] else None,
                       median_part_spend=median(g,"part_spend") if "part_spend" in g[0] else None,
                       median_part_fits=median(g,"part_fits") if "part_fits" in g[0] else None,
                       median_races=median(g,"races"),median_repair=median(g,"repair"),
@@ -155,6 +157,10 @@ def progression_summary(rows, careers, attempts):
             for prev,nxt in zip(h,h[1:]):
                 expected=prev["end_xp"] if key[3]=="true" else h[0]["start_xp"]
                 if nxt["start_xp"]!=expected: raise ValueError("XP carry/reset violates mode rules")
+                if "start_points" in nxt:
+                    if key[3]=="true":
+                        if nxt["start_points"]!=prev["end_points"] or nxt["start_perks"]!=prev["end_perks"]:raise ValueError("Persistent progression failed to carry")
+                    elif nxt["start_points"]!="0" or nxt["start_perks"]!="0":raise ValueError("Standard progression failed to reset")
             ends.append(h[-1])
         clear=[r for r in ends if r["first_clear"]=="true"]
         results["/".join(key)]=dict(careers=careers,cleared=len(clear),clear_pct=pct(len(clear),careers),
@@ -167,7 +173,9 @@ def progression_summary(rows, careers, attempts):
             median_race_seconds_through_clear_or_cap=round(median(ends,"cumulative_race_ticks")/120,2),
             median_actions_through_clear_or_cap=median(ends,"cumulative_actions"),
             median_races_through_clear_or_cap=median(ends,"cumulative_races") if "cumulative_races" in ends[0] else None,
-            cleared_by_attempt={str(n):sum(int(r["attempt"])<=n for r in clear) for n in range(1,attempts+1)})
+            cleared_by_attempt={str(n):sum(int(r["attempt"])<=n for r in clear) for n in range(1,attempts+1)},
+            total_perk_purchases=sum(int(r.get("perk_purchases",0)) for r in g),
+            total_perk_points_spent=sum(int(r.get("perk_spend",0)) for r in g))
     return results
 
 def assert_matching_profiles(current, previous):
@@ -236,7 +244,7 @@ def report(data, warnings):
               "|---|---|---|---:|---:|---:|---:|---:|"]
     for key,t in data["campaign"].items():
         d,a,p=map(int,key.split("/"))
-        if p not in (14,15,16):continue
+        if p not in (14,15,16,17,18,19):continue
         counts=t["cleared_by_races"]
         lines.append(f"| {DIFFICULTY[d]} | {'Manual' if a==0 else f'Assists {a}'} | {POLICIES[p]} | {counts['30']} | {counts['40']} | {counts['60']} | {counts['100']} | {t['wins']}/{t['attempts']} |")
     lines += ["","## Exhaustive paths and offered card choices","","| Rank | Difficulty | Maintenance | Paths | Wins / leaves | % | Seed range | Zero-win seeds |",
@@ -258,13 +266,13 @@ def report(data, warnings):
         lines.append(f"| {card['name']} | {card['requirement']} | {card['leaves_with_choice']} | {card['promotion_leaves']} | {card['winning_leaves']} |")
     lines += ["","Coverage is observational: a card that appears late only in surviving trees can look stronger than it is. Mystery card grants are not manual choices and are excluded from this table."]
     if data.get("progression"):
-        lines += ["","## First-clear progression across retries (currently actual driver XP only)","",
+        lines += ["","## First-clear progression across retries (currently actual XP and paid progression upgrades)","",
                   "| Difficulty | Controls | Policy | Mode | Clears | First attempt clears | Median attempts (clear only) | Mean attempts (all) | Median race sec (all) | Median actions (all) |",
                   "|---|---|---|---|---:|---:|---:|---:|---:|---:|"]
         for key,t in data["progression"].items():
             d,a,p,meta=key.split("/")
-            lines.append(f"| {DIFFICULTY[int(d)]} | Assists {a} | {POLICIES[int(p)]} | {'Carry XP' if meta=='true' else 'Reset XP'} | {t['cleared']}/{t['careers']} | {t['first_run_clears']} | {t['median_attempts_to_first_clear']} | {t['mean_attempts_through_clear_or_cap']} | {t['median_race_seconds_through_clear_or_cap']} | {t['median_actions_through_clear_or_cap']} |")
-        lines += ["","Non-cleared careers are right-censored by the retry cap; all-career statistics measure effort through first clear or cap. Success-only medians are identified separately. Simulated race time excludes time spent deciding, viewing menus, and loading. No hypothetical meta perks or mode handicaps are injected."]
+            lines.append(f"| {DIFFICULTY[int(d)]} | Assists {a} | {POLICIES[int(p)]} | {'Carry XP' if meta=='true' else 'Reset XP'} | {t['cleared']}/{t['careers']} | {t['first_run_clears']} | {t['median_attempts_to_first_clear']} | {t['mean_attempts_through_clear_or_cap']} | {t['median_race_seconds_through_clear_or_cap']} | {t['median_actions_through_clear_or_cap']} | {t['total_perk_purchases']} |")
+        lines += ["","Non-cleared careers are right-censored by the retry cap; all-career statistics measure effort through first clear or cap. Success-only medians are identified separately. Simulated race time excludes time spent deciding, viewing menus, and loading. All perk purchases use earned points and real game actions; no hypothetical perk effects are injected."]
     lines += ["","## Alerts (review, not automatic balance failures)"]
     zero=[k for k,v in data["trees"].items() if v["win_pct"]==0 and k.endswith("/1")]
     lines += [f"- No winning leaf under the serviced policy in rank/difficulty {k}." for k in zero]
@@ -292,6 +300,7 @@ def main():
     ap.add_argument("--progression-careers",type=int,default=8,help="Matched retry seed sequences per selected policy/difficulty/control")
     ap.add_argument("--compare",type=Path,help="Previous summary.json (same settings)")
     ap.add_argument("--alert-delta",type=float,default=15.,help="Absolute percentage-point change to flag")
+    ap.add_argument("--require-perk-purchases",action="store_true",help="Fail if no real perk purchases occur in the progression cohort")
     ap.add_argument("--require-easy-loss",action="store_true",help="Fail if every tested Easy campaign wins; use an explicit risky/novice cohort")
     ap.add_argument("--fail-on-change",action="store_true",help="Optional gate: fail when comparison flags a material change (either direction)")
     args=ap.parse_args()
@@ -346,6 +355,8 @@ def main():
     (dest/"summary.json").write_text(json.dumps(data,indent=2),encoding="utf-8")
     (dest/"report.md").write_text(report(data,warnings),encoding="utf-8")
     print(f"Saved {len(campaign)} campaign/driver cases, {len(tree)} exhaustive leaves, {len(specialist)} specialist simulations to {dest}")
+    if args.require_perk_purchases:
+        if not data.get("progression") or not all(t["total_perk_purchases"]>0 for t in data["progression"].values()): raise ValueError("Progression cohort did not exercise real perk purchases")
     if args.require_easy_loss:
         easy=[r for r in campaign if r["test"]=="campaign" and r["difficulty"]=="0"]
         if not easy: raise ValueError("No Easy campaigns in the requested loss-risk cohort")

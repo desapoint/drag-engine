@@ -64,6 +64,7 @@ const FIXTURE: Policy = Policy {
 #[derive(Clone,Copy)]
 enum Active { Tree(u16), Heat(usize), Final }
 struct Session {
+    progression:crate::run_progression::Progression,progression_grant:u32,
     packages:[u32;2],final_score:[u32;2],final_race:bool,driver:DriverProgress,pass_skills:PassSkills,driver_targets:[f32;6],
     seed:u32, difficulty:u32, assists:u32, route_model:u32, green_wait:u32, launch_delay:u32, run:FRun, garage:Garage, draft:Draft, race:Race, active:Option<Active>,
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
@@ -98,7 +99,7 @@ impl Session {
         use RewardKind::{Credits as C,PartCards as P};
         let tree=if route_model==2 {seeded_tree(seed,0,50)}else{expanded_tree(0,[C,P],[C,P],50)};
         let mut s=Self {
-            packages:[0;2],final_score:[0;2],final_race:false,driver:DriverProgress::default(),pass_skills:PassSkills::default(),driver_targets:[0.;6],
+            progression:Default::default(),progression_grant:0,packages:[0;2],final_score:[0;2],final_race:false,driver:DriverProgress::default(),pass_skills:PassSkills::default(),driver_targets:[0.;6],
             seed,difficulty,assists,route_model,green_wait:0,launch_delay:0,run:FRun::new(tree).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
@@ -151,7 +152,7 @@ impl Session {
     fn open_cumulative_offer(&mut self)->bool{
         self.offers+=1;
         let include_kit=(self.offers+self.seed%3)%3==0;
-        let weights=self.cumulative.offers(self.kits,include_kit);
+        let mut weights=self.cumulative.offers(self.kits,include_kit);self.progression.weights(self.cumulative,&mut weights);
         let eligible=weights.iter().map(|&(id,_)|id).collect::<Vec<_>>();
         self.draft.set_weights(&weights);
         match self.draft.open(&eligible){
@@ -163,7 +164,7 @@ impl Session {
     // Mystery nodes use a separate draw: no reroll/ban charge or advance
     // of the regular draft's RNG. The same eligibility rules apply.
     fn mystery_card(&mut self,node:u16)->Option<u16>{
-        let mut weights=self.cumulative.offers(self.kits,false);
+        let mut weights=self.cumulative.offers(self.kits,false);self.progression.weights(self.cumulative,&mut weights);
         weights.retain(|&(id,_)|!self.draft.is_banned(id));
         let eligible=weights.iter().map(|&(id,_)|id).collect::<Vec<_>>();
         let mut draw=crate::f_draft::Draft::new(u64::from(self.seed)^u64::from(self.tier).wrapping_mul(0x9e3779b97f4a7c15)^u64::from(self.tree_number).wrapping_mul(0xd1b54a32d192ed03)^u64::from(node).wrapping_mul(0x94d049bb133111eb),crate::f_draft::Limits{choices:1,bans:0,rerolls:0});
@@ -444,6 +445,10 @@ impl Session {
         let free=self.run.state()==State::Free;
         let ready=self.garage.can_start_pass();
         match op {
+            38 if free && self.reward_model==3 && (arg as usize)<crate::run_progression::COUNT=>{
+                if !self.progression.buy(arg as usize){return false}
+                self.draft.set_limits(self.progression.draft_limits());true
+            },
             21 if free => self.inspect(arg as usize),
             22 if free => {
                 let Some(l)=self.market.listing(arg as usize) else{return false;};
@@ -614,7 +619,7 @@ impl Session {
     }
     fn finish_final(&mut self,won:bool){
         self.final_score[usize::from(!won)]+=1;
-        let state=self.run.report_final(won).expect("active final");
+        let state=self.run.report_final(won).expect("active final");if state==State::Completed&&self.reward_model==3{self.progression_grant=self.progression.award(3);}
         self.pit_ticks=if matches!(state,State::Final{..}){FIXTURE.service_ticks}else{0};
         if self.pit_ticks==0{self.garage.set_in_event(false);}
     }
@@ -668,11 +673,12 @@ impl Session {
         self.clear_inspection();
         self.rate();
         let won=slip.foul==0 && slip.et<slip.rival_et;
-        self.result=if slip.foul!=0 {3} else if won {1} else {2};
+        self.result=if slip.foul!=0 {3} else if won {1} else {2};self.progression_grant=0;
         match active {
             Active::Tree(id)=>match self.run.report_tree_pass(id,won).unwrap() {
                 Outcome::StageWon(kind)=>{
                     self.rotate_market();
+                    if self.reward_model==3{self.progression_grant=self.progression.award(usize::from(kind==RewardKind::Challenge));}
                     self.reward=prize(kind);
                     self.reputation=self.reputation.saturating_add(10);
                     if kind==RewardKind::Credits {let cash=campaign::tree_credits(self.tier,campaign::TREE_CREDIT_BASE);self.garage.award(cash);self.reward_cash=cash;}
@@ -695,7 +701,7 @@ impl Session {
                         }
                     }
                 },
-                Outcome::RivalWon=>{self.rotate_market();self.result=4;self.garage.award(campaign::tree_credits(self.tier,campaign::RIVAL_CREDIT_BASE));self.loop_tree();},
+                Outcome::RivalWon=>{if self.reward_model==3{self.progression_grant=self.progression.award(2);}self.rotate_market();self.result=4;self.garage.award(campaign::tree_credits(self.tier,campaign::RIVAL_CREDIT_BASE));self.loop_tree();},
                 Outcome::RunLost=>{},
             },
             Active::Final=>self.finish_final(won),
@@ -704,7 +710,7 @@ impl Session {
                 self.drain_ai();
                 self.pit_ticks=if state(self.run.state())==2 {FIXTURE.service_ticks} else {0};
                 if let State::Qualified(rank)=self.run.state() {
-                    self.medals |= 1<<(rank as u32);
+                    self.medals |= 1<<(rank as u32);if self.reward_model==3{self.progression_grant=self.progression.award(3);}
                     self.reputation=self.reputation.saturating_add(35);
                     self.rotate_market();
                     if let Some(p)=self.standings.iter().find(|s|s.driver==0) {
@@ -853,6 +859,13 @@ impl Session {
             158 if i<=1=>if i==u32::from(self.modified){self.garage.can_start_pass().into()}else if self.second{
                 u32::from(self.parked_health.iter().all(|&h|h>0)&&self.garage.parked_brake_health()>0&&self.garage.parked_chassis()>0)
             }else{0},
+            159=>self.progression.points,
+            160=>self.progression.levels.get(j).copied().unwrap_or(0).into(),
+            161=>self.progression.cost(j).unwrap_or(0),
+            162=>crate::run_progression::MAX_LEVEL.get(j).copied().unwrap_or(0).into(),
+            163=>u32::from(self.progression.meta),
+            164=>self.progression_grant,
+            165=>self.progression.packed(),
             _=>0,
         }
     }
@@ -892,6 +905,14 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 
 // Initialize the replay baseline before any action. The active session
 // always earns subsequent XP from deterministic accepted driving events.
+#[no_mangle] pub extern "C" fn de_f_progression_start(meta:u32,points:u32,packed:u32)->u32{
+    if meta>1{return 0}
+    HOST.with(|h|{let mut s=h.borrow_mut();
+        if s.active.is_some()||s.garage.time()!=0||s.run.stages_done()!=0||s.medals!=0{return 0}
+        let Some(p)=crate::run_progression::Progression::from_start(meta==1,points,packed)else{return 0};
+        s.progression=p;s.draft.set_limits(p.draft_limits());1
+    })
+}
 #[no_mangle] pub extern "C" fn de_f_driver_start(a:u32,b:u32,c:u32,d:u32)->u32{
     HOST.with(|h|{let mut s=h.borrow_mut();
         if s.active.is_some()||s.garage.time()!=0||s.run.stages_done()!=0||s.medals!=0{return 0;}
@@ -1237,6 +1258,18 @@ mod tree_loop_tests {
         let slip=s.race.frame().result.unwrap();assert!((slip.rival_et-expected).abs()<0.001);
     }
 
+    #[test]
+    fn paid_choice_upgrade_only_changes_future_offers(){
+        let mut s=Session::configured_route(450,0,3,2);s.reward_model=3;
+        s.progression=crate::run_progression::Progression::from_start(true,50,0).unwrap();
+        assert!(s.action(38,0));assert_eq!(s.status(160,0),1);
+        assert_eq!(s.status(159,0),38);assert_eq!(s.draft.limits().choices,4);
+        assert!(s.open_cumulative_offer());assert_eq!(s.status(23,0),4);
+        let points=s.status(159,0);assert!(!s.action(38,0));assert_eq!(s.status(159,0),points);
+        let card=s.status(24,0);assert!(s.action(8,card));assert!(s.action(38,0));
+        assert_eq!(s.draft.limits().choices,5);assert!(s.open_cumulative_offer());assert_eq!(s.status(23,0),5);
+        assert!(!s.action(38,0));
+    }
     #[test]
     fn cumulative_mystery_respects_owned_cards_rarity_and_bans(){
         use crate::card_rewards::{Rarity,base_id,promotion_id};
