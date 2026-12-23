@@ -7,7 +7,7 @@ html=(root/'web/f.html').read_text()
 css=(root/'web/f-style.css').read_text()
 out=root/'runtime/assets/track'
 out.mkdir(exist_ok=True)
-for cls,name in [('civic-dash-skin','dash'),('civic-rim','rim'),('dash-wheel','compact-wheel')]:
+for cls,name in [('civic-dash-skin','dash'),('civic-rim','rim')]:
     svg=re.search(r'<svg class="'+cls+r'"[^>]*>.*?</svg>',html,re.S).group(0)
     svg=svg.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ',1)
     (out/(name+'.svg')).write_text(svg)

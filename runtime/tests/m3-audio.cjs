@@ -11,7 +11,7 @@ await p.addInitScript(()=>{
 });
 await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'),{timeout:30000});await p.waitForTimeout(1700);
 const click=async(x,y,ms=500)=>{await p.mouse.click(x,y);await p.waitForTimeout(ms)};
-await click(350,690,1000);await click(290,810,600);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(500);await click(290,893,700);
+await click(350,690,1000);await click(290,810,600);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(500);await click(210,884,700);
 await p.waitForFunction(()=>audioEvidence.nodes.length===1,{timeout:30000});
 await click(1845,51,700);await click(400,389,300);await click(570,505,300);console.log("settings clicked");const prefs=await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-audio-v1')));assert(prefs.master<100&&prefs.master>0&&prefs.engine<100&&prefs.engine>0,JSON.stringify(prefs));
 await click(74,44,700);await click(1250,51);await click(448,572,4500);await p.keyboard.press('e');await p.waitForTimeout(700);console.log('stage attempt',await p.evaluate(()=>audioEvidence.read()));await p.keyboard.down('w');await p.waitForFunction(()=>audioEvidence.cues.includes(980),null,{timeout:120000}).catch(async e=>{console.log('TIMEOUT',await p.evaluate(()=>audioEvidence.read()));await p.screenshot({path:'/tmp/drag-audio-timeout.png'});throw e;});await p.keyboard.press('e');await p.waitForTimeout(1000);

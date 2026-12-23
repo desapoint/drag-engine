@@ -7,8 +7,8 @@ const TILE:u32=192;const APRON:u32=2;const STRIDE:u32=TILE+2*APRON;const ATLAS_S
 use resvg::{tiny_skia, usvg};
 use std::collections::VecDeque;
 const W:u32=963;const H:u32=357;
-const COLORS:[[f32;3];5]=[[34.,180.,182.],[224.,117.,67.],[179.,162.,107.],[167.,134.,220.],[215.,225.,234.]];
-pub const TITLE_PAINT:[u8;8]=[3,3,0,3,3,3,3,3];
+use super::profile::paint_rgb;
+pub const TITLE_PAINT:[u32;8]=[3,3,0,3,3,3,3,3];
 pub const PANEL_NAMES:[&str;8]=["Pare-chocs arrière","Carrosserie","Porte","Bas de caisse","Aile avant","Capot","Pare-chocs avant","Aileron"];
 pub(crate) fn svg(data:&[u8],width:u32,height:u32)->RgbaImage{
     let tree=usvg::Tree::from_data(data,&usvg::Options::default()).expect("authored SVG");
@@ -48,16 +48,16 @@ impl Material{
         }
         Self{base,coverage,panel,door,light}
     }
-    fn body(&self,palette:[u8;8],title:bool)->RgbaImage{
+    fn body(&self,palette:[u32;8],title:bool)->RgbaImage{
         let mut body=self.base.clone();
         for(j,p)in body.pixels_mut().enumerate(){
             let m=self.coverage[j];if m==0{continue}
-            let lit=self.light[j];let c=if title{if self.door[j]{0}else{3}}else{palette[self.panel[j]as usize].min(4)};
+            let lit=self.light[j];let c=if title{if self.door[j]{0}else{3}}else{palette[self.panel[j]as usize]};
             if c==0{
                 let l=0.2*p[0]as f32+0.65*p[1]as f32+0.15*p[2]as f32;
                 for i in 0..3{p[i]=(p[i]as f32*lit/l.max(1.)).min(255.).round()as u8;}
             }else{
-                for i in 0..3{p[i]=(p[i]as f32+((COLORS[c as usize][i]*lit/142.).min(255.)-p[i]as f32)*(m as f32/255.*1.02).min(1.)).round()as u8;}
+                for i in 0..3{p[i]=(p[i]as f32+((f32::from(paint_rgb(c)[i])*lit/142.).min(255.)-p[i]as f32)*(m as f32/255.*1.02).min(1.)).round()as u8;}
             }
         }
         body
@@ -83,7 +83,7 @@ fn mechanical_uv(index:u32)->Rect{
 }
 pub struct CarArt{
     material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,mechanical:TextureHandle,
-    cache:VecDeque<([u8;8],TextureHandle)>,active:[u8;8],active_texture:TextureHandle, shadow:TextureHandle,
+    cache:VecDeque<([u32;8],TextureHandle)>,active:[u32;8],active_texture:TextureHandle, shadow:TextureHandle,
 }
 impl CarArt{
     pub fn new(ctx:&egui::Context)->Self{
@@ -99,18 +99,18 @@ impl CarArt{
             under:texture(ctx,"underlay",svg(include_bytes!("../../web/civic-sprite/underlay.svg"),W,H)),
             mechanical:texture(ctx,"mechanical-wheel-atlas",mechanical_atlas())}
     }
-    pub fn set_paint(&mut self,ctx:&egui::Context,palette:[u8;8]){
+    pub fn set_paint(&mut self,ctx:&egui::Context,palette:[u32;8]){
         if self.active==palette{return}
         self.active=palette;
         self.active_texture=self.cached_body(ctx,palette);
     }
-    fn cached_body(&mut self,ctx:&egui::Context,palette:[u8;8])->TextureHandle{
+    fn cached_body(&mut self,ctx:&egui::Context,palette:[u32;8])->TextureHandle{
         if palette==[0;8]{return self.body.clone()}
         if let Some(i)=self.cache.iter().position(|(c,_)|*c==palette){let item=self.cache.remove(i).unwrap();let t=item.1.clone();self.cache.push_back(item);return t}
         let t=texture(ctx,"painted-body",self.material.body(palette,false));self.cache.push_back((palette,t.clone()));
         if self.cache.len()>16{self.cache.pop_front();}t
     }
-    pub fn preview_vehicle(&mut self,ctx:&egui::Context,p:&egui::Painter,rect:Rect,palette:[u8;8],modified:bool,tint:Color32){
+    pub fn preview_vehicle(&mut self,ctx:&egui::Context,p:&egui::Painter,rect:Rect,palette:[u32;8],modified:bool,tint:Color32){
         let body=self.cached_body(ctx,palette);self.draw(p,rect,&body,modified,[0.;2],0.,0.,0.,tint);
     }
     pub fn shadow(&self,p:&egui::Painter,rect:Rect){
@@ -184,5 +184,9 @@ impl CarArt{
         let mut changed=0;
         for(j,(a,b))in orig.pixels().zip(repaint.pixels()).enumerate(){if a!=b{changed+=1;assert_eq!(m.panel[j],2);assert!(m.coverage[j]>0);assert_eq!(a[3],b[3])}}
         assert!(changed>1000);assert_eq!(orig,m.body([0;8],false));
+        palette[2]=super::super::profile::custom_paint([7,11,241]);
+        let custom=m.body(palette,false);let mut changed=0;
+        for (j,(a,b)) in orig.pixels().zip(custom.pixels()).enumerate(){if a!=b{changed+=1;assert_eq!(m.panel[j],2);assert_eq!(a[3],b[3]);}}
+        assert!(changed>1000);
     }
 }

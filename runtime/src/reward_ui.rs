@@ -7,10 +7,16 @@ const NAMES:[&str;19]=["","Mise au point légère","Réglage fin","Optimisation 
 const AMBER:Color32=Color32::from_rgb(225,160,100);
 use display_prefs::number;
 fn rarity(id:u32)->(&'static str,Color32){if matches!(id,7|8|9|14){("Épique · III",Color32::from_rgb(182,144,221))}else if matches!(id,1|2|13){("Commune · I",DIM)}else if id==3{("Commune · II",DIM)}else if id==6{("Rare · III",Color32::from_rgb(126,190,229))}else{("Rare · II",Color32::from_rgb(126,190,229))}}
-fn runoff(units:display_prefs::Display)->String{let flags=status(126);let mut s=String::new();if status(133)==0{return s}if flags&8!=0{s=format!("Gravier : {} {}. Pneus −{} pts · châssis −{} pts.",number(units.speed(status(129)as f32/10.),0),units.speed_unit(),status(127),status(128));}else if flags&1!=0{s="Repère dépassé. Aucun dégât de sortie.".into();}if flags&4!=0{s.push_str(" Pédale spongieuse.");}else if flags&2!=0{s.push_str(" Freinage affaibli à chaud.");}s}
+pub(super) fn runoff(units:display_prefs::Display)->String{let flags=status(126);let mut s=String::new();if status(133)==0{return s}if flags&8!=0{s=format!("Gravier : {} {}. Pneus −{} pts · châssis −{} pts.",number(units.speed(status(129)as f32/10.),0),units.speed_unit(),status(127),status(128));}else if flags&1!=0{s="Repère dépassé. Aucun dégât de sortie.".into();}if flags&4!=0{s.push_str(" Pédale spongieuse.");}else if flags&2!=0{s.push_str(" Freinage affaibli à chaud.");}s}
 pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge:usize,units:display_prefs::Display)->bool{
-    let y=104.;let x=1396.;let w=460.;let h=490.;
+    let y=104.;let x=1378.;let w=480.;let h=471.;
+    let angle=-0.65_f32.to_radians();
     let top=l.pos(x,y);
+    let tr=|xx:f32,yy:f32|top+vec2(w/2.+(xx-w/2.)*angle.cos()-(yy-h/2.)*angle.sin(),h/2.+(xx-w/2.)*angle.sin()+(yy-h/2.)*angle.cos())*l.scale;
+    // Preserve the strip scene while gently darkening the receipt side.
+    let mut scrim=Mesh::default();
+    for (pos,c) in [(l.pos(844.8,0.),Color32::TRANSPARENT),(l.pos(1920.,0.),Color32::from_rgba_unmultiplied(3,8,16,105)),(l.pos(1920.,1080.),Color32::from_rgba_unmultiplied(3,8,16,105)),(l.pos(844.8,1080.),Color32::TRANSPARENT)]{scrim.colored_vertex(pos,c);}
+    scrim.add_triangle(0,1,2);scrim.add_triangle(0,2,3);p.add(Shape::mesh(scrim));
     let feed=h*smooth(age/1.03)*1.03;
     let clip=p.with_clip_rect(l.rect(x-16.,y-9.,w+32.,feed+9.));
     let ink=Color32::from_rgb(39,40,34);
@@ -23,23 +29,39 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
         let bottom=h*cy/100.;
         for yy in [0.,bottom.min(fade),bottom.min(feed)]{
             let alpha=((feed-yy)/(h*0.02)).clamp(0.,1.);
-            mesh.vertices.push(eframe::egui::epaint::Vertex{pos:top+vec2(w*cx/100.,yy)*l.scale,uv:pos2(cx/100.,yy/h),color:Color32::from_white_alpha((alpha*255.)as u8)});
+            mesh.vertices.push(eframe::egui::epaint::Vertex{pos:tr(w*cx/100.,yy),uv:pos2(cx/100.,yy/h),color:Color32::from_white_alpha((alpha*255.)as u8)});
         }
     }
     for i in 0..cut.len()-1{for j in 0..2{let a=(i*3+j)as u32;let b=a+3;mesh.add_triangle(a,a+1,b);mesh.add_triangle(a+1,b+1,b);}}
     p.add(Shape::mesh(mesh));
-    let label=|xx,yy,size,s:&str|clip.text(l.pos(x+xx,y+yy),Align2::LEFT_TOP,s,FontId::monospace(size*l.scale),ink);
-    label(20.,17.,13.,"DRAG ENGINE");clip.text(l.pos(x+w-20.,y+17.),Align2::RIGHT_TOP,"402,336 M",FontId::monospace(12.*l.scale),ink);
+    let label=|xx:f32,yy:f32,size:f32,s:&str,right:bool,color:Color32|{
+        let galley=clip.layout_no_wrap(s.into(),FontId::monospace(size*l.scale),color);
+        let origin=tr(xx-if right{galley.size().x/l.scale}else{0.},yy);
+        clip.add(eframe::egui::epaint::TextShape::new(origin,galley,color).with_angle(angle));
+    };
+    let rule=|yy:f32|{for i in 0..87{let a=19.2+i as f32*5.;clip.line_segment([tr(a,yy),tr(a+3.,yy)],Stroke::new(l.scale,Color32::from_rgb(125,112,84)));}};
+    let fine=Color32::from_rgb(75,76,64);
+    label(19.2,16.,12.,"DRAG ENGINE",false,ink);label(w-19.2,16.,12.,"402,336 M",true,ink);rule(38.);
     let title=["PASSE TERMINÉE","PASSE GAGNÉE","PASSE PERDUE","PASSE INVALIDE","RIVAL BATTU"].get(status(8)as usize).copied().unwrap_or("RÉSULTAT");
-    ui_type::TypeStyle::RECEIPT_TITLE.paint(&clip,l,l.pos(x+20.,y+47.),title,ink);
-    label(20.,98.,12.,"Duel · 1/4 mille · 1 320 pi");
-    let row=|yy:f32|clip.line_segment([l.pos(x+20.,y+yy),l.pos(x+w-20.,y+yy)],Stroke::new(l.scale,ink.gamma_multiply(0.65)));
-    row(120.);label(20.,127.,13.,"MESURE");label(228.,127.,13.,"VOUS");label(335.,127.,13.,"RIVAL");row(151.);
-    for(i,name)in ["Réaction","60 pi","330 pi","660 pi","1 000 pi","1 320 pi · E.T.","Trappe · 660 pi","Trappe · 1 320 pi","Total depuis le vert"].iter().enumerate(){let yy=157.+i as f32*29.;label(20.,yy,13.92,name);for lane in 0..2{let v=de_f_slip(i as u32,lane);let s=if v<0.{"—".into()}else if i==6||i==7{format!("{} {}",number(units.speed(v),1),units.speed_unit())}else{format!("{} s",number(v,3))};clip.text(l.pos(x+302.+lane as f32*106.,y+yy),Align2::RIGHT_TOP,s,FontId::monospace(13.92*l.scale),ink);}row(yy+24.);}
-    label(20.,426.,10.,"E.T. : du faisceau de départ à l’arrivée.");
-    label(20.,441.,10.,"Temps total : depuis le vert. Rival simulé.");
-    let note=runoff(units);let result=match status(8){1=>"Passe gagnée.",2=>"Passe perdue.",4=>"Rival battu.",_=>""};
-    if !note.is_empty(){let message=clip.with_clip_rect(l.rect(x+20.,y+452.,w-40.,34.));let galley=message.layout(note,FontId::monospace(10.*l.scale),ink,(w-40.)*l.scale);message.galley(l.pos(x+20.,y+454.),galley,ink);}else if !result.is_empty(){label(20.,457.,10.,result);}
+    let galley=clip.layout_no_wrap(title.into(),FontId::monospace(35.2*l.scale),ink);
+    clip.add(eframe::egui::epaint::TextShape::new(tr(19.2,45.),galley,ink).with_angle(angle));
+    label(19.2,91.,10.4,"Duel · 1/4 mille · 1 320 pi",false,fine);
+    rule(114.);label(19.2,120.,12.,"MESURE",false,ink);label(337.,120.,12.,"VOUS",true,ink);label(w-19.2,120.,12.,"RIVAL",true,ink);rule(140.);
+    for(i,name)in ["Réaction","60 pi","330 pi","660 pi","1 000 pi","1 320 pi · E.T.","Trappe · 660 pi","Trappe · 1 320 pi","Total depuis le vert"].iter().enumerate(){
+        let yy=145.+i as f32*26.;
+        if i==5{rule(yy-4.);rule(yy+20.);}
+        label(19.2,yy,12.,name,false,ink);
+        for lane in 0..2{let v=de_f_slip(i as u32,lane);let s=if v<0.{"—".into()}else if i==6||i==7{format!("{} {}",number(units.speed(v),1),units.speed_unit())}else{format!("{} s",number(v,3))};label(if lane==0{337.}else{w-19.2},yy,12.,&s,true,ink);}
+    }
+    label(19.2,386.,10.4,"E.T. : du faisceau de départ à l’arrivée. Temps total :",false,fine);
+    label(19.2,400.,10.4,"depuis le vert. Rival simulé.",false,fine);
+    let note=runoff(units);
+    let mut result=match status(8){1=>"Passe gagnée.",2=>"Passe perdue.",4=>"Rival battu. Nouvel arbre disponible.",_=>""}.to_string();
+    if status(7)==1{result.push_str(" Récompense : 18 crédits de test.");}
+    if status(7)==3{result.push_str(&format!(" Défi réussi : {} crédits et une carte.",status(136)));}
+    if !note.is_empty(){result.push(' ');result.push_str(&note);}
+    let galley=clip.layout(result,FontId::monospace(11.*l.scale),Color32::from_rgb(56,67,61),(w-38.4)*l.scale);
+    clip.add(eframe::egui::epaint::TextShape::new(tr(19.2,414.),galley,ink).with_angle(angle));
     if age>=0.83{let title=if status(8)==4{"Arbre suivant"}else{"Continuer"};
         let size=ui_layout::ButtonSize{min_width:145.,height:43.,..ui_layout::ButtonSize::NORMAL}.measure(l,p,title,ui_type::font(l,20.,ui_type::Role::Strong));
         small(ui,p,l,ui_layout::Box2::new(x,y+h+15.,w,size.y).bottom_right(size.x,size.y).screen(l),"result-continue",title,true,true)}else{false}

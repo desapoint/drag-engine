@@ -6,7 +6,7 @@ const boot=async()=>{await p.goto(url);await p.waitForFunction(()=>!document.get
 const click=async(x,y,ms=500)=>{await p.mouse.click(x,y,{delay:90});await p.waitForTimeout(ms)};
 const shot=async(n)=>{await p.mouse.move(8,1040);await p.screenshot({path:path.join(destination,n+'.png')})};
 const save=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]')[0]);
-await boot();await click(350,690,1000);await click(290,810,500);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(500);await click(290,893,700);
+await boot();await click(350,690,1000);await click(290,810,500);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(500);await click(210,884,700);
 await click(1380,51);await shot('champ-available');await click(625,444,800);try{await p.waitForFunction(()=>JSON.stringify(JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.events?.at(-1)?.Action)==='[2,1]',null,{timeout:25000});}catch(e){await shot('champ-entry-timeout');throw e;}await shot('champ-entered');assert.deepEqual((await save()).events.at(-1).Action,[2,1]);await click(250,770,1200);assert.deepEqual((await save()).events.at(-1).Action,[3,0]);
 await p.close();
 const q=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});q.on('pageerror',e=>errors.push(e.message));

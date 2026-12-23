@@ -1,1 +1,10 @@
-<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke='white' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'><circle cx="30" cy="32" r="26"/><circle cx="30" cy="32" r="10"/><path d="M44 10l11 8 5 14-5 14-11 8M14 16l5 5m-5 27 5-5m12-30v6m0 26v6"/><circle cx="30" cy="32" r="2"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="white" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Solid rotor ring with visible hub; caliper occludes its right edge. -->
+  <path d="M43 10A26 26 0 1 0 43 54"/>
+  <path d="M39 17A18 18 0 1 0 39 47"/>
+  <circle cx="28" cy="32" r="4.5"/>
+  <circle cx="28" cy="23" r="1.4"/><circle cx="19" cy="32" r="1.4"/><circle cx="28" cy="41" r="1.4"/>
+  <path d="M43 10Q51 13 56 21L58 28V36L56 43Q51 51 43 54L39 48 42 42V22L39 16Z"/>
+  <path d="M48 18Q54 24 54 32T48 46"/>
+  <path d="M15 13l3 4M7 30l5 1M15 51l3-4"/>
+</svg>

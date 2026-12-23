@@ -18,24 +18,24 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2460,0,100),A(1,206)
   await p.goto(url);await p.waitForFunction(()=>!document.getElementById('boot'),{timeout:30000});await p.waitForTimeout(1500);return p;
  }
  const wait=(p,ms=700)=>p.waitForTimeout(ms);
- const click=async(p,x,y,ms=700)=>{await p.mouse.click(x,y,{delay:90});await wait(p,ms)};
+ const click=async(p,x,y,ms=700)=>{await p.mouse.click(x,y,{delay:150});await wait(p,ms)};
  const shot=async(p,name)=>{await p.screenshot({path:path.join(out,name+'.png')})};
  const journal=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
  const load=async p=>{await click(p,350,750);await click(p,350,310,1000)};
  const last=async(p,expected)=>{await p.waitForFunction(e=>JSON.stringify(JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.at(-1)?.Action)===JSON.stringify(e),expected,{timeout:20000});assert.deepEqual((await journal(p)).at(-1).Action,expected);};
- const draft=async p=>{await load(p);await wait(p,1800);await click(p,1777,630,900);};
+ const draft=async p=>{await load(p);await wait(p,1800);await click(p,1777,610,900);};
  try{
   let p=await page(reward);await draft(p);await p.keyboard.press('3');await wait(p,450);await shot(p,'digit-preview');await p.keyboard.press('Enter');await last(p,[8,12]);await p.close();
   p=await page(reward);await draft(p);
-  for(let i=0;i<3;i++){await p.keyboard.press('Tab');await wait(p,220);}
+  for(let i=0;i<3;i++){await p.keyboard.press('Tab',{delay:150});await wait(p,650);}
   await shot(p,'tab-reroll');await p.keyboard.press('Enter');await last(p,[10,0]);await p.close();
   p=await page(reward,true);await draft(p);
   await p.evaluate(()=>testPad.axes[0]=.85);await wait(p,350);await p.evaluate(()=>testPad.axes[0]=0);await wait(p,300);await shot(p,'stick-preview');
   await p.evaluate(()=>testPad.buttons[0]={pressed:true,value:1});await wait(p,350);await p.evaluate(()=>testPad.buttons[0]={pressed:false,value:0});await last(p,[8,11]);await p.close();
 
-  p=await page(base('Défaite',6,0,0,[A(1,1),T(1,1,100),T(1,2,100)]));await load(p);await shot(p,'loss');await click(p,760,650,1200);assert.deepEqual(await journal(p),[]);await shot(p,'fresh-run-after-loss');await p.close();
+  p=await page(base('Défaite',6,0,0,[A(1,1),T(1,1,100),T(1,2,100)]));await load(p);await shot(p,'loss');await click(p,760,605,1200);assert.deepEqual(await journal(p),[]);await shot(p,'fresh-run-after-loss');await p.close();
 
-  p=await page(base('Mystère',450,0,3,[A(1,1),T(1,1,100),T(2460,0,100)]));await load(p);await click(p,1250,51);await click(p,704,334,1900);await shot(p,'reachable-mystery');await click(p,800,637,900);await last(p,[34,204]);await shot(p,'claim');await click(p,900,637);await p.close();
+  p=await page(base('Mystère',450,0,3,[A(1,1),T(1,1,100),T(2460,0,100)]));await load(p);await click(p,1250,51);await shot(p,'reachable-mystery');const beforeMystery=await journal(p);await click(p,704,334,1900);await last(p,[34,204]);assert.equal((await journal(p)).length,beforeMystery.length+1,'mystery selected: exactly one canonical claim, no confirmation');await shot(p,'claim');await click(p,960,677,900);await last(p,[34,204]);assert.equal((await journal(p)).length,beforeMystery.length+1,'closing the reveal does not claim again');await p.close();
 
   p=await page(JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/pit-kit.json'))));await load(p);await click(p,1380,51);await shot(p,'pit-before');await click(p,250,883);await last(p,[19,0]);await click(p,600,883);await last(p,[15,4]);await shot(p,'pit-after');await p.close();
 

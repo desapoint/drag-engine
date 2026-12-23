@@ -11,10 +11,13 @@ impl ButtonRole{
     fn label_role(self)->ui_type::Role{if matches!(self,Self::Primary|Self::Danger|Self::Navigation|Self::Tab){TextRole::Strong}else if matches!(self,Self::Rail){TextRole::Medium}else{TextRole::Body}}
 }
 #[derive(Clone,Copy,Debug)]
-pub(super) struct ControlSpec{pub role:ButtonRole,pub enabled:bool,pub selected:bool}
+pub(super) struct ControlSpec{pub role:ButtonRole,pub enabled:bool,pub selected:bool,pub skin:ButtonSkin}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum ButtonSkin{Default,Header,Underline,FlatSegment,ChoiceRow,Disclosure,Square}
 impl ControlSpec{
-    pub fn new(role:ButtonRole)->Self{Self{role,enabled:true,selected:false}}
+    pub fn new(role:ButtonRole)->Self{Self{role,enabled:true,selected:false,skin:match role{ButtonRole::Navigation=>ButtonSkin::Header,ButtonRole::Tab=>ButtonSkin::Underline,_=>ButtonSkin::Default}}}
     pub fn enabled(mut self,v:bool)->Self{self.enabled=v;self}
+    pub fn skin(mut self,v:ButtonSkin)->Self{self.skin=v;self}
     pub fn selected(mut self,v:bool)->Self{self.selected=v&&self.role.selectable();self}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -33,6 +36,24 @@ pub(super) fn button_frame(p:&Painter,l:Layout,r:Rect,spec:ControlSpec,state:Con
     let selected=state.selected&&spec.role.selectable();
     // Hover/focus is a transient blue-green fill. Only an active choice
     // receives the permanent lime indicator; it survives hover elsewhere.
+    if spec.skin!=ButtonSkin::Default{
+        let cold=Color32::from_rgb(23,38,48);let border=Color32::from_rgb(81,102,114);let focus=Color32::from_rgb(42,60,69);let active=Color32::from_rgb(48,68,60);
+        let mut fill=Color32::TRANSPARENT;let mut edge=Color32::TRANSPARENT;let mut fg=if hot||selected{WHITE}else{DIM};
+        match spec.skin{
+            ButtonSkin::Header=>{if selected{fill=active;edge=Color32::from_rgb(104,128,108);fg=GREEN;}else if hot{fill=focus;}},
+            ButtonSkin::Square=>{fill=if selected{active}else if hot{focus}else{cold};edge=if selected{Color32::from_rgb(104,128,108)}else{border};fg=if selected{GREEN}else if hot{WHITE}else{DIM};},
+            ButtonSkin::Underline=>{if hot&&!selected{fill=Color32::from_rgba_unmultiplied(44,65,75,60);}fg=if selected||hot{WHITE}else{DIM};},
+            ButtonSkin::FlatSegment=>{fill=if selected{active}else if hot{focus}else{cold};edge=Color32::from_rgb(55,73,86);fg=if selected{GREEN}else{WHITE};},
+            ButtonSkin::ChoiceRow=>{fill=if selected{active}else if hot{focus}else{cold};edge=border;fg=WHITE;},
+            ButtonSkin::Disclosure=>{fg=if hot{WHITE}else{DIM};},ButtonSkin::Default=>unreachable!()
+        }
+        if !state.enabled&&!selected{fg=DISABLED;}if state.pressed&&state.enabled&&fill!=Color32::TRANSPARENT{fill=mix(fill,DARK,0.16);}
+        if fill!=Color32::TRANSPARENT{p.rect_filled(r,3.*l.scale,fill);}
+        if edge!=Color32::TRANSPARENT{p.rect_stroke(r,3.*l.scale,Stroke::new(l.scale,edge),StrokeKind::Inside);}
+        if spec.skin==ButtonSkin::Underline&&(selected||hot){p.line_segment([r.left_bottom()+vec2(1.*l.scale,-1.*l.scale),r.right_bottom()+vec2(-1.*l.scale,-1.*l.scale)],Stroke::new(2.*l.scale,if selected{GREEN}else{Color32::from_rgb(106,136,119)}));}
+        if spec.skin==ButtonSkin::ChoiceRow{p.rect_filled(Rect::from_min_size(r.min,vec2(3.*l.scale,r.height())),0.,if selected{GREEN}else{DIM});}
+        return fg
+    }
     let hover_fill=Color32::from_rgb(44,65,75);
     let selected_fill=if hot{Color32::from_rgb(81,104,73)}else{Color32::from_rgb(62,83,57)};
     let (fill,border,fg)=match spec.role{
@@ -73,6 +94,59 @@ pub(super) fn button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Ha
     let role=spec.role.label_role();
     control_text(p,l,r,label,if spec.role==ButtonRole::Tab{14.88}else{15.2},role,fg);c.clicked()
 }
+/// Composable label contents usable with any semantic action or selected skin.
+#[derive(Clone,Copy)]
+pub(super) struct ButtonContent<'a>{pub title:&'a str,pub subtitle:Option<&'a str>,pub icon:Option<Icon>,pub left:bool,pub size:f32}
+impl<'a> ButtonContent<'a>{
+    pub fn new(title:&'a str)->Self{Self{title,subtitle:None,icon:None,left:false,size:15.2}}
+    pub fn icon(mut self,icon:Icon)->Self{self.icon=Some(icon);self}
+    pub fn subtitle(mut self,sub:&'a str)->Self{self.subtitle=Some(sub);self.left=true;self}
+    pub fn left(mut self)->Self{self.left=true;self}
+    pub fn size(mut self,v:f32)->Self{self.size=v;self}
+    pub fn measure(self,p:&Painter,l:Layout,role:ButtonRole)->Vec2{
+        let a=p.layout_no_wrap(self.title.into(),l.font(self.size,role.label_role()),WHITE).size()/l.scale;
+        let b=self.subtitle.map_or(Vec2::ZERO,|v|p.layout_no_wrap(v.into(),l.font(12.8,TextRole::Body),DIM).size()/l.scale);
+        vec2((a.x.max(b.x)+24.+if self.icon.is_some(){26.}else{0.}).max(48.),(a.y+b.y+if self.subtitle.is_some(){14.}else{12.}).max(38.))
+    }
+}
+pub(super) fn paint_content(p:&Painter,l:Layout,r:Rect,content:ButtonContent<'_>,role:ButtonRole,fg:Color32){
+    let text_role=if content.subtitle.is_some(){TextRole::Strong}else{role.label_role()};
+    let measured=p.layout_no_wrap(content.title.into(),l.font(content.size,text_role),fg).size();
+    let sub_width=content.subtitle.map_or(0.,|v|p.layout_no_wrap(v.into(),l.font(12.8,TextRole::Body),DIM).size().x);
+    let icon_width=if content.icon.is_some(){26.*l.scale}else{0.};let total=(measured.x.max(sub_width)+icon_width).min((r.width()-20.*l.scale).max(1.));
+    let start=if content.left{r.left()+12.*l.scale}else{r.center().x-total/2.};
+    if let Some(glyph)=content.icon{icon(p,Rect::from_center_size(pos2(start+9.*l.scale,r.center().y),vec2(18.,18.)*l.scale),glyph,fg);}
+    let x=start+icon_width;let available=(r.right()-12.*l.scale-x).max(1.);let size=content.size*(available/measured.x.max(1.)).min(1.);
+    let clip=p.with_clip_rect(r.shrink(2.*l.scale));if let Some(sub)=content.subtitle{
+        clip.text(pos2(x,r.center().y-10.*l.scale),Align2::LEFT_CENTER,content.title,l.font(size,text_role),fg);
+        clip.text(pos2(x,r.center().y+11.*l.scale),Align2::LEFT_CENTER,sub,l.font(12.8,TextRole::Body),DIM);
+    }else{clip.text(pos2(x,r.center().y),Align2::LEFT_CENTER,content.title,l.font(size,text_role),fg);}
+}
+pub(super) fn content_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,content:ButtonContent<'_>,spec:ControlSpec)->bool{
+    let Some(c)=control(ui,p,r,Id::new(id),spec)else{return false};let fg=button_frame(p,l,r,spec,c.state);paint_content(p,l,r,content,spec.role,fg);c.clicked()
+}
+pub(super) fn pill(p:&Painter,l:Layout,r:Rect,text:&str,color:Color32){
+    p.rect_filled(r,2.*l.scale,Color32::from_rgb(26,43,47));p.rect_stroke(r,2.*l.scale,Stroke::new(l.scale,color.gamma_multiply(0.6)),StrokeKind::Inside);control_text(p,l,r,text,12.,TextRole::Strong,color);
+}
+/// Engine-owned compact dropdown. Holds only presentation state in Context,
+/// and returns a selected option; callers own the actual data/action.
+fn dropdown_key()->Id{Id::new("active-dropdown")}
+pub(super) fn dropdown_open(ctx:&Context)->bool{ctx.data(|d|d.get_temp::<Id>(dropdown_key()).is_some())}
+pub(super) fn close_dropdown(ctx:&Context)->bool{let open=dropdown_open(ctx);ctx.data_mut(|d|d.remove::<Id>(dropdown_key()));open}
+pub(super) fn dropdown(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,options:&[&str],selected:usize,enabled:bool)->Option<usize>{
+    if options.is_empty(){return None}let ctx=ui.ctx().clone();let open=ctx.data(|d|d.get_temp::<Id>(dropdown_key()))==Some(id);
+    let spec=ControlSpec::new(ButtonRole::Secondary).enabled(enabled);
+    if let Some(c)=control(ui,p,r,id,spec){let fg=button_frame(p,l,r,spec,c.state);paint_content(p,l,r,ButtonContent::new(options[selected.min(options.len()-1)]).left(),ButtonRole::Secondary,fg);
+        let q=r.right_center()-vec2(14.*l.scale,0.);let a=vec2(5.,3.)*l.scale;p.line_segment([q-a,q+vec2(0.,a.y)],Stroke::new(1.5*l.scale,fg));p.line_segment([q+vec2(0.,a.y),q+vec2(a.x,-a.y)],Stroke::new(1.5*l.scale,fg));
+        if c.clicked()&&!open{ctx.data_mut(|d|d.insert_temp(dropdown_key(),id));ctx.request_repaint();}
+    }
+    if !open{return None}if !enabled{close_dropdown(&ctx);return None}
+    let row=34.*l.scale;let panel=Rect::from_min_size(pos2(r.left(),r.bottom()+3.*l.scale),vec2(r.width(),row*options.len() as f32));
+    if ctx.input(|i|i.pointer.any_pressed()&&i.pointer.interact_pos().is_some_and(|q|!panel.contains(q)&&!r.contains(q))){close_dropdown(&ctx);return None}
+    nav_ui::overlay(&ctx);let pop=p.with_clip_rect(panel);pop.rect_filled(panel,3.*l.scale,DARK);pop.rect_stroke(panel,3.*l.scale,Stroke::new(l.scale,DIM),StrokeKind::Inside);
+    for(i,title)in options.iter().enumerate(){let cell=Rect::from_min_size(panel.min+vec2(0.,i as f32*row),vec2(panel.width(),row));if content_button(ui,&pop,l,cell,(id,i),ButtonContent::new(title).left(),ControlSpec::new(ButtonRole::Segment).skin(ButtonSkin::ChoiceRow).selected(i==selected)){close_dropdown(&ctx);return Some(i);}}
+    None
+}
 pub(super) fn slider(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,value:f32,enabled:bool,step:f32,commit_on_release:bool)->Option<f32>{
     let visible=ui_layout::visible(r.expand(5.*l.scale),p.clip_rect())?;
     let hit=nav_ui::adjust(ui,visible,id,if enabled{Sense::click_and_drag()}else{Sense::hover()});
@@ -86,10 +160,11 @@ pub(super) fn slider(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,value:f32,enabl
     p.rect_filled(Rect::from_center_size(pos2(end,rail.center().y),vec2(16.,26.)*l.scale),3.*l.scale,if enabled{GREEN}else{DIM});
     (enabled&&(v-value).abs()>1e-6).then_some(v)
 }
-pub(super) fn toggle(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,value:bool,radio:bool)->bool{
-    let spec=ControlSpec::new(ButtonRole::Segment).selected(value);
+pub(super) fn toggle(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,value:bool,radio:bool)->bool{toggle_enabled(ui,p,l,r,id,label,value,radio,true)}
+pub(super) fn toggle_enabled(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,value:bool,radio:bool,enabled:bool)->bool{
+    let spec=ControlSpec::new(ButtonRole::Segment).selected(value).enabled(enabled);
     let Some(c)=control(ui,p,r,id,spec)else{return false};
-    let center=r.left_center()+vec2(17.*l.scale,0.);let edge=if c.state.hot{GREEN}else{DIM};
+    let center=r.left_center()+vec2(17.*l.scale,0.);let edge=if !enabled{DISABLED}else if c.state.hot{GREEN}else{DIM};
     if radio{p.circle_filled(center,15.*l.scale,DARK);p.circle_stroke(center,15.*l.scale,Stroke::new(2.*l.scale,edge));if value{p.circle_filled(center,8.*l.scale,GREEN);}}
     else{let q=Rect::from_center_size(center,Vec2::splat(29.*l.scale));p.rect_filled(q,2.*l.scale,if value{GREEN}else{DARK});p.rect_stroke(q,2.*l.scale,Stroke::new(2.*l.scale,edge),StrokeKind::Inside);if value{p.line_segment([q.left_center()+vec2(5.,0.)*l.scale,q.center()+vec2(-1.,6.)*l.scale],Stroke::new(3.*l.scale,DARK));p.line_segment([q.center()+vec2(-1.,6.)*l.scale,q.right_top()+vec2(-5.,7.)*l.scale],Stroke::new(3.*l.scale,DARK));}}
     p.text(r.left_center()+vec2(56.*l.scale,0.),Align2::LEFT_CENTER,label,ui_type::font(l,14.4,TextRole::Body),WHITE);c.clicked()
@@ -103,7 +178,7 @@ pub(super) fn stat_row(p:&Painter,l:Layout,x:f32,right:f32,y:f32,label:&str,valu
 pub(super) fn modal(ctx:&Context,p:&Painter,l:Layout,r:Rect,accent:Color32,scrim:u8){
     nav_ui::overlay(ctx);p.rect_filled(l.full(),0.,Color32::from_black_alpha(scrim));dialog_panel(p,l,r,accent);
 }
-#[derive(Clone,Copy)]pub(super) enum Icon{Trash,Chevron,Map,Cup,Garage,Shop,Menu,Settings,Clock}
+#[derive(Clone,Copy)]pub(super) enum Icon{Trash,Chevron,Map,Cup,Garage,Shop,Menu,Settings,Clock,Wrench,Triangle,Arrow}
 pub(super) fn icon(p:&Painter,r:Rect,kind:Icon,c:Color32){
     let u=r.width().min(r.height())/24.;let o=r.center()-Vec2::splat(12.*u);
     let q=|x:f32,y:f32|o+vec2(x,y)*u;
@@ -121,6 +196,9 @@ pub(super) fn icon(p:&Painter,r:Rect,kind:Icon,c:Color32){
         Icon::Menu=>{for y in [6.,12.,18.]{line((4.,y),(20.,y));}}
         Icon::Settings=>{let pts=(0..=24).map(|i|{let a=i as f32*std::f32::consts::TAU/24.;let radius=if i%3==0{8.}else{10.};q(12.+radius*a.cos(),12.+radius*a.sin())}).collect();p.add(Shape::line(pts,stroke));p.circle_stroke(q(12.,12.),3.5*u,stroke);}
         Icon::Clock=>{p.circle_stroke(q(12.,12.),9.*u,stroke);poly(&[(12.,6.),(12.,12.),(16.,14.)]);}
+        Icon::Wrench=>{poly(&[(19.,3.),(15.,7.),(17.,10.),(21.,6.),(21.,12.),(16.,15.),(12.,14.),(5.,21.),(2.,18.),(9.,11.),(9.,7.),(13.,3.),(19.,3.)]);}
+        Icon::Triangle=>{p.add(Shape::convex_polygon(vec![q(9.,5.),q(17.,12.),q(9.,19.)],c,Stroke::NONE));}
+        Icon::Arrow=>{line((3.,12.),(21.,12.));poly(&[(14.,5.),(21.,12.),(14.,19.)]);}
     }
 }
 #[derive(Clone,Copy)]pub(super) enum Sweep{Gloss,Momentum,Launch,Delete,Dialog}
@@ -134,7 +212,7 @@ pub(super) fn sweep(p:&Painter,r:Rect,l:Layout,m:&Motion,kind:Sweep){
     let (base_a,base_b,fill_a,fill_b,lead)=match kind{
         Sweep::Momentum=>(Color32::from_rgb(24,40,51),Color32::from_rgba_unmultiplied(24,40,51,0),Color32::from_rgb(48,66,58),Color32::from_rgb(23,44,50),Color32::from_rgb(180,200,142)),
         Sweep::Delete=>(Color32::TRANSPARENT,Color32::TRANSPARENT,Color32::from_rgb(121,62,64),Color32::from_rgb(82,39,44),Color32::from_rgb(242,169,159)),
-        Sweep::Launch=>(Color32::from_rgb(83,111,53),Color32::from_rgb(114,142,73),Color32::from_rgb(213,229,178),Color32::from_rgb(175,194,138),Color32::from_rgb(233,248,198)),
+        Sweep::Launch=>(Color32::from_rgb(158,177,122),Color32::from_rgb(135,157,101),Color32::from_rgb(213,229,178),Color32::from_rgb(175,194,138),Color32::from_rgb(233,248,198)),
         Sweep::Dialog=>(Color32::from_rgb(18,29,38),Color32::from_rgb(35,50,56),GREEN,Color32::from_rgb(166,189,126),Color32::from_rgb(225,241,188)),
         Sweep::Gloss=>(Color32::from_rgba_unmultiplied(11,20,28,238),Color32::from_rgba_unmultiplied(23,32,38,5),Color32::from_rgb(213,229,178),Color32::from_rgb(175,194,138),Color32::from_rgb(228,243,188)),
     };
@@ -161,7 +239,7 @@ pub(super) fn sweep(p:&Painter,r:Rect,l:Layout,m:&Motion,kind:Sweep){
 /// Navigation and tab buttons use a restrained dark-selected treatment;
 /// primary transactional actions retain their brighter semantic style.
 pub(super) fn nav_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,label:&str,enabled:bool,active:bool,glyph:Option<Icon>)->bool{
-    let spec=ControlSpec::new(ButtonRole::Navigation).enabled(enabled).selected(active);
+    let spec=ControlSpec::new(ButtonRole::Navigation).enabled(enabled).selected(active).skin(if label.is_empty(){ButtonSkin::Square}else{ButtonSkin::Header});
     let Some(c)=control(ui,p,r,Id::new(id),spec)else{return false};
     let fg=button_frame(p,l,r,spec,c.state);
     if let Some(glyph)=glyph{
@@ -184,7 +262,7 @@ impl Runtime{
     pub(super) fn session_header(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,back:Option<Scene>)->bool{
         p.rect_filled(l.rect(0.,0.,1920.,98.),0.,Color32::from_rgb(16,26,36));
         let x=if back.is_some(){126.}else{ui_layout::GUTTER};
-        if let Some(dest)=back{if Self::back_at(ui,p,l,l.rect(ui_layout::HUD_GUTTER,18.,64.,52.),true){
+        if let Some(dest)=back{if Self::back_at(ui,p,l,l.rect(ui_layout::HUD_GUTTER,26.,44.,44.),true){
             self.session_back(dest);return true
         }}
         txt(p,l,x,21.,10.72,"QUART DE MILLE / HORS LIGNE",GREEN,TextRole::Kicker);
@@ -202,7 +280,7 @@ impl Runtime{
             }
         }
         let selected=self.scene==Scene::Settings;
-        if nav_button(ui,p,l,l.rect(1814.,30.,64.,42.),"settings","",self.current.is_some(),selected,Some(Icon::Settings))&&!selected{self.open_settings();return true}
+        if nav_button(ui,p,l,l.rect(1825.,29.,44.,42.),"settings","",self.current.is_some(),selected,Some(Icon::Settings))&&!selected{self.open_settings();return true}
         p.line_segment([l.pos(0.,98.),l.pos(1920.,98.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));
         false
     }
@@ -252,7 +330,7 @@ pub(super) fn kit(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
     let _=toggle(ui,p,l,l.rect(448.,865.,240.,43.),Id::new("kit-radio"),"Radio",true,true);
     let _=toggle(ui,p,l,l.rect(448.,922.,240.,43.),Id::new("kit-check"),"Checkbox",true,false);
     let _=slider(ui,p,l,r,Id::new("kit-slider"),0.65,true,0.01,false);
-    let _=Runtime::back_at(ui,p,l,l.rect(1400.,865.,64.,52.),true);
+    let _=Runtime::back_at(ui,p,l,l.rect(1400.,865.,44.,44.),true);
     p.text(l.pos(1480.,890.),Align2::LEFT_CENTER,"Back icon",ui_type::font(l,20.,ui_type::Role::Body),DIM);
     let _=ctx;
 }
@@ -269,5 +347,51 @@ mod role_tests{
             assert!(ControlSpec::new(role).selected(true).selected);
             assert!(ControlSpec::new(role).enabled(false).selected(true).selected);
         }
+    }
+}
+
+/// Authored dialog chrome variants share geometry, typography and control
+/// input but preserve the unique semantic accent of a reward or loss.
+#[derive(Clone,Copy)]
+pub(super) enum DialogSkin{Standard,Loss,Mystery}
+pub(super) fn dialog_skin(p:&Painter,l:Layout,r:Rect,skin:DialogSkin,accent:Color32){
+    if matches!(skin,DialogSkin::Standard){dialog_panel(p,l,r,accent);return}
+    let corners=match skin{
+        DialogSkin::Loss=>[Color32::from_rgb(44,34,44),Color32::from_rgb(32,32,42),Color32::from_rgb(18,26,36),Color32::from_rgb(24,32,43)],
+        DialogSkin::Mystery=>[Color32::from_rgb(40,34,58),Color32::from_rgb(32,29,48),Color32::from_rgb(17,26,38),Color32::from_rgb(23,29,44)],
+        DialogSkin::Standard=>unreachable!()
+    };
+    if matches!(skin,DialogSkin::Loss){p.rect_filled(r.translate(vec2(0.,12.)*l.scale).expand(12.*l.scale),4.*l.scale,Color32::from_black_alpha(75));}
+    let mut mesh=Mesh::default();for (pos,c)in [r.left_top(),r.right_top(),r.right_bottom(),r.left_bottom()].into_iter().zip(corners){mesh.colored_vertex(pos,c);}mesh.add_triangle(0,1,2);mesh.add_triangle(0,2,3);p.add(Shape::mesh(mesh));
+    p.rect_stroke(r,4.*l.scale,Stroke::new(l.scale,if matches!(skin,DialogSkin::Mystery){Color32::from_rgb(142,118,181)}else{Color32::from_rgb(86,98,114)}),StrokeKind::Inside);
+    p.rect_filled(Rect::from_min_size(r.min,vec2(r.width(),3.*l.scale)),0.,accent);
+}
+pub(super) fn kit_variants(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
+    txt(p,l,68.,40.,18.,"DRAG ENGINE / UI KIT",GREEN,TextRole::Kicker);txt(p,l,68.,70.,56.,"Control variants",WHITE,TextRole::Display);
+    txt(p,l,68.,145.,20.,"Flexible icon, title, subtitle, skin and measurement",DIM,TextRole::Body);
+    let rows=[(ButtonRole::Primary,ButtonSkin::Default,"Contract",Some(Icon::Wrench)),(ButtonRole::Secondary,ButtonSkin::Default,"Wait one day",Some(Icon::Clock)),(ButtonRole::Segment,ButtonSkin::FlatSegment,"Selected unit",None),(ButtonRole::Tab,ButtonSkin::Underline,"Active tab",None),(ButtonRole::Navigation,ButtonSkin::Header,"Garage",Some(Icon::Garage)),(ButtonRole::Rail,ButtonSkin::ChoiceRow,"Civic EK · D’origine",None),(ButtonRole::Secondary,ButtonSkin::Disclosure,"Statistiques détaillées",Some(Icon::Triangle))];
+    for(i,(role,skin,label,ico))in rows.into_iter().enumerate(){
+        let y=225.+i as f32*96.;let demo=ButtonContent{title:label,subtitle:(skin==ButtonSkin::ChoiceRow).then_some("Voiture active"),icon:ico,left:matches!(skin,ButtonSkin::ChoiceRow|ButtonSkin::Disclosure),size:15.2};
+        txt(p,l,68.,y+7.,16.,format!("{:?}",skin),DIM,TextRole::Body);
+        for (j,(hot,pressed,enabled))in [(false,false,true),(true,false,true),(true,true,true),(false,false,false)].into_iter().enumerate(){
+            let rr=l.row(265.,y,250.,62.,25.,j);let spec=ControlSpec::new(role).skin(skin).selected(role.selectable()).enabled(enabled);let fg=button_frame(p,l,rr,spec,ControlState{enabled,hot,pressed,selected:spec.selected});paint_content(p,l,rr,demo,role,fg);
+        }
+    }
+    let right=l.rect(1395.,225.,455.,740.);p.rect_stroke(right,4.*l.scale,Stroke::new(l.scale,DIM),StrokeKind::Inside);
+    txt(p,l,1420.,245.,20.,"Auto width",WHITE,TextRole::Strong);let demo=ButtonContent::new("Contrat · +12 cr").icon(Icon::Wrench);let sz=demo.measure(p,l,ButtonRole::Primary);let _=content_button(ui,p,l,l.rect(1420.,281.,sz.x,sz.y),"kit-measured",demo,ControlSpec::new(ButtonRole::Primary));
+    txt(p,l,1420.,344.,20.,"Dropdown",WHITE,TextRole::Strong);let _=dropdown(ui,p,l,l.rect(1420.,378.,255.,38.),Id::new("kit-drop"),&["Type origine","Moins étouffé"],0,true);
+    for(i,(label,c))in [("Montage direct",GREEN),("Incompatible",Color32::from_rgb(235,174,112)),("Non mesuré",DIM)].into_iter().enumerate(){pill(p,l,l.rect(1420.,450.+i as f32*38.,175.,25.),label,c);}
+    txt(p,l,1420.,590.,20.,"Scrollbar",WHITE,TextRole::Strong);
+    let view=l.rect(1420.,627.,380.,200.);let mut offset=ctx.data(|d|d.get_temp::<f32>(Id::new("kit-scroll-value"))).unwrap_or(48.);
+    let clip=p.with_clip_rect(view);for i in 0..12{txt(&clip,l,1430.,637.+i as f32*36.-offset,16.,format!("Table row {}",i+1),WHITE,TextRole::Body);}ui_layout::scrollbar(ctx,ui,p,l,view,&mut offset,432.,true,Id::new("kit-scroll"));ctx.data_mut(|d|d.insert_temp(Id::new("kit-scroll-value"),offset));
+    let _=toggle(ui,p,l,l.rect(1420.,855.,280.,40.),Id::new("kit-check-variant"),"Checkbox",true,false);
+}
+pub(super) fn kit_dialogs(p:&Painter,l:Layout){
+    txt(p,l,68.,40.,18.,"DRAG ENGINE / UI KIT",GREEN,TextRole::Kicker);txt(p,l,68.,70.,56.,"Dialog treatments",WHITE,TextRole::Display);
+    txt(p,l,68.,145.,20.,"Shared semantic surfaces, sizing and actions",DIM,TextRole::Body);
+    let samples=[("Staging","PRÊT À TE PLACER ?","Engager / Lancer",DialogSkin::Standard,GREEN),("Run lost","RUN TERMINÉE","Recommencer",DialogSkin::Loss,Color32::from_rgb(239,119,119)),("Mystery reward","Kit secours complet","Continuer",DialogSkin::Mystery,Color32::from_rgb(239,201,126)),("Purchase","Acheter la pièce","Confirmer",DialogSkin::Standard,GREEN),("Delete","SUPPRIMER LA SAUVEGARDE ?","Supprimer",DialogSkin::Loss,Color32::from_rgb(239,119,119)),("Color editor","Couleur personnalisée","Appliquer",DialogSkin::Standard,GREEN)];
+    for (i,(name,title,action,skin,accent)) in samples.into_iter().enumerate(){let x=68.+(i%3)as f32*602.;let y=225.+(i/3)as f32*390.;let r=l.rect(x,y,550.,315.);txt(p,l,x,y-25.,16.,name,DIM,TextRole::Strong);dialog_skin(p,l,r,skin,accent);txt(p,l,x+30.,y+30.,12.,"DRAG ENGINE",accent,TextRole::Kicker);txt(p,l,x+30.,y+62.,28.,title,WHITE,if i==1||i==4{TextRole::Display}else{TextRole::Strong});
+        let spec=ControlSpec::new(if i==4{ButtonRole::Danger}else{ButtonRole::Primary});let b=l.rect(x+30.,y+238.,180.,40.);let fg=button_frame(p,l,b,spec,ControlState{enabled:true,hot:false,pressed:false,selected:false});paint_content(p,l,b,ButtonContent::new(action),spec.role,fg);
+        if i==1||i==3||i==4||i==5{let b=l.rect(x+222.,y+238.,155.,40.);let spec=ControlSpec::new(ButtonRole::Secondary);let fg=button_frame(p,l,b,spec,ControlState{enabled:true,hot:false,pressed:false,selected:false});paint_content(p,l,b,ButtonContent::new("Annuler"),spec.role,fg);}
     }
 }

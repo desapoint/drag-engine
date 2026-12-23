@@ -3,7 +3,7 @@ use serde::{Serialize,Deserialize};
 const KEY:&str="drag-runtime-display-v1";
 #[derive(Clone,Copy,Default,Debug,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(default)]
-pub struct Display{pub compact:bool,pub distance:u8,pub speed:u8,pub torque:u8,pub power:u8,pub boost:u8}
+pub struct Display{pub distance:u8,pub speed:u8,pub torque:u8,pub power:u8,pub boost:u8}
 impl Display{
     pub fn load(s:Option<&dyn eframe::Storage>)->Self{s.and_then(|s|s.get_string(KEY)).and_then(|s|serde_json::from_str::<Self>(&s).ok()).filter(|v|v.distance<3&&v.speed<2&&v.torque<2&&v.power<3&&v.boost<3).unwrap_or_default()}
     pub fn save(self,s:&mut dyn eframe::Storage){s.set_string(KEY,serde_json::to_string(&self).unwrap());}

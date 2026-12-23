@@ -8,7 +8,7 @@ use race_fx::{Gap,Smoke,Suspension};
 const END:f32=402.336;
 const STEP:f32=1./120.;
 fn f(k:u32)->f32{de_f_frame(k)}
-pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,compact_wheel:TextureHandle,gauge_face:TextureHandle,stands:TextureHandle,horizon:TextureHandle,road_surface:TextureHandle,island:TextureHandle,vapor:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
+pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:TextureHandle,horizon:TextureHandle,road_surface:TextureHandle,island:TextureHandle,vapor:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
 // The original seed and stone sizes are visual only. Build once as a
 // cached tile, with no dependency on the race or wall-clock RNG.
 fn aggregate_svg()->String{
@@ -58,7 +58,7 @@ impl RaceArt{
             for p in im.pixels_mut(){p[3]=(p[3]as f32*opacity).round() as u8;}
             ctx.load_texture(name,ColorImage::from_rgba_unmultiplied([w as usize,h as usize],im.as_raw()),TextureOptions::LINEAR_REPEAT)
         };
-        Self{dash:a("cockpit",include_bytes!("../assets/track/dash.svg"),1920,420),rim:a("rim",include_bytes!("../assets/track/rim.svg"),980,350),compact_wheel:a("compact-wheel",include_bytes!("../assets/track/compact-wheel.svg"),640,228),gauge_face:a("gauge-face",include_bytes!("../assets/track/gauge-face.svg"),320,320),
+        Self{dash:a("cockpit",include_bytes!("../assets/track/dash.svg"),1920,420),rim:a("rim",include_bytes!("../assets/track/rim.svg"),980,350),gauge_face:a("gauge-face",include_bytes!("../assets/track/gauge-face.svg"),320,320),
             stands:repeat("stands",include_bytes!("../assets/track/stands.svg"),1400,350,0.84),horizon:repeat("horizon",include_bytes!("../assets/track/horizon.svg"),1420,250,0.84),
             road_surface:asphalt_surface(ctx),
             island:a("island",include_bytes!("../assets/track/island.svg"),700,70),
@@ -231,7 +231,6 @@ impl Runtime{
             self.race.result_visible=self.race.parked>=0.24&&self.race.finish_clock>=end;ctx.request_repaint();
         }else if phase==3||(!active&&status(8)>0){self.race.result_visible=true;}
         let art=self.race_art.as_ref().unwrap();
-        let compact=self.units.compact;let screen=l;let l=if compact{Layout{origin:l.origin-vec2(0.,50.*l.scale),scale:l.scale}}else{l};
         let trim=status(41)==1;let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[trim as usize],|s|s.paint[trim as usize]);self.art.set_paint(ctx,palette);
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
         gradient(p,l.rect(0.,88.,1920.,370.),Color32::from_rgb(45,60,76),Color32::from_rgb(79,99,108),true);
@@ -314,33 +313,19 @@ impl Runtime{
             race_fx::digits(p,l,board-105.,305.,&c,1.04,lit);race_fx::digits(p,l,board+43.,305.,&d,1.04,lit);
             race_fx::digits(p,l,board-105.,348.,&a,1.04,lit);race_fx::digits(p,l,board+43.,348.,&b,1.04,lit);
         }
-        let l=screen;
-        let (gy,diam,sx,rx)=if compact{(948.,216.,732.,1188.)}else{(933.,150.,820.,1100.)};
-        if compact{
-            gradient(p,l.rect(0.,824.,1920.,256.),Color32::from_rgb(31,40,51),Color32::from_rgb(9,13,20),true);
-            p.line_segment([l.pos(0.,824.),l.pos(1920.,824.)],Stroke::new(l.scale,Color32::from_rgb(88,100,113)));
-            let well=l.rect(480.,825.,960.,380.);p.rect_filled(well,80.*l.scale,Color32::from_rgb(11,17,25));p.rect_stroke(well,80.*l.scale,Stroke::new(2.*l.scale,Color32::from_rgb(72,87,99)),StrokeKind::Inside);
-            draw_texture(p,&art.compact_wheel,l.rect(803.,983.,314.,112.),255);
-        }else{draw_texture(p,&art.dash,l.rect(0.,770.,1920.,310.),255);}
-        let face=(!compact).then_some(&art.gauge_face);let rpm=if finish{self.race.rpm}else{f(2)};
+        let (gy,diam,sx,rx)=(933.,150.,820.,1100.);
+        draw_texture(p,&art.dash,l.rect(0.,770.,1920.,310.),255);
+        let face=Some(&art.gauge_face);let rpm=if finish{self.race.rpm}else{f(2)};
         gauge(p,l,l.pos(sx,gy),diam,if self.units.speed==1{150.}else{240.},self.units.speed(velocity),6,self.units.speed_unit(),None,face);
         gauge(p,l,l.pos(rx,gy),diam,7.,rpm/1000.,7,"tr/min",Some(status(58)as f32/1000.),face);
-        if compact{
-            p.text(l.pos(sx,gy+52.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),FontId::monospace(30.*l.scale),WHITE);
-            p.text(l.pos(rx,gy+52.),Align2::CENTER_CENTER,format!("{rpm:.0}"),FontId::monospace(30.*l.scale),WHITE);
-            p.text(l.pos(sx,gy+33.),Align2::CENTER_CENTER,"VITESSE",FontId::monospace(10.*l.scale),DIM);
-            p.text(l.pos(rx,gy+33.),Align2::CENTER_CENTER,"RÉGIME",FontId::monospace(10.*l.scale),DIM);
-            p.text(l.pos(rx,gy+99.),Align2::CENTER_CENTER,format!("LIMITE {}",status(58)),FontId::monospace(10.*l.scale),Color32::from_rgb(226,127,105));
-        }else{
-            p.rect_filled(l.rect(sx-18.,gy+16.,36.,30.),2.*l.scale,Color32::from_rgba_unmultiplied(7,13,19,180));
-            p.text(l.pos(sx,gy+29.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),FontId::monospace(30.*l.scale),WHITE);
-        }
-        let gear_y=if compact{857.}else{gy-3.};
+        p.rect_filled(l.rect(sx-18.,gy+16.,36.,30.),2.*l.scale,Color32::from_rgba_unmultiplied(7,13,19,180));
+        p.text(l.pos(sx,gy+29.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),FontId::monospace(30.*l.scale),WHITE);
+        let gear_y=gy-3.;
         p.text(l.pos(960.,gear_y),Align2::CENTER_CENTER,"RAPPORT",FontId::monospace(12.*l.scale),DIM);
         p.text(l.pos(960.,gear_y+33.),Align2::CENTER_CENTER,if f(9)==0.||(finish&&velocity<3.5){"N".into()}else{format!("{:.0}",f(9))},FontId::monospace(46.*l.scale),GREEN);
         let lamps=status(59);
-        if lamps>0{let rpm=if finish{self.race.rpm}else{f(2)};let level=if phase==2&&f(9)>0.&&rpm>=f(11)*0.9{if rpm>=f(12){3}else if rpm>=f(11){2}else{1}}else{0};let count=if lamps==1{1}else{3};let light_y=if compact{gear_y-22.}else{gy-38.};p.rect_filled(l.rect(934.,light_y-10.,52.,20.),3.,Color32::from_rgb(9,15,22));for i in 0..count{let x=960.+(i as f32-(count-1)as f32/2.)*15.;let c=if count==1&&level>=2||count==3&&i<level{if i==2{Color32::from_rgb(220,116,91)}else{Color32::from_rgb(227,179,85)}}else{Color32::from_rgb(45,59,64)};p.circle_filled(l.pos(x,light_y),5.*l.scale,c);}}
-        if !compact{draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);}
+        if lamps>0{let rpm=if finish{self.race.rpm}else{f(2)};let level=if phase==2&&f(9)>0.&&rpm>=f(11)*0.9{if rpm>=f(12){3}else if rpm>=f(11){2}else{1}}else{0};let count=if lamps==1{1}else{3};let light_y=gy-38.;p.rect_filled(l.rect(934.,light_y-10.,52.,20.),3.,Color32::from_rgb(9,15,22));for i in 0..count{let x=960.+(i as f32-(count-1)as f32/2.)*15.;let c=if count==1&&level>=2||count==3&&i<level{if i==2{Color32::from_rgb(220,116,91)}else{Color32::from_rgb(227,179,85)}}else{Color32::from_rgb(45,59,64)};p.circle_filled(l.pos(x,light_y),5.*l.scale,c);}}
+        draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);
         p.rect_filled(l.rect(0.,0.,1920.,88.),0.,Color32::from_rgb(16,27,39));
         if Self::back_at(ui,p,l,l.rect(40.,10.,44.,44.),!self.race.result_visible){
             if finish{self.race.restored=true;}else{self.leave_race_ui(frame);return}
@@ -365,13 +350,35 @@ impl Runtime{
     fn race_results(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         nav_ui::overlay(ctx);
         if status(0)==5&&(f(13)>0.||self.race.loss){self.sound.silence();
-            ui_style::modal(ctx,p,l,l.rect(570.,340.,780.,380.),Color32::from_rgb(219,134,125),165);txt(p,l,625.,375.,21.,"BILAN DE LA RUN",DIM,TextRole::Kicker);
-            txt(p,l,625.,411.,54.,"RUN TERMINÉE",WHITE,TextRole::Display);txt(p,l,625.,513.,24.,if f(13)>0.{"Départ / passe invalide"}else{"Le rival a gagné la passe."},DIM,TextRole::Strong);
-            txt(p,l,625.,553.,19.,format!("Arbre #{} · {} / {} étapes terminées",status(135),status(5),status(48)),DIM,TextRole::Body);
-            if small(ui,p,l,l.rect(625.,620.,330.,58.),"retry","Recommencer la run",true,true){
+            let reason=match f(13)as u32{
+                1=>"Faux départ : ta voiture a bougé avant le vert.".into(),
+                2=>"Départ manqué : tu n’as pas lancé la voiture à temps.".into(),
+                3=>"Passe non terminée : ta voiture n’a pas franchi l’arrivée.".into(),
+                _=>format!("Ton adversaire a franchi l’arrivée en premier. {} s pour toi · {} s pour ton adversaire.",display_prefs::number(f(7),3),display_prefs::number(f(14),3)),
+            };
+            let note=reward_ui::runoff(self.units);
+            let reason_color=Color32::from_rgb(255,211,212);
+            let text_color=Color32::from_rgb(237,243,250);
+            let reason_galley=p.layout(reason,l.font(16.,TextRole::Strong),reason_color,484.*l.scale);
+            let note_galley=p.layout(note.clone(),l.font(15.,TextRole::Body),text_color,484.*l.scale);
+            let extra=(reason_galley.size().y/l.scale-23.).max(0.)+if note.is_empty(){0.}else{note_galley.size().y/l.scale+12.};
+            let h=325.+extra;
+            let y=(1080.-h)/2.;
+            let r=l.rect(680.,y,560.,h);
+            p.rect_filled(l.full(),0.,Color32::from_rgba_unmultiplied(7,11,19,166));
+            ui_style::dialog_skin(p,l,r,ui_style::DialogSkin::Loss,Color32::from_rgb(239,119,119));
+            let x=717.;
+            txt(p,l,x,y+27.,12.,"BILAN DE LA RUN",reason_color,TextRole::Kicker);
+            txt(p,l,x,y+47.,54.,"RUN TERMINÉE",text_color,TextRole::Display);
+            p.galley(l.pos(x,y+121.),reason_galley,reason_color);
+            let content_y=y+164.+extra;
+            txt(p,l,x,content_y,16.,format!("Arbre {} #{} · {} / {} étapes terminées",garage_ui::rank(status(44)),status(135),status(5),status(48)),text_color,TextRole::Body);
+            if !note.is_empty(){p.galley(l.pos(x,content_y-note_galley.size().y/l.scale-10.),note_galley,text_color);}
+            if small(ui,p,l,l.rect(x,content_y+44.,215.,43.),"retry","Recommencer la run",true,true){
                 if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){s.events.clear();assert!(s.restore());}self.store(frame);self.garage_tab=0;self.change(Scene::Garage);
             }
-            if small(ui,p,l,l.rect(974.,620.,320.,58.),"loss-menu","Menu principal",true,false){self.change(Scene::Title);}
+            if small(ui,p,l,l.rect(x+224.,content_y+44.,157.,43.),"loss-menu","Menu principal",true,false){self.change(Scene::Title);}
+            txt(p,l,x,content_y+104.,13.,"Même sauvegarde et même seed. Tu repars à la première course.",DIM,TextRole::Body);
             return
         }
         let count=status(23);

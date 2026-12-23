@@ -20,7 +20,6 @@ impl TypeStyle{
     pub const MENU_ACTION:Self=Self{role:Role::Strong,size:14.08,tracking:0.085};
     pub const MENU_KICKER:Self=Self{role:Role::Strong,size:10.72,tracking:0.2};
     pub const HUD_TITLE:Self=Self{role:Role::Display,size:28.8,tracking:-0.035};
-    pub const RECEIPT_TITLE:Self=Self{role:Role::Mono,size:35.2,tracking:-0.05};
     pub fn paint(self,p:&Painter,l:Layout,at:Pos2,text:&str,color:Color32)->Vec2{draw(p,l,at,text,self.size,self.role,self.tracking,color)}
 }
 pub(super) fn fonts()->FontDefinitions{

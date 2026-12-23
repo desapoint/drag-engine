@@ -58,6 +58,20 @@ pub(super) fn scroll(ctx:&Context,ui:&Ui,l:Layout,view:Rect,offset:&mut f32,cont
     if enabled&&ui.rect_contains_pointer(view){*offset-=ctx.input(|i|i.smooth_scroll_delta.y)/l.scale;}
     *offset=offset.clamp(0.,max);
 }
+/// Reusable scrollbar with logical content units, wheel, thumb dragging
+/// and click-to-seek. Nothing registers if the content fits.
+pub(super) fn scrollbar(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,view:Rect,offset:&mut f32,content:f32,enabled:bool,id:Id){
+    scroll(ctx,ui,l,view,offset,content,enabled);
+    let max=(content-view.height()/l.scale).max(0.);if max<=0.||view.height()<=2.*l.scale{return}
+    let track=Rect::from_min_max(pos2(view.right()-9.*l.scale,view.top()+1.*l.scale),pos2(view.right()-2.*l.scale,view.bottom()-1.*l.scale));
+    let h=(track.height()*view.height()/(content*l.scale)).clamp((24.*l.scale).min(track.height()),track.height());let travel=(track.height()-h).max(1.);
+    let r=Rect::from_min_size(pos2(track.left(),track.top()+(*offset/max)*travel),vec2(track.width(),h));
+    let hit=ui.interact(track.expand(3.*l.scale),id,if enabled{Sense::click_and_drag()}else{Sense::hover()});
+    if enabled&&(hit.drag_started()||hit.clicked()) {if let Some(q)=hit.interact_pointer_pos(){if !r.contains(q){*offset=((q.y-track.top()-h/2.)/travel*max).clamp(0.,max);}}}
+    if enabled&&hit.dragged(){*offset=(*offset+hit.drag_delta().y/travel*max).clamp(0.,max);}
+    p.rect_filled(track,3.*l.scale,Color32::from_rgb(31,47,57));let thumb=Rect::from_min_size(pos2(track.left(),track.top()+(*offset/max)*travel),vec2(track.width(),h));
+    p.rect_filled(thumb,3.*l.scale,if hit.hovered()||hit.dragged(){Color32::from_rgb(140,160,168)}else{Color32::from_rgb(101,122,136)});
+}
 pub(super) fn divider(p:&Painter,l:Layout,x0:f32,x1:f32,y:f32,col:Color32){p.line_segment([l.pos(x0,y),l.pos(x1,y)],Stroke::new(l.scale,col));}
 /// The local card transform is exactly the one used by the painter.
 #[derive(Clone,Copy,Debug)]

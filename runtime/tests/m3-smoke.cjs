@@ -4,7 +4,7 @@ await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=
 const click=async(x,y,ms=500)=>{await p.mouse.click(x,y,{delay:90});await p.waitForTimeout(ms)};
 const ss=async(n)=>{await p.mouse.move(8,1050);await p.screenshot({path:path.join(destination,'m3b-'+n+'.png')})};
 const saves=async()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]'));
-await click(350,690,1000);await click(290,810,600);await p.keyboard.press('Control+a');await p.waitForTimeout(200);await p.keyboard.insertText('450');await p.waitForTimeout(500);await click(290,893,700);assert.equal((await saves())[0].seed,450);
+await click(350,690,1000);await click(290,810,600);await p.keyboard.press('Control+a');await p.waitForTimeout(200);await p.keyboard.insertText('450');await p.waitForTimeout(500);await click(210,884,700);assert.equal((await saves())[0].seed,450);
 await click(1250,51,900);await ss('map-before-node');await click(448,572,1000);
 // On software-rendered CI, the frame-based map travel may take longer than
 // a fixed wall-clock sleep. Wait for the real canonical race-entry action.

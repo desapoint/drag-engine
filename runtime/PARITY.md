@@ -101,7 +101,7 @@ difference 0.000008/255 and no >20/255 pixel differences. M6a full
 Next: restore parts/market row icons, active/inactive category/filter
 treatment and detail-sheet typography; shared header consistency,
 expand screenshot fixtures to vehicles, empty saves, deliveries,
-compact cockpit, race transition, loss, rare reward and active states.
+race transition, loss, rare reward and active states.
 Review actual race/HUD, result slip and draft against legacy; finish
 the functional edge-case matrix; validate real Windows rendering/audio
 and portable builds. Do not mark full migration finished from static

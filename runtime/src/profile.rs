@@ -5,8 +5,15 @@ pub const RULESET_VERSION:u32=9;
 fn current_rules()->u32{RULESET_VERSION}
 pub const MAX_EVENTS:usize=40_000;
 pub const MAX_TICKS:u64=1_000_000;
-pub const DEFAULT_PAINT:[[u8;8];2]=[[0;8],[2,2,0,0,1,1,1,2]];
-fn default_paint()->[[u8;8];2]{DEFAULT_PAINT}
+pub const DEFAULT_PAINT:[[u32;8];2]=[[0;8],[2,2,0,0,1,1,1,2]];
+// Values 0..4 retain the original palette and save representation. Explicit
+// RGB uses a disjoint tagged range, including exact black.
+pub const CUSTOM_PAINT:u32=0x01000000;
+pub const PAINT_RGB:[[u8;3];5]=[[34,180,182],[224,117,67],[179,162,107],[167,134,220],[215,225,234]];
+pub fn valid_paint(color:u32)->bool{color<5||(CUSTOM_PAINT..=0x01ffffff).contains(&color)}
+pub fn custom_paint(rgb:[u8;3])->u32{CUSTOM_PAINT|u32::from(rgb[0])<<16|u32::from(rgb[1])<<8|u32::from(rgb[2])}
+pub fn paint_rgb(color:u32)->[u8;3]{if color<5{PAINT_RGB[color as usize]}else if valid_paint(color){[(color>>16)as u8,(color>>8)as u8,color as u8]}else{PAINT_RGB[0]}}
+fn default_paint()->[[u32;8];2]{DEFAULT_PAINT}
 #[derive(Clone,Serialize,Deserialize,Debug,PartialEq,Eq)]
 pub enum Event { Action(u32,u32), Ticks(u32,u32,u32) }
 #[derive(Clone,Serialize,Deserialize,Debug,PartialEq,Eq)]
@@ -16,7 +23,7 @@ pub struct Save {
     #[serde(default,skip_serializing_if="Option::is_none")] pub legacy_key:Option<String>,
     pub name:String,pub seed:u32,pub difficulty:u32,pub assists:u32,
     #[serde(default)] pub events:Vec<Event>,
-    #[serde(default="default_paint")] pub paint:[[u8;8];2],
+    #[serde(default="default_paint")] pub paint:[[u32;8];2],
 }
 impl Save {
     pub fn new(name:String,seed:u32,difficulty:u32,assists:u32)->Self{
@@ -24,7 +31,7 @@ impl Save {
     }
     pub fn valid(&self)->bool{
         self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&self.events.len()<=MAX_EVENTS&&
-        self.paint.iter().flatten().all(|&color|color<5)&&self.events.iter().map(|e|match *e{Event::Action(_,_)=>0,Event::Ticks(n,_,_)=>u64::from(n)}).sum::<u64>()<=MAX_TICKS&&
+        self.paint.iter().flatten().all(|&color|valid_paint(color))&&self.events.iter().map(|e|match *e{Event::Action(_,_)=>0,Event::Ticks(n,_,_)=>u64::from(n)}).sum::<u64>()<=MAX_TICKS&&
         self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=34&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
     }
     pub fn restore(&self)->bool{
@@ -101,10 +108,10 @@ fn convert_legacy(key:&str,raw:serde_json::Value)->Option<Save>{
         }
     }else{bad=true;}
     if let Some(panel)=raw.get("panelPaint"){
-        if panel.get("version").and_then(|v|v.as_u64())==Some(1){if let Ok(p)=serde_json::from_value::<[[u8;8];2]>(panel.get("colors").cloned().unwrap_or_default()){s.paint=p}else{bad=true}}
+        if panel.get("version").and_then(|v|v.as_u64())==Some(1){if let Ok(p)=serde_json::from_value::<[[u32;8];2]>(panel.get("colors").cloned().unwrap_or_default()){s.paint=p}else{bad=true}}
         else{bad=true;}
     }else if let Some(paint)=raw.get("paint"){
-        if let Ok(p)=serde_json::from_value::<[[u8;3];2]>(paint.clone()){s.paint=p.map(|[rear,door,front]|[rear,rear,door,door,front,front,front,rear]);}else{bad=true;}
+        if let Ok(p)=serde_json::from_value::<[[u32;3];2]>(paint.clone()){s.paint=p.map(|[rear,door,front]|[rear,rear,door,door,front,front,front,rear]);}else{bad=true;}
     }
     if bad||!s.valid(){s.events.clear();s.incompatible_raw=Some(raw);}
     Some(s)
@@ -175,6 +182,13 @@ pub fn delete_legacy_slot(_: &Save){}
     #[test]fn incompatible_records_remain_isolated(){
         let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":10,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
         assert_eq!(v.len(),3);assert!(v[0].restore());assert!(!v[1].valid());assert!(!v[2].valid());assert!(v[1].incompatible_raw.is_some()&&v[2].incompatible_raw.is_some());let copy=decode_slots(&serde_json::to_string(&v).unwrap());assert_eq!(copy[1].name,"Future");assert!(!copy[1].valid());assert_eq!(copy[2].name,"Broken");assert!(!copy[2].valid());
+    }
+    #[test]fn custom_paint_survives_serialization_without_rules_changes(){
+        let mut s=Save::new("Paint test".into(),450,1,0);
+        s.paint[1][7]=custom_paint([0,32,255]);s.paint[0][0]=custom_paint([0,0,0]);
+        assert!(s.valid());assert_eq!(decode_slots(&serde_json::to_string(&vec![s.clone()]).unwrap()),vec![s.clone()]);
+        assert_eq!(paint_rgb(s.paint[1][7]),[0,32,255]);assert_eq!(paint_rgb(s.paint[0][0]),[0;3]);
+        s.paint[0][2]=5;assert!(!s.valid());
     }
     #[test]fn old_preview_loads(){let s:Save=serde_json::from_str(r#"{"name":"Old","seed":450,"difficulty":1,"assists":0}"#).unwrap();assert!(s.restore());assert_eq!(s.paint,DEFAULT_PAINT);}
 }

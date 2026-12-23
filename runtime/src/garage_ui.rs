@@ -1,7 +1,7 @@
 use super::*;
+use ui_style::{ButtonContent,ButtonRole,ButtonSkin,ControlSpec,Icon};
 const TABS:[&str;7]=["Aperçu","Véhicules","Peinture","Dyno","Diagnostic","Entretien","Pièces"];
 const PARTS:[&str;6]=["Moteur","Boîte","Embrayage","Pneus","Fluides","Freins"];
-const PAINT_COLORS:[Color32;5]=[Color32::from_rgb(34,180,182),Color32::from_rgb(224,117,67),Color32::from_rgb(179,162,107),Color32::from_rgb(167,134,220),Color32::from_rgb(215,225,234)];
 pub(super) fn status(k:u32)->u32{de_f_status(k,0)}
 pub(super) fn rank(n:u32)->&'static str{["—","F","E","D","C","B","A","S"].get(n as usize).copied().unwrap_or("—")}
 fn label(p:&Painter,l:Layout,x:f32,y:f32,s:&str){txt(p,l,x,y,15.2,s,DIM,TextRole::Body);}
@@ -30,7 +30,7 @@ impl Runtime{
         p.line_segment([l.pos(1242.,185.),l.pos(1242.,1040.)],Stroke::new(l.scale,Color32::from_rgb(52,69,81)));
         let trim=status(41).min(1)as usize;
         let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[trim],|s|s.paint[trim]);
-        self.art.set_paint(ctx,palette);
+        self.art.set_paint(ctx,if self.garage_tab==2{self.paint.preview(trim,palette)}else{palette});
         if self.garage_tab==3{self.dyno_screen(ctx,ui,p,l,dt);return}
         if self.garage_tab==6{self.parts_screen(ctx,frame,ui,p,l);return}
         let free=status(73)!=0;let kit_usable=free||(status(0)==2&&status(1)==0&&status(23)==0);
@@ -46,10 +46,12 @@ impl Runtime{
         }
         if self.garage_tab==0{
             p.line_segment([l.pos(68.,982.),l.pos(1200.,982.)],Stroke::new(l.scale,Color32::from_rgb(59,79,92)));
-            if small(ui,p,l,l.rect(68.,998.,224.,42.),"job",&format!("Contrat · +{} cr · {}/{} j",status(32),status(31),day),free&&status(70)!=0,status(70)!=0){self.run_action(frame,20,0);}
-            if small(ui,p,l,l.rect(303.,998.,200.,42.),"wait","Attendre une journée",free,false){self.run_action(frame,11,0);}
-            ui_style::icon(p,l.rect(513.,1008.,23.,23.),ui_style::Icon::Clock,DIM);p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(17.,TextRole::Body),DIM);
-        }else if self.garage_tab==2{label(p,l,68.,1019.,"La peinture ne change pas les performances.");}
+            let message=format!("Contrat · +{} cr · {}/{} j",status(32),status(31),day);let job=ButtonContent::new(&message).icon(Icon::Wrench);let job_size=job.measure(p,l,ButtonRole::Primary);
+            let wait=ButtonContent::new("Attendre une journée").icon(Icon::Clock);let wait_size=wait.measure(p,l,ButtonRole::Secondary);
+            if ui_style::content_button(ui,p,l,l.rect(68.,998.,job_size.x,42.),"job",job,ControlSpec::new(ButtonRole::Primary).enabled(free&&status(70)!=0)){self.run_action(frame,20,0);}
+            if ui_style::content_button(ui,p,l,l.rect(68.+job_size.x+10.,998.,wait_size.x,42.),"wait",wait,ControlSpec::new(ButtonRole::Secondary).enabled(free)){self.run_action(frame,11,0);}
+            p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(12.48,TextRole::Body),DIM);
+        }else if self.garage_tab==2{ui_layout::divider(p,l,68.,1200.,982.,Color32::from_rgb(59,79,92));txt(p,l,68.,1019.,12.48,"La peinture ne change pas les performances.",DIM,TextRole::Body);}
         let right=p.with_clip_rect(ui_layout::garage_right().screen(l));
         match self.garage_tab{
             0=>{
@@ -61,68 +63,62 @@ impl Runtime{
                     if known{let rr=l.rect(1550.,y+6.,170.,9.);right.rect_filled(rr,2.,DARK);right.rect_filled(Rect::from_min_size(rr.min,vec2(rr.width()*v.min(100)as f32/100.,rr.height())),2.,GREEN);}
                     right.text(l.pos(1830.,y+10.),Align2::RIGHT_CENTER,if known{format!("{v} %")}else{"Non mesuré".into()},l.font(13.,TextRole::Body),DIM);
                 }
-                txt(&right,l,1270.,672.,20.,symptom(),DIM,TextRole::Body);
-                if small(ui,&right,l,l.rect(1270.,705.,220.,42.),"diag-open","Ouvrir le diagnostic",true,false){self.garage_tab=4;}
+                txt(&right,l,1270.,672.,15.2,symptom(),DIM,TextRole::Body);
+                let diag=ButtonContent::new("Ouvrir le diagnostic");let ds=diag.measure(&right,l,ButtonRole::Secondary);if ui_style::content_button(ui,&right,l,l.rect(1270.,705.,ds.x,42.),"diag-open",diag,ControlSpec::new(ButtonRole::Secondary)){self.garage_tab=4;}
                 if status(69)>0&&small(ui,&right,l,l.rect(1510.,705.,316.,42.),"kit","Kit de réparation complet",kit_usable&&status(125)!=0,false){self.run_action(frame,19,0);}
-                if small(ui,&right,l,l.rect(1270.,774.,300.,40.),"details",if self.details{"Statistiques détaillées  −"}else{"Statistiques détaillées  +"},true,false){self.details=!self.details;self.detail_scroll=0.;}
+                let detail=ButtonContent::new("Statistiques détaillées").icon(Icon::Triangle).size(14.4).left();let dsize=detail.measure(&right,l,ButtonRole::Secondary);if ui_style::content_button(ui,&right,l,l.rect(1270.,774.,dsize.x,36.),"details",detail,ControlSpec::new(ButtonRole::Secondary).skin(ButtonSkin::Disclosure)){self.details=!self.details;self.detail_scroll=0.;}
                 if self.details{
                     let bounds=l.rect(1265.,815.,586.,216.);
                     let clip=right.with_clip_rect(bounds);
-                    ui_layout::scroll(ctx,ui,l,bounds,&mut self.detail_scroll,bounds.height()/l.scale+432.,true);
+                    ui_layout::scrollbar(ctx,ui,&right,l,bounds,&mut self.detail_scroll,bounds.height()/l.scale+432.,true,Id::new("garage-details-scroll"));
                     let rows=[("Couple",fmt(stat(1),0,"% réf.")),("Régime max.",fmt(stat(2),0,"tr/min")),("Rapports",fmt(stat(15),0,"% réf.")),("Patinage",fmt(stat(3),0,"%")),("Freins froids",fmt(stat(5),2,"m/s²")),("Freins chauds",fmt(stat(5)*(1.-stat(7)*((0.8_f32-0.32)/0.67).clamp(0.,1.)),2,"m/s²")),("Refroidissement",fmt(stat(8)*100.,0,"% réf.")),("Usure pneus",fmt(stat(9),0,"pts")),("Usure embrayage",fmt(stat(10),0,"pts")),("Usure moteur",fmt(stat(13),0,"pts")),("Usure boîte",fmt(stat(14),0,"pts")),("Pneus",if de_f_status(74,3)!=0{fmt(stat(11),0,"%")}else{"Non mesuré".into()}),("Embrayage",if de_f_status(74,2)!=0{fmt(stat(12),0,"%")}else{"Non mesuré".into()}),("Kits secours",status(69).to_string())];
                     for(i,(name,v))in rows.iter().enumerate(){row(&clip,l,836.+i as f32*40.-self.detail_scroll,name,v);}
                 }
             }
             1=>{
                 txt(&right,l,1270.,197.,12.16,"VÉHICULES DISPONIBLES",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Sélection",48.,WHITE);
-                for i in 0..=usize::from(status(40)!=0){let title=format!("Civic EK · {}{}",if i==0{"D’origine"}else{"Bricolée"},if i==trim{"  ·  Voiture active"}else{""});if ui_style::button(ui,&right,l,l.stack(1270.,310.,560.,64.,26.,i),("car",i),&title,ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).enabled(free&&i!=trim).selected(i==trim)){self.run_action(frame,14,i as u32);}}
+                for i in 0..=usize::from(status(40)!=0){let title=if i==0{"Civic EK · D’origine"}else{"Civic EK · Bricolée"};let subtitle=if i==trim{"Voiture active"}else{"Choisir cette voiture"};let content=ButtonContent::new(title).subtitle(subtitle);if ui_style::content_button(ui,&right,l,l.stack(1270.,310.,560.,60.,10.,i),("car",i),content,ControlSpec::new(ButtonRole::Segment).skin(ButtonSkin::ChoiceRow).enabled(free&&i!=trim).selected(i==trim)){self.run_action(frame,14,i as u32);}}
             }
             2=>{
                 txt(&right,l,1270.,197.,12.16,"CARROSSERIE",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Panneaux",48.,WHITE);
-                for (i,name) in sprite::PANEL_NAMES.iter().enumerate(){
-                    let x=1270.+(i%2)as f32*285.;let y=310.+(i/2)as f32*104.;
-                    let cell=l.rect(x,y,270.,89.);right.rect_stroke(cell,3.*l.scale,Stroke::new(l.scale,Color32::from_rgb(54,73,87)),StrokeKind::Inside);
-                    label(&right,l,x+10.,y+5.,name);
-                    for (j,color)in PAINT_COLORS.iter().enumerate(){let rr=l.rect(x+10.+j as f32*49.,y+36.,42.,42.);let b=nav_ui::interact(ui,rr,Id::new(("paint",i,j)),Sense::click());right.rect_filled(rr,3.*l.scale,*color);right.rect_stroke(rr,3.*l.scale,Stroke::new(if palette[i]==j as u8||b.hovered()||b.has_focus(){3.*l.scale}else{l.scale},if palette[i]==j as u8||b.hovered()||b.has_focus(){WHITE}else{DARK}),StrokeKind::Inside);if b.clicked(){if let Some(save)=self.current.and_then(|idx|self.saves.get_mut(idx)){save.paint[trim][i]=j as u8;self.store(frame);ctx.request_repaint();}}}
-                }
-
+                self.paint_panel(ctx,frame,ui,&right,l,trim,palette);
             }
             4=>{
-                txt(p,l,68.,340.,20.,"Choisis un contrôle. Les causes restent inconnues avant le diagnostic.",DIM,TextRole::Body);
+                txt(p,l,68.,336.,15.2,"Choisis un contrôle. Les causes restent inconnues avant le diagnostic.",DIM,TextRole::Body);
                 let titles=["Inspection des pneus","Contrôle de la réponse moteur","Contrôle de transmission du couple","Inspection des freins"];
                 let methods=["Vérifier la bande de roulement.","Comparer la réponse à la référence d’atelier.","Isoler la perte de transmission lors d’un essai statique.","Contrôler l’état des surfaces de freinage."];
                 let results=[["Aucun écart notable sur la bande de roulement.","Usure de la bande de roulement observée."],["Réponse moteur dans la plage attendue.","Réponse sous la référence; cause non identifiée."],["Aucune perte anormale mesurée.","Perte mesurée au niveau de l’embrayage."]];
                 let known=status(117)!=0;let health=de_f_status(106,1);
-                for(i,title)in titles.iter().enumerate(){let y=400.+i as f32*128.;
-                    txt(p,l,86.,y,17.,*title,WHITE,TextRole::Strong);label(p,l,86.,y+36.,methods[i]);
+                for(i,title)in titles.iter().enumerate(){let y=380.+i as f32*88.;
+                    txt(p,l,86.,y,15.2,*title,WHITE,TextRole::Strong);label(p,l,86.,y+23.,methods[i]);
                     let outcome=if i<3{de_f_status(72,i as u32)}else{u32::from(known)};
-                    if i==3{label(p,l,86.,y+62.,match status(130){2=>"Freins très chauds. Laisser refroidir.",1=>"Freins encore chauds.",_=>"Freins refroidis."});}
-                    else if outcome>0{txt(p,l,86.,y+62.,20.,results[i][(outcome-1).min(1) as usize],GREEN,TextRole::Body);}
+                    if i==3{label(p,l,86.,y+44.,match status(130){2=>"Freins très chauds. Laisser refroidir.",1=>"Freins encore chauds.",_=>"Freins refroidis."});}
+                    else if outcome>0{txt(p,l,86.,y+44.,15.2,results[i][(outcome-1).min(1) as usize],GREEN,TextRole::Body);}
                     let title=if outcome>0{if i==3{format!("Mesuré · {health} %")}else{"Mesuré".into()}}else{format!("Contrôler · {}/{} j",if i==3{status(124)}else{de_f_status(75,i as u32)},day)};
-                    if small(ui,p,l,l.rect(934.,y+23.,255.,45.),("diagnostic-test",i),&title,free&&outcome==0,false){self.run_action(frame,if i==3{31}else{21},if i==3{0}else{i as u32});}
-                    p.line_segment([l.pos(68.,y+111.),l.pos(1200.,y+111.)],Stroke::new(l.scale,Color32::from_rgb(49,67,80)));
+                    let c=ButtonContent::new(&title).size(14.);let size=c.measure(p,l,ButtonRole::Secondary);if ui_style::content_button(ui,p,l,l.rect(1189.-size.x,y+13.,size.x,38.),("diagnostic-test",i),c,ControlSpec::new(ButtonRole::Secondary).enabled(free&&outcome==0)){self.run_action(frame,if i==3{31}else{21},if i==3{0}else{i as u32});}
+                    p.line_segment([l.pos(68.,y+77.),l.pos(1200.,y+77.)],Stroke::new(l.scale,Color32::from_rgb(49,67,80)));
                 }
                 txt(&right,l,1270.,197.,12.16,"ÉTAT DU VÉHICULE",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Constat",48.,WHITE);
                 label(&right,l,1270.,305.,symptom());
                 let confirmed=de_f_status(72,2)==2;let brake_issue=known&&health<100;
                 let incomplete=de_f_status(72,0)==2||de_f_status(72,1)==2;
                 let tested=known||(0..3).any(|i|de_f_status(72,i)>0);
-                txt(&right,l,1270.,370.,21.,"CONCLUSION",GREEN,TextRole::Strong);
+                ui_layout::divider(&right,l,1270.,1850.,345.,Color32::from_rgb(55,73,84));txt(&right,l,1270.,360.,15.2,"Conclusion",WHITE,TextRole::Strong);
                 let conclusion=if confirmed{"Embrayage en cause. Autres défauts non exclus."}else if brake_issue{"Usure des freins constatée."}else if incomplete{"Écart observé. Aucune pièce confirmée."}else if tested{"Aucune pièce à remplacer confirmée."}else{"Aucune cause confirmée. Choisis un contrôle."};
-                label(&right,l,1270.,411.,conclusion);
+                label(&right,l,1270.,388.,conclusion);
                 if (confirmed||brake_issue)&&small(ui,&right,l,l.rect(1270.,460.,280.,42.),"diag-maint","Ouvrir l’entretien",true,false){self.garage_tab=5;self.details=false;}
-                label(&right,l,1270.,535.,"Les contrôles ne réparent pas les pièces.");
+                label(&right,l,1270.,471.,"Les contrôles ne réparent pas les pièces.");
             }
             5=>{
-                txt(p,l,68.,340.,20.,"Pièces, commandes et remplacements.",DIM,TextRole::Body);
-                for (x,name)in [(70.,"PIÈCE"),(280.,"ÉTAT"),(465.,"STOCK"),(645.,"ATELIER")]{txt(p,l,x,385.,16.,name,DIM,TextRole::TableHead);}
+                txt(p,l,68.,336.,15.2,"Pièces, commandes et remplacements.",DIM,TextRole::Body);
+                p.rect_filled(l.rect(68.,367.,1132.,34.),0.,Color32::from_rgb(37,54,68));for (x,name)in [(78.,"PIÈCE"),(280.,"ÉTAT"),(465.,"STOCK"),(645.,"ATELIER")]{txt(p,l,x,377.,12.,name,DIM,TextRole::TableHead);}
                 txt(&right,l,1270.,197.,12.16,"ATELIER",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Récupération",48.,WHITE);
                 // Keep tuning and repair table visible simultaneously.
                 {
                     let tuning=free&&status(1)==0&&status(23)==0;
                     let target=status(57);
-                    txt(&right,l,1270.,304.,28.,"Réglage du départ",WHITE,TextRole::Strong);
-                    if small(ui,&right,l,l.rect(1270.,354.,420.,45.),"two-step",if target>0{"✓  Limiteur de départ (2-step)"}else{"Limiteur de départ (2-step)"},tuning,target>0){self.run_action(frame,17,if target>0{0}else{4000.min(status(58).saturating_sub(100))});}
+                    txt(&right,l,1270.,304.,17.,"Réglage du départ",WHITE,TextRole::Strong);
+                    if ui_style::toggle_enabled(ui,&right,l,l.rect(1270.,354.,420.,45.),Id::new("two-step"),"Limiteur de départ (2-step)",target>0,false,tuning){self.run_action(frame,17,if target>0{0}else{4000.min(status(58).saturating_sub(100))});}
                     let max=status(58).saturating_sub(100).max(1500);let current=if target==0{4000.min(max)}else{target};
                     label(&right,l,1270.,427.,&format!("Régime cible : {current} tr/min"));
                     let rr=l.rect(1270.,466.,556.,28.);let span=(max-1500).max(1)as f32;
@@ -132,41 +128,41 @@ impl Runtime{
                         if rpm!=target{self.run_action(frame,17,rpm);}
                     }
                     label(&right,l,1270.,518.,"Tient le régime en N. Se coupe en 1re.");
-                    txt(&right,l,1270.,590.,28.,"Échappement",WHITE,TextRole::Strong);
-                    for i in 0..2{if ui_style::button(ui,&right,l,l.stack(1270.,640.,555.,45.,13.,i),("exhaust",i),if i==0{"A · Type origine"}else{"B · Moins étouffé"},ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).enabled(tuning).selected(status(15)==i as u32)){self.run_action(frame,4,i as u32);}}
-                    label(&right,l,1270.,770.,"Modifie le son, pas les performances.");
+                    txt(&right,l,1270.,590.,17.,"Échappement",WHITE,TextRole::Strong);
+                    label(&right,l,1270.,741.,"Modifie le son, pas les performances.");
+                    if let Some(i)=ui_style::dropdown(ui,&right,l,l.rect(1270.,640.,260.,36.),Id::new("exhaust-dropdown"),&["A · Type origine","B · Moins étouffé"],status(15)as usize,tuning){self.run_action(frame,4,i as u32);}
 
                 }
-                let mut footer=920.;
+                let mut footer=800.;
                 // Same core operations, with stock and delivery information kept
                 // in their own column. The player never sees hidden condition.
-                for(i,name)in PARTS.iter().enumerate(){let y=419.+i as f32*79.;let k=i as u32;let rolling=i==3||i==5;let cat=if i==5{6}else{k};
+                for(i,name)in PARTS.iter().enumerate(){let y=403.+i as f32*62.;let k=i as u32;let rolling=i==3||i==5;let cat=if i==5{6}else{k};
                     let known=if i==5{status(117)!=0}else{de_f_status(74,k)!=0};let health=if rolling{de_f_status(106,u32::from(i==5))}else{de_f_status(20,k)};
-                    txt(p,l,70.,y+11.,24.,*name,WHITE,TextRole::Strong);label(p,l,280.,y+14.,&if known{format!("{health} %")}else{"Non mesuré".into()});
+                    txt(p,l,78.,y+11.,15.2,*name,WHITE,TextRole::Strong);label(p,l,280.,y+14.,&if known{format!("{health} %")}else{"Non mesuré".into()});
                     let (count,due)=parts_ui::maintenance_stock(cat);label(p,l,465.,y+7.,&format!("{count}"));
                     if let Some(d)=due{label(p,l,465.,y+31.,&format!("Arrive {d}/{day} j"));}
                     if rolling{
                         let kind=de_f_status(105,u32::from(i==5));
-                        for (j,op,arg,cost,name)in [(0,28,kind,de_f_status(111,kind),"Commander"),(1,28,kind+256,de_f_status(112,kind),"Express")]{if small(ui,p,l,l.rect(645.+j as f32*185.,y+6.,177.,43.),("rolling-order",i,j),&format!("{name} · {cost} cr"),free&&status(18)>=cost,false){self.run_action(frame,op,arg);}}
-                        if small(ui,p,l,l.rect(1015.,y+6.,177.,43.),("stock-open",cat),"Inventaire",true,false){self.parts.open_category(cat);self.garage_tab=6;}
+                        for (j,op,arg,cost,name)in [(0,28,kind,de_f_status(111,kind),"Commander"),(1,28,kind+256,de_f_status(112,kind),"Express")]{if small(ui,p,l,l.rect(645.+j as f32*if i==5{133.}else{185.},y+10.,if i==5{128.}else{177.},34.),("rolling-order",i,j),&format!("{name} · {cost} cr"),free&&status(18)>=cost,false){self.run_action(frame,op,arg);}}
+                        if i==5&&status(117)==0&&small(ui,p,l,l.rect(921.,y+10.,90.,34.),"maintenance-check-brake","Contrôler",free,false){self.run_action(frame,31,0);}
+                        if small(ui,p,l,l.rect(1015.,y+10.,177.,34.),("stock-open",cat),"Inventaire",true,false){self.parts.open_category(cat);self.garage_tab=6;}
                     }else{
                         for(j,(op,arg,cost,title))in [(6,k,de_f_status(22,k),"Commander"),(6,k+256,de_f_status(28,k),"Express"),(7,k,0,"Installer")].into_iter().enumerate(){
                             let text=if j==2{if i==2{"Inventaire".into()}else{title.into()}}else{format!("{title} · {cost} cr")};
                             let enabled=if j==2&&i==2{true}else{free&&(if j==2{de_f_status(21,k)>0}else{status(18)>=cost})};
-                            if small(ui,p,l,l.rect(645.+j as f32*185.,y+6.,177.,43.),("maint",i,j),&text,enabled,false){if i==2&&j==2{self.parts.open_category(2);self.garage_tab=6;}else{self.run_action(frame,op,arg);}}
+                            if small(ui,p,l,l.rect(645.+j as f32*if i==5{133.}else{185.},y+10.,if i==5{128.}else{177.},34.),("maint",i,j),&text,enabled,false){if i==2&&j==2{self.parts.open_category(2);self.garage_tab=6;}else{self.run_action(frame,op,arg);}}
                         }
                     }
-                    p.line_segment([l.pos(68.,y+65.),l.pos(1200.,y+65.)],Stroke::new(l.scale,Color32::from_rgb(49,67,80)));
+                    p.line_segment([l.pos(68.,y+58.),l.pos(1200.,y+58.)],Stroke::new(l.scale,Color32::from_rgb(49,67,80)));
                 }
                 if status(131)<100{label(p,l,70.,footer+4.,&format!("Châssis · {} %",status(131)));if small(ui,p,l,l.rect(645.,footer,310.,42.),"chassis",&format!("Réparer · {} cr",status(132)),free&&status(18)>=status(132),false){self.run_action(frame,32,0);}footer+=50.;}
                 if status(43)>0&&status(1)==0&&de_f_status(21,4)>0&&small(ui,p,l,l.rect(645.,footer,310.,42.),"maint-pit-fluid","Aux puits · Fluides",true,false){self.run_action(frame,15,4);}
-                if status(117)==0&&small(ui,&right,l,l.rect(1270.,815.,265.,42.),"maintenance-check-brake","Contrôler les freins",free,false){self.run_action(frame,31,0);}
                 if status(69)>0&&small(ui,&right,l,l.rect(1270.,877.,555.,42.),"kit-maint",&format!("Kit complet · {}",status(69)),kit_usable&&status(125)!=0,false){self.run_action(frame,19,0);}
-                if small(ui,&right,l,l.rect(1270.,939.,265.,42.),"maintenance-wait","Attendre une journée",free,false){self.run_action(frame,11,0);}
 
             }
             _=>{}
         }
         txt(p,l,68.,1050.,18.,&self.message,DIM,TextRole::Body);
+        if self.garage_tab==2{self.paint_modal(ctx,frame,ui,p,l);}
     }
 }
