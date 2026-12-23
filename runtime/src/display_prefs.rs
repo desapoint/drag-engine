@@ -11,9 +11,7 @@ impl Display{
     pub fn speed(self,ms:f32)->f32{ms*if self.speed==1{3600./1609.344}else{3.6}}
     pub fn torque(self)->(f64,&'static str){if self.torque==1{(0.737562149,"lb·pi")}else{(1.,"N·m")}}
     pub fn power(self)->(f64,&'static str){match self.power{1=>(745.699872/1000.,"kW"),2=>(745.699872/735.49875,"ch"),_=>(1.,"hp")}}
-    // The existing alpha exports no live optional sensor; preserve the
-    // preference for the fitted-gauge implementation without inventing readings.
-    #[allow(dead_code)]
+    // Convert displayed boost only; the raw instrument range remains in psi.
     pub fn boost(self)->(f64,&'static str){match self.boost{1=>(0.0689475729,"bar"),2=>(6.89475729,"kPa"),_=>(1.,"psi")}}
     pub fn distance(self,m:f32)->String{match self.distance{1=>{let n=m/1609.344;if (n-0.25).abs()<0.00001{"¼ mi".into()}else{value_unit(n,3,"mi")}},2=>value_unit(m/0.3048,0,"pi"),_=>value_unit(m,1,"m")}}
 }

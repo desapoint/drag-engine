@@ -798,6 +798,13 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
     }})
 }
 
+/// Read-only fitted instrument interface: bit 0 = boost (psi), bit 1 =
+/// fuel (%), bit 2 = coolant (°C). The alpha vehicle has no advertised
+/// live sensors yet. Never substitute garage estimates or placeholder values.
+#[no_mangle] pub extern "C" fn de_f_instrument_mask()->u32 {0}
+#[no_mangle] pub extern "C" fn de_f_instrument(_channel:u32)->f32 {f32::NAN}
+
+
 #[no_mangle] pub extern "C" fn de_f_slip(key:u32,lane:u32)->f32 {
     HOST.with(|h|h.borrow().race.timing_value(key,lane!=0))
 }

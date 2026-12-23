@@ -264,3 +264,9 @@ UI journey with 29 exact canonical journal groups passed. See PARITY.md
 for measurements, reproducible offline test command and scope. The
 M8.2 controller smoke change is test-only. Main and Pages are unchanged
 until final user approval.
+
+### M18: final approved legacy feature parity
+
+Jason confirmed the compact dashboard was voluntarily removed and requested no reduced-motion accessibility mode. The classic cockpit is the only layout. Auxiliary boost, fuel and coolant gauges appear only when the core advertises a corresponding sensor and provides a finite reading; boost uses its independent display units. No current Civic sensor is invented. The synthetic parity fixture is strictly isolated from actual play.
+
+Audio initialization and output errors show a recoverable status on Settings and Dyno, with start cues retained when the browser's engine worklet alone fails. Save writes now have explicit success/failure feedback: checked localStorage writes on Web, atomic journal replacement in the native application data directory with the existing legacy storage read fallback. No schema or replay changes. An unreadable journal must never be overwritten; a failed write leaves progress in memory with an explicit warning and retry in Settings.

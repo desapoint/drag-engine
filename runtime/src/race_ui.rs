@@ -114,7 +114,7 @@ fn rival_plan(car:RivalCar)->RivalPlan{
     if estimate(0.,comfortable)>target{let service=if estimate(0.,capacity)>target{capacity}else{search(comfortable,capacity,&|s|estimate(0.,s)>target)};RivalPlan{coast:0.,service}}
     else{RivalPlan{coast:search(0.,18.,&|t|estimate(t,comfortable)<target),service:comfortable}}
 }
-#[derive(Default)] pub(super) struct RaceView{carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,fixture_edge:Option<usize>,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<(RivalCar,RivalPlan,u32)>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,slip:f32}
+#[derive(Default)] pub(super) struct RaceView{carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,fixture_edge:Option<usize>,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<(RivalCar,RivalPlan,u32)>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,slip:f32,fixture_instruments:Option<(u32,[f32;3])>}
 impl RaceView {
     pub(super) fn restored()->Self{Self{restored:true,..Self::default()}}
     pub(super) fn fixture_result(draft:bool)->Self{Self{restored:true,result_visible:true,draft,receipt_age:2.,reward:reward_ui::Draft::fixture(),..Self::default()}}
@@ -122,6 +122,7 @@ impl RaceView {
     pub(super) fn nav_layer(&self)->u64{if self.result_visible{if self.draft{8}else if status(0)==5&&(f(13)>0.||self.loss){7}else{6}}else if status(1)!=0&&f(0)==0.{5}else{0}}
     pub(super) fn result_or_finishing(&self)->bool{self.result_visible||f(0)==3.}
     pub(super) fn fixture_block(&mut self){self.reward.block=true;}
+    pub(super) fn fixture_instruments(&mut self){self.fixture_instruments=Some((7,[12.5,63.,91.]));}
     pub(super) fn cancel_draft_block(&mut self){self.reward.cancel_block();}
     fn release(&mut self){self.gas=0;self.command=0;self.carry=0.;}
 }
@@ -270,6 +271,57 @@ fn gauge(p:&Painter,l:Layout,c:Pos2,diam:f32,max:f32,value:f32,n:usize,label:&st
     p.add(Shape::convex_polygon(pointer,Color32::from_rgb(247,195,111),Stroke::NONE));
     p.circle_filled(c,5.*u,Color32::from_rgb(46,60,71));p.circle_stroke(c,5.*u,Stroke::new(u,Color32::from_rgb(157,172,180)));p.circle_filled(c,2.7*u,Color32::from_rgb(163,179,186));
     p.text(c+vec2(0.,r*0.68),Align2::CENTER_CENTER,label,FontId::monospace(10.3*u),Color32::from_rgb(193,207,215));
+}
+/// Optional fitted sensors have fixed locations in this car's classic
+/// dashboard, outside the two main dials and steering wheel geometry.
+/// Only a live, finite reading with the corresponding advertised mask bit
+/// renders; missing values leave the underlying molded dash untouched.
+#[derive(Clone,Copy,Debug,PartialEq)]
+struct Instrument{
+    channel:u32,name:&'static str,min:f32,max:f32,value:f32,x:f32,
+}
+impl Instrument{
+    fn order(mask:u32,mut read:impl FnMut(u32)->f32)->Vec<Self>{
+        [(0,"BOOST",0.,25.,425.),(1,"CARBURANT",0.,100.,1530.),(2,"LIQUIDE REF.",40.,140.,1433.)]
+            .into_iter().filter_map(|(channel,name,min,max,x)|{
+                if mask&(1<<channel)==0{return None}
+                let value=read(channel);
+                value.is_finite().then_some(Self{channel,name,min,max,value,x})
+            }).collect()
+    }
+    fn arc(self)->GaugeArc{GaugeArc{start:180.,sweep:180.,min:self.min,max:self.max}}
+    fn value_label(self,units:display_prefs::Display)->String{
+        let (value,n,unit)=match self.channel{
+            0=>{let (scale,unit)=units.boost();(f64::from(self.value)*scale,if unit=="kPa"{0}else{2},unit)},
+            1=>(f64::from(self.value),0,"%"),
+            _=>(f64::from(self.value),0,"°C"),
+        };
+        // The shared positive-only formatter is designed for distances/ET.
+        // A finite signed reading (e.g. temperature below freezing) remains
+        // a real reading rather than being displayed as missing.
+        let sign=if value<0.{"−"}else{""};
+        format!("{sign}{} {unit}",display_prefs::number64(value.abs(),n))
+    }
+}
+fn draw_aux_instrument(p:&Painter,l:Layout,face:&TextureHandle,instrument:Instrument,units:display_prefs::Display){
+    let s=l.scale;let c=l.pos(instrument.x,961.);let r=46.*s;
+    // Compact gauge uses the same molded face as the tach and speedometer,
+    // with a half-circle scale, orange pointer and engraved ticks.
+    draw_texture(p,face,Rect::from_center_size(c,Vec2::splat(2.*r)),255);
+    let pivot=c+vec2(0.,5.*s);
+    let arc=instrument.arc();
+    let track=|v:f32|{let a=arc.angle(v);vec2(a.cos(),a.sin())};
+    let pts=(0..=32).map(|i|pivot+track(instrument.min+(instrument.max-instrument.min)*i as f32/32.)*(r-9.*s)).collect();
+    p.add(Shape::line(pts,Stroke::new(1.4*s,Color32::from_rgb(128,154,165))));
+    for i in 0..=8{
+        let d=track(instrument.min+(instrument.max-instrument.min)*i as f32/8.);
+        p.line_segment([pivot+d*(r-if i%2==0{16.*s}else{13.*s}),pivot+d*(r-9.*s)],Stroke::new(if i%2==0{1.6*s}else{s},Color32::from_rgb(203,219,223)));
+    }
+    let d=track(instrument.value);let side=vec2(-d.y,d.x);
+    p.add(Shape::convex_polygon(vec![pivot-d*3.*s-side*1.6*s,pivot+d*(r-15.*s),pivot-d*3.*s+side*1.6*s],Color32::from_rgb(247,195,111),Stroke::NONE));
+    p.circle_filled(pivot,3.5*s,Color32::from_rgb(153,171,181));
+    p.text(c+vec2(0.,14.*s),Align2::CENTER_CENTER,instrument.name,FontId::monospace(9.*s),DIM);
+    p.text(c+vec2(0.,29.*s),Align2::CENTER_CENTER,instrument.value_label(units),FontId::monospace(15.*s),GREEN);
 }
 /// Decorative instruction keycaps, not clickable controls. Actual bindings
 /// remain in race_tick and are unchanged on keyboard and gamepad.
@@ -536,6 +588,11 @@ impl Runtime{
         gauge(p,l,l.pos(rx,gy),diam,tach_limit,rpm/1000.,tach_limit as usize,"×1000 tr/min",Some(redline),face);
         p.rect_filled(l.rect(sx-33.,gy+17.,66.,34.),2.*l.scale,Color32::from_rgba_unmultiplied(7,13,19,180));
         p.text(l.pos(sx,gy+34.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),FontId::monospace(30.*l.scale),WHITE);
+        // Synthetic values exist solely in the explicitly selected preview
+        // fixture. Real races query only the read-only core ABI.
+        let instruments=if self.fixture{self.race.fixture_instruments.map(|(mask,values)|Instrument::order(mask,|channel|values[channel as usize]))}else{None}
+            .unwrap_or_else(||Instrument::order(de_f_instrument_mask(),|channel|de_f_instrument(channel)));
+        for instrument in instruments{draw_aux_instrument(p,l,face,instrument,self.units);}
         let gear_y=gy-3.;
         p.text(l.pos(960.,gear_y),Align2::CENTER_CENTER,"RAPPORT",FontId::monospace(12.*l.scale),DIM);
         p.text(l.pos(960.,gear_y+33.),Align2::CENTER_CENTER,if f(9)==0.||(finish&&velocity<3.5){"N".into()}else{format!("{:.0}",f(9))},FontId::monospace(46.*l.scale),GREEN);
@@ -631,3 +688,30 @@ impl Runtime{
 #[cfg(test)] mod scenery_tests{use super::*;#[test]fn seeded_scenery_keeps_occurrences_sparse_and_reproducible(){for seed in [0,31,99991]{let tiles=(-100..100).map(|i|stand_variant(seed,i)).collect::<Vec<_>>();assert!(tiles.contains(&2));assert!(tiles.contains(&3));assert!(tiles.windows(2).all(|w|w[0]<2||w[1]<2));assert!((30..=75).contains(&tiles.iter().filter(|&&v|v>=2).count()));assert_eq!(tiles,(-100..100).map(|i|stand_variant(seed,i)).collect::<Vec<_>>());}assert_ne!((0..20).map(|i|stand_variant(0,i)).collect::<Vec<_>>(),(0..20).map(|i|stand_variant(31,i)).collect::<Vec<_>>());}}
 
 #[cfg(test)] mod horizon_tests{use super::*;#[test]fn horizon_covers_every_type_without_adjacent_repeats(){for seed in [0,31,99991]{let tiles=(-100..100).map(|i|horizon_variant(seed,i)).collect::<Vec<_>>();assert!(tiles.chunks_exact(4).all(|w|{let mut v=w.to_vec();v.sort();v==[0,1,2,3]}));assert!(tiles.windows(2).all(|w|w[0]!=w[1]));assert!(tiles.chunks_exact(4).any(|w|w!=&tiles[0..4]));assert_eq!(tiles,(-100..100).map(|i|horizon_variant(seed,i)).collect::<Vec<_>>());}}}
+
+#[cfg(test)] mod optional_instruments_tests{
+    use super::*;
+    #[test]fn current_alpha_advertises_no_instruments(){
+        assert_eq!(de_f_instrument_mask(),0);
+        assert!((0..3).all(|i|de_f_instrument(i).is_nan()));
+        assert!(Instrument::order(de_f_instrument_mask(),|c|de_f_instrument(c)).is_empty());
+    }
+    #[test]fn finite_advertised_channels_only(){
+        assert!(Instrument::order(0,|_|panic!("read of unadvertised channel")).is_empty());
+        let selected=Instrument::order(7,|c|match c{0=>12.5,1=>f32::NAN,_=>91.});
+        assert_eq!(selected.iter().map(|x|x.channel).collect::<Vec<_>>(),[0,2]);
+        assert_eq!(Instrument::order(2,|c|{assert_eq!(c,1);0.}).len(),1);
+        assert!(Instrument::order(7,|_|f32::INFINITY).is_empty());
+    }
+    #[test]fn independent_boost_conversion_keeps_physical_pointer(){
+        let i=Instrument::order(7,|c|[12.5,63.,91.][c as usize]);
+        let psi=display_prefs::Display::default();
+        let kpa=display_prefs::Display{boost:2,speed:1,torque:1,power:2,..psi};
+        assert_eq!(i[0].value_label(psi),"12,50 psi");
+        assert_eq!(i[0].value_label(kpa),"86 kPa");
+        assert_eq!(i[0].value_label(display_prefs::Display{boost:1,..psi}),"0,86 bar");
+        assert_eq!(i[1].value_label(kpa),"63 %");assert_eq!(i[2].value_label(kpa),"91 °C");
+        assert!((i[0].arc().angle(i[0].value).to_degrees()-270.).abs()<0.001);
+        assert!((i[2].arc().angle(-10.).to_degrees()-180.).abs()<0.001);
+    }
+}

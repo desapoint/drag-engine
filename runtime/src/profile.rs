@@ -130,9 +130,9 @@ pub fn append_legacy_slots(slots:&mut Vec<Save>){
 #[cfg(not(target_arch="wasm32"))]
 pub fn append_legacy_slots(_: &mut Vec<Save>){}
 #[cfg(target_arch="wasm32")]
-pub fn delete_legacy_slot(s:&Save){if let Some(key)=s.legacy_key.as_deref().filter(|k|legacy_id(k).is_some()){if let Some(storage)=web_sys::window().and_then(|w|w.local_storage().ok().flatten()){let _=storage.remove_item(key);}}}
+pub fn delete_legacy_slot(s:&Save)->bool{if let Some(key)=s.legacy_key.as_deref().filter(|k|legacy_id(k).is_some()){web_sys::window().and_then(|w|w.local_storage().ok().flatten()).is_some_and(|storage|storage.remove_item(key).is_ok())}else{true}}
 #[cfg(not(target_arch="wasm32"))]
-pub fn delete_legacy_slot(_: &Save){}
+pub fn delete_legacy_slot(_: &Save)->bool{true}
 #[cfg(test)] mod tests{
     use super::*;
     #[test]fn canonical_pit_kit_and_mystery_preserve_time(){
