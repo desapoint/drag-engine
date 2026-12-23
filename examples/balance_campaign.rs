@@ -1,6 +1,7 @@
 // Headless balance probe: public gameplay API only, no seeded cash/medals,
 // inventory injection, forced wins or alternate race solver.
 use drag_engine::{session::*,campaign,card_rewards::base_id};
+thread_local!{static CAREER_ATTEMPT:std::cell::Cell<u32>=const{std::cell::Cell::new(1)};}
 fn st(k:u32)->u32{de_f_status(k,0)}
 fn si(k:u32,i:u32)->u32{de_f_status(k,i)}
 fn act(op:u32,arg:u32)->bool{de_f_action(op,arg)==1}
@@ -17,7 +18,10 @@ fn init(seed:u32,d:u32,a:u32){init_with_progression(seed,d,a,initial_xp(a),false
 struct Pass{won:bool,et:f32,rival:f32,foul:u32,ticks:u32}
 fn drive(seed:u32,assists:u32,pass:u32)->Pass{
     let mut green=0;
-    let profile=std::env::var("BALANCE_DRIVER_PROFILE").unwrap_or("reference".into());
+    let mut profile=std::env::var("BALANCE_DRIVER_PROFILE").unwrap_or("reference".into());
+    // Optional disclosed player-learning scenario: only input timing changes.
+    // Both modes receive the same human-skill schedule; no free in-game XP.
+    if profile=="learning"{profile=CAREER_ATTEMPT.with(|a|match a.get(){1=>"novice",2|3=>"average",_=>"reference"}).into();}
     let variation=seed.wrapping_mul(31).wrapping_add(pass*17);
     let delay=match profile.as_str(){"average"=>28+variation%13,"novice"=>42+variation%31,_=>16+variation%9};
     de_f_tick(1,1.);let mut ticks=1;
@@ -144,14 +148,14 @@ fn specialist(m:&mut Metrics,policy:u32){
     }
 }
 fn prepare_parts(m:&mut Metrics,policy:u32){
-    if !matches!(policy,15|16|18|19){return}
-    let balance=st(18);let reserve=if matches!(policy,16|19){65}else{40};
+    if !matches!(policy,15|16|18|19|23){return}
+    let balance=st(18);let reserve=if matches!(policy,16|19|23){65}else{40};
     for slot in 0..4{
         let model=si(76,slot);let kind=si(113,slot);let price=si(78,slot);
         if si(38,slot)==3&&model==2&&st(85)!=2&&balance>=reserve+price {
             if m.action(22,slot){if let Some(id)=(0..st(80)).find(|&i|si(82,i)==2).map(|i|si(81,i)){m.action(23,id);}return}
         }
-        let wanted=if matches!(policy,16|19){3}else{2};let wanted_brake=if matches!(policy,16|19){7}else{6};
+        let wanted=if matches!(policy,16|19|23){3}else{2};let wanted_brake=if matches!(policy,16|19|23){7}else{6};
         if ((kind==wanted&&si(105,0)!=kind)||(kind==wanted_brake&&si(105,1)!=kind))&&balance>=reserve+si(114,slot){
             if m.action(26,slot){if let Some(id)=(0..st(100)).find(|&i|si(102,i)==kind).map(|i|si(101,i)){m.action(27,id);}return}
         }
@@ -166,7 +170,7 @@ fn spend_progression(m:&mut Metrics,policy:u32){
     let priority:&[u32]=match policy{
         17=>&[0,2,5,3,4,1],
         18=>&[0,1,5,4,3,2],
-        19=>if st(35)>=2{&[1,4,3,0,2,5]}else{return},
+        19|23=>if st(35)>=2{&[1,4,3,0,2,5]}else{return},
         20|21=>&[4,3,5,2,0,1],
         22=>&[1,2,5,4,3,0],
         _=>return,
@@ -180,7 +184,7 @@ fn spend_progression(m:&mut Metrics,policy:u32){
 }
 fn route(m:&mut Metrics,seed:u32,assists:u32,policy:u32)->bool{
     let highest=st(137);let rank=st(35);
-    let desired=if matches!(policy,15|16|18|19){rank.saturating_sub(if matches!(policy,16|19){2}else{1}).clamp(1,highest.saturating_sub(1).max(1))}else if policy>=3&&policy!=4&&policy!=11{0}else if policy==0{1}else{rank.saturating_sub(if policy==1||policy==4{2}else{1}).clamp(1,highest.saturating_sub(1).max(1))};
+    let desired=if matches!(policy,15|16|18|19|23){rank.saturating_sub(if matches!(policy,16|19|23){2}else{1}).clamp(1,highest.saturating_sub(1).max(1))}else if policy>=3&&policy!=4&&policy!=11{0}else if policy==0{1}else{rank.saturating_sub(if policy==1||policy==4{2}else{1}).clamp(1,highest.saturating_sub(1).max(1))};
     if highest>1&&st(138)!=desired{m.action(33,desired);}
     let stage=st(5);let mut options=(0..st(2)).map(|i|{
         let id=si(3,i);let reward=si(4,i);
@@ -229,7 +233,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
             continue
         }
         if st(70)>0&&(!matches!(policy,4|13|14|17|20|21|22)||st(18)<35){m.action(20,0);}
-        repair(&mut m,match policy{10|11=>80,16|19=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55});specialist(&mut m,policy);prepare_parts(&mut m,policy);spend_progression(&mut m,policy);
+        repair(&mut m,match policy{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55});specialist(&mut m,policy);prepare_parts(&mut m,policy);spend_progression(&mut m,policy);
         if st(27)==0{
             if st(70)>0&&m.action(20,0){continue}
             if (0..5).any(|i|si(29,i)>0)||st(86)>0||st(107)>0{if m.action(11,0){continue}}
@@ -237,7 +241,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
             reason="immobilized";break
         }
         let rank=st(35);let highest=st(137);let installed=st(144);
-        if rank==7&&st(46)&64!=0&&(!matches!(policy,15|16|18|19)||m.races>=since_unlock+if matches!(policy,16|19){8}else{3}){
+        if rank==7&&st(46)&64!=0&&(!matches!(policy,15|16|18|19|23)||m.races>=since_unlock+if matches!(policy,16|19|23){8}else{3}){
             repair(&mut m,if matches!(policy,14|17|20|21|22){30}else if policy==13{40}else{85});
             if st(27)==1&&m.action(36,0){continue}
         }
@@ -252,6 +256,8 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
             14|17|20|21|22=>true,
             15|18=>m.races>=since_unlock+3&&est<pace-0.20&&healthy_min()>=60,
             16|19=>m.races>=since_unlock+8&&est<pace-0.45&&healthy_min()>=70,
+            23=>{let waited=m.races.saturating_sub(since_unlock.max(last_champ[rank as usize]));
+                healthy_min()>=70&&((waited>=8&&est<pace-0.45)||(waited>=30&&est<pace+0.15)||waited>=60)},
             _=>est<pace+0.15||m.tree==0&&d==0,
         };
         if not_done&&(failed[rank as usize]==0||m.races>=last_champ[rank as usize]+2)&&ready_to_enter{
@@ -269,8 +275,8 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
         }
         // Only packages permitted by current catalog unlocks; do not skip
         // the expense or artificially set the rank.
-        if highest>=3&&rank<highest{
-            let desired=(rank+1).max(3).min(highest);
+        if highest>=3&&(rank<highest||policy==23&&installed<highest&&m.races>=since_unlock+8){
+            let desired=if policy==23&&rank>=highest{(installed+1).max(3).min(highest)}else{(rank+1).max(3).min(highest)};
             if desired>installed&&st(18)>=si(145,desired)&&m.action(35,desired){continue}
         }
         if !route(&mut m,seed,a,policy){reason=if st(0)==5{"route_loss"}else{"route_blocked"};break}
@@ -285,6 +291,7 @@ fn progression(careers:u32,max_attempts:u32,policies:&[u32],diffs:&[u32],assists
     for &d in diffs{for &a in assists{for &policy in policies{for career in 0..careers{for meta in [false,true]{
         let mut xp=initial_xp(a);let(mut points,mut levels)=(0u32,0u32);let(mut races,mut ticks,mut actions,mut days)=(0u32,0u64,0u32,0f32);
         for attempt in 1..=max_attempts{
+            CAREER_ATTEMPT.with(|a|a.set(attempt));
             // Matched retry seeds between the two modes. No foreknowledge
             // of which future seed will be favorable.
             let seed=std::env::var("BALANCE_CAREER_SEED_START").ok().and_then(|x|x.parse::<u32>().ok()).unwrap_or(0).wrapping_add(career).wrapping_add((attempt-1).wrapping_mul(0x9e37_79b9));

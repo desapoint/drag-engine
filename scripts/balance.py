@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RANKS = {i: c for i, c in enumerate("FEDCBAS", 1)}
 DIFFICULTY = {0: "Easy", 1: "Normal", 2: "Hard"}
 POLICIES = {0: "F fallback", 1: "2 ranks lower", 2: "1 rank lower", 3: "Auto conservative",
-            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming", 20: "Speculative clutch + perks", 21: "Speculative tire + perks", 22: "Random route/card + perks"}
+            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming", 20: "Speculative clutch + perks", 21: "Speculative tire + perks", 22: "Random route/card + perks", 23: "Adaptive long farming"}
 STRATEGIES = {0: "Generalist", 1: "Clutch specialist", 2: "Tire specialist"}
 
 def run(cmd, dest, env):
@@ -298,7 +298,7 @@ def main():
     ap.add_argument("--policies",default="0,1,2,3,4,5,6,7,8,9")
     ap.add_argument("--race-limit",type=int,default=120,help="Technical observation cap per run, not a gameplay limit")
     ap.add_argument("--decision-limit",type=int,default=500,help="Technical observation cap for legal decisions per run")
-    ap.add_argument("--driver-profile",choices=["reference","average","novice"],default="reference",help="Manual driver timing; assists retain real automatic behavior")
+    ap.add_argument("--driver-profile",choices=["reference","average","novice","learning"],default="reference",help="Manual driver timing; learning uses novice→average→reference on attempts 1, 2–3, 4+; assists retain real automatic behavior")
     ap.add_argument("--driver-xp",type=int,default=0,help="Existing driver XP on active manual/assisted skill tracks; zero for fresh save")
     ap.add_argument("--progression-attempts",type=int,default=0,help="Optional retry cap for matched standard/meta career sequences")
     ap.add_argument("--career-seed-start",type=int,default=0,help="Initial seed offset for separate matched career holdouts")

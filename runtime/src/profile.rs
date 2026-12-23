@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=17;
+pub const RULESET_VERSION:u32=18;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 // No cumulative run/event cap. Individual tick records are bounded by
@@ -259,7 +259,7 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         assert_eq!(rows.len(),1);assert!(!rows[0].valid());assert!(rows[0].incompatible_raw.is_some());
     }
     #[test]fn incompatible_records_remain_isolated(){
-        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":18,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
+        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":19,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
         assert_eq!(v.len(),3);assert!(v[0].restore());assert!(!v[1].valid());assert!(!v[2].valid());assert!(v[1].incompatible_raw.is_some()&&v[2].incompatible_raw.is_some());let copy=decode_slots(&serde_json::to_string(&v).unwrap());assert_eq!(copy[1].name,"Future");assert!(!copy[1].valid());assert_eq!(copy[2].name,"Broken");assert!(!copy[2].valid());
     }
     #[test]fn custom_paint_survives_serialization_without_rules_changes(){

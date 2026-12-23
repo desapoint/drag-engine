@@ -9,7 +9,7 @@ pub fn rank(tier:u32)->Option<Rank>{tier.checked_sub(1).and_then(|i|RANKS.get(i 
 pub const RIVAL_TIME_MULTIPLIER:[f32;3]=[1.005,0.985,0.955];
 // A modest baseline handicap for the persistent mode, not an adaptive or
 // guaranteed defeat. Bought progression changes opportunities, not rival dice.
-pub const META_RIVAL_FACTOR:f32=0.99;
+pub const META_RIVAL_FACTOR:f32=0.995;
 pub const FINAL_SEED:u32=0x5346_494e;
 pub const FINAL_ET:f32=10.55;
 // Final rivals have their own reference pace; a prepared build has a
