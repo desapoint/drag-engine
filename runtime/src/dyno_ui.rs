@@ -96,41 +96,50 @@ fn recorded_peak(samples:&[Sample],hp:bool)->Option<f64>{
 /// Paint the cylinder's tread and endcap as separate surfaces. The near end's
 /// circle remains tangent to its tire; offsetting only the far face conveys
 /// depth without moving the roller axis or changing the simulated radius.
-// Orthographic side camera: longitudinal X is horizontal, transverse
-// cylinder depth recedes directly upward. A diagonal X offset would yaw
-// the rollers relative to the wheels and deck.
-fn drum_depth(r:f32)->Vec2{vec2(0.,-0.47*r)}
+// Match the authored deck trapezoid (near x=42..1073 at y=530,
+// far x=155..979 at y=462). The transverse axis converges near x=604
+// and the far endcap is slightly smaller. Near tire contacts never move.
+const DECK_VANISH_X:f32=604.;
+fn deck_depth_scale(depth:f32)->f32{(1.-depth*0.20/68.).clamp(0.65,1.)}
+fn deck_far_x(x:f32,depth:f32)->f32{DECK_VANISH_X+(x-DECK_VANISH_X)*deck_depth_scale(depth)}
+fn drum_depth(x:f32,r:f32)->(Vec2,f32){
+    let depth=0.47*r;
+    (vec2(deck_far_x(x,depth)-x,-depth),deck_depth_scale(depth))
+}
 fn drum_art(p:&Painter,l:Layout,d:Drum,axle:Axle,angle:f64,art:&sprite::CarArt){
     let r=(d.r as f32)*l.scale;
     let c=l.pos(d.x as f32,d.y as f32);
-    let far=c+drum_depth(r);
+    let (delta,scale)=drum_depth(d.x as f32,d.r as f32);
+    let far=c+delta*l.scale;
+    let far_r=r*scale;
+    let visible=|normal:Vec2|normal.dot(far-c)>r-far_r;
     let outline=Color32::from_rgb(30,43,49);
     let rim=Color32::from_rgb(111,132,138);
     let steel=Color32::from_rgb(84,105,114);
     let radial=|a:f64|vec2(a.cos()as f32,a.sin()as f32);
-    p.circle_filled(far,r,steel);
-    p.circle_stroke(far,r,Stroke::new(1.25*l.scale,outline));
+    p.circle_filled(far,far_r,steel);
+    p.circle_stroke(far,far_r,Stroke::new(1.25*l.scale,outline));
     // Broad, stationary lighting facets follow the projected cylinder,
     // whereas the knurled bands and bolt highlights below rotate.
     for i in 0..24{
         let a=i as f64*TAU/24.;let b=(i+1)as f64*TAU/24.;
         let normal=radial((a+b)*0.5);
-        if normal.y>=0.0{continue}
+        if !visible(normal){continue}
         let shade=if ((a+b)*0.5).sin()< -0.65{Color32::from_rgb(139,154,158)}
             else if ((a+b)*0.5).sin()<0.0{Color32::from_rgb(97,118,123)}
             else{Color32::from_rgb(57,75,82)};
         let lo=radial(a)*r;let hi=radial(b)*r;
-        p.add(Shape::convex_polygon(vec![c+lo,far+lo,far+hi,c+hi],shade,Stroke::NONE));
+        p.add(Shape::convex_polygon(vec![c+lo,far+lo*scale,far+hi*scale,c+hi],shade,Stroke::NONE));
     }
     // The engraved axial traction bars are fixed in roller-local angle.
     for k in 0..24{
         let a=angle+k as f64*TAU/24.;
         let v=radial(a);
-        if v.y<0.0{
+        if visible(v){
             let edge=v*r;
-            p.line_segment([c+edge,far+edge],Stroke::new(1.5*l.scale,Color32::from_rgb(51,68,75)));
+            p.line_segment([c+edge,far+edge*scale],Stroke::new(1.5*l.scale,Color32::from_rgb(51,68,75)));
             let highlight=radial(a+0.025)*r;
-            p.line_segment([c+highlight,far+highlight],Stroke::new(0.7*l.scale,Color32::from_rgb(170,183,183)));
+            p.line_segment([c+highlight,far+highlight*scale],Stroke::new(0.7*l.scale,Color32::from_rgb(170,183,183)));
         }
     }
     // Machined lip / inset bearing end. No false wheel-like spokes.
@@ -216,13 +225,14 @@ impl Dyno{
             if let Some(drums)=axle.drums{
                 let left=drums[0].x-drums[0].r-17.;let right=drums[1].x+drums[1].r+17.;
                 let top=drums[0].y-drums[0].r*1.50-8.;
-                // Recessed steel frame, with rear top and near fascia distinct.
-                let outer=vec![pt(left+13.,top),pt(right-13.,top),pt(right+9.,529.),pt(left-9.,529.)];
+                // Deck and drum axes use the same inward convergence.
+                let project=|x:f64,y:f64|pt(deck_far_x(x as f32,(529.-y)as f32)as f64,y);
+                let outer=vec![project(left-9.,top),project(right+9.,top),pt(right+9.,529.),pt(left-9.,529.)];
                 p.add(Shape::convex_polygon(outer,Color32::from_rgb(58,76,83),Stroke::new(sl.scale*1.5,Color32::from_rgb(30,44,51))));
-                let inner=vec![pt(left+6.,top+7.),pt(right-6.,top+7.),pt(right+5.,524.),pt(left-5.,524.)];
+                let inner=vec![project(left-5.,top+7.),project(right+5.,top+7.),pt(right+5.,524.),pt(left-5.,524.)];
                 p.add(Shape::convex_polygon(inner,Color32::from_rgb(24,35,40),Stroke::new(sl.scale,Color32::from_rgb(23,31,36))));
-                p.line_segment([pt(left+13.,top),pt(right-13.,top)],Stroke::new(sl.scale,Color32::from_rgb(132,147,151)));
-                let clip=p.with_clip_rect(rect(left-5.,top+7.,right-left+10.,524.-top-7.));
+                p.line_segment([project(left-9.,top),project(right+9.,top)],Stroke::new(sl.scale,Color32::from_rgb(132,147,151)));
+                let clip=p.with_clip_rect(Rect::from_min_max(pos2(project(left-9.,top).x.min(pt(left-9.,529.).x),pt(left,top+7.).y),pos2(project(right+9.,top).x.max(pt(right+9.,529.).x),pt(right,524.).y)));
                 for d in drums{drum_art(&clip,sl,d,axle,roller,art);}
                 p.line_segment([pt(left-9.,529.),pt(right+9.,529.)],Stroke::new(sl.scale*2.2,Color32::from_rgb(29,43,49)));
                 p.line_segment([pt(left-5.,524.),pt(right+5.,524.)],Stroke::new(sl.scale,Color32::from_rgb(101,119,124)));
@@ -339,8 +349,13 @@ impl Runtime{
             assert!(rest[4].1>(rest[0].1+rest[8].1)/2.);
         }
     }
-    #[test]fn cylinder_depth_is_transverse_in_side_profile(){
-        for r in [10.,28.,55.,90.]{let v=drum_depth(r);assert_eq!(v.x,0.);assert!((v.y+0.47*r).abs()<1e-6);}
+    #[test]fn cylinder_depth_converges_to_deck_vanishing_point(){
+        for r in [10.,28.,55.,90.]{for x in [200.,604.,900.]{
+            let (v,scale)=drum_depth(x,r);assert!((v.y+0.47*r).abs()<1e-6);
+            assert!(scale<1.&&scale>0.65);
+            assert!(((x+v.x)-604.).abs()<= (x-604.).abs());
+            assert!((v.x-(604.-x)*(1.-scale)).abs()<0.0001);
+        }}
     }
     #[test]fn geometry_handles_fwd_rwd_awd(){for mode in [[false,true],[true,false],[true,true]]{let mut g=Geometry::civic();g.driven_axles=mode;let rig=Rig::fit(&g).unwrap();for(i,a)in rig.axles.into_iter().enumerate(){assert_eq!(a.drums.is_some(),mode[i]);if let Some(drums)=a.drums{for d in drums{assert!(((d.x-a.x).hypot(d.y-a.y)-(d.r+a.r)).abs()<1e-8);}}}let angles=rig.angles(1.0);for i in 0..2{assert_eq!(angles[i]!=0.,mode[i]);}}}
 }
