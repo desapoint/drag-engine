@@ -120,7 +120,7 @@ impl CarArt{
         if self.cache.len()>16{self.cache.pop_front();}t
     }
     pub fn preview_vehicle(&mut self,ctx:&egui::Context,p:&egui::Painter,rect:Rect,palette:[u32;8],modified:bool,tint:Color32){
-        let body=self.cached_body(ctx,palette);self.draw(p,rect,&body,modified,[0.;2],0.,0.,0.,tint);
+        let body=self.cached_body(ctx,palette);self.draw(p,rect,&body,modified,[0.;2],0.,0.,0.,tint,[true;2]);
     }
     /// Garage-only, transient overlay on the selected real panel. Texture
     /// creation is lazy per mask, and never affects the painted body cache.
@@ -137,15 +137,20 @@ impl CarArt{
         p.image(self.shadow.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::WHITE);
     }
     pub fn paint(&self,p:&egui::Painter,rect:Rect,title:bool,angle:f32,tint:Color32){
-        self.draw(p,rect,if title{&self.title}else{&self.active_texture},title,[angle;2],0.,0.,0.,tint);
+        self.draw(p,rect,if title{&self.title}else{&self.active_texture},title,[angle;2],0.,0.,0.,tint,[true;2]);
     }
     pub fn vehicle(&self,p:&egui::Painter,rect:Rect,modified:bool,angle:f32,heading:f32,tint:Color32){
-        self.draw(p,rect,&self.active_texture,modified,[angle;2],heading,0.,0.,tint);
+        self.draw(p,rect,&self.active_texture,modified,[angle;2],heading,0.,0.,tint,[true;2]);
     }
     pub fn race_vehicle(&self,p:&egui::Painter,rect:Rect,rival:bool,modified:bool,pose:super::race_fx::Pose,tint:Color32){
-        self.draw(p,rect,if rival{&self.rival_body}else{&self.active_texture},modified,pose.angles,0.,pose.pitch,pose.heave,tint);
+        self.draw(p,rect,if rival{&self.rival_body}else{&self.active_texture},modified,pose.angles,0.,pose.pitch,pose.heave,tint,[true;2]);
     }
-    fn draw(&self,p:&egui::Painter,rect:Rect,body:&TextureHandle,modified:bool,angles:[f32;2],heading:f32,pitch:f32,heave:f32,tint:Color32){
+    /// Dyno only: omit the tire/rim on driven hubs while preserving the
+    /// stationary caliper, independent rotor and sprung wheel-arch liner.
+    pub fn dyno_vehicle(&self,p:&egui::Painter,rect:Rect,modified:bool,pose:super::race_fx::Pose,wheels:[bool;2]){
+        self.draw(p,rect,&self.active_texture,modified,pose.angles,0.,pose.pitch,pose.heave,Color32::WHITE,wheels);
+    }
+    fn draw(&self,p:&egui::Painter,rect:Rect,body:&TextureHandle,modified:bool,angles:[f32;2],heading:f32,pitch:f32,heave:f32,tint:Color32,wheels:[bool;2]){
         let uv=Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.));let s=rect.width()/W as f32;
         let rotate=|mesh:&mut egui::Mesh,c:Pos2,a:f32|{if a!=0.{let(sin,cos)=a.sin_cos();for v in &mut mesh.vertices{let d=v.pos-c;v.pos=c+Vec2::new(d.x*cos-d.y*sin,d.x*sin+d.y*cos);}}};
         let draw_layer=|tex:&TextureHandle,r:Rect,center:Pos2,a:f32,chassis:bool,uv:Rect|{
@@ -157,7 +162,13 @@ impl CarArt{
         draw_layer(&self.under,rect,rect.center(),0.,true,uv);
         for (i,(x,y,r))in[(156.,270.,75.),(774.,269.,78.)].into_iter().enumerate(){
             let c=rect.min+Vec2::new(x*s,y*s);let wheel=Rect::from_center_size(c,Vec2::splat(2.*r*s));
-            draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(0));draw_layer(&self.mechanical,wheel,c,0.,false,mechanical_uv(1));draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(if modified{3}else{2}));
+            if !wheels[i]{
+                p.circle_filled(c,r*s*0.92,Color32::from_rgb(24,38,45));
+                p.rect_filled(Rect::from_center_size(c-Vec2::new(0.,r*s*0.49),Vec2::new(18.*s,36.*s)),2.*s,Color32::from_rgb(53,70,77));
+                for j in 0..5{p.rect_filled(Rect::from_center_size(c-Vec2::new(0.,(r*0.7-j as f32*6.)*s),Vec2::new(23.*s,3.*s)),s,Color32::from_rgb(108,123,130));}
+            }
+            draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(0));draw_layer(&self.mechanical,wheel,c,0.,false,mechanical_uv(1));
+            if wheels[i]{draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(if modified{3}else{2}));}
         }
         draw_layer(body,rect,rect.center(),0.,true,uv);
     }
