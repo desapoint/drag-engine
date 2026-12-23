@@ -223,19 +223,26 @@ impl Dyno{
         art.shadow(p,rect(550.-rig.w*0.45,480.,rig.w*0.9,30.));
         for axle in rig.axles{
             if let Some(drums)=axle.drums{
-                let left=drums[0].x-drums[0].r-17.;let right=drums[1].x+drums[1].r+17.;
-                let top=drums[0].y-drums[0].r*1.50-8.;
-                // Deck and drum axes use the same inward convergence.
-                let project=|x:f64,y:f64|pt(deck_far_x(x as f32,(529.-y)as f32)as f64,y);
-                let outer=vec![project(left-9.,top),project(right+9.,top),pt(right+9.,529.),pt(left-9.,529.)];
+                // Fit the cutout to the *actual* projected roller envelope,
+                // not a second independently projected, oversized trapezoid.
+                // The opening lies on the deck; the drums protrude above it.
+                let d0=drums[0];let d1=drums[1];
+                let (v0,k0)=drum_depth(d0.x as f32,d0.r as f32);
+                let (v1,k1)=drum_depth(d1.x as f32,d1.r as f32);
+                let near_left=d0.x-d0.r;let near_right=d1.x+d1.r;
+                let far_left=d0.x+v0.x as f64-d0.r*k0 as f64;
+                let far_right=d1.x+v1.x as f64+d1.r*k1 as f64;
+                let top=(d0.y+v0.y as f64-d0.r*k0 as f64-4.).max(466.);
+                let bottom=524.;
+                let outer=vec![pt(far_left-8.,top),pt(far_right+8.,top),pt(near_right+8.,529.),pt(near_left-8.,529.)];
                 p.add(Shape::convex_polygon(outer,Color32::from_rgb(58,76,83),Stroke::new(sl.scale*1.5,Color32::from_rgb(30,44,51))));
-                let inner=vec![project(left-5.,top+7.),project(right+5.,top+7.),pt(right+5.,524.),pt(left-5.,524.)];
+                let inner=vec![pt(far_left-3.,top+4.),pt(far_right+3.,top+4.),pt(near_right+3.,bottom),pt(near_left-3.,bottom)];
                 p.add(Shape::convex_polygon(inner,Color32::from_rgb(24,35,40),Stroke::new(sl.scale,Color32::from_rgb(23,31,36))));
-                p.line_segment([project(left-9.,top),project(right+9.,top)],Stroke::new(sl.scale,Color32::from_rgb(132,147,151)));
-                let clip=p.with_clip_rect(Rect::from_min_max(pos2(project(left-9.,top).x.min(pt(left-9.,529.).x),pt(left,top+7.).y),pos2(project(right+9.,top).x.max(pt(right+9.,529.).x),pt(right,524.).y)));
+                p.line_segment([pt(far_left-8.,top),pt(far_right+8.,top)],Stroke::new(sl.scale,Color32::from_rgb(132,147,151)));
+                let clip=p.with_clip_rect(Rect::from_min_max(pt(near_left.min(far_left)-4.,0.),pt(near_right.max(far_right)+4.,bottom)));
                 for d in drums{drum_art(&clip,sl,d,axle,roller,art);}
-                p.line_segment([pt(left-9.,529.),pt(right+9.,529.)],Stroke::new(sl.scale*2.2,Color32::from_rgb(29,43,49)));
-                p.line_segment([pt(left-5.,524.),pt(right+5.,524.)],Stroke::new(sl.scale,Color32::from_rgb(101,119,124)));
+                p.line_segment([pt(near_left-8.,529.),pt(near_right+8.,529.)],Stroke::new(sl.scale*2.2,Color32::from_rgb(29,43,49)));
+                p.line_segment([pt(near_left-3.,bottom),pt(near_right+3.,bottom)],Stroke::new(sl.scale,Color32::from_rgb(101,119,124)));
             }else{art.shadow(p,rect(axle.x-axle.r*0.44,axle.y+axle.r-4.,axle.r*0.88,8.));}
         }
         for side in 0..2{strap_art(p,sl,strap_points(rig,side,self.bench.pitch,self.bench.heave),art);}
