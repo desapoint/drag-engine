@@ -170,6 +170,10 @@ jobs:
         run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html clutch-smoke
       - name: Flywheel catalogue, delivery and reload smoke
         run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html flywheel-smoke flywheel
+      - name: Gearbox catalogue, delivery and reload smoke
+        run: node runtime/tests/m37-gears.cjs bundle/Drag-Engine-Rust-Offline.html gearbox-smoke gearbox
+      - name: Differential catalogue, delivery and reload smoke
+        run: node runtime/tests/m37-gears.cjs bundle/Drag-Engine-Rust-Offline.html differential-smoke differential
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m4-parts.cjs bundle/Drag-Engine-Rust-Offline.html parts-smoke
       - if: ${{ !cancelled() }}
@@ -222,6 +226,8 @@ jobs:
             cooling-smoke
             clutch-smoke
             flywheel-smoke
+            gearbox-smoke
+            differential-smoke
             parts-smoke
             pad-smoke
             fe-smoke

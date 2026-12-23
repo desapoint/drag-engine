@@ -376,7 +376,7 @@ impl Runtime{
             self.race.springs[1].advance(rv as f64,0.,STEP as f64);
             if f(1)>0.{self.race.gap.record(f(5)as f64,f(6)as f64,f(7)as f64);}
             self.race.wheel+=f(4)*STEP/0.285;
-            if status(1)==0{if f(13)>0.{self.sound.silence();}self.store(frame);self.race.finish_clock=f(7);self.race.rpm=f(2);break}
+            if status(1)==0{if f(13)>0.&&f(13)!=4.{self.sound.silence();}self.store(frame);self.race.finish_clock=f(7);self.race.rpm=f(2);break}
         }
         ctx.request_repaint();
     }
@@ -387,17 +387,17 @@ impl Runtime{
         
         if active&&phase!=0{self.race_tick(ctx,frame,dt,false);}
         let active=status(1)!=0;
-        let foul=f(13)>0.;
+        let foul=f(13)>0.;let mechanical=f(13)==4.;
         let phase=f(0)as u32;
         let mut player=f(5);let mut rival=f(6);let mut velocity=f(4);
-        let finish=phase==3&&!foul&&status(8)>0;
+        let finish=phase==3&&(!foul||mechanical)&&status(8)>0;
         if finish{
             if self.pad_frame.b&&!self.race.result_visible{self.race.restored=true;}
             if self.race.runoff==0&&self.race.finish_clock==0.{self.race.finish_clock=f(7);self.race.rpm=f(2);}
             if std::mem::take(&mut self.race.restored){self.race.runoff=14400;self.race.finish_clock+=120.;self.race.parked=0.24;self.race.rpm=((status(58)as f32)*0.12).clamp(650.,900.);}
             self.race.playback_age+=dt.min(0.06);self.race.runoff_carry+=dt.min(0.06)*(1.+0.5*smooth(self.race.playback_age/0.65));
             while self.race.runoff_carry>=STEP{self.race.runoff_carry-=STEP;self.race.runoff+=1;self.race.finish_clock+=STEP;}
-            player=END+de_f_runoff(self.race.runoff,0);velocity=de_f_runoff(self.race.runoff,1);
+            player=if mechanical{f(5)}else{END}+de_f_runoff(self.race.runoff,0);velocity=de_f_runoff(self.race.runoff,1);
             let end=de_f_rival_timing(8);let rt=de_f_rival_timing(0);
             if self.race.finish_clock<end{let x=((self.race.finish_clock-rt)/(end-rt).max(0.001)).clamp(0.,1.);rival=END*x*x.sqrt();}
             else{
@@ -409,7 +409,7 @@ impl Runtime{
             }
             let idle=((status(58)as f32)*0.12).clamp(650.,900.);
             let coupled=idle+(f(2)-idle).max(0.)*velocity/f(4).max(1.);
-            let target=if velocity<3.5{idle}else{coupled};
+            let target=if mechanical||velocity<3.5{idle}else{coupled};
             self.race.rpm+=(target-self.race.rpm)*(dt.min(0.06)*7.5).min(1.);
             self.race.wheel+=velocity*dt.min(0.06)/0.285;
             if !self.fixture&&ctx.input(|i|i.focused)&&!self.race.loss{self.race.audio_age+=dt.min(0.06);if self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:self.race.rpm,load:0.10*(velocity/12.).clamp(0.,1.),slip:0.,on:true,speed:velocity,induction:status(172),boost:0.});}}
@@ -417,7 +417,7 @@ impl Runtime{
             self.race.springs[0].advance(velocity as f64,0.,dt as f64);
             self.race.springs[1].advance(rv,0.,dt as f64);
             if velocity<=0.001{self.race.parked+=dt.min(0.06);}else{self.race.parked=0.;}
-            self.race.result_visible=self.race.parked>=0.24&&self.race.finish_clock>=end;ctx.request_repaint();
+            self.race.result_visible=self.race.parked>=0.24&&(mechanical||self.race.finish_clock>=end);ctx.request_repaint();
         }else if phase==3||(!active&&status(8)>0){self.race.result_visible=true;}
         let art=self.race_art.as_ref().unwrap();
         let trim=status(41)==1;let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[trim as usize],|s|s.paint[trim as usize]);self.art.set_paint(ctx,palette);
@@ -469,8 +469,8 @@ impl Runtime{
             txt(p,l,board-165.,210.,20.,"DRAG ENGINE",DIM,TextRole::Mono);p.text(l.pos(board+165.,213.),Align2::RIGHT_TOP,"¼ MILE",l.font(14.,TextRole::Mono),DIM);
             p.line_segment([l.pos(board-166.,242.),l.pos(board+166.,242.)],Stroke::new(l.scale,DIM));
             txt(p,l,board-78.,245.,13.,"E.T. / S",DIM,TextRole::Mono);txt(p,l,board+89.,245.,13.,self.units.speed_unit().to_uppercase(),DIM,TextRole::Mono);
-            let a=if finish{format!("{:.3}",de_f_slip(5,0))}else{"--.---".into()};
-            let b=if finish{format!("{:.1}",self.units.speed(de_f_slip(7,0)))}else{"---.-".into()};
+            let a=if finish&&!mechanical{format!("{:.3}",de_f_slip(5,0))}else{"--.---".into()};
+            let b=if finish&&!mechanical{format!("{:.1}",self.units.speed(de_f_slip(7,0)))}else{"---.-".into()};
             let crossed=self.race.rival_stop.is_some()||rival>=END;
             let c=if crossed{format!("{:.3}",de_f_rival_timing(5))}else{"--.---".into()};
             let d=if crossed{format!("{:.1}",self.units.speed(de_f_rival_timing(7)))}else{"---.-".into()};
@@ -574,7 +574,7 @@ impl Runtime{
             for(y,label)in [(367.,"PRE-STAGE"),(395.,"STAGE")]{gradient(p,l.rect(tree_x-43.,y-2.,86.,14.),Color32::from_rgb(58,65,66),Color32::from_rgb(21,26,28),true);p.text(l.pos(tree_x,y),Align2::CENTER_TOP,label,FontId::monospace(10.*l.scale),DIM);}
             for lane in [-23.,23.]{
                 for y in [385.,413.]{p.circle_filled(l.pos(tree_x+lane,y),5.*l.scale,if phase==1{Color32::from_rgb(253,218,120)}else{Color32::from_rgb(108,93,54)});}
-                for i in 0..5{let lit=if i<3{f(15)as usize==i+1&&f(1)==0.}else if i==3{f(1)==1.}else{foul&&lane>0.};let base=if i<3{Color32::from_rgb(243,164,50)}else if i==3{Color32::from_rgb(84,207,112)}else{Color32::from_rgb(238,78,76)};
+                for i in 0..5{let lit=if i<3{f(15)as usize==i+1&&f(1)==0.}else if i==3{f(1)==1.}else{f(13)==1.&&lane>0.};let base=if i<3{Color32::from_rgb(243,164,50)}else if i==3{Color32::from_rgb(84,207,112)}else{Color32::from_rgb(238,78,76)};
                     let c=l.pos(tree_x+lane,435.+i as f32*28.);p.circle_filled(c+vec2(2.,2.)*l.scale,11.*l.scale,Color32::from_rgb(37,45,45));p.circle_filled(c,11.*l.scale,Color32::from_rgb(13,20,24));p.circle_stroke(c,10.2*l.scale,Stroke::new(1.1*l.scale,Color32::from_rgb(92,104,103)));p.circle_filled(c,8.6*l.scale,if lit{base}else{mix(DARK,base,0.27)});p.add(Shape::convex_polygon([vec2(-6.,-4.),vec2(-3.,-7.),vec2(3.,-7.),vec2(6.,-4.),vec2(-4.,-1.)].iter().map(|v|c+*v*l.scale).collect(),Color32::from_white_alpha(if lit{115}else{35}),Stroke::NONE));}
             }
         }
@@ -596,7 +596,7 @@ impl Runtime{
         for instrument in instruments{draw_aux_instrument(p,l,face,instrument,self.units);}
         let gear_y=gy-3.;
         p.text(l.pos(960.,gear_y),Align2::CENTER_CENTER,"RAPPORT",FontId::monospace(12.*l.scale),DIM);
-        p.text(l.pos(960.,gear_y+33.),Align2::CENTER_CENTER,if f(9)==0.||(finish&&velocity<3.5){"N".into()}else{format!("{:.0}",f(9))},FontId::monospace(46.*l.scale),GREEN);
+        p.text(l.pos(960.,gear_y+33.),Align2::CENTER_CENTER,if f(9)==0.||mechanical||(finish&&velocity<3.5){"N".into()}else{format!("{:.0}",f(9))},FontId::monospace(46.*l.scale),GREEN);
         let lamps=status(59);
         if lamps>0{let rpm=if finish{self.race.rpm}else{f(2)};let level=if phase==2&&f(9)>0.&&rpm>=f(11)*0.9{if rpm>=f(12){3}else if rpm>=f(11){2}else{1}}else{0};let count=if lamps==1{1}else{3};let light_y=gy-38.;p.rect_filled(l.rect(934.,light_y-10.,52.,20.),3.,Color32::from_rgb(9,15,22));for i in 0..count{let x=960.+(i as f32-(count-1)as f32/2.)*15.;let c=if count==1&&level>=2||count==3&&i<level{if i==2{Color32::from_rgb(220,116,91)}else{Color32::from_rgb(227,179,85)}}else{Color32::from_rgb(45,59,64)};p.circle_filled(l.pos(x,light_y),5.*l.scale,c);}}
         draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);
@@ -634,6 +634,7 @@ impl Runtime{
                 1=>"Faux départ : ta voiture a bougé avant le vert.".into(),
                 2=>"Départ manqué : tu n’as pas lancé la voiture à temps.".into(),
                 3=>"Passe non terminée : ta voiture n’a pas franchi l’arrivée.".into(),
+                4=>"Abandon mécanique : la transmission du couple a été interrompue. Un diagnostic est nécessaire.".into(),
                 _=>format!("Ton adversaire a franchi l’arrivée en premier. {} s pour toi · {} s pour ton adversaire.",display_prefs::number(f(7),3),display_prefs::number(f(14),3)),
             };
             let note=reward_ui::runoff(self.units);

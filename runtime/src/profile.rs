@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=23;
+pub const RULESET_VERSION:u32=24;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 // No cumulative run/event cap. Individual tick records are bounded by
@@ -493,6 +493,23 @@ mod phase_one_tests{
         assert_eq!(st(23),3);assert_eq!((0..st(23)).map(|i|de_f_status(24,i)).collect::<Vec<_>>(),vec![13,4,7]);
         if let Ok(dir)=std::env::var("DRAG_450_WITNESS"){s.started_ms=0;std::fs::write(std::path::Path::new(&dir).join("route-450.json"),serde_json::to_string(&s).unwrap()).unwrap();let mut c=Save::new("Qualification 450".into(),450,0,3);assert!(c.restore());assert!(c.action(2,1));for _ in 0..3{assert!(c.action(3,0));tickpass(&mut c);}assert_eq!(st(0),4);c.started_ms=0;std::fs::write(std::path::Path::new(&dir).join("champ-450.json"),serde_json::to_string(&c).unwrap()).unwrap();}
     }
+    fn fit_running_for(s:&mut Save,kind:u32){
+        let family=if kind<37{9}else{10};if de_f_status(105,family)==kind{return}
+        fund(s,de_f_status(111,kind));assert!(s.action(28,kind));assert!(s.action(11,0));assert!(s.action(11,0));
+        let id=(0..st(100)).find(|&i|de_f_status(102,i)==kind&&de_f_status(103,i)==100).map(|i|de_f_status(101,i)).unwrap();assert!(s.action(27,id));assert_eq!(de_f_status(105,family),kind);
+    }
+    #[test]
+    fn gearbox_differential_purchase_and_exact_reload(){
+        let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).unwrap();
+        let stop=s.events.iter().position(|e|matches!(e,Event::Action(13,_))).unwrap();s.events.truncate(stop);s.started_ms=0;s.name="Transmission".into();assert!(s.restore());
+        for (kind,family,invalid,name) in [(33,9,36,"gearbox-upgrade.json"),(40,10,42,"differential-upgrade.json")] {
+            let mut s=s.clone();assert!(s.restore());let old=de_f_status(104,family);let before=st(18);let price=de_f_status(111,kind);let ratio=de_f_dyno(1,4500.);
+            assert!(before>=price);assert!(!s.action(28,invalid));assert!(s.action(28,kind));assert_eq!(st(18),before-price);assert!(s.action(11,0));assert!(s.action(11,0));let id=(0..st(100)).find(|&i|de_f_status(102,i)==kind).map(|i|de_f_status(101,i)).unwrap();assert!(s.action(27,id));
+            assert!((0..st(100)).any(|i|de_f_status(101,i)==old));let saved=s.events.clone();assert!(s.restore());assert_eq!(saved,s.events);assert_eq!(de_f_status(105,family),kind);
+            if family==10{assert!(de_f_dyno(1,4500.)>ratio);}
+            if let Ok(dir)=std::env::var("DRAG_GEARS_WITNESS"){std::fs::write(std::path::Path::new(&dir).join(name),serde_json::to_string(&s).unwrap()).unwrap();}
+        }
+    }
     #[test]
     fn complete_seeded_campaign_through_final(){
         let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).unwrap();
@@ -501,6 +518,7 @@ mod phase_one_tests{
         assert!(!s.action(36,0));assert!(!s.action(35,7));
         for tier in 3..=7{
             fit_clutch_for(&mut s,match tier{3|4=>2,5|6=>4,_=>5});
+            if tier>=4{fit_running_for(&mut s,if tier>=6{35}else{33});fit_running_for(&mut s,if tier>=6{39}else{38});}
             fund(&mut s,de_f_status(145,tier));
             assert!(s.action(35,tier));
             let rank=st(35);

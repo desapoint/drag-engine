@@ -7,7 +7,7 @@ fn si(k:u32,i:u32)->u32{de_f_status(k,i)}
 fn act(op:u32,arg:u32)->bool{de_f_action(op,arg)==1}
 // Controlled route-economy cohorts: keep the adaptive preparation policy
 // identical, changing only the decision under study (no future RNG access).
-fn preparation(policy:u32)->u32{if (24..=57).contains(&policy){23}else{policy}}
+fn preparation(policy:u32)->u32{if (24..=63).contains(&policy){23}else{policy}}
 fn initial_xp(a:u32)->[u32;4]{
     let xp=std::env::var("BALANCE_DRIVER_XP").ok().and_then(|v|v.parse().ok()).unwrap_or(0);
     [if a&1==0{xp}else{0},if a&2==0{xp}else{0},if a&1!=0{xp}else{0},if a&2!=0{xp}else{0}]
@@ -44,12 +44,12 @@ fn drive(seed:u32,assists:u32,pass:u32)->Pass{
     Pass{won:matches!(st(8),1|4),et:de_f_slip(8,0),rival:de_f_slip(8,1),foul:de_f_frame(13)as u32,ticks}
 }
 #[derive(Default,Debug)]
-struct Metrics{races:u32,race_ticks:u64,actions:u32,tree:u32,champ:u32,final_pass:u32,losses:u32,fouls:u32,repair:u32,part_spend:u32,part_fits:u32,part_sales:u32,perk_spend:u32,perk_purchases:u32,package:u32,vehicle:u32,job:u32,reward:u32,refresh:u32,kits:u32,orders:u32,waits:u32,mystery:u32,editions:u32,failed_editions:u32,repairs:u32,runoff:u32,bans:u32,rerolls:u32,champ_fail:[u32;7],rank_at_pass:[u32;8],route_rank:[u32;7],route_choices:[u32;4],route_wins:[u32;3],lower_rank_passes:u32,hard_ordinary_selected:u32,hard_ordinary_wins:u32,hard_ordinary_points:u32,induction_buys:u32,induction_spend:u32,induction_passes:u32,active_boost_passes:u32,fuel_buys:u32,fuel_spend:u32,fuel_supported_passes:u32,fuel_limited_passes:u32,cooling_buys:u32,cooling_spend:u32,cooling_all_passes:u32,thermal_hot_passes:u32,hot_charge_passes:u32,peak_coolant:u32,peak_oil:u32,peak_intake:u32,clutch_buys:u32,clutch_spend:u32,clutch_overloaded_passes:u32,clutch_energy_kj:u64,clutch_peak_rpm:u32,clutch_peak_temp:u32,flywheel_buys:u32,flywheel_spend:u32,light_flywheel_passes:u32,heavy_flywheel_passes:u32}
+struct Metrics{races:u32,race_ticks:u64,actions:u32,tree:u32,champ:u32,final_pass:u32,losses:u32,fouls:u32,repair:u32,part_spend:u32,part_fits:u32,part_sales:u32,perk_spend:u32,perk_purchases:u32,package:u32,vehicle:u32,job:u32,reward:u32,refresh:u32,kits:u32,orders:u32,waits:u32,mystery:u32,editions:u32,failed_editions:u32,repairs:u32,runoff:u32,bans:u32,rerolls:u32,champ_fail:[u32;7],rank_at_pass:[u32;8],route_rank:[u32;7],route_choices:[u32;4],route_wins:[u32;3],lower_rank_passes:u32,hard_ordinary_selected:u32,hard_ordinary_wins:u32,hard_ordinary_points:u32,induction_buys:u32,induction_spend:u32,induction_passes:u32,active_boost_passes:u32,fuel_buys:u32,fuel_spend:u32,fuel_supported_passes:u32,fuel_limited_passes:u32,cooling_buys:u32,cooling_spend:u32,cooling_all_passes:u32,thermal_hot_passes:u32,hot_charge_passes:u32,peak_coolant:u32,peak_oil:u32,peak_intake:u32,clutch_buys:u32,clutch_spend:u32,clutch_overloaded_passes:u32,clutch_energy_kj:u64,clutch_peak_rpm:u32,clutch_peak_temp:u32,flywheel_buys:u32,flywheel_spend:u32,light_flywheel_passes:u32,heavy_flywheel_passes:u32,gearbox_buys:u32,gearbox_spend:u32,differential_buys:u32,differential_spend:u32,gear_overloaded_passes:u32,axle_overloaded_passes:u32,lsd_passes:u32,gear_wear_points:u32,axle_wear_points:u32,mechanical_dnfs:u32}
 impl Metrics{
     fn action(&mut self,op:u32,arg:u32)->bool{
-        let before=st(18);let before_points=st(159);let flywheel_buy=op==28&&(28..=30).contains(&(arg&31));let clutch_buy=op==24||(op==22&&si(38,arg)==3);let induction_buy=(op==26&&(9..=12).contains(&si(113,arg)))||(op==28&&(9..=12).contains(&(arg&31)));let fuel_buy=op==28&&(13..=18).contains(&(arg&31));let cooling_buy=op==28&&(19..=27).contains(&(arg&31));if !act(op,arg){return false}
+        let before=st(18);let before_points=st(159);let gearbox_buy=op==28&&(32..=35).contains(&(arg&63))||op==6&&(arg&255)==1||op==13&&si(38,arg)==2;let diff_buy=op==28&&(37..=41).contains(&(arg&63));let flywheel_buy=op==28&&(28..=30).contains(&(arg&63));let clutch_buy=op==24||(op==22&&si(38,arg)==3);let induction_buy=(op==26&&(9..=12).contains(&si(113,arg)))||(op==28&&(9..=12).contains(&(arg&63)));let fuel_buy=op==28&&(13..=18).contains(&(arg&63));let cooling_buy=op==28&&(19..=27).contains(&(arg&63));if !act(op,arg){return false}
         self.actions+=1;let after=st(18);
-        let spend=before.saturating_sub(after);if flywheel_buy{self.flywheel_buys+=1;self.flywheel_spend+=spend;}if clutch_buy{self.clutch_buys+=1;self.clutch_spend+=spend;}if induction_buy{self.induction_buys+=1;self.induction_spend+=spend;}if fuel_buy{self.fuel_buys+=1;self.fuel_spend+=spend;}if cooling_buy{self.cooling_buys+=1;self.cooling_spend+=spend;}
+        let spend=before.saturating_sub(after);if gearbox_buy{self.gearbox_buys+=1;self.gearbox_spend+=spend;}if diff_buy{self.differential_buys+=1;self.differential_spend+=spend;}if flywheel_buy{self.flywheel_buys+=1;self.flywheel_spend+=spend;}if clutch_buy{self.clutch_buys+=1;self.clutch_spend+=spend;}if induction_buy{self.induction_buys+=1;self.induction_spend+=spend;}if fuel_buy{self.fuel_buys+=1;self.fuel_spend+=spend;}if cooling_buy{self.cooling_buys+=1;self.cooling_spend+=spend;}
         match op{
             9=>self.bans+=1,10=>self.rerolls+=1,38=>{self.perk_spend+=before_points.saturating_sub(st(159));self.perk_purchases+=1;},
             6|24|28=>{self.repair+=spend;self.orders+=1;}
@@ -69,14 +69,15 @@ impl Metrics{
     fn pass(&mut self,seed:u32,assists:u32,kind:u32)->Pass{
         let before=st(18);let tier=st(35);self.races+=1;
         if matches!(si(105,2),10|11){self.induction_passes+=1;if si(105,3)==14&&si(105,4)==17{self.fuel_supported_passes+=1;}if de_f_vehicle_stat(0,24)<99.9{self.fuel_limited_passes+=1;}if si(153,19)==1&&si(151,19)>0||si(153,20)==1&&si(151,20)>0{self.active_boost_passes+=1;}}
-        self.rank_at_pass[tier.min(7)as usize]+=1;self.light_flywheel_passes+=u32::from(si(105,8)==29);self.heavy_flywheel_passes+=u32::from(si(105,8)==30);
+        self.rank_at_pass[tier.min(7)as usize]+=1;self.lsd_passes+=u32::from(matches!(si(105,10),38..=40));self.light_flywheel_passes+=u32::from(si(105,8)==29);self.heavy_flywheel_passes+=u32::from(si(105,8)==30);
         match kind{0=>{self.tree+=1;self.route_rank[(st(44).clamp(1,7)-1) as usize]+=1;self.lower_rank_passes+=u32::from(st(44)<st(137));},1=>self.champ+=1,_=>self.final_pass+=1}
         let p=drive(seed,assists,self.races);self.race_ticks+=u64::from(p.ticks);
+        self.gear_overloaded_passes+=u32::from(de_f_frame(30)>0.2);self.axle_overloaded_passes+=u32::from(de_f_frame(31)>0.2);self.gear_wear_points+=de_f_frame(34).floor().clamp(0.,100.)as u32;self.axle_wear_points+=de_f_frame(35).floor().clamp(0.,100.)as u32;
         self.clutch_overloaded_passes+=u32::from(de_f_frame(22)>0.2);self.clutch_energy_kj+=(de_f_frame(20)/1000.).max(0.).round()as u64;self.clutch_peak_rpm=self.clutch_peak_rpm.max(de_f_frame(21).max(0.).round()as u32);self.clutch_peak_temp=self.clutch_peak_temp.max((de_f_frame(23)*10.).max(0.).round()as u32);
         let (water,oil,air)=(si(178,0),si(178,1),si(178,2));self.peak_coolant=self.peak_coolant.max(water);self.peak_oil=self.peak_oil.max(oil);self.peak_intake=self.peak_intake.max(air);
         self.thermal_hot_passes+=u32::from(water>1030||oil>1200);self.hot_charge_passes+=u32::from(st(172)>0&&air>450);
         self.cooling_all_passes+=u32::from(si(105,5)==20&&si(105,6)==22&&si(105,7)==24);
-        self.losses+=u32::from(!p.won);self.fouls+=u32::from(p.foul!=0);self.runoff+=u32::from(st(126)&8!=0);
+        self.losses+=u32::from(!p.won);self.fouls+=u32::from(p.foul!=0&&p.foul!=4);self.mechanical_dnfs+=u32::from(p.foul==4);self.runoff+=u32::from(st(126)&8!=0);
         self.reward+=st(18).saturating_sub(before);p
     }
 }
@@ -110,6 +111,11 @@ fn repair_for(m:&mut Metrics,threshold:u32,hot_lap:bool){
                 if m.action(27,id){continue}
             }
             if si(20,i)==0{if let Some(id)=(0..st(100)).filter(|&j|matches!(si(102,j),1..=3)&&si(103,j)>0).max_by_key(|&j|si(103,j)).map(|j|si(101,j)){if m.action(27,id){continue}}}
+        }
+        if i==1&&si(105,9)!=32{
+            let kind=si(105,9);
+            if let Some(id)=(0..st(100)).find(|&j|si(102,j)==kind&&si(103,j)>si(20,i)).map(|j|si(101,j)){m.action(27,id);continue}
+            if st(18)>=si(111,kind)&&m.action(28,kind){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&j|si(102,j)==kind&&si(103,j)>=90).map(|j|si(101,j)){m.action(27,id);}}continue
         }
         if i==2&&st(85)!=1{
             let kind=st(85);if st(18)>=si(96,kind)&&m.action(24,kind){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(80)).find(|&j|si(82,j)==kind&&si(83,j)>=90).map(|j|si(81,j)){m.action(23,id);}}continue
@@ -207,6 +213,23 @@ fn prepare_flywheel(m:&mut Metrics,policy:u32){
     if si(105,8)==want{return}
     if let Some(id)=(0..st(100)).find(|&i|si(102,i)==want&&si(103,i)>0).map(|i|si(101,i)){m.action(27,id);return}
     if st(18)>=si(111,want)+50&&m.action(28,want){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==want&&si(103,i)>=80).map(|i|si(101,i)){m.action(27,id);}}
+}
+fn prepare_gears(m:&mut Metrics,policy:u32){
+    for family in [9,10]{
+        let current=si(105,family);
+        if family==10&&si(174,10)==0&&(st(27)==0||si(105,10)!=37||de_f_vehicle_stat(0,39)>3500.){m.action(31,9);}
+        let health=if family==9{si(20,1)}else{si(106,10)};
+        let demand=de_f_vehicle_stat(0,if family==9{28}else{39});
+        let target=demand*if matches!(policy,14|17|59){1.02}else if policy==60{1.22}else{1.08};
+        let planned=if family==9{match policy{61=>34,63=>35,_=>0}}else{match policy{61=>40,62=>41,63=>39,_=>0}};
+        let candidates=if family==9{[32,33,35]}else{[37,38,39]};
+        let needed=candidates.into_iter().find(|&k|si(182,k)as f32>=target).unwrap_or(candidates[2]);
+        let desired=if policy==58{current}else if planned!=0&&si(182,planned)>=si(182,current)&&si(182,planned)as f32>=target{planned}else if (si(182,current)as f32)<target{needed}else{current};
+        if current==desired&&health>=if family==9{1}else{30}{continue}
+        let reserve=if health==0{0}else if matches!(policy,14|17|59){15}else{50};
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==desired&&si(103,i)>if current==desired{health}else{0}).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
+        if st(18)>=si(111,desired)+reserve&&m.action(28,desired){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==desired&&si(103,i)>=90).map(|i|si(101,i)){m.action(27,id);}}
+    }
 }
 fn prepare_induction(m:&mut Metrics,policy:u32){
     if !matches!(policy,36..=52){return}
@@ -364,7 +387,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
         let hot_lap=(50..=52).contains(&policy);
         if policy==51&&(si(177,0)>1000||si(177,1)>1150){m.action(11,0);}
         if st(70)>0&&(!hot_lap&&!matches!(plan,4|13|14|17|20|21|22)||st(18)<35){m.action(20,0);}
-        repair_for(&mut m,if hot_lap{45}else{match plan{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55}},hot_lap);specialist(&mut m,policy);prepare_parts(&mut m,policy);prepare_induction(&mut m,policy);prepare_fuel(&mut m,policy);prepare_cooling(&mut m,policy);prepare_clutch(&mut m,policy);prepare_flywheel(&mut m,policy);spend_progression(&mut m,policy);
+        repair_for(&mut m,if hot_lap{45}else{match plan{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55}},hot_lap);specialist(&mut m,policy);prepare_parts(&mut m,policy);prepare_induction(&mut m,policy);prepare_fuel(&mut m,policy);prepare_cooling(&mut m,policy);prepare_clutch(&mut m,policy);prepare_flywheel(&mut m,policy);prepare_gears(&mut m,policy);spend_progression(&mut m,policy);
         if st(27)==0{
             if st(70)>0&&m.action(20,0){continue}
             if (0..5).any(|i|si(29,i)>0)||st(86)>0||st(107)>0{if m.action(11,0){continue}}
@@ -418,7 +441,7 @@ fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{
     campaign_run_with_start(seed,d,a,policy,initial_xp(a),false,0,0)
 }
 fn progression(careers:u32,max_attempts:u32,policies:&[u32],diffs:&[u32],assists:&[u32]){
-    println!("career,difficulty,assists,policy,meta,attempt,seed,outcome,rank,medals,run_races,run_race_ticks,run_actions,run_days,cumulative_races,cumulative_race_ticks,cumulative_actions,cumulative_days,start_xp,end_xp,start_points,end_points,start_perks,end_perks,perk_spend,perk_purchases,part_spend,part_fits,part_sales,repair_spend,package_spend,vehicle_spend,workshop_credits,waits,failed_editions,bans,rerolls,first_clear,route_rank_f_to_s,lower_rank_passes,selected_cash,selected_cards,selected_challenge,selected_mystery,won_cash,won_cards,won_challenge,ending_cash,ending_card_types,ending_card_levels,ending_active_card_types,hard_ordinary_selected,hard_ordinary_wins,hard_ordinary_points,induction_buys,induction_spend,induction_passes,active_boost_passes,fuel_buys,fuel_spend,fuel_supported_passes,fuel_limited_passes,cooling_buys,cooling_spend,cooling_all_passes,thermal_hot_passes,hot_charge_passes,peak_coolant,peak_oil,peak_intake,clutch_buys,clutch_spend,clutch_overloaded_passes,clutch_energy_kj,clutch_peak_rpm,clutch_peak_temp,flywheel_buys,flywheel_spend,light_flywheel_passes,heavy_flywheel_passes");
+    println!("career,difficulty,assists,policy,meta,attempt,seed,outcome,rank,medals,run_races,run_race_ticks,run_actions,run_days,cumulative_races,cumulative_race_ticks,cumulative_actions,cumulative_days,start_xp,end_xp,start_points,end_points,start_perks,end_perks,perk_spend,perk_purchases,part_spend,part_fits,part_sales,repair_spend,package_spend,vehicle_spend,workshop_credits,waits,failed_editions,bans,rerolls,first_clear,route_rank_f_to_s,lower_rank_passes,selected_cash,selected_cards,selected_challenge,selected_mystery,won_cash,won_cards,won_challenge,ending_cash,ending_card_types,ending_card_levels,ending_active_card_types,hard_ordinary_selected,hard_ordinary_wins,hard_ordinary_points,induction_buys,induction_spend,induction_passes,active_boost_passes,fuel_buys,fuel_spend,fuel_supported_passes,fuel_limited_passes,cooling_buys,cooling_spend,cooling_all_passes,thermal_hot_passes,hot_charge_passes,peak_coolant,peak_oil,peak_intake,clutch_buys,clutch_spend,clutch_overloaded_passes,clutch_energy_kj,clutch_peak_rpm,clutch_peak_temp,flywheel_buys,flywheel_spend,light_flywheel_passes,heavy_flywheel_passes,gearbox_buys,gearbox_spend,differential_buys,differential_spend,gear_overloaded_passes,axle_overloaded_passes,lsd_passes,gear_wear_points,axle_wear_points,mechanical_dnfs");
     for &d in diffs{for &a in assists{for &policy in policies{for career in 0..careers{for meta in [false,true]{
         let mut xp=initial_xp(a);let(mut points,mut levels)=(0u32,0u32);let(mut races,mut ticks,mut actions,mut days)=(0u32,0u64,0u32,0f32);
         for attempt in 1..=max_attempts{
@@ -433,11 +456,11 @@ fn progression(careers:u32,max_attempts:u32,policies:&[u32],diffs:&[u32],assists
             let end:[u32;4]=std::array::from_fn(|i|de_f_driver_xp(i as u32));xp=end;
             races+=e.m.races;ticks+=e.m.race_ticks;actions+=e.m.actions;days+=e.days;
             let pack=|x:[u32;4]|x.iter().map(|v|v.to_string()).collect::<Vec<_>>().join("-");
-            println!("{career},{d},{a},{policy},{meta},{attempt},{seed},{},{},{},{},{},{},{:.3},{races},{ticks},{actions},{days:.3},{},{},{begin_points},{points},{begin_levels},{levels},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}, {}, {}, {},{}, {}, {}, {}, {}, {}, {}, {},{},{},{},{},{},{},{},{},{},{}",e.result,e.rank,e.medals,e.m.races,e.m.race_ticks,e.m.actions,e.days,pack(begin),pack(end),e.m.perk_spend,e.m.perk_purchases,e.m.part_spend,e.m.part_fits,e.m.part_sales,e.m.repair,e.m.package,e.m.vehicle,e.m.job,e.m.waits,e.m.failed_editions,e.m.bans,e.m.rerolls,e.result=="win",
+            println!("{career},{d},{a},{policy},{meta},{attempt},{seed},{},{},{},{},{},{},{:.3},{races},{ticks},{actions},{days:.3},{},{},{begin_points},{points},{begin_levels},{levels},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}, {}, {}, {},{}, {}, {}, {}, {}, {}, {}, {},{},{},{},{},{},{},{},{},{},{},{}, {}, {}, {}, {}, {}, {}, {}, {},{}",e.result,e.rank,e.medals,e.m.races,e.m.race_ticks,e.m.actions,e.days,pack(begin),pack(end),e.m.perk_spend,e.m.perk_purchases,e.m.part_spend,e.m.part_fits,e.m.part_sales,e.m.repair,e.m.package,e.m.vehicle,e.m.job,e.m.waits,e.m.failed_editions,e.m.bans,e.m.rerolls,e.result=="win",
                 e.m.route_rank.iter().map(|v|v.to_string()).collect::<Vec<_>>().join("-"),e.m.lower_rank_passes,
                 e.m.route_choices[0],e.m.route_choices[1],e.m.route_choices[2],e.m.route_choices[3],
                 e.m.route_wins[0],e.m.route_wins[1],e.m.route_wins[2],e.cash,st(156),
-                (1..=u32::from(drag_engine::card_rewards::MAX_CARD)).map(|id|si(151,id)).sum::<u32>(),(1..=u32::from(drag_engine::card_rewards::MAX_CARD)).filter(|&id|si(151,id)>0&&si(153,id)!=2).count(),e.m.hard_ordinary_selected,e.m.hard_ordinary_wins,e.m.hard_ordinary_points,e.m.induction_buys,e.m.induction_spend,e.m.induction_passes,e.m.active_boost_passes,e.m.fuel_buys,e.m.fuel_spend,e.m.fuel_supported_passes,e.m.fuel_limited_passes,e.m.cooling_buys,e.m.cooling_spend,e.m.cooling_all_passes,e.m.thermal_hot_passes,e.m.hot_charge_passes,e.m.peak_coolant,e.m.peak_oil,e.m.peak_intake,e.m.clutch_buys,e.m.clutch_spend,e.m.clutch_overloaded_passes,e.m.clutch_energy_kj,e.m.clutch_peak_rpm,e.m.clutch_peak_temp,e.m.flywheel_buys,e.m.flywheel_spend,e.m.light_flywheel_passes,e.m.heavy_flywheel_passes);
+                (1..=u32::from(drag_engine::card_rewards::MAX_CARD)).map(|id|si(151,id)).sum::<u32>(),(1..=u32::from(drag_engine::card_rewards::MAX_CARD)).filter(|&id|si(151,id)>0&&si(153,id)!=2).count(),e.m.hard_ordinary_selected,e.m.hard_ordinary_wins,e.m.hard_ordinary_points,e.m.induction_buys,e.m.induction_spend,e.m.induction_passes,e.m.active_boost_passes,e.m.fuel_buys,e.m.fuel_spend,e.m.fuel_supported_passes,e.m.fuel_limited_passes,e.m.cooling_buys,e.m.cooling_spend,e.m.cooling_all_passes,e.m.thermal_hot_passes,e.m.hot_charge_passes,e.m.peak_coolant,e.m.peak_oil,e.m.peak_intake,e.m.clutch_buys,e.m.clutch_spend,e.m.clutch_overloaded_passes,e.m.clutch_energy_kj,e.m.clutch_peak_rpm,e.m.clutch_peak_temp,e.m.flywheel_buys,e.m.flywheel_spend,e.m.light_flywheel_passes,e.m.heavy_flywheel_passes,e.m.gearbox_buys,e.m.gearbox_spend,e.m.differential_buys,e.m.differential_spend,e.m.gear_overloaded_passes,e.m.axle_overloaded_passes,e.m.lsd_passes,e.m.gear_wear_points,e.m.axle_wear_points,e.m.mechanical_dnfs);
             if e.result=="win"||!matches!(e.result,"lost"|"route_loss"){break}
         }
     }}}}}

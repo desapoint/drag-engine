@@ -62,10 +62,10 @@ const MAX_CLUTCH_INVENTORY:usize=512;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum RunningPartKind { Street=1, Drag=2, EnduranceTire=3, OtherRim=4,
-    StandardBrake=5, SprintBrake=6, EnduranceBrake=7, OtherMount=8, NaturallyAspirated=9, StreetTurbo=10, RootsSupercharger=11, OtherManifold=12, StockPump=13, HighFlowPump=14, OtherPump=15, StockInjectors=16, HighFlowInjectors=17, OtherInjectors=18, StockRadiator=19, LargeRadiator=20, StockOilCooling=21, OilCooler=22, StockChargeCooling=23, Intercooler=24, OtherRadiator=25, OtherOilCooler=26, OtherIntercooler=27, StockFlywheel=28, LightFlywheel=29, HeavyFlywheel=30, OtherFlywheel=31 }
+    StandardBrake=5, SprintBrake=6, EnduranceBrake=7, OtherMount=8, NaturallyAspirated=9, StreetTurbo=10, RootsSupercharger=11, OtherManifold=12, StockPump=13, HighFlowPump=14, OtherPump=15, StockInjectors=16, HighFlowInjectors=17, OtherInjectors=18, StockRadiator=19, LargeRadiator=20, StockOilCooling=21, OilCooler=22, StockChargeCooling=23, Intercooler=24, OtherRadiator=25, OtherOilCooler=26, OtherIntercooler=27, StockFlywheel=28, LightFlywheel=29, HeavyFlywheel=30, OtherFlywheel=31, StockGearbox=32, ReinforcedGearbox=33, CloseGearbox=34, DragGearbox=35, OtherTransmission=36, StockDifferential=37, HelicalDifferential=38, PlatedDifferential=39, ShortDifferential=40, LongDifferential=41, OtherDifferential=42 }
 impl RunningPartKind {
-    pub fn from_id(id:u32)->Option<Self>{match id{1=>Some(Self::Street),2=>Some(Self::Drag),3=>Some(Self::EnduranceTire),4=>Some(Self::OtherRim),5=>Some(Self::StandardBrake),6=>Some(Self::SprintBrake),7=>Some(Self::EnduranceBrake),8=>Some(Self::OtherMount),9=>Some(Self::NaturallyAspirated),10=>Some(Self::StreetTurbo),11=>Some(Self::RootsSupercharger),12=>Some(Self::OtherManifold),13=>Some(Self::StockPump),14=>Some(Self::HighFlowPump),15=>Some(Self::OtherPump),16=>Some(Self::StockInjectors),17=>Some(Self::HighFlowInjectors),18=>Some(Self::OtherInjectors),19=>Some(Self::StockRadiator),20=>Some(Self::LargeRadiator),21=>Some(Self::StockOilCooling),22=>Some(Self::OilCooler),23=>Some(Self::StockChargeCooling),24=>Some(Self::Intercooler),25=>Some(Self::OtherRadiator),26=>Some(Self::OtherOilCooler),27=>Some(Self::OtherIntercooler),28=>Some(Self::StockFlywheel),29=>Some(Self::LightFlywheel),30=>Some(Self::HeavyFlywheel),31=>Some(Self::OtherFlywheel),_=>None}}
-    pub fn compatible(self)->bool{!matches!(self,Self::OtherRim|Self::OtherMount|Self::OtherManifold|Self::OtherPump|Self::OtherInjectors|Self::OtherRadiator|Self::OtherOilCooler|Self::OtherIntercooler|Self::OtherFlywheel)}
+    pub fn from_id(id:u32)->Option<Self>{match id{1=>Some(Self::Street),2=>Some(Self::Drag),3=>Some(Self::EnduranceTire),4=>Some(Self::OtherRim),5=>Some(Self::StandardBrake),6=>Some(Self::SprintBrake),7=>Some(Self::EnduranceBrake),8=>Some(Self::OtherMount),9=>Some(Self::NaturallyAspirated),10=>Some(Self::StreetTurbo),11=>Some(Self::RootsSupercharger),12=>Some(Self::OtherManifold),13=>Some(Self::StockPump),14=>Some(Self::HighFlowPump),15=>Some(Self::OtherPump),16=>Some(Self::StockInjectors),17=>Some(Self::HighFlowInjectors),18=>Some(Self::OtherInjectors),19=>Some(Self::StockRadiator),20=>Some(Self::LargeRadiator),21=>Some(Self::StockOilCooling),22=>Some(Self::OilCooler),23=>Some(Self::StockChargeCooling),24=>Some(Self::Intercooler),25=>Some(Self::OtherRadiator),26=>Some(Self::OtherOilCooler),27=>Some(Self::OtherIntercooler),28=>Some(Self::StockFlywheel),29=>Some(Self::LightFlywheel),30=>Some(Self::HeavyFlywheel),31=>Some(Self::OtherFlywheel),32=>Some(Self::StockGearbox),33=>Some(Self::ReinforcedGearbox),34=>Some(Self::CloseGearbox),35=>Some(Self::DragGearbox),36=>Some(Self::OtherTransmission),37=>Some(Self::StockDifferential),38=>Some(Self::HelicalDifferential),39=>Some(Self::PlatedDifferential),40=>Some(Self::ShortDifferential),41=>Some(Self::LongDifferential),42=>Some(Self::OtherDifferential),_=>None}}
+    pub fn compatible(self)->bool{!matches!(self,Self::OtherRim|Self::OtherMount|Self::OtherManifold|Self::OtherPump|Self::OtherInjectors|Self::OtherRadiator|Self::OtherOilCooler|Self::OtherIntercooler|Self::OtherFlywheel|Self::OtherTransmission|Self::OtherDifferential)}
     pub fn brake(self)->bool{(5..=8).contains(&(self as u8))}
     pub fn induction(self)->bool{(9..=12).contains(&(self as u8))}
     pub fn fuel(self)->bool{(13..=18).contains(&(self as u8))}
@@ -74,14 +74,31 @@ impl RunningPartKind {
     pub fn flywheel_inertia(self)->f32{let radius:f32=match self{Self::StockFlywheel=>0.165,Self::LightFlywheel=>0.155,Self::HeavyFlywheel=>0.168,_=>0.};0.5*self.flywheel_mass()*radius*radius}
     pub fn cooling(self)->bool{(19..=27).contains(&(self as u8))}
     pub fn cooling_capacity(self)->f32{match self{Self::StockRadiator|Self::StockOilCooling|Self::StockChargeCooling=>1.,Self::LargeRadiator=>1.75,Self::OilCooler=>1.85,Self::Intercooler=>1.75,_=>0.}}
-    pub fn family(self)->usize{if self.flywheel(){8}else if self.cooling(){match self{Self::StockRadiator|Self::LargeRadiator|Self::OtherRadiator=>5,Self::StockOilCooling|Self::OilCooler|Self::OtherOilCooler=>6,_=>7}}else if self.fuel(){if (self as u8)<16{3}else{4}}else if self.induction(){2}else{usize::from(self.brake())}}
+    pub fn gearbox(self)->bool{(32..=36).contains(&(self as u8))}
+    pub fn differential(self)->bool{(37..=42).contains(&(self as u8))}
+    pub fn gearbox_profile(self)->([f32;6],f32,f32,f32){match self{
+        Self::StockGearbox=>([1.;6],600.,0.96,0.),
+        Self::ReinforcedGearbox=>([1.;6],1050.,0.95,0.015),
+        Self::CloseGearbox=>([1.,1.04,1.09,1.12,1.10,1.],950.,0.955,0.),
+        Self::DragGearbox=>([1.04,1.03,1.01,1.,0.97,1.],1800.,0.95,-0.015),
+        _=>([1.;6],0.,0.96,0.)
+    }}
+    pub fn differential_profile(self)->(f32,f32,f32,f32){match self{
+        Self::StockDifferential=>(1.,5000.,0.97,1.),
+        Self::HelicalDifferential=>(1.,6500.,0.968,3.),
+        Self::PlatedDifferential=>(1.,10000.,0.96,4.),
+        Self::ShortDifferential=>(1.12,6500.,0.965,3.),
+        Self::LongDifferential=>(0.90,6500.,0.968,1.),
+        _=>(1.,0.,0.97,1.)
+    }}
+    pub fn family(self)->usize{if self.gearbox(){9}else if self.differential(){10}else if self.flywheel(){8}else if self.cooling(){match self{Self::StockRadiator|Self::LargeRadiator|Self::OtherRadiator=>5,Self::StockOilCooling|Self::OilCooler|Self::OtherOilCooler=>6,_=>7}}else if self.fuel(){if (self as u8)<16{3}else{4}}else if self.induction(){2}else{usize::from(self.brake())}}
     /// Capacity relative to the installed workshop package's naturally aspirated full-load fuel target.
     pub fn fuel_capacity(self)->f32{match self{Self::StockPump=>1.34,Self::HighFlowPump=>1.85,Self::StockInjectors=>1.29,Self::HighFlowInjectors=>1.85,_=>0.}}
     pub fn boost_psi(self)->f32{match self{Self::StreetTurbo=>7.,Self::RootsSupercharger=>5.,_=>0.}}
     pub fn induction_wear(self)->u8{match self{Self::StreetTurbo=>3,Self::RootsSupercharger=>2,_=>0}}
     pub fn engine_wear(self)->i16{match self{Self::StreetTurbo=>2,Self::RootsSupercharger=>1,_=>0}}
     pub fn induction_kind(self)->u8{match self{Self::StreetTurbo=>1,Self::RootsSupercharger=>2,_=>0}}
-    pub fn price(self,base:u32)->u32{base.saturating_add(match self{Self::Street|Self::StandardBrake=>0,Self::Drag|Self::SprintBrake=>12,Self::EnduranceTire|Self::EnduranceBrake=>8,Self::NaturallyAspirated=>0,Self::StreetTurbo=>72,Self::RootsSupercharger=>60,Self::OtherManifold=>82,Self::StockPump|Self::StockInjectors=>0,Self::HighFlowPump=>25,Self::HighFlowInjectors=>34,Self::StockRadiator|Self::StockOilCooling|Self::StockChargeCooling=>0,Self::LargeRadiator=>25,Self::OilCooler=>22,Self::Intercooler=>32,Self::StockFlywheel=>0,Self::LightFlywheel=>22,Self::HeavyFlywheel=>12,_=>18})}
+    pub fn price(self,base:u32)->u32{base.saturating_add(match self{Self::Street|Self::StandardBrake=>0,Self::Drag|Self::SprintBrake=>12,Self::EnduranceTire|Self::EnduranceBrake=>8,Self::NaturallyAspirated=>0,Self::StreetTurbo=>72,Self::RootsSupercharger=>60,Self::OtherManifold=>82,Self::StockPump|Self::StockInjectors=>0,Self::HighFlowPump=>25,Self::HighFlowInjectors=>34,Self::StockRadiator|Self::StockOilCooling|Self::StockChargeCooling=>0,Self::LargeRadiator=>25,Self::OilCooler=>22,Self::Intercooler=>32,Self::StockFlywheel=>0,Self::LightFlywheel=>22,Self::HeavyFlywheel=>12,Self::StockGearbox|Self::StockDifferential=>0,Self::ReinforcedGearbox=>34,Self::CloseGearbox=>45,Self::DragGearbox=>73,Self::HelicalDifferential=>32,Self::PlatedDifferential=>58,Self::ShortDifferential=>47,Self::LongDifferential=>28,_=>18})}
     /// Longitudinal grip multiplier (same tire grip for launch and shutdown).
     pub fn grip_factor(self)->f32{match self{Self::Drag=>1.18,Self::EnduranceTire=>0.96,_=>1.0}}
     /// Bite multiplier, maximum heat-fade loss fraction, cooling multiplier.
@@ -111,7 +128,8 @@ pub struct Garage {
     fitted_clutch:ClutchPart, parked_clutch:ClutchPart,
     clutch_temperature:[f32;2],last_clutch_overload:[f32;2],
     clutch_spares:Vec<ClutchPart>, clutch_orders:Vec<ClutchOrder>, next_clutch_id:u32,
-    fitted_running:[RunningPart;9], parked_running:[RunningPart;9],
+    fitted_running:[RunningPart;11], parked_running:[RunningPart;11],
+    gear_temperatures:[[f32;2];2],gear_fatigue:[[f32;2];2],
     thermal:[Thermal;2], heat:[crate::powertrain_thermal::State;2], chassis:[u8;2],
     running_spares:Vec<RunningPart>, running_orders:Vec<RunningPartOrder>, next_running_id:u32,
 
@@ -129,10 +147,10 @@ impl Garage {
             stock: [0; COMPONENTS], orders: Vec::new(), in_event: false,
             fitted_clutch:ClutchPart{id:1,kind:ClutchKind::Standard,health:100},
             parked_clutch:ClutchPart{id:2,kind:ClutchKind::Standard,health:100},
-            clutch_spares:Vec::new(),clutch_orders:Vec::new(),next_clutch_id:3,clutch_temperature:[22.;2],last_clutch_overload:[0.;2],
+            clutch_spares:Vec::new(),clutch_orders:Vec::new(),next_clutch_id:3,clutch_temperature:[22.;2],last_clutch_overload:[0.;2],gear_temperatures:[[22.;2];2],gear_fatigue:[[0.;2];2],
             thermal:[Thermal::default();2],heat:[crate::powertrain_thermal::State::COLD;2],chassis:[100;2],
-            fitted_running:[RunningPart{id:1,kind:RunningPartKind::Street,health:100},RunningPart{id:2,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65000,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65002,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65003,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65006,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65007,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65008,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65012,kind:RunningPartKind::StockFlywheel,health:100}],
-            parked_running:[RunningPart{id:3,kind:RunningPartKind::Street,health:100},RunningPart{id:4,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65001,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65004,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65005,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65009,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65010,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65011,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65013,kind:RunningPartKind::StockFlywheel,health:100}],
+            fitted_running:[RunningPart{id:1,kind:RunningPartKind::Street,health:100},RunningPart{id:2,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65000,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65002,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65003,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65006,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65007,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65008,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65012,kind:RunningPartKind::StockFlywheel,health:100},RunningPart{id:65014,kind:RunningPartKind::StockGearbox,health:100},RunningPart{id:65015,kind:RunningPartKind::StockDifferential,health:100}],
+            parked_running:[RunningPart{id:3,kind:RunningPartKind::Street,health:100},RunningPart{id:4,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65001,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65004,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65005,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65009,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65010,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65011,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65013,kind:RunningPartKind::StockFlywheel,health:100},RunningPart{id:65016,kind:RunningPartKind::StockGearbox,health:100},RunningPart{id:65017,kind:RunningPartKind::StockDifferential,health:100}],
             running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5 })
     }
     pub fn credits(&self) -> u32 { self.credits }
@@ -151,7 +169,7 @@ impl Garage {
         std::mem::swap(&mut self.health, other);
         std::mem::swap(&mut self.fitted_clutch,&mut self.parked_clutch);
         std::mem::swap(&mut self.fitted_running,&mut self.parked_running);
-        self.clutch_temperature.swap(0,1);self.last_clutch_overload.swap(0,1);self.thermal.swap(0,1);self.heat.swap(0,1);self.chassis.swap(0,1);
+        self.gear_temperatures.swap(0,1);self.gear_fatigue.swap(0,1);self.clutch_temperature.swap(0,1);self.last_clutch_overload.swap(0,1);self.thermal.swap(0,1);self.heat.swap(0,1);self.chassis.swap(0,1);
     }
     pub fn buy_stock(&mut self, component: Component, price: u32) -> Result<(), Error> {
         let index=component as usize;
@@ -234,7 +252,7 @@ impl Garage {
         RunningPart{health:if brake{p.health}else{self.condition(Component::Tires)},..p}
     }
     pub fn fitted_induction(&self)->RunningPart{self.fitted_running[2]}
-    pub fn fitted_family(&self,family:usize)->RunningPart{if family<2{self.fitted_running(family==1)}else{self.fitted_running[family]}}
+    pub fn fitted_family(&self,family:usize)->RunningPart{if family<2{self.fitted_running(family==1)}else if family==9{RunningPart{health:self.condition(Component::Gearbox),..self.fitted_running[family]}}else{self.fitted_running[family]}}
     pub fn fuel_capacity(&self,family:usize,healthy:bool)->f32{let p=self.fitted_family(family);p.kind.fuel_capacity()*if healthy{1.}else{0.72+0.28*f32::from(p.health)/100.}}
     pub fn running_spares(&self)->&[RunningPart]{&self.running_spares}
     pub fn running_orders(&self)->&[RunningPartOrder]{&self.running_orders}
@@ -243,7 +261,7 @@ impl Garage {
             ||self.running_spares.iter().any(|p|p.kind.family()==usize::from(brake)&&p.kind.compatible()&&p.health>0)
             ||self.running_orders.iter().any(|o|o.part.kind.family()==usize::from(brake)&&o.part.kind.compatible())
     }
-    pub fn parked_fuel_operable(&self)->bool{self.parked_running[3..=5].iter().all(|p|p.health>0)}
+    pub fn parked_fuel_operable(&self)->bool{self.parked_running[3..=5].iter().all(|p|p.health>0)&&self.parked_running[8].health>0&&self.parked_running[10].health>0}
     pub fn has_usable_family(&self,family:usize)->bool{self.running_spares.iter().any(|p|p.kind.family()==family&&p.kind.compatible()&&p.health>0)||self.running_orders.iter().any(|o|o.part.kind.family()==family&&o.part.kind.compatible())}
     pub fn powertrain_heat(&self)->crate::powertrain_thermal::State{self.heat[0]}
     pub fn cooling_hardware(&self,healthy:bool)->crate::powertrain_thermal::Hardware{
@@ -285,7 +303,7 @@ impl Garage {
         let p=RunningPart{id:self.next_running_id as u16,kind,health};self.next_running_id+=1;p
     }
     fn running_base(&self,kind:RunningPartKind)->u32{
-        if kind.flywheel(){28}else if kind.cooling(){match kind.family(){5=>25,6=>22,_=>25}}else if kind.fuel(){if kind.family()==3{22}else{30}}else if kind.induction(){28}else if kind.brake(){BRAKE_BASE_PRICE}else{self.policy.prices[Component::Tires as usize]}
+        if kind.gearbox(){self.policy.prices[Component::Gearbox as usize]}else if kind.differential(){38}else if kind.flywheel(){28}else if kind.cooling(){match kind.family(){5=>25,6=>22,_=>25}}else if kind.fuel(){if kind.family()==3{22}else{30}}else if kind.induction(){28}else if kind.brake(){BRAKE_BASE_PRICE}else{self.policy.prices[Component::Tires as usize]}
     }
     pub fn buy_running(&mut self,kind:RunningPartKind,health:u8,price:u32)->Result<(),Error>{
         self.ensure_free()?;
@@ -312,6 +330,8 @@ impl Garage {
         self.running_spares.push(removed);
         self.fitted_running[family]=next;
         if family==0{self.health[Component::Tires as usize]=next.health;}
+        else if family==9{self.health[Component::Gearbox as usize]=next.health;self.gear_temperatures[0][0]=22.;self.gear_fatigue[0][0]=0.;}
+        else if family==10{self.gear_temperatures[0][1]=22.;self.gear_fatigue[0][1]=0.;}
         else if family==1{self.thermal[0].rotor=0.;} // Replacement discs start cold; the hydraulic fluid does not.
         self.advance(self.policy.service_ticks);
     }
@@ -359,7 +379,18 @@ impl Garage {
     pub fn healthy_clutch_lag(&self)->f32 {self.fitted_clutch.kind.engagement_lag()}
     pub fn clutch_wear(&self)->u8{self.policy.wear_per_pass[Component::Clutch as usize].saturating_sub(self.fitted_clutch.kind.wear_reduction())}
     pub fn service_ticks(&self)->u32{self.policy.service_ticks}
-    pub fn can_start_pass(&self) -> bool { self.health.iter().all(|&x| x > 0) && self.brake_health()>0 && self.chassis()>0 && self.fitted_family(3).health>0 && self.fitted_family(4).health>0 && self.fitted_family(5).health>0 && self.fitted_family(8).health>0 }
+    pub fn gear_hardware(&self,healthy:bool)->crate::powertrain_gears::Hardware{
+        let g=self.fitted_family(9);let a=self.fitted_family(10);let (gear_scale,gearbox_nm,mesh_eff,_)=g.kind.gearbox_profile();let(final_scale,axle_nm,axle_eff,bias)=a.kind.differential_profile();
+        crate::powertrain_gears::Hardware{gear_scale,final_scale,gearbox_nm,axle_nm,mesh_eff,axle_eff,bias,preload_nm:if a.kind==RunningPartKind::PlatedDifferential{140.}else{0.},gearbox_health:if healthy{1.}else{g.health as f32/100.},axle_health:if healthy{1.}else{a.health as f32/100.},gearbox_temp:if healthy{22.}else{self.gear_temperatures[0][0]},axle_temp:if healthy{22.}else{self.gear_temperatures[0][1]}}
+    }
+    pub fn gear_shift_lag(&self)->f32{self.fitted_family(9).kind.gearbox_profile().3}
+    pub fn apply_gear_wear(&mut self,s:crate::powertrain_gears::State,coast:f32){
+        self.gear_temperatures[0]=[crate::powertrain_gears::cool(s.gearbox_temp,coast),crate::powertrain_gears::cool(s.axle_temp,coast)];
+        let combined=[s.gear_damage+self.gear_fatigue[0][0],s.axle_damage+self.gear_fatigue[0][1]];self.gear_fatigue[0]=combined.map(f32::fract);
+        self.health[Component::Gearbox as usize]=self.health[Component::Gearbox as usize].saturating_sub(combined[0].floor().clamp(0.,100.)as u8);
+        self.fitted_running[10].health=self.fitted_running[10].health.saturating_sub(combined[1].floor().clamp(0.,100.)as u8);
+    }
+    pub fn can_start_pass(&self) -> bool { self.health.iter().all(|&x| x > 0) && self.brake_health()>0 && self.chassis()>0 && self.fitted_family(3).health>0 && self.fitted_family(4).health>0 && self.fitted_family(5).health>0 && self.fitted_family(8).health>0 && self.fitted_family(10).health>0 }
     pub fn nominal_tire_grip(&self,base:f32)->f32 {base+(self.fitted_running(false).kind.grip_factor()-1.)}
     pub fn current_setup(&self, healthy: CarSpec) -> Option<CarSpec> {
         if !self.can_start_pass() { return None; }
@@ -372,7 +403,7 @@ impl Garage {
             shift_lag: healthy.shift_lag + 0.10 * wear(Component::Gearbox),
             boost_psi: healthy.boost_psi * f32::from(self.fitted_induction().health)/100.,
             fuel_pump:self.fuel_capacity(3,false), fuel_injectors:self.fuel_capacity(4,false),
-            cooling:self.cooling_hardware(false),heat:self.powertrain_heat().prepared(),clutch:self.clutch_hardware(false),
+            cooling:self.cooling_hardware(false),heat:self.powertrain_heat().prepared(),clutch:self.clutch_hardware(false),gears:self.gear_hardware(false),
             ..healthy
         })
     }
@@ -412,8 +443,8 @@ impl Garage {
     }
     /// One rescue kit restores all components without touching supplies or time.
     pub fn emergency_restore(&mut self) -> bool {
-        if self.health.iter().all(|&v|v==100)&&self.brake_health()==100&&self.chassis()==100&&self.fitted_induction().health==100&&self.fitted_family(3).health==100&&self.fitted_running[3..].iter().all(|p|p.health==100) {return false;}
-        self.health.fill(100);self.emergency_brake_repair();self.chassis[0]=100;for f in &mut self.fitted_running[2..]{f.health=100;}
+        if self.health.iter().all(|&v|v==100)&&self.brake_health()==100&&self.chassis()==100&&self.fitted_induction().health==100&&self.fitted_family(3).health==100&&(3..=10).all(|i|self.fitted_family(i).health==100) {return false;}
+        self.health.fill(100);self.gear_fatigue[0]=[0.;2];self.emergency_brake_repair();self.chassis[0]=100;for f in &mut self.fitted_running[2..]{f.health=100;}
         true
     }
     pub fn shop_job(&mut self) -> Result<(), Error> {
@@ -449,6 +480,7 @@ impl Garage {
     }
     pub fn install(&mut self, component: Component) -> Result<(), Error> {
         if component==Component::Tires{return self.fit_running(0);}
+        if component==Component::Gearbox{self.ensure_free()?;if self.stock[component as usize]==0||!self.running_space(){return Err(Error::NoReplacement)}self.stock[component as usize]-=1;let next=self.new_running(RunningPartKind::StockGearbox,100);self.swap_running(next);return Ok(())}
         self.ensure_free()?;
         let i = component as usize;
         self.stock[i] = self.stock[i].checked_sub(1).ok_or(Error::NoReplacement)?;
@@ -479,6 +511,7 @@ impl Garage {
         for heat in &mut self.thermal{heat.cool(factor);}
         let seconds=if self.in_event{40.*ticks as f32}else{86400.*ticks as f32/self.policy.ticks_per_day as f32};
         for heat in &mut self.heat{heat.cool(seconds);}
+        for ts in &mut self.gear_temperatures{for t in ts{*t=crate::powertrain_gears::cool(*t,seconds);}}
         for t in &mut self.clutch_temperature{*t=crate::powertrain_clutch::cool(*t,seconds);}
         self.running_orders.retain(|o|{
             if o.ready_at>self.now{return true;}
@@ -505,6 +538,21 @@ mod tests {
             ticks_per_day: 8, service_ticks: 1, prices: [60, 50, 25, 20, 10],
             standard_ticks: 16, express_ticks: 8, express_cost: 15,
             wear_per_pass: [10, 3, 35, 8, 2] }).unwrap()
+    }
+    #[test]
+    fn gearbox_and_differential_are_independent_paid_components(){
+        let mut g=fixture();g.award(200);let original=g.fitted_family(9);let original_diff=g.fitted_family(10);
+        let price=g.running_quote(RunningPartKind::ReinforcedGearbox,false).0;let money=g.credits();
+        g.order_running(RunningPartKind::ReinforcedGearbox,false).unwrap();assert_eq!(g.credits(),money-price);assert_eq!(g.fitted_family(9),original);
+        g.wait_day().unwrap();g.wait_day().unwrap();let id=g.running_spares().last().unwrap().id;g.fit_running(id).unwrap();
+        assert_eq!(g.fitted_family(9).kind,RunningPartKind::ReinforcedGearbox);assert_eq!(g.fitted_family(10),original_diff);
+        assert!(g.running_spares().contains(&original));
+        g.buy_running(RunningPartKind::ShortDifferential,75,15).unwrap();let id=g.running_spares().last().unwrap().id;g.fit_running(id).unwrap();
+        assert_eq!(g.gear_hardware(false).final_scale,1.12);assert_eq!(g.gear_hardware(false).axle_health,0.75);
+        let mut damage=crate::powertrain_gears::State::new(g.gear_hardware(false));damage.axle_damage=80.;g.apply_gear_wear(damage,0.);
+        assert!(!g.can_start_pass());assert!(g.emergency_restore());assert!(g.can_start_pass());
+        let mut parked=[100;COMPONENTS];g.swap_condition(&mut parked);assert_eq!(g.fitted_family(9).kind,RunningPartKind::StockGearbox);assert_eq!(g.fitted_family(10).kind,RunningPartKind::StockDifferential);
+        g.swap_condition(&mut parked);assert_eq!(g.fitted_family(10).kind,RunningPartKind::ShortDifferential);
     }
     #[test]
     fn recover_without_operable_vehicle_and_pay_only_once() {

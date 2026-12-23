@@ -285,6 +285,47 @@ def heat_exchanger(kind):
             hollow_rod((sign*(w/2+.56),0,h*.55),(sign*(w/2+.64),0,h*.55),.20,.05,bright)
     for x in [-w/2+.15,w/2-.15]:
         box((x,0,-.075),(.18,depth*1.45,.16),dark,.02)
+def differential():
+    # Generic transverse transaxle differential assembly: toothed ring, bolted
+    # carrier flange, open cage with spider gears and splined output collars.
+    teeth=40;n=teeth*4
+    points=[]
+    for j in range(teeth):
+        for off,rad in [(0,.99),(.20,1.10),(.62,1.10),(.82,.99)]:
+            a=(j+off)*2*pi/teeth;points.append((rad*cos(a),rad*sin(a)))
+    v=[(x,y,z) for z in [-.16,.04] for x,y in points]
+    v += [(.69*cos(2*pi*j/n),.69*sin(2*pi*j/n),z) for z in [-.16,.04] for j in range(n)]
+    faces=[]
+    for j in range(n):
+        k=(j+1)%n
+        faces.extend([(j,k,n+k,n+j),(n+j,n+k,3*n+k,3*n+j),(2*n+j,3*n+j,3*n+k,2*n+k),(j,2*n+j,2*n+k,k)])
+    mesh(v,faces,steel,"Ring gear",.012)
+    ring([(.45,-.24),(.80,-.24),(.85,-.15),(.85,.06),(.45,.06)],dark)
+    ring([(.39,.62),(.61,.62),(.69,.56),(.69,.44),(.39,.44)],steel)
+    # Cast bridges separated by windows: visible differential cross-pin.
+    for k in range(4):
+        a=k*pi/2+.3
+        bridge=[]
+        for j in range(9):
+            q=a-.28+j*.07;bridge.append((.66*cos(q),.66*sin(q)))
+        for j in range(8,-1,-1):
+            q=a-.28+j*.07;bridge.append((.46*cos(q),.46*sin(q)))
+        poly(bridge,.25,.60,dark,.035)
+        q=a+.1
+        cyl((.76*cos(q),.76*sin(q),.065),.073,.065,bright,n=6,bevel=.008)
+        q+=pi/4
+        cyl((.76*cos(q),.76*sin(q),.065),.073,.065,bright,n=6,bevel=.008)
+    for z in [-.47,.72]:
+        ring([(.20,z-.15),(.36,z-.15),(.40,z-.08),(.40,z+.08),(.34,z+.15),(.20,z+.15)],steel)
+        ring([(.24,z-.08),(.41,z-.08),(.41,z+.08),(.24,z+.08)],bright)
+        for j in range(18):
+            q=2*pi*j/18
+            box((.205*cos(q),.205*sin(q),z+.01),(.065,.040,.24),dark,.005,rot=q)
+    rod((-.56,0,.26),(.56,0,.26),.09,bright,n=24)
+    for side in [-1,1]:
+        rod((side*.16,0,.26),(side*.40,0,.26),.17,steel,n=16)
+    cyl((0,0,.12),.37,.10,bright,n=24)
+    cyl((0,0,.42),.37,.10,bright,n=24)
 def clear():
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 def render(name,target=None,view=(4.8,-7.8,6.5)):
@@ -306,7 +347,7 @@ def render(name,target=None,view=(4.8,-7.8,6.5)):
     S.display.render_aa='16';S.view_settings.view_transform='Standard'; S.view_settings.look='None';S.render.filepath=os.path.join(OUT,name+'.png')
     bpy.ops.render.render(write_still=True)
     print('DONE',name,flush=True)
-jobs=[('tune-01',lambda:wrench(a=-.45)),('tune-02',lambda:(wrench(.47,.05,-.3,.82),screwdriver(-.46,-.12,.30,.88))),('tune-03',lambda:(tester(-.44,.05,.84),wrench(.60,.04,-.31,.66))),('tune-04',lambda:ecu(aqua)),('tune-05',lambda:tester(col=gold)),('tune-06',lambda:(tester(-.60,.12,.73,gold),ecu(orange,.57,-.31,.58))),('tune-07',lambda:(gear(-.40,0,.1,.68,13),wrench(.62,0,-.20,.79))),('tune-08',lambda:(tester(-.42,.05,.86,violet),screwdriver(.61,.02,-.21,.72))),('tune-09',lambda:ecu(orange)),('tune-10',tach),('tune-11',gears),('tire-launch',lambda:tire(0)),('tire-road',lambda:tire(1)),('tire-soft',lambda:tire(2)),('brake-pads',lambda:pads(False)),('brake-pads-sprint',lambda:pads(True)),('brake-vented',rotor),('rescue-kit',kit),('turbo',turbo),('supercharger',blower),('fuel-pump',fuel_pump),('fuel-injectors',fuel_injectors),('radiator',lambda:heat_exchanger(0)),('oil-cooler',lambda:heat_exchanger(1)),('intercooler',lambda:heat_exchanger(2))]
+jobs=[('tune-01',lambda:wrench(a=-.45)),('tune-02',lambda:(wrench(.47,.05,-.3,.82),screwdriver(-.46,-.12,.30,.88))),('tune-03',lambda:(tester(-.44,.05,.84),wrench(.60,.04,-.31,.66))),('tune-04',lambda:ecu(aqua)),('tune-05',lambda:tester(col=gold)),('tune-06',lambda:(tester(-.60,.12,.73,gold),ecu(orange,.57,-.31,.58))),('tune-07',lambda:(gear(-.40,0,.1,.68,13),wrench(.62,0,-.20,.79))),('tune-08',lambda:(tester(-.42,.05,.86,violet),screwdriver(.61,.02,-.21,.72))),('tune-09',lambda:ecu(orange)),('tune-10',tach),('tune-11',gears),('tire-launch',lambda:tire(0)),('tire-road',lambda:tire(1)),('tire-soft',lambda:tire(2)),('brake-pads',lambda:pads(False)),('brake-pads-sprint',lambda:pads(True)),('brake-vented',rotor),('rescue-kit',kit),('turbo',turbo),('supercharger',blower),('fuel-pump',fuel_pump),('fuel-injectors',fuel_injectors),('radiator',lambda:heat_exchanger(0)),('oil-cooler',lambda:heat_exchanger(1)),('intercooler',lambda:heat_exchanger(2)),('differential',differential)]
 if os.environ.get('FIRST_ONLY'):jobs=[j for j in jobs if j[0]==os.environ['FIRST_ONLY']]
 # Render current cards first.
 jobs.sort(key=lambda j:(j[0].startswith('tune-') and int(j[0].split('-')[-1])<9,j[0]))

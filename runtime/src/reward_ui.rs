@@ -187,7 +187,7 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     let rule=|yy:f32|{for i in 0..87{let a=19.2+i as f32*5.;clip.line_segment([tr(a,yy),tr(a+3.,yy)],Stroke::new(l.scale,Color32::from_rgb(125,112,84)));}};
     let fine=Color32::from_rgb(75,76,64);
     label(19.2,16.,12.,"DRAG ENGINE",false,ink);label(w-19.2,16.,12.,&units.distance(402.336),true,ink);rule(38.);
-    let title=["PASSE TERMINÉE","PASSE GAGNÉE","PASSE PERDUE","PASSE INVALIDE","RIVAL BATTU"].get(status(8)as usize).copied().unwrap_or("RÉSULTAT");
+    let title=if drag_engine::session::de_f_frame(13)==4.{"ABANDON MÉCANIQUE"}else{["PASSE TERMINÉE","PASSE GAGNÉE","PASSE PERDUE","PASSE INVALIDE","RIVAL BATTU"].get(status(8)as usize).copied().unwrap_or("RÉSULTAT")};
     let galley=clip.layout_no_wrap(title.into(),FontId::monospace(35.2*l.scale),ink);
     clip.add(eframe::egui::epaint::TextShape::new(tr(19.2,45.),galley,ink).with_angle(angle));
     label(19.2,91.,10.4,"Duel · rival simulé",false,fine);
