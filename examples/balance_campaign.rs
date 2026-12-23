@@ -4,15 +4,23 @@ use drag_engine::{session::*,campaign,card_rewards::base_id};
 fn st(k:u32)->u32{de_f_status(k,0)}
 fn si(k:u32,i:u32)->u32{de_f_status(k,i)}
 fn act(op:u32,arg:u32)->bool{de_f_action(op,arg)==1}
-fn init(seed:u32,d:u32,a:u32){assert_eq!(de_f_configure_route(seed,d,a,2),1);assert_eq!(de_f_reward_model(3),1);assert_eq!(de_f_launch_model(3),1);
+fn initial_xp(a:u32)->[u32;4]{
     let xp=std::env::var("BALANCE_DRIVER_XP").ok().and_then(|v|v.parse().ok()).unwrap_or(0);
-    assert_eq!(de_f_driver_start(if a&1==0{xp}else{0},if a&2==0{xp}else{0},if a&1!=0{xp}else{0},if a&2!=0{xp}else{0}),1);
+    [if a&1==0{xp}else{0},if a&2==0{xp}else{0},if a&1!=0{xp}else{0},if a&2!=0{xp}else{0}]
 }
+fn init_with_xp(seed:u32,d:u32,a:u32,xp:[u32;4]){
+    assert_eq!(de_f_configure_route(seed,d,a,2),1);assert_eq!(de_f_reward_model(3),1);assert_eq!(de_f_launch_model(3),1);
+    assert_eq!(de_f_driver_start(xp[0],xp[1],xp[2],xp[3]),1);
+}
+fn init(seed:u32,d:u32,a:u32){init_with_xp(seed,d,a,initial_xp(a))}
 #[derive(Default)]
-struct Pass{won:bool,et:f32,rival:f32,foul:u32}
+struct Pass{won:bool,et:f32,rival:f32,foul:u32,ticks:u32}
 fn drive(seed:u32,assists:u32,pass:u32)->Pass{
-    let mut green=0;let delay=16+((seed.wrapping_mul(31).wrapping_add(pass*17))%9);
-    de_f_tick(1,1.);
+    let mut green=0;
+    let profile=std::env::var("BALANCE_DRIVER_PROFILE").unwrap_or("reference".into());
+    let variation=seed.wrapping_mul(31).wrapping_add(pass*17);
+    let delay=match profile.as_str(){"average"=>28+variation%13,"novice"=>42+variation%31,_=>16+variation%9};
+    de_f_tick(1,1.);let mut ticks=1;
     for _ in 0..12000{
         if st(1)==0{break;}
         let phase=de_f_frame(0) as u32;let gear=de_f_frame(9) as u32;
@@ -20,19 +28,20 @@ fn drive(seed:u32,assists:u32,pass:u32)->Pass{
             green+=1;if green>=delay{2}else{0}
         }else if phase==2&&gear<5&&assists&2==0{
             let low=de_f_frame(11);let high=de_f_frame(12);
-            if de_f_frame(2)>=low+(high-low)*0.70{2}else{0}
+            let target=match profile.as_str(){"average"=>0.30+(variation.wrapping_add(gear*7)%50)as f32/100.,"novice"=>-0.35+(variation.wrapping_add(gear*11)%110)as f32/100.,_=>0.70};
+            if de_f_frame(2)>=low+(high-low)*target{2}else{0}
         }else{0};
-        de_f_tick(cmd,1.);
+        de_f_tick(cmd,1.);ticks+=1;
     }
     assert_eq!(st(1),0,"pass did not finish");
-    Pass{won:matches!(st(8),1|4),et:de_f_slip(8,0),rival:de_f_slip(8,1),foul:de_f_frame(13)as u32}
+    Pass{won:matches!(st(8),1|4),et:de_f_slip(8,0),rival:de_f_slip(8,1),foul:de_f_frame(13)as u32,ticks}
 }
 #[derive(Default,Debug)]
-struct Metrics{races:u32,tree:u32,champ:u32,final_pass:u32,losses:u32,fouls:u32,repair:u32,package:u32,vehicle:u32,job:u32,reward:u32,refresh:u32,kits:u32,orders:u32,waits:u32,mystery:u32,editions:u32,failed_editions:u32,repairs:u32,runoff:u32,bans:u32,rerolls:u32,champ_fail:[u32;7],rank_at_pass:[u32;8]}
+struct Metrics{races:u32,race_ticks:u64,actions:u32,tree:u32,champ:u32,final_pass:u32,losses:u32,fouls:u32,repair:u32,package:u32,vehicle:u32,job:u32,reward:u32,refresh:u32,kits:u32,orders:u32,waits:u32,mystery:u32,editions:u32,failed_editions:u32,repairs:u32,runoff:u32,bans:u32,rerolls:u32,champ_fail:[u32;7],rank_at_pass:[u32;8]}
 impl Metrics{
     fn action(&mut self,op:u32,arg:u32)->bool{
         let before=st(18);if !act(op,arg){return false}
-        let after=st(18);
+        self.actions+=1;let after=st(18);
         let spend=before.saturating_sub(after);
         match op{
             9=>self.bans+=1,10=>self.rerolls+=1,
@@ -53,7 +62,7 @@ impl Metrics{
         let before=st(18);let tier=st(35);self.races+=1;
         self.rank_at_pass[tier.min(7)as usize]+=1;
         match kind{0=>self.tree+=1,1=>self.champ+=1,_=>self.final_pass+=1}
-        let p=drive(seed,assists,self.races);
+        let p=drive(seed,assists,self.races);self.race_ticks+=u64::from(p.ticks);
         self.losses+=u32::from(!p.won);self.fouls+=u32::from(p.foul!=0);self.runoff+=u32::from(st(126)&8!=0);
         self.reward+=st(18).saturating_sub(before);p
     }
@@ -128,8 +137,8 @@ fn route(m:&mut Metrics,seed:u32,assists:u32,policy:u32)->bool{
     }).collect::<Vec<_>>();
     options.sort_by_key(|&(id,reward,level)|{
         let safety=if reward==4{0}else if level==4{8}else{level.max(1)};
-        let preference=if reward==4{0}else if matches!(policy,5|7|8)&&reward==2{1}else if policy==6&&reward==1{1}else if rank==1&&reward==2{1}else if reward==1{2}else if reward==2{3}else{4};
-        if matches!(policy,5|6|7|8){(preference,safety,id)}else{(safety,preference,id)}
+        let preference=if reward==4{0}else if matches!(policy,5|7|8)&&reward==2{1}else if policy==6&&reward==1{1}else if policy==12&&reward==3{0}else if rank==1&&reward==2{1}else if reward==1{2}else if reward==2{3}else{4};
+        if policy==12{(if reward==3{0}else{1},4-level.min(4),id)}else if policy==13{(0,0,((id.wrapping_mul(0x9e37_79b9))^seed.wrapping_mul(0x85eb_ca6b)^m.races.wrapping_mul(0xc2b2_ae35)).rotate_left(13))}else if matches!(policy,5|6|7|8){(preference,safety,id)}else{(safety,preference,id)}
     });
     if let Some(&(id,reward,_))=options.first(){
         if reward==4{return m.action(34,id)}
@@ -144,8 +153,8 @@ fn route(m:&mut Metrics,seed:u32,assists:u32,policy:u32)->bool{
 }
 #[derive(Default)]
 struct End{result:&'static str,m:Metrics,medals:u32,rank:u32,cash:u32,days:f32,last_et:f32,last_rival:f32}
-fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{
-    init(seed,d,a);
+fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4])->End{
+    init_with_xp(seed,d,a,xp);
     let mut m=Metrics::default();let mut failed=[0u32;8];let mut last_champ=[0u32;8];let mut last=Pass::default();let mut reason="limit";
     for _ in 0..500{
         if st(0)==6{reason="win";break}
@@ -161,8 +170,8 @@ fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{
             if st(0)==0&&st(45)<8{let r=st(45);if st(46)&(1<<(r-1))==0{failed[r as usize]+=1;m.failed_editions+=1;m.champ_fail[(r-1)as usize]+=1;last_champ[r as usize]=m.races;}}
             continue
         }
-        if st(70)>0&&(policy!=4||st(18)<35){m.action(20,0);}
-        repair(&mut m,if policy>=10{80}else{55});specialist(&mut m,policy);
+        if st(70)>0&&(!matches!(policy,4|13)||st(18)<35){m.action(20,0);}
+        repair(&mut m,match policy{10|11=>80,12=>45,13=>30,_=>55});specialist(&mut m,policy);
         if st(27)==0{
             if st(70)>0{continue}
             if st(40)>0&&m.action(14,1-st(41))&&st(27)>0{continue}
@@ -170,7 +179,7 @@ fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{
         }
         let rank=st(35);let highest=st(137);let installed=st(144);
         if rank==7&&st(46)&64!=0{
-            repair(&mut m,85);
+            repair(&mut m,if policy==13{40}else{85});
             if st(27)==1&&m.action(36,0){continue}
         }
         // A fresh, operable car of the appropriate rank may attempt a
@@ -178,11 +187,11 @@ fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{
         // build through accepted actions before retrying.
         let not_done=rank>0&&st(46)&(1<<(rank-1))==0;
         let times=campaign::tier(rank).opponents;
-        let pace=times[1].min(times[3])*[1.08,1.,0.92][d as usize];
+        let pace=times[1].min(times[3])*campaign::RIVAL_TIME_MULTIPLIER[d as usize];
         let est=st(37)as f32/1000.+0.30;
         if not_done&&failed[rank as usize]<4&&(failed[rank as usize]==0||m.races>=last_champ[rank as usize]+2)
             && (est<pace+0.15||m.tree==0&&d==0){
-            repair(&mut m,if d==2{80}else{65});
+            repair(&mut m,if policy==13{35}else if d==2{80}else{65});
             if st(35)==rank&&m.action(2,rank){m.editions+=1;continue}
         }
         if rank<3&&highest>=2&&st(40)==0{
@@ -202,6 +211,27 @@ fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{
     }
     End{result:reason,m,medals:st(46),rank:st(35),cash:st(18),days:st(19)as f32/8.,last_et:last.et,last_rival:last.rival}
 }
+fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{
+    campaign_run_with_start(seed,d,a,policy,initial_xp(a))
+}
+fn progression(careers:u32,max_attempts:u32,policies:&[u32],diffs:&[u32],assists:&[u32]){
+    println!("career,difficulty,assists,policy,meta,attempt,seed,outcome,rank,medals,run_races,run_race_ticks,run_actions,run_days,cumulative_races,cumulative_race_ticks,cumulative_actions,cumulative_days,start_xp,end_xp,first_clear");
+    for &d in diffs{for &a in assists{for &policy in policies{for career in 0..careers{for meta in [false,true]{
+        let mut xp=initial_xp(a);let(mut races,mut ticks,mut actions,mut days)=(0u32,0u64,0u32,0f32);
+        for attempt in 1..=max_attempts{
+            // Matched retry seeds between the two modes. No foreknowledge
+            // of which future seed will be favorable.
+            let seed=career.wrapping_add((attempt-1).wrapping_mul(0x9e37_79b9));
+            let begin=if meta{xp}else{initial_xp(a)};
+            let e=campaign_run_with_start(seed,d,a,policy,begin);
+            let end:[u32;4]=std::array::from_fn(|i|de_f_driver_xp(i as u32));xp=end;
+            races+=e.m.races;ticks+=e.m.race_ticks;actions+=e.m.actions;days+=e.days;
+            let pack=|x:[u32;4]|x.iter().map(|v|v.to_string()).collect::<Vec<_>>().join("-");
+            println!("{career},{d},{a},{policy},{meta},{attempt},{seed},{},{},{},{},{},{},{:.3},{races},{ticks},{actions},{days:.3},{},{},{}",e.result,e.rank,e.medals,e.m.races,e.m.race_ticks,e.m.actions,e.days,pack(begin),pack(end),e.result=="win");
+            if e.result=="win"{break}
+        }
+    }}}}}
+}
 fn main(){
     let args=std::env::args().collect::<Vec<_>>();
     if args.get(1).is_some_and(|a|a=="--catalog"){
@@ -211,6 +241,14 @@ fn main(){
             println!("{},\"{}\",{},\"{}\"",def.id,def.name.replace('"',"\"\""),def.rarity.name(),def.requirement.label().replace('"',"\"\""));
         }
         return
+    }
+    if args.get(1).is_some_and(|a|a=="--progression"){
+        let careers=args.get(2).and_then(|s|s.parse().ok()).unwrap_or(8);
+        let max_attempts=args.get(3).and_then(|s|s.parse().ok()).unwrap_or(5);
+        let policies=args.get(4).map(|v|v.split(',').map(|s|s.parse().unwrap()).collect::<Vec<_>>()).unwrap_or(vec![3,5,7]);
+        let diffs=std::env::var("BALANCE_DIFFICULTIES").unwrap_or("0,1".into()).split(',').map(|x|x.parse().unwrap()).collect::<Vec<_>>();
+        let assists=std::env::var("BALANCE_ASSISTS").unwrap_or("0,3".into()).split(',').map(|x|x.parse().unwrap()).collect::<Vec<_>>();
+        progression(careers,max_attempts,&policies,&diffs,&assists);return
     }
     let count=args.get(1).and_then(|s|s.parse::<u32>().ok()).unwrap_or(12);
     let tag=args.get(2).map(String::as_str).unwrap_or("baseline");

@@ -2,9 +2,9 @@ name: Headless gameplay balance
 on:
   push:
     branches: [main, gameplay-dev]
-    paths: ['src/**', 'examples/balance_campaign.rs', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/test_balance_report.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
+    paths: ['src/**', 'examples/balance_campaign.rs', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
   pull_request:
-    paths: ['src/**', 'examples/balance_campaign.rs', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/test_balance_report.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
+    paths: ['src/**', 'examples/balance_campaign.rs', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
   workflow_dispatch:
     inputs:
       profile:
@@ -27,11 +27,15 @@ jobs:
         run: |
           PROFILE="${{ inputs.profile || 'quick' }}"
           args=()
-          if [ "$PROFILE" = quick ]; then args+=(--compare scripts/balance-baseline-v13-quick.json); fi
+          if [ "$PROFILE" = quick ]; then args+=(--compare scripts/balance-baseline-v14-quick.json); fi
           python3 scripts/balance.py --profile "$PROFILE" --output balance-results "${args[@]}"
+      - name: Verify Easy still has meaningful risk
+        run: python3 scripts/balance.py --profile quick --campaign-seeds 16 --tree-seeds 1 --strategy-seeds 2 --ranks 1 --difficulties 0 --assists 0 --policies 12,13 --driver-profile novice --require-easy-loss --output balance-results/easy-risk
+      - name: Compare progression across matched retries
+        run: python3 scripts/balance.py --profile quick --campaign-seeds 2 --tree-seeds 1 --strategy-seeds 2 --ranks 1 --difficulties 0,1 --assists 0,3 --policies 3,5 --driver-profile novice --progression-careers 8 --progression-attempts 5 --compare scripts/balance-progression-v14.json --output balance-results/retries
       - name: Summarize in Actions
         if: success()
-        run: cat balance-results/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat balance-results/report.md balance-results/easy-risk/report.md balance-results/retries/report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

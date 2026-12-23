@@ -1,6 +1,6 @@
 import json
 import unittest
-from balance import assert_matching_profiles, compare, rate_stats
+from balance import assert_matching_profiles, compare, rate_stats, progression_summary
 
 class BalanceReportTests(unittest.TestCase):
     def metadata(self):
@@ -25,6 +25,21 @@ class BalanceReportTests(unittest.TestCase):
         self.assertEqual(compare(prior,prior,15),[])
         self.assertIn("+100.0",compare(current,prior,15)[0])
         self.assertIn("-100.0",compare(prior,current,15)[0])
+
+    def test_progression_censoring_and_xp_carry(self):
+        def row(career,attempt,start,end,clear):
+            return dict(career=str(career),difficulty="0",assists="3",policy="3",meta="true",
+                        attempt=str(attempt),start_xp=start,end_xp=end,first_clear=str(clear).lower(),
+                        cumulative_race_ticks=str(attempt*1200),cumulative_actions=str(attempt*5),
+                        cumulative_days=str(attempt*2))
+        rows=[row(0,1,"0","5",False),row(0,2,"5","10",True),
+              row(1,1,"0","5",False),row(1,2,"5","10",False)]
+        result=progression_summary(rows,2,2)["0/3/3/true"]
+        self.assertEqual((result["cleared"],result["censored"],result["median_attempts_to_first_clear"]),(1,1,2))
+        self.assertEqual(result["median_race_seconds_to_first_clear"],20)
+        rows[1]["start_xp"]="0"
+        with self.assertRaisesRegex(ValueError,"XP carry"):
+            progression_summary(rows,2,2)
 
 if __name__=="__main__":
     unittest.main()

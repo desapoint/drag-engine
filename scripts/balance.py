@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RANKS = {i: c for i, c in enumerate("FEDCBAS", 1)}
 DIFFICULTY = {0: "Easy", 1: "Normal", 2: "Hard"}
 POLICIES = {0: "F fallback", 1: "2 ranks lower", 2: "1 rank lower", 3: "Auto conservative",
-            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks"}
+            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path"}
 STRATEGIES = {0: "Generalist", 1: "Clutch specialist", 2: "Tire specialist"}
 
 def run(cmd, dest, env):
@@ -132,8 +132,42 @@ def summaries(campaigns, paths, strategies, roster, catalog):
                               win_pct=pct(wins(used,"won","true"),len(used)),promotion_leaves=len(promoted))
     return dict(campaign=c,trees=t,specialists=sp,matched_path_comparisons=comparisons,cards=cards)
 
+def progression_summary(rows, careers, attempts):
+    results={}
+    for key,g in sorted(group(rows,["difficulty","assists","policy","meta"]).items()):
+        by=group(g,["career"])
+        if len(by)!=careers: raise ValueError("Missing retry career")
+        ends=[]
+        for h in by.values():
+            h=sorted(h,key=lambda r:int(r["attempt"]))
+            if [int(r["attempt"]) for r in h]!=list(range(1,len(h)+1)): raise ValueError("Noncontiguous retry attempts")
+            if len(h)>attempts or any(r["first_clear"]=="true" for r in h[:-1]): raise ValueError("Invalid first-clear stopping rule")
+            if h[-1]["first_clear"]!="true" and len(h)!=attempts: raise ValueError("Unexplained incomplete retry career")
+            for prev,nxt in zip(h,h[1:]):
+                expected=prev["end_xp"] if key[3]=="true" else h[0]["start_xp"]
+                if nxt["start_xp"]!=expected: raise ValueError("XP carry/reset violates mode rules")
+            ends.append(h[-1])
+        clear=[r for r in ends if r["first_clear"]=="true"]
+        results["/".join(key)]=dict(careers=careers,cleared=len(clear),clear_pct=pct(len(clear),careers),
+            first_run_clears=sum(r["attempt"]=="1" for r in clear),censored=careers-len(clear),
+            median_attempts_to_first_clear=median(clear,"attempt"),
+            median_race_seconds_to_first_clear=round(median(clear,"cumulative_race_ticks")/120,2) if clear else None,
+            median_actions_to_first_clear=median(clear,"cumulative_actions"),
+            median_calendar_days_to_first_clear=median(clear,"cumulative_days"),
+            mean_attempts_through_clear_or_cap=round(statistics.mean(int(r["attempt"]) for r in ends),2),
+            median_race_seconds_through_clear_or_cap=round(median(ends,"cumulative_race_ticks")/120,2),
+            median_actions_through_clear_or_cap=median(ends,"cumulative_actions"),
+            median_races_through_clear_or_cap=median(ends,"cumulative_races") if "cumulative_races" in ends[0] else None,
+            cleared_by_attempt={str(n):sum(int(r["attempt"])<=n for r in clear) for n in range(1,attempts+1)})
+    return results
+
 def assert_matching_profiles(current, previous):
     keys=("seed_counts","ranks","difficulties","assists","policies","driver_xp")
+    if current.get("driver_profile","reference")!=previous.get("driver_profile","reference"):
+        raise ValueError("Baseline settings differ (driver_profile); comparison would be misleading")
+    for key in ("progression_attempts","progression_careers"):
+        if current.get(key,0)!=previous.get(key,0):
+            raise ValueError(f"Baseline settings differ ({key}); comparison would be misleading")
     for key in keys:
         if current.get(key)!=previous.get(key):
             raise ValueError(f"Baseline settings differ ({key}); comparison would be misleading")
@@ -149,13 +183,21 @@ def compare(now, old, tolerance):
             delta=round(fresh["win_pct"]-previous["win_pct"],1)
             if abs(delta)>=tolerance:
                 warnings.append(f"{category} {key}: {delta:+.1f} percentage points ({previous['win_pct']}% → {fresh['win_pct']}%)")
+    for key,fresh in now.get("progression",{}).items():
+        prev=old.get("progression",{}).get(key)
+        if prev is None: continue
+        change=round(fresh["clear_pct"]-prev["clear_pct"],1)
+        if abs(change)>=tolerance: warnings.append(f"progression {key}: {change:+.1f} pp cleared careers")
+        for field in ("mean_attempts_through_clear_or_cap","median_race_seconds_through_clear_or_cap"):
+            a,b=prev[field],fresh[field]
+            if a and abs((b-a)/a*100)>=tolerance: warnings.append(f"progression {key}: {field} {a} → {b} ({(b/a-1)*100:+.1f}%)")
     return warnings
 
 def report(data, warnings):
     lines=["# Drag Engine – headless balance report", "",
-           f"Commit: `{data['metadata']['commit']}` · Profile: {data['metadata']['profile']} · Starting driver XP: {data['metadata']['driver_xp']}" + (" · working-tree experiment" if data["metadata"]["dirty"] else ""),
+           f"Commit: `{data['metadata']['commit']}` · Profile: {data['metadata']['profile']} · Driver: {data['metadata'].get('driver_profile','reference')} · Starting driver XP: {data['metadata']['driver_xp']}" + (" · working-tree experiment" if data["metadata"]["dirty"] else ""),
            "", "No 50% victory target. All rates describe these deterministic simulated scenarios, not human players.",
-           "The campaign and isolated trees use the real Rust simulation. Tree leaf rates are weighted by the number of distinct card choices, not independent players. Rerolls and blocks are not enumerated. Very difficult seeds and failed builds are expected.", "",
+           "The campaign and isolated trees use the real Rust simulation. The driver profile affects campaign reference inputs; isolated tree/specialist fixtures use both driving aids. Tree leaf rates are weighted by the number of distinct card choices, not independent players. Rerolls and blocks are not enumerated. Very difficult seeds and failed builds are expected.", "",
            "## Campaign", "", "| Difficulty | Controls | Policy | Wins | Win % | Median races | Median workshop credits | Median rank |",
            "|---|---|---|---:|---:|---:|---:|---:|"]
     # Compact overview before the detailed breakdown.
@@ -197,6 +239,14 @@ def report(data, warnings):
     for card in data["cards"].values():
         lines.append(f"| {card['name']} | {card['requirement']} | {card['leaves_with_choice']} | {card['promotion_leaves']} | {card['winning_leaves']} |")
     lines += ["","Coverage is observational: a card that appears late only in surviving trees can look stronger than it is. Mystery card grants are not manual choices and are excluded from this table."]
+    if data.get("progression"):
+        lines += ["","## First-clear progression across retries (currently actual driver XP only)","",
+                  "| Difficulty | Controls | Policy | Mode | Clears | First attempt clears | Median attempts (clear only) | Mean attempts (all) | Median race sec (all) | Median actions (all) |",
+                  "|---|---|---|---|---:|---:|---:|---:|---:|---:|"]
+        for key,t in data["progression"].items():
+            d,a,p,meta=key.split("/")
+            lines.append(f"| {DIFFICULTY[int(d)]} | Assists {a} | {POLICIES[int(p)]} | {'Carry XP' if meta=='true' else 'Reset XP'} | {t['cleared']}/{t['careers']} | {t['first_run_clears']} | {t['median_attempts_to_first_clear']} | {t['mean_attempts_through_clear_or_cap']} | {t['median_race_seconds_through_clear_or_cap']} | {t['median_actions_through_clear_or_cap']} |")
+        lines += ["","Non-cleared careers are right-censored by the retry cap; all-career statistics measure effort through first clear or cap. Success-only medians are identified separately. Simulated race time excludes time spent deciding, viewing menus, and loading. No hypothetical meta perks or mode handicaps are injected."]
     lines += ["","## Alerts (review, not automatic balance failures)"]
     zero=[k for k,v in data["trees"].items() if v["win_pct"]==0 and k.endswith("/1")]
     lines += [f"- No winning leaf under the serviced policy in rank/difficulty {k}." for k in zero]
@@ -216,9 +266,13 @@ def main():
     ap.add_argument("--difficulties",default="0,1,2")
     ap.add_argument("--assists",default="0,3")
     ap.add_argument("--policies",default="0,1,2,3,4,5,6,7,8,9")
+    ap.add_argument("--driver-profile",choices=["reference","average","novice"],default="reference",help="Manual driver timing; assists retain real automatic behavior")
     ap.add_argument("--driver-xp",type=int,default=0,help="Existing driver XP on active manual/assisted skill tracks; zero for fresh save")
+    ap.add_argument("--progression-attempts",type=int,default=0,help="Optional retry cap for matched standard/meta career sequences")
+    ap.add_argument("--progression-careers",type=int,default=8,help="Matched retry seed sequences per selected policy/difficulty/control")
     ap.add_argument("--compare",type=Path,help="Previous summary.json (same settings)")
     ap.add_argument("--alert-delta",type=float,default=15.,help="Absolute percentage-point change to flag")
+    ap.add_argument("--require-easy-loss",action="store_true",help="Fail if every tested Easy campaign wins; use an explicit risky/novice cohort")
     ap.add_argument("--fail-on-change",action="store_true",help="Optional gate: fail when comparison flags a material change (either direction)")
     args=ap.parse_args()
     full=args.profile=="full"; counts=(args.campaign_seeds or (32 if full else 2),args.tree_seeds or (6 if full else 2),args.strategy_seeds or (128 if full else 8))
@@ -227,9 +281,10 @@ def main():
         try: values=list(map(int,string.split(",")))
         except ValueError: ap.error(f"Invalid list {string}")
         if not values or len(values)!=len(set(values)) or not set(values)<=valid: ap.error(f"Invalid list {string}")
+    if args.progression_attempts<0 or args.progression_careers<1: ap.error("Invalid progression attempt/career count")
     if not 0<=args.driver_xp<=1000000: ap.error("Driver XP outside supported range")
     dest=args.output.resolve();dest.mkdir(parents=True,exist_ok=True)
-    env=os.environ.copy();env.update(TREE_BALANCE_TAG="balance",TREE_SEEDS=str(counts[1]),STRATEGY_SEEDS=str(counts[2]),TREE_TIERS=args.ranks,TREE_DIFFICULTIES=args.difficulties,BALANCE_DIFFICULTIES=args.difficulties,BALANCE_ASSISTS=args.assists,BALANCE_DRIVER_XP=str(args.driver_xp))
+    env=os.environ.copy();env.update(TREE_BALANCE_TAG="balance",TREE_SEEDS=str(counts[1]),STRATEGY_SEEDS=str(counts[2]),TREE_TIERS=args.ranks,TREE_DIFFICULTIES=args.difficulties,BALANCE_DIFFICULTIES=args.difficulties,BALANCE_ASSISTS=args.assists,BALANCE_DRIVER_XP=str(args.driver_xp),BALANCE_DRIVER_PROFILE=args.driver_profile)
     t=time.time()
     run(["cargo","run","--locked","--release","--example","balance_campaign","--","--catalog"],dest/"catalog.log",env)
     catalog=parse(dest/"catalog.log",dest/"catalog.csv","id,name,base_rarity",lambda f: len(f)>1 and f[0].isdigit())
@@ -255,7 +310,12 @@ def main():
     if not unique(roster,["seed","tier","path_id"]) or set(actual_paths)!={(r["seed"],r["tier"],r["path_id"]) for r in roster}: raise ValueError("Every planned route must be present in tree results")
     if any(len(group(rows,["difficulty","service"]))!=n_d*2 for rows in actual_paths.values()): raise ValueError("A planned route is missing a difficulty/service combination")
     data=summaries(campaign,tree,specialist,roster,catalog)
-    data["metadata"]=dict(commit=commit,dirty=bool(dirty),profile=args.profile,seed_counts=list(counts),ranks=args.ranks,difficulties=args.difficulties,assists=args.assists,policies=args.policies,driver_xp=args.driver_xp,seconds=round(time.time()-t,2))
+    if args.progression_attempts:
+        run(["cargo","run","--locked","--release","--example","balance_campaign","--","--progression",str(args.progression_careers),str(args.progression_attempts),args.policies],dest/"progression.log",env)
+        progression=parse(dest/"progression.log",dest/"progression.csv","career,difficulty,assists",lambda f: len(f)>1 and f[0].isdigit() and f[1].isdigit())
+        data["progression"]=progression_summary(progression,args.progression_careers,args.progression_attempts)
+        if len(data["progression"])!=2*n_d*n_a*n_p: raise ValueError("Missing matched retry mode group")
+    data["metadata"]=dict(commit=commit,dirty=bool(dirty),profile=args.profile,seed_counts=list(counts),ranks=args.ranks,difficulties=args.difficulties,assists=args.assists,policies=args.policies,driver_xp=args.driver_xp,driver_profile=args.driver_profile,progression_attempts=args.progression_attempts,progression_careers=args.progression_careers if args.progression_attempts else 0,seconds=round(time.time()-t,2))
     warnings=[]
     if args.compare:
         old=json.loads(args.compare.read_text(encoding="utf-8"))
@@ -265,6 +325,10 @@ def main():
     (dest/"summary.json").write_text(json.dumps(data,indent=2),encoding="utf-8")
     (dest/"report.md").write_text(report(data,warnings),encoding="utf-8")
     print(f"Saved {len(campaign)} campaign/driver cases, {len(tree)} exhaustive leaves, {len(specialist)} specialist simulations to {dest}")
+    if args.require_easy_loss:
+        easy=[r for r in campaign if r["test"]=="campaign" and r["difficulty"]=="0"]
+        if not easy: raise ValueError("No Easy campaigns in the requested loss-risk cohort")
+        if wins(easy,"outcome","win")==len(easy): raise ValueError("Every Easy risk scenario won: review difficulty/choices")
     if args.fail_on_change and warnings: sys.exit(2)
 if __name__=="__main__":
     main()

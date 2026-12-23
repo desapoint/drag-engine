@@ -5,6 +5,8 @@ pub const RANKS:[Rank;7]=[Rank::F,Rank::E,Rank::D,Rank::C,Rank::B,Rank::A,Rank::
 pub const THRESHOLDS:[f32;6]=[16.15,14.5,13.5,12.5,11.5,10.5];
 pub fn thresholds()->Thresholds {Thresholds::new(THRESHOLDS).expect("ordered campaign thresholds")}
 pub fn rank(tier:u32)->Option<Rank>{tier.checked_sub(1).and_then(|i|RANKS.get(i as usize)).copied()}
+// Easy remains more forgiving, not a guaranteed victory.
+pub const RIVAL_TIME_MULTIPLIER:[f32;3]=[1.02,1.,0.92];
 pub const FINAL_SEED:u32=0x5346_494e;
 pub const FINAL_ET:f32=10.55;
 pub const FINAL_TIER:u32=8;

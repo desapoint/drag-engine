@@ -372,7 +372,7 @@ impl Session {
             else { (base*TREE_PACE_FACTOR[(level.clamp(1,3)-1) as usize]).max(self.tree_base_et(8.)+TREE_RIVAL_GAP_SECONDS) };
         et*self.rival_scale()
     }
-    fn rival_scale(&self)->f32 { [1.08,1.,0.92][self.difficulty as usize] }
+    fn rival_scale(&self)->f32 { campaign::RIVAL_TIME_MULTIPLIER[self.difficulty as usize] }
     fn prepare(&mut self, a:Active, et:f32) {
         // A map selection must not change the championship's shutdown
         // geometry. Preserve the existing direct-entry F/E fixture track.

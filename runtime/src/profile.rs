@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=13;
+pub const RULESET_VERSION:u32=14;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 pub const MAX_EVENTS:usize=40_000;
@@ -190,8 +190,11 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
     }
     #[test]fn championship_journal_preserves_qualification(){
         let mut s=Save::new("Championnat".into(),450,0,3);assert!(s.restore());assert!(s.action(2,1));
-        for _ in 0..3{assert!(s.action(3,0));assert!(s.tick(1,100));for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}assert_eq!(de_f_status(8,0),1);}
-        assert_eq!(de_f_status(0,0),4);assert_eq!(de_f_status(46,0),1);assert_eq!(de_f_status(12,0),3);let table:Vec<_>=(0..4).map(|i|(de_f_status(10,i),de_f_status(12,i),de_f_status(13,i),de_f_status(14,i))).collect();
+        let mut results=Vec::new();
+        for _ in 0..3{assert!(s.action(3,0));assert!(s.tick(1,100));for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}results.push(de_f_status(8,0));}
+        assert_eq!(results.iter().filter(|&&r|r==1).count(),2);
+        assert_eq!(results.iter().filter(|&&r|r==2).count(),1);
+        assert_eq!(de_f_status(0,0),4);assert_eq!(de_f_status(46,0),1);let player=(0..4).find(|&i|de_f_status(10,i)==1).unwrap();assert_eq!(de_f_status(12,player),2);assert_eq!(de_f_status(14,player),1);let table:Vec<_>=(0..4).map(|i|(de_f_status(10,i),de_f_status(12,i),de_f_status(13,i),de_f_status(14,i))).collect();
         let copy:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();assert!(copy.restore());assert_eq!(table,(0..4).map(|i|(de_f_status(10,i),de_f_status(12,i),de_f_status(13,i),de_f_status(14,i))).collect::<Vec<_>>());assert!(s.action(16,0));assert_eq!(de_f_status(137,0),2);assert!(s.restore());assert_eq!(de_f_status(137,0),2);
     }
     #[test]fn full_fe_legacy_journal(){
@@ -206,12 +209,12 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
     }
     #[test]fn prior_balance_rules_cannot_replay_in_new_alpha(){
         let mut s=Save::new("Before tuning".into(),450,1,0);
-        s.rules_version=12;assert!(!s.restore());
+        s.rules_version=13;assert!(!s.restore());
         let rows=decode_slots(&serde_json::to_string(&[s]).unwrap());
         assert_eq!(rows.len(),1);assert!(!rows[0].valid());assert!(rows[0].incompatible_raw.is_some());
     }
     #[test]fn incompatible_records_remain_isolated(){
-        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":14,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
+        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":15,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
         assert_eq!(v.len(),3);assert!(v[0].restore());assert!(!v[1].valid());assert!(!v[2].valid());assert!(v[1].incompatible_raw.is_some()&&v[2].incompatible_raw.is_some());let copy=decode_slots(&serde_json::to_string(&v).unwrap());assert_eq!(copy[1].name,"Future");assert!(!copy[1].valid());assert_eq!(copy[2].name,"Broken");assert!(!copy[2].valid());
     }
     #[test]fn custom_paint_survives_serialization_without_rules_changes(){
