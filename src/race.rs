@@ -76,7 +76,9 @@ pub(crate) fn boost_at(car:CarSpec,rpm:f32)->f32{
 /// Realistic direction of a fuel-flow bottleneck, simplified as safe torque
 /// derating; no invented rail pressure, AFR or hardware damage.
 pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f32,f32,f32){
-    let demand=car.fuel_demand_scale*(0.20+0.80*rpm_fraction.clamp(0.,1.))*(1.+boost.max(0.)/14.7)*load.clamp(0.,1.);
+    // Boosted operation also needs richer mixture under load; this fixture
+    // models enrichment as an extra flow demand rather than changing AFR.
+    let demand=car.fuel_demand_scale*(0.20+0.80*rpm_fraction.clamp(0.,1.))*(1.+1.55*boost.max(0.)/14.7)*load.clamp(0.,1.);
     // Flow scales with square root of differential pressure in this proxy.
     let pump_fraction=if demand>0.{(car.fuel_pump/demand).clamp(0.,1.)}else{1.};
     let pressure=pump_fraction*pump_fraction;
@@ -558,6 +560,8 @@ mod tests {
         assert!(dyno_third(both,rpm).0>dyno_third(stock,rpm).0);
         assert_eq!(fuel_delivery(stock,1.,boost,0.3).1,1.);
         assert_eq!(dyno_third(CAR,rpm),dyno_third(CarSpec{fuel_pump:1.85,fuel_injectors:1.85,..CAR},rpm));
+        let (_,_,na)=play(CAR,16,0.90);let (_,_,na_both)=play(CarSpec{fuel_pump:1.85,fuel_injectors:1.85,..CAR},16,0.90);assert_eq!(na,na_both);
+        let (_,_,restricted)=play(stock,16,0.90);let (_,_,supported)=play(both,16,0.90);assert!(restricted.et-supported.et>0.1);
     }
     #[test]
     fn induction_envelopes_are_distinct_smooth_and_spool_is_not_instant(){
