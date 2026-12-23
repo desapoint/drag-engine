@@ -326,12 +326,15 @@ impl Garage {
         self.record_pass_with_brakes(extra,reference);
     }
     pub fn record_pass_with_brakes(&mut self, extra:[u8;COMPONENTS], brake_wear:u8) {
+        self.record_pass_with_signed_brakes(extra.map(i16::from),brake_wear);
+    }
+    pub fn record_pass_with_signed_brakes(&mut self,extra:[i16;COMPONENTS],brake_wear:u8){
         let mut policy_wear=self.policy.wear_per_pass;
         policy_wear[Component::Clutch as usize]=self.clutch_wear();
         policy_wear[Component::Tires as usize]=self.fitted_running(false).kind.tire_wear(policy_wear[Component::Tires as usize]);
         self.record_brake_wear(brake_wear);
         for (i,(state, wear)) in self.health.iter_mut().zip(policy_wear).enumerate() {
-            let wear=wear.saturating_add(extra[i]);
+            let wear=(i16::from(wear)+extra[i]).clamp(0,100) as u8;
             *state = state.saturating_sub(wear);
         }
         // Event days and repair windows are scheduled by the event, not each heat.

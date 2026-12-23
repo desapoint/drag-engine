@@ -3,11 +3,16 @@
 use super::*;
 use garage_ui::{small,status,rank};
 use sprite::texture;
-const NAMES:[&str;19]=["","Mise au point légère","Réglage fin","Optimisation moteur","Cartographie sport","Mise au point piste","Cartographie compétition","Préparation de pointe","Préparation maximale","Carto agressive","Haut régime","Rapports courts","Pneus départ","Pneus route","Gomme tendre","Plaquettes endurance","Plaquettes sprint","Disques ventilés","Kit secours"];
-pub(super)fn card_name(id:u32)->&'static str{NAMES.get(id as usize).copied().unwrap_or("—")}
+use drag_engine::card_rewards::{self,Rarity,Requirement};
+pub(super)fn card_name(id:u32)->&'static str{card_rewards::definition(id as u16).map_or("—",|c|c.name)}
+fn card_rarity(id:u32)->Rarity{
+    let next=de_f_status(155,id);
+    let current=de_f_status(152,id);
+    Rarity::from_id(if next>0{next as u8}else if current>0{current as u8}else{card_rewards::definition(id as u16).map_or(1,|d|d.rarity as u8)})
+}
+fn rarity(id:u32)->(&'static str,Color32){let r=card_rarity(id);(r.name(),match r{Rarity::Common=>DIM,Rarity::Rare=>Color32::from_rgb(126,190,229),Rarity::Epic=>Color32::from_rgb(182,144,221),Rarity::Legendary=>Color32::from_rgb(237,186,103)})}
 const AMBER:Color32=Color32::from_rgb(225,160,100);
 use display_prefs::{number,UNMEASURED};
-fn rarity(id:u32)->(&'static str,Color32){if matches!(id,7|8|9|14){("Épique · III",Color32::from_rgb(182,144,221))}else if matches!(id,1|2|13){("Commune · I",DIM)}else if id==3{("Commune · II",DIM)}else if id==6{("Rare · III",Color32::from_rgb(126,190,229))}else{("Rare · II",Color32::from_rgb(126,190,229))}}
 pub(super) fn runoff(units:display_prefs::Display)->String{let flags=status(126);let mut s=String::new();if status(133)==0{return s}if flags&8!=0{s=format!("Gravier : {} {}. Pneus −{} pts · châssis −{} pts.",number(units.speed(status(129)as f32/10.),0),units.speed_unit(),status(127),status(128));}else if flags&1!=0{s="Repère dépassé. Aucun dégât de sortie.".into();}if flags&4!=0{s.push_str(" Pédale spongieuse.");}else if flags&2!=0{s.push_str(" Freinage affaibli à chaud.");}s}
 // Four cutter signatures: fine factory serrations, a long skew tear, a
 // pulled corner, and a broken tear. Each is a single open bottom contour,
@@ -279,7 +284,7 @@ impl RewardArt{
         Self(icons,paper)
     }
 }
-fn index(id:u32)->Option<usize>{id.checked_sub(1).filter(|&i|i<REWARD_ART.len()as u32).map(|i|i as usize)}
+fn index(id:u32)->Option<usize>{u32::from(card_rewards::base_id(id as u16)).checked_sub(1).filter(|&i|i<REWARD_ART.len()as u32).map(|i|i as usize)}
 fn quad(p:&Painter,pts:[Pos2;4],colors:[Color32;4],tex:Option<TextureId>){let mut m=tex.map_or_else(Mesh::default,Mesh::with_texture);for(i,(pos,color))in pts.into_iter().zip(colors).enumerate(){if tex.is_some(){m.vertices.push(eframe::egui::epaint::Vertex{pos,color,uv:[pos2(0.,0.),pos2(1.,0.),pos2(1.,1.),pos2(0.,1.)][i]})}else{m.colored_vertex(pos,color)}}m.add_triangle(0,1,2);m.add_triangle(0,2,3);p.add(Shape::mesh(m));}
 fn card(p:&Painter,l:Layout,art:&RewardArt,id:u32,center:Pos2,angle:f32,scale:f32,opacity:f32,selected:bool,blocking:bool){
     let (_,col)=rarity(id);let alpha=|c:Color32|c.gamma_multiply(opacity);let sc=l.scale*scale;
@@ -306,17 +311,31 @@ fn card(p:&Painter,l:Layout,art:&RewardArt,id:u32,center:Pos2,angle:f32,scale:f3
         quad(p,points(-side/2.+frame.offset.x,-13.5-side/2.+frame.offset.y,side,side),[alpha(WHITE);4],Some(tex.id()));
     }
     let text_at=|x,y,s:&str,size:f32,color:Color32,width:f32,role:TextRole|{let galley=p.layout(s.into(),l.font(size,role),alpha(color),width*sc/l.scale);p.add(eframe::egui::epaint::TextShape::new(tr(x,y),galley,alpha(color)).with_angle(angle));};
-    text_at(-89.,-144.,rarity(id).0,12.*scale,col,180.,TextRole::Mono);text_at(-89.,104.,NAMES.get(id as usize).copied().unwrap_or("Pièce"),18.3*scale,WHITE,178.,TextRole::Strong);
+    let level=de_f_status(154,id).max(1);
+    let badge=if card_rewards::base_id(id as u16)==card_rewards::KIT{rarity(id).0.into()}else if card_rewards::promotion(id as u16){format!("{} · Rareté +",rarity(id).0)}else{format!("{} · Niv. {level}",rarity(id).0)};
+    text_at(-89.,-144.,&badge,12.*scale,col,180.,TextRole::Mono);
+    if let Some(d)=card_rewards::definition(id as u16){
+        if d.requirement!=Requirement::None{
+            let active=de_f_status(153,id)==1;
+            text_at(-89.,84.,d.requirement.label(),10.5*scale,if active{GREEN}else{AMBER},178.,TextRole::Strong);
+        }
+    }
+    text_at(-89.,104.,card_name(id),18.3*scale,WHITE,178.,TextRole::Strong);
 }
 fn value(id:u32,k:u32)->f32{if k==11&&de_f_status(74,3)==0||k==12&&de_f_status(74,2)==0{-1.}else if k==17{de_f_vehicle_stat(id,5)*(1.-de_f_vehicle_stat(id,7)*((0.8_f32-0.32)/0.67).clamp(0.,1.))}else{de_f_vehicle_stat(id,k)}}
-fn format_value(v:f32,k:u32)->String{if v<0.{return if matches!(k,11|12){UNMEASURED.into()}else{"—".into()}}match k{0=>rank(v as u32).into(),1|15=>format!("{} % réf.",number(v,0)),2=>format!("{} tr/min",number(v,0)),3|11|12=>format!("{} %",number(v,0)),5|17=>format!("{} m/s²",number(v,2)),8=>format!("{} % réf.",number(v*100.,0)),16=>number(v,0),_=>format!("{} pts",number(v,0))}}
+fn format_value(v:f32,k:u32)->String{if v<0.&&!matches!(k,18|21){return if matches!(k,11|12){UNMEASURED.into()}else{"—".into()}}match k{0=>rank(v as u32).into(),1|15=>format!("{} % réf.",number(v,0)),2=>format!("{} tr/min",number(v,0)),3|11|12=>format!("{} %",number(v,0)),5|17=>format!("{} m/s²",number(v,2)),8=>format!("{} % réf.",number(v*100.,0)),16=>number(v,0),18=>format!("{} ms",number(v*1000.,0)),19|21=>format!("{} pts",number(v*100.,1)),_=>format!("{} pts",number(v,0))}}
 fn stats(p:&Painter,l:Layout,id:u32){
     p.rect_filled(l.rect(1266.,0.,654.,1080.),0.,Color32::from_rgb(17,28,37));p.line_segment([l.pos(1266.,0.),l.pos(1266.,1080.)],Stroke::new(l.scale,DIM.gamma_multiply(0.4)));
-    txt(p,l,1298.,152.,13.,"MONTAGE",GREEN,TextRole::Kicker);txt(p,l,1298.,176.,34.,NAMES.get(id as usize).copied().unwrap_or("Récompense"),rarity(id).1,TextRole::Heavy);
+    txt(p,l,1298.,139.,13.,"BONUS DE RUN",GREEN,TextRole::Kicker);txt(p,l,1298.,161.,31.,card_name(id),rarity(id).1,TextRole::Heavy);
+    if let Some(d)=card_rewards::definition(id as u16){
+        let status=de_f_status(153,id);
+        let label=if status==0{d.description.to_string()}else{format!("{} · {}",d.requirement.label(),if status==1{"Actif"}else{"Inactif"})};
+        txt(p,l,1298.,206.,15.,label,if status==2{AMBER}else{DIM},TextRole::Body);
+    }
     txt(p,l,1298.,232.,12.,"STATISTIQUE",DIM,TextRole::Kicker);p.text(l.pos(1710.,232.),Align2::RIGHT_TOP,"ACTUEL",l.font(12.,TextRole::Mono),DIM);p.text(l.pos(1885.,232.),Align2::RIGHT_TOP,"APERÇU",l.font(12.,TextRole::Mono),DIM);
-    let groups:[(&str,&[(&str,u32,i32)]);6]=[("CLASSE",&[("Rang",0,0)]),("MOTEUR",&[("Couple",1,1),("Régime max.",2,0),("Rapports",15,0)]),("MOTRICITÉ",&[("Patinage",3,-1)]),("FREINAGE",&[("Freins froids",5,1),("Freins chauds",17,1),("Refroidissement",8,1)]),("USURE / PASSE",&[("Pneus",9,-1),("Embrayage",10,-1),("Moteur",13,-1),("Boîte",14,-1)]),("CONDITION",&[("Pneus",11,1),("Embrayage",12,1),("Kits secours",16,1)])];
-    let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,TextRole::Kicker);y+=26.;for &(name,k,dir) in rows{let a=value(0,k);let b=value(id,k);let aa=format_value(a,k);let bb=format_value(b,k);let changed=aa!=bb;let c=if b<0.{DIM}else if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,TextRole::Body);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,TextRole::Body),if a<0.{DIM}else{WHITE});let preview=p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,&bb,l.font(15.,TextRole::Body),c);if changed{p.line_segment([pos2(preview.min.x,preview.max.y+1.8*l.scale),pos2(preview.max.x,preview.max.y+1.8*l.scale)],Stroke::new(1.5*l.scale,c));}p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
-    txt(p,l,1298.,y+18.,12.,"Estimations : piste sèche · départ de référence",DIM,TextRole::Body);
+    let groups:[(&str,&[(&str,u32,i32)]);6]=[("CLASSE",&[("Rang",0,0)]),("MOTEUR",&[("Couple",1,1),("Régime max.",2,0),("Passage",18,-1),("Départ",19,1)]),("MOTRICITÉ",&[("Patinage",3,-1),("Adhérence",21,1)]),("FREINAGE",&[("Freins froids",5,1),("Freins chauds",17,1),("Refroidissement",8,1)]),("USURE / PASSE",&[("Pneus",9,-1),("Embrayage",10,-1),("Moteur",13,-1),("Boîte",14,-1),("Fluides",20,-1)]),("CONDITION",&[("Pneus",11,1),("Embrayage",12,1),("Kits secours",16,1)])];
+    let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,TextRole::Kicker);y+=26.;for &(name,k,dir) in rows{let a=value(0,k);let b=value(id,k);let aa=format_value(a,k);let bb=format_value(b,k);let changed=aa!=bb;let c=if b<0.&&!matches!(k,18|21){DIM}else if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,TextRole::Body);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,TextRole::Body),if a<0.&&!matches!(k,18|21){DIM}else{WHITE});let preview=p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,&bb,l.font(15.,TextRole::Body),c);if changed{p.line_segment([pos2(preview.min.x,preview.max.y+1.8*l.scale),pos2(preview.max.x,preview.max.y+1.8*l.scale)],Stroke::new(1.5*l.scale,c));}p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
+    if y<1030.{txt(p,l,1298.,y+10.,12.,"Bonus cumulatifs · Équipement requis si indiqué",DIM,TextRole::Body);}
 }
 #[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,navigating:bool,tool_focus:Option<u8>,last_mouse:Option<Pos2>,pointer_down_card:Option<u32>,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
 pub(super) enum Choice{None,Take(u32),Block(u32),Reroll}
@@ -413,19 +432,29 @@ impl Draft{
 
 // Fixture-only gallery uses the exact card renderer; it does not touch
 // progression, the journal, reward eligibility, or the random sequence.
+pub(super) fn mystery_art(ctx:&Context,p:&Painter,c:Pos2,s:f32,id:u32){
+    let Some(i)=index(id)else{return};
+    let key=Id::new(("mystery-card",i));
+    let tex=ctx.data(|d|d.get_temp::<TextureHandle>(key)).unwrap_or_else(||{
+        let img=image::load_from_memory(REWARD_ART[i]).expect("bundled card artwork").into_rgba8();
+        let tex=texture(ctx,&format!("mystery-card-{i}"),img);
+        ctx.data_mut(|d|d.insert_temp(key,tex.clone()));tex
+    });
+    p.image(tex.id(),Rect::from_center_size(c,vec2(132.,132.)*s),Rect::from_min_max(pos2(0.,0.),pos2(1.,1.)),WHITE);
+}
 pub(super) fn catalog(p:&Painter,l:Layout,art:&RewardArt){
     txt(p,l,68.,40.,18.,"DRAG ENGINE / ILLUSTRATIONS",GREEN,TextRole::Kicker);
     txt(p,l,68.,70.,55.,"Récompenses",WHITE,TextRole::Display);
     txt(p,l,68.,160.,25.,"Cartes actuelles",WHITE,TextRole::Strong);
     for id in 9..=18{card(p,l,art,id,l.pos(104.+190.*(id-9)as f32,350.),0.,0.82,1.,false,false);}
-    txt(p,l,68.,552.,25.,"Anciennes cartes de mise au point",DIM,TextRole::Strong);
+    txt(p,l,68.,552.,25.,"Autres bonus de run",DIM,TextRole::Strong);
     for id in 1..=8{card(p,l,art,id,l.pos(160.+228.*(id-1)as f32,796.),0.,0.90,1.,false,false);}
 }
 #[cfg(test)] mod art_tests{
     use super::*;
     #[test]fn every_known_card_has_nonempty_unique_bundled_art(){
         let mut images=std::collections::HashSet::new();
-        assert_eq!(REWARD_ART.len()+1,NAMES.len());
+        assert_eq!(REWARD_ART.len(),card_rewards::KIT as usize);
         assert_eq!(index(0),None);assert_eq!(index(19),None);
         for id in 1..=18{
             let img=image::load_from_memory(REWARD_ART[index(id).unwrap()]).expect("bundled reward model render").into_rgba8();

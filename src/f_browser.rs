@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use crate::{
     championship::{PassTime, Standing},
     campaign,
+    card_rewards::{self,Collection,Equipment,Effects},
     civic::STOCK,
     f_shutdown::{self,Hardware,Runoff},
     f_draft::{Draft, BASE_LIMITS},
@@ -70,7 +71,7 @@ struct Session {
     tier:u32, tree_number:u32, highest_tier:u32, rank_preference:u32, parked_trees:Vec<ParkedTree>, race_tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     mystery_awards:Vec<(u32,u32,u16,u32)>,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32, runoff:Runoff, runoff_profile:[f32;5],
-    revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
+    revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, cumulative:Collection, reward_cash:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
     State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5,State::Final{..}=>2,State::Completed=>6 } }
@@ -103,7 +104,7 @@ impl Session {
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,tree_number:1,highest_tier:1,rank_preference:0,parked_trees:Vec::new(),race_tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
-            mystery_awards:Vec::new(),second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
+            mystery_awards:Vec::new(),second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,cumulative:Collection::default(),reward_cash:0,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
         };
         s.rate(); s
     }
@@ -136,8 +137,46 @@ impl Session {
         car
     }
     fn installed(&self)->[u16;3]{self.perks[usize::from(self.modified)]}
-    fn build(&self)->crate::race::CarSpec { self.build_for_perks(self.installed()) }
+    fn build(&self)->crate::race::CarSpec {
+        if self.reward_model==3{self.cumulative.effects(Equipment::fitted(&self.garage)).apply(self.build_for_points(self.tuning_points()))}
+        else{self.build_for_perks(self.installed())}
+    }
+    fn preview_collection(&self,id:u16)->Option<Collection>{
+        let mut collection=self.cumulative;
+        if id!=0&&id!=REPAIR_KIT&&!collection.obtain(id){return None}
+        Some(collection)
+    }
+    fn current_card_effects(&self)->Effects{
+        if self.reward_model==3{self.cumulative.effects(Equipment::fitted(&self.garage))}else{Effects::default()}
+    }
+    fn open_cumulative_offer(&mut self)->bool{
+        self.offers+=1;
+        let include_kit=(self.offers+self.seed%3)%3==0;
+        let weights=self.cumulative.offers(self.kits,include_kit);
+        let eligible=weights.iter().map(|&(id,_)|id).collect::<Vec<_>>();
+        self.draft.set_weights(&weights);
+        match self.draft.open(&eligible){
+            Ok(_)=>true,
+            Err(crate::f_draft::Error::EmptyPool)=>false,
+            Err(e)=>panic!("unexpected cumulative offer: {e:?}"),
+        }
+    }
+    // Mystery nodes use a separate draw: no reroll/ban charge or advance
+    // of the regular draft's RNG. The same eligibility rules apply.
+    fn mystery_card(&mut self,node:u16)->Option<u16>{
+        let mut weights=self.cumulative.offers(self.kits,false);
+        weights.retain(|&(id,_)|!self.draft.is_banned(id));
+        let eligible=weights.iter().map(|&(id,_)|id).collect::<Vec<_>>();
+        let mut draw=crate::f_draft::Draft::new(u64::from(self.seed)^u64::from(self.tier).wrapping_mul(0x9e3779b97f4a7c15)^u64::from(self.tree_number).wrapping_mul(0xd1b54a32d192ed03)^u64::from(node).wrapping_mul(0x94d049bb133111eb),crate::f_draft::Limits{choices:1,bans:0,rerolls:0});
+        draw.set_weights(&weights);
+        let id=*draw.open(&eligible).ok()?.first()?;
+        assert!(self.cumulative.obtain(id));self.rate();Some(id)
+    }
     fn projected(&self,id:u16)->Option<([u16;3],crate::race::CarSpec)>{
+        if self.reward_model==3{
+            let collection=self.preview_collection(id)?;
+            return Some(([0;3],collection.effects(Equipment::fitted(&self.garage)).apply(self.build_for_points(self.tuning_points()))))
+        }
         let mut p=self.installed();
         if id==0 || id==REPAIR_KIT {return Some((p,self.build()));}
         if self.reward_model==1 && (1..=8).contains(&id){
@@ -154,11 +193,13 @@ impl Session {
         let current=self.garage.current_setup(healthy);
         let hardware=self.garage.fitted_running(true).kind;
         let (bite,fade,cooling)=hardware.brake_profile();
-        let tuned=brake_profile(p[2]);
+        let effect=if self.reward_model==3{self.preview_collection(id).expect("validated card").effects(Equipment::fitted(&self.garage))}else{Effects::default()};
+        let tuned=if self.reward_model==3{BrakeProfile{bite:(1.+effect.bite).clamp(0.35,1.8),fade:(0.60+effect.fade).clamp(0.,0.96),cooling:(1.+effect.cooling).clamp(0.35,2.5)}}else{brake_profile(p[2])};
         let brake=BrakeProfile{bite:bite*tuned.bite,fade:(fade+tuned.fade-0.60).clamp(0.,0.96),cooling:cooling*tuned.cooling};
-        let wear=extra_wear(p);
+        let wear=if self.reward_model==3{effect.wear_points()}else{extra_wear(p).map(i16::from)};
+        let adjusted=|base:u8,i:usize|(i16::from(base)+wear[i]).clamp(0,100)as f32;
         let condition=|part|self.garage.condition(part) as f32;
-        let grip=0.88+healthy.grip-(if self.packages[usize::from(self.modified)]>0{STOCK.grip}else{self.build_for_points(0).grip}) + (self.garage.fitted_running(false).kind.grip_factor()-1.) - 0.10*(1.-condition(Component::Tires)/100.) - 0.09*(1.-f32::from(self.garage.chassis())/100.);
+        let grip=0.88+healthy.grip-effect.grip-(if self.packages[usize::from(self.modified)]>0{STOCK.grip}else{self.build_for_points(0).grip}) + (self.garage.fitted_running(false).kind.grip_factor()-1.) - 0.10*(1.-condition(Component::Tires)/100.) - 0.09*(1.-f32::from(self.garage.chassis())/100.);
         let health=0.16+0.84*self.garage.brake_health() as f32/100.;
         let brake_force=8.5*(0.21+0.79*health)*brake.bite;
         match key{
@@ -168,7 +209,7 @@ impl Session {
             3=>current.map_or(-1.,|c| {
                 let mut race=Race::new(crate::civic::SEED,c,20.,1.);
                 race.configure_launch(true,0);
-                if self.reward_model==2{race.configure_traction_feedback();}
+                if self.reward_model>=2{race.configure_traction_feedback();}
                 let mut f=race.step_controlled(Action::Stage,1.);
                 while !f.green{f=race.step_controlled(Action::None,1.);}
                 let mut peak=race.step_controlled(Action::Launch,1.).slip;
@@ -180,14 +221,18 @@ impl Session {
             6=>brake.bite,
             7=>brake.fade,
             8=>brake.cooling,
-            9=>(self.garage.fitted_running(false).kind.tire_wear(FIXTURE.wear_per_pass[3])+wear[3]) as f32,
-            10=>(self.garage.clutch_wear()+wear[2]) as f32,
+            9=>adjusted(self.garage.fitted_running(false).kind.tire_wear(FIXTURE.wear_per_pass[3]),3),
+            10=>adjusted(self.garage.clutch_wear(),2),
             11=>condition(Component::Tires),
             12=>condition(Component::Clutch),
-            13=>(FIXTURE.wear_per_pass[0]+wear[0]) as f32,
-            14=>(FIXTURE.wear_per_pass[1]+wear[1]) as f32,
+            13=>adjusted(FIXTURE.wear_per_pass[0],0),
+            14=>adjusted(FIXTURE.wear_per_pass[1],1),
             15=>100.*healthy.spread/STOCK.spread,
             16=>self.kits.saturating_add(u8::from(id==REPAIR_KIT)).min(2).into(),
+            18=>healthy.shift_lag,
+            19=>healthy.launch,
+            20=>adjusted(FIXTURE.wear_per_pass[4],4),
+            21=>effect.grip,
             _=>-1.,
         }
     }
@@ -198,7 +243,7 @@ impl Session {
         let current=garage.current_setup(healthy);
         let healthy=crate::race::CarSpec{grip:garage.nominal_tire_grip(healthy.grip),..healthy};
         let test=campaign::thresholds();
-        let mut rating=vehicle_rank::estimate_for_rules(healthy,current.unwrap_or(healthy),5,test,self.reward_model==2);
+        let mut rating=vehicle_rank::estimate_for_rules(healthy,current.unwrap_or(healthy),5,test,self.reward_model>=2);
         if current.is_none() {
             if let Some(r)=rating.as_mut() {r.current_et_seconds=None;}
         }
@@ -211,7 +256,7 @@ impl Session {
         if i==usize::from(self.modified){return self.rating.map_or(0,|r|r.rank as u32+1)}
         let mut garage=self.garage.clone();let mut parked=self.parked_health;
         garage.swap_condition(&mut parked);
-        let spec=Self::build_perks_on(&garage,i==1,self.cards[i],self.perks[i],self.packages[i]);
+        let spec=if self.reward_model==3{self.cumulative.effects(Equipment::fitted(&garage)).apply(Self::build_points_on(&garage,i==1,self.cards[i],self.packages[i]))}else{Self::build_perks_on(&garage,i==1,self.cards[i],self.perks[i],self.packages[i])};
         self.rating_on(&garage,spec).map_or(0,|r|r.rank as u32+1)
     }
     fn rate(&mut self) { self.rating=self.rating_for(self.build()); }
@@ -340,13 +385,13 @@ impl Session {
         self.race=Race::new(stage_seed,tuning,et,1.);
         self.race.configure_launch(self.revised_launch,self.two_step[usize::from(self.modified)]);
         self.race.configure_strict_launch_motion(self.strict_launch);
-        if self.reward_model==2{self.race.configure_traction_feedback();}
+        if self.reward_model>=2{self.race.configure_traction_feedback();}
         self.race.set_rival_reaction([0.22,0.13,0.075][self.difficulty as usize]);
         self.green_wait=0;
         self.launch_delay=self.driver.launch_delay(stage_seed);
         self.pass_skills=PassSkills::default();
         self.driver_targets=std::array::from_fn(|gear|self.race.driver_shift_optimum(gear));
-        self.active=Some(a);self.result=0;self.reward=0;
+        self.active=Some(a);self.result=0;self.reward=0;self.reward_cash=0;
     }
     fn drain_ai(&mut self) {
         while let Some((a,b))=self.run.next_pairing() {
@@ -410,6 +455,7 @@ impl Session {
                     let i=usize::from(self.modified);
                     if self.reward_model==1{self.cards[i]=self.cards[i].saturating_add(id).min(32);}
                     else if id==REPAIR_KIT{self.kits=self.kits.saturating_add(1).min(2);}
+                    else if self.reward_model==3{assert!(self.cumulative.obtain(id),"validated cumulative offer");}
                     else{self.perks[i][usize::from((id-9)/3)]=id;}
                     self.rate();true
                 },
@@ -491,6 +537,10 @@ impl Session {
                 if self.run.claim_mystery(id).is_err(){return false;}
                 let mut award=mystery_roll(self.seed,self.tier,self.tree_number,id);
                 match award {
+                    2 if self.reward_model==3=>{
+                        if let Some(card)=self.mystery_card(id){award=1000+u32::from(card);}
+                        else{self.garage.award(MYSTERY_CREDITS[1]);}
+                    },
                     1|2=>self.garage.award(MYSTERY_CREDITS[(award-1)as usize]),
                     3 if self.kits<2=>self.kits+=1,
                     3=>{award=4;self.garage.award(MYSTERY_CREDITS[2]);},
@@ -627,9 +677,9 @@ impl Session {
         self.active=None;
         self.job_available=true;
         if slip.foul==0 {
-            let mut extra=if self.reward_model==2{extra_wear(self.installed())}else{[0;5]};
-            extra[3]=extra[3].saturating_add(self.runoff.tires);
-            self.garage.record_pass_with_brakes(extra,self.runoff.wear);
+            let mut extra=if self.reward_model==3{self.current_card_effects().wear_points()}else if self.reward_model==2{extra_wear(self.installed()).map(i16::from)}else{[0;5]};
+            extra[3]=extra[3].saturating_add(i16::from(self.runoff.tires));
+            self.garage.record_pass_with_signed_brakes(extra,self.runoff.wear);
             // The race consumed its calendar day; the car is still hot NOW.
             // Parked cars and deliveries did advance, but this stop just ended.
             self.garage.apply_runoff(&self.runoff);
@@ -649,10 +699,16 @@ impl Session {
                     self.rotate_market();
                     self.reward=prize(kind);
                     self.reputation=self.reputation.saturating_add(10);
-                    if kind==RewardKind::Credits {self.garage.award(campaign::tree_credits(self.tier,18));}
+                    if kind==RewardKind::Credits {let cash=campaign::tree_credits(self.tier,18);self.garage.award(cash);self.reward_cash=cash;}
                     else {
-                        if kind==RewardKind::Challenge {self.garage.award(campaign::tree_credits(self.tier,CHALLENGE_CREDITS));}
+                        if kind==RewardKind::Challenge {let cash=campaign::tree_credits(self.tier,CHALLENGE_CREDITS);self.garage.award(cash);self.reward_cash=cash;}
                         if self.reward_model==1 {self.draft.open(&DECK).expect("legacy pool");}
+                        else if self.reward_model==3{
+                            if !self.open_cumulative_offer(){
+                                let cash=campaign::tree_credits(self.tier,card_rewards::CASH_FALLBACK);
+                                self.garage.award(cash);self.reward_cash+=cash;self.reward=1;
+                            }
+                        }
                         else{
                             let equipped=self.installed();
                             let mut pool:Vec<_>=TRADEOFFS.into_iter().filter(|id|!equipped.contains(id)).collect();
@@ -804,11 +860,18 @@ impl Session {
             143=>self.projected_rank(j),
             144=>self.packages[usize::from(self.modified)],
             145=>campaign::package(i).map_or(0,|p|p.price),
-            146=>if campaign::package(i).is_some(){let p=self.installed();let spec=Self::build_perks_on(&self.garage,self.modified,self.tuning_points(),p,i);self.rating_for(spec).map_or(0,|r|r.rank as u32+1)}else{0},
+            146=>if campaign::package(i).is_some(){let p=self.installed();let spec=if self.reward_model==3{self.cumulative.effects(Equipment::fitted(&self.garage)).apply(Self::build_points_on(&self.garage,self.modified,self.tuning_points(),i))}else{Self::build_perks_on(&self.garage,self.modified,self.tuning_points(),p,i)};self.rating_for(spec).map_or(0,|r|r.rank as u32+1)}else{0},
             147=>self.final_score.get(j).copied().unwrap_or(0),
             148=>u32::from(self.final_race),
             149=>u32::from(self.medals&64!=0),
-            150=>campaign::tree_credits(self.race_tier,18),
+            150=>if self.reward_model==3{self.reward_cash}else{campaign::tree_credits(self.race_tier,18)},
+            151=>self.cumulative.owned(i as u16).level.into(),
+            152=>card_rewards::definition(i as u16).map_or(0,|d|{let own=self.cumulative.owned(d.id);if own.level==0{d.rarity as u32}else{own.rarity as u32}}),
+            153=>card_rewards::definition(i as u16).map_or(0,|d|if d.requirement==card_rewards::Requirement::None{0}else if Equipment::fitted(&self.garage).satisfies(d.requirement){1}else{2}),
+            154=>self.cumulative.next(i as u16).map_or(0,|n|n.level.into()),
+            155=>self.cumulative.next(i as u16).map_or(0,|n|n.rarity.into()),
+            156=>self.cumulative.count(),
+            157=>if card_rewards::promotion(i as u16){3}else if self.cumulative.owned(i as u16).level>0{2}else{1},
             _=>0,
         }
     }
@@ -875,12 +938,12 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 
 
 #[no_mangle] pub extern "C" fn de_f_reward_model(version:u32)->u32 {
-    if !matches!(version,1|2){return 0;}
+    if !matches!(version,1|2|3){return 0;}
     HOST.with(|h|{
         let mut h=h.borrow_mut();
         if h.active.is_some()||h.garage.time()!=0||h.medals!=0||h.draft.visible().is_some(){return 0;}
         h.reward_model=version;
-        h.market=Market::for_model(h.seed,version==2);
+        h.market=Market::for_model(h.seed,version>=2);
         h.draft=Draft::new(h.seed.into(),BASE_LIMITS);
         if version==2{h.draft.prefer_families();}
         h.rate();1
@@ -1194,6 +1257,48 @@ mod tree_loop_tests {
     }
 
     #[test]
+    fn cumulative_mystery_respects_owned_cards_rarity_and_bans(){
+        use crate::card_rewards::{Rarity,base_id,promotion_id};
+        for seed in 0..100{
+            let fresh=||{let mut s=Session::configured_route(seed,0,3,2);s.reward_model=3;
+                assert!(s.cumulative.obtain(1));assert!(s.cumulative.obtain(promotion_id(1,Rarity::Epic)));s};
+            let mut s=fresh();let mut t=fresh();let before=s.cumulative;
+            let id=s.mystery_card(204).unwrap();
+            assert_eq!(Some(id),t.mystery_card(204));assert_eq!(s.cumulative,t.cumulative);
+            assert!(before.next(id).is_some());assert_ne!(id,201);
+            assert_eq!((s.draft.bans_left(),s.draft.rerolls_left()),(3,1));
+            assert!(s.draft.visible().is_none());
+            let weights=[(1,1),(2,1),(3,1)];t.draft.set_weights(&weights);
+            t.draft.open(&[1,2,3]).unwrap();t.draft.ban(1).unwrap();t.draft.choose(2).unwrap();
+            assert_ne!(base_id(t.mystery_card(204).unwrap()),1);
+        }
+    }
+
+    #[test]
+    fn cumulative_mystery_claim_is_atomic_and_records_actual_card(){
+        for seed in 0..1000{
+            let mut s=Session::configured_route(seed,0,3,2);s.reward_model=3;
+            let Some((stage,id))=(1..5).find_map(|i|s.run.stage(i).iter().find(|n|n.reward_kind==RewardKind::Mystery).map(|n|(i,n.id)))else{continue};
+            if mystery_roll(seed,1,1,id)!=2{continue}
+            let mut path=vec![id];
+            for i in (0..stage).rev(){
+                let to=s.run.stage(i+1).iter().position(|n|n.id==*path.last().unwrap()).unwrap();
+                let from=s.run.stage(i).iter().enumerate().find(|(j,_)|s.run.linked(i,*j,to)).unwrap().1;path.push(from.id);
+            }
+            path.reverse();
+            for &prior in &path[..stage]{s.run.begin_tree_pass(prior,0).unwrap();s.run.report_tree_pass(prior,true).unwrap();}
+            assert!(s.cumulative.obtain(1));let old=s.cumulative;
+            let before=(s.garage.time(),s.garage.credits(),s.draft.bans_left(),s.draft.rerolls_left());
+            assert!(s.action(34,id.into()));let award=s.status(141,id.into());assert!(award>1000);
+            let card=(award-1000)as u16;assert_eq!(s.cumulative.owned(card),old.next(card).unwrap());
+            assert_eq!((s.garage.time(),s.garage.credits(),s.draft.bans_left(),s.draft.rerolls_left()),before);
+            let after=s.cumulative;assert!(!s.action(34,id.into()));assert_eq!(s.cumulative,after);
+            return
+        }
+        panic!("no mystery card fixture");
+    }
+
+    #[test]
     fn mystery_reward_is_seeded_atomic_and_free(){
         let mut counts=[0;3];
         for seed in 0..10000{counts[(mystery_roll(seed,1,1,210)-1)as usize]+=1;}
@@ -1360,5 +1465,184 @@ mod phase_one_campaign_tests{
         s.step(1,1.);t.step(1,1.);
         for _ in 0..600{assert_eq!(s.race.frame().green,t.race.frame().green);if s.race.frame().green{break}s.step(0,1.);t.step(0,1.);}
         assert!(s.race.frame().green);assert!(t.race.frame().green);
+    }
+}
+
+#[cfg(test)]
+mod exhaustive_tree_balance{
+    use super::*;
+    #[derive(Clone,Default)]
+    struct OutcomeRow{
+        races:u32,credit:u32,cards:u32,challenge:u32,mystery:u32,repair:u32,kits_used:u32,loss_at:u32,
+    }
+    fn fresh(seed:u32,tier:u32,difficulty:u32)->Session{
+        let mut s=Session::configured_route(seed,difficulty,3,2);
+        s.reward_model=3;s.revised_launch=true;s.strict_launch=true;
+        s.market=Market::for_model(seed,true);
+        if tier==2{s.modified=true;s.second=true}
+        if tier>=3{s.packages[0]=tier;}
+        if tier>1{
+            // Synthetic isolated tree fixture, same real generator and
+            // rank-specific starting assembly, no injected card/XP rewards.
+            s.tier=tier;s.highest_tier=tier;
+            s.run=FRun::new(seeded_tree(seed^tier.wrapping_mul(0x85eb_ca6b),60+(tier as u16-2)*8,campaign::tier(tier).reputation)).unwrap();
+        }
+        s.rate();s
+    }
+    fn paths(s:&Session,stage:usize,prev:Option<usize>,prefix:&mut Vec<u16>,out:&mut Vec<Vec<u16>>){
+        if stage==s.run.stage_count(){out.push(prefix.clone());return}
+        for (i,n) in s.run.stage(stage).iter().enumerate(){
+            if prev.is_none_or(|p|s.run.linked(stage-1,p,i)){prefix.push(n.id);paths(s,stage+1,Some(i),prefix,out);prefix.pop();}
+        }
+    }
+    fn drive(s:&mut Session,id:u16)->bool{
+        if !s.action(1,id.into()){return false}
+        s.step(1,1.);
+        for _ in 0..12000{if s.active.is_none(){break}s.step(0,1.)}
+        assert!(s.active.is_none());s.result==1||s.result==4
+    }
+    fn service(s:&mut Session,m:&mut OutcomeRow,policy:u32){
+        if policy==0{return}
+        let min=PARTS.iter().map(|&p|s.garage.condition(p)).min().unwrap_or(0);
+        if s.kits>0 && (min<65||s.garage.brake_health()<40){
+            if s.action(19,0){m.kits_used+=1;}
+        }
+        for i in 0..5u32{
+            let p=PARTS[i as usize];if s.garage.condition(p)>=40{continue}
+            let before=s.garage.credits();
+            if s.garage.stock(p)==0&&s.garage.credits()>=s.garage.quote_order(p,false).0{
+                if s.action(6,i){for _ in 0..2{s.action(11,0);}}
+            }
+            if s.garage.stock(p)>0{s.action(7,i);}
+            m.repair+=before.saturating_sub(s.garage.credits());
+        }
+        if s.garage.brake_health()<30{
+            let kind=s.garage.fitted_running(true).kind as u32;let before=s.garage.credits();
+            if s.action(28,kind){s.action(11,0);s.action(11,0);if let Some(id)=s.garage.running_spares().iter().find(|p|p.kind as u32==kind&&p.health>=80).map(|p|p.id){s.action(27,id.into());}}
+            m.repair+=before.saturating_sub(s.garage.credits());
+        }
+    }
+    enum Eval{Branch(Vec<u16>),Complete}
+    fn evaluate(tag:&str,seed:u32,tier:u32,difficulty:u32,policy:u32,path_id:usize,path:&[u16],choices:&[u16])->Eval{
+        let mut s=fresh(seed,tier,difficulty);
+        let start=s.garage.credits();let base=s.rating.unwrap().healthy_et_seconds;
+        let mut m=OutcomeRow::default();let mut ci=0;let mut won=true;
+        for (i,&id) in path.iter().enumerate(){
+            service(&mut s,&mut m,policy);
+            let node=s.run.stage(i).iter().find(|n|n.id==id).unwrap();
+            match node.reward_kind{
+                RewardKind::Credits=>m.credit+=1,
+                RewardKind::PartCards=>m.cards+=1,
+                RewardKind::Challenge=>{m.challenge+=1;m.cards+=1},
+                RewardKind::Mystery=>{m.mystery+=1;if !s.action(34,id.into()){won=false;m.loss_at=i as u32+1;break}continue},
+            }
+            m.races+=1;
+            if !drive(&mut s,id){won=false;m.loss_at=i as u32+1;break}
+            if let Some(offer)=s.draft.visible(){
+                if ci==choices.len(){return Eval::Branch(offer.to_vec())}
+                assert!(offer.contains(&choices[ci]));assert!(s.action(8,choices[ci].into()));ci+=1;
+            }
+        }
+        if won{
+            service(&mut s,&mut m,policy);
+            let rival=s.run.rival_id();m.races+=1;
+            if !drive(&mut s,rival){won=false;m.loss_at=6;}
+        }
+        assert_eq!(ci,choices.len());
+        let rank=s.rating.unwrap();let min=PARTS.iter().map(|&p|s.garage.condition(p)).min().unwrap();
+        let path_str=path.iter().map(|x|x.to_string()).collect::<Vec<_>>().join("-");
+        let card_str=choices.iter().map(|x|x.to_string()).collect::<Vec<_>>().join("-");
+        println!("{tag},{seed},{tier},{difficulty},{policy},{path_id},{path_str},{card_str},{won},{},{},{},{},{},{},{},{},{},{},{},{:.4},{:.4},{:.4},{},{},{},{}",
+            m.loss_at,m.races,m.credit,m.cards,m.challenge,m.mystery,s.garage.credits()as i64-start as i64,s.garage.time(),m.repair,m.kits_used,s.kits,base,rank.healthy_et_seconds,rank.current_et_seconds.unwrap_or(99.),rank.rank as u32+1,min,s.garage.brake_health(),s.garage.chassis());
+        Eval::Complete
+    }
+    #[test]
+    #[ignore = "offline exhaustive balance evidence"]
+    fn exhaustive_route_roster(){
+        println!("seed,tier,path_id,path,planned_credit,planned_card,planned_challenge,planned_mystery,levels");
+        for tier in [1,3,5,7] {for seed in 0..6 {
+            let s=fresh(seed,tier,1);let mut routes=vec![];
+            paths(&s,0,None,&mut vec![],&mut routes);
+            for (path_id,path) in routes.iter().enumerate(){
+                let mut counts=[0u32;4];let mut levels=vec![];
+                for (stage,id) in path.iter().enumerate(){
+                    let (index,n)=s.run.stage(stage).iter().enumerate().find(|(_,n)|n.id==*id).unwrap();
+                    counts[match n.reward_kind{RewardKind::Credits=>0,RewardKind::PartCards=>1,RewardKind::Challenge=>2,RewardKind::Mystery=>3}]+=1;
+                    levels.push(s.tree_level(stage,index).to_string());
+                }
+                println!("{seed},{tier},{path_id},{},{},{},{},{},{}",path.iter().map(|x|x.to_string()).collect::<Vec<_>>().join("-"),counts[0],counts[1],counts[2],counts[3],levels.join("-"));
+            }
+        }}
+    }
+    #[test]
+    #[ignore = "offline strategy balance evidence"]
+    fn speculative_equipment_builds(){
+        use crate::card_rewards::{base_id,Requirement,definition};
+        println!("strategy,seed,tier,difficulty,won,card_owned,part_fitted,activated,net_cash,healthy_et,min_condition");
+        for tier in [1,3,5,7]{for difficulty in [1,2]{for seed in 0..128{for strategy in 0..3{
+            let mut s=fresh(seed,tier,difficulty);let start=s.garage.credits();
+            let mut won=true;
+            let focus=if strategy==2{12}else{11};
+            for _ in 0..s.run.stage_count(){
+                let mut row=OutcomeRow::default();service(&mut s,&mut row,1);
+                if strategy!=0 && s.cumulative.owned(focus).level>0&&!Equipment::fitted(&s.garage).satisfies(definition(focus).unwrap().requirement){
+                    // Save credits for the required part, but never force
+                    // a listing or inject money when the seeded shelf misses.
+                    for slot in 0..12{
+                        let Some(l)=s.market.listing(slot)else{continue};
+                        if strategy==1&&l.id==3&&l.clutch_kind==ClutchKind::Reinforced as u8{
+                            if s.action(22,slot as u32){if let Some(p)=s.garage.clutch_spares().iter().find(|p|p.kind==ClutchKind::Reinforced){s.action(23,p.id.into());}break}
+                        }
+                        if strategy==2&&l.running_kind==RunningPartKind::Drag as u8{
+                            if s.action(26,slot as u32){if let Some(p)=s.garage.running_spares().iter().find(|p|p.kind==RunningPartKind::Drag){s.action(27,p.id.into());}break}
+                        }
+                    }
+                }
+                let n=s.status(2,0);
+                let mut nodes=(0..n).map(|i|(s.status(3,i),s.status(4,i))).collect::<Vec<_>>();
+                let needs_part=strategy!=0&&s.cumulative.owned(focus).level>0&&!Equipment::fitted(&s.garage).satisfies(definition(focus).unwrap().requirement);
+                // Same connected map: specialize for cards until a dormant
+                // perk is acquired, then seek cash for actual hardware.
+                nodes.sort_by_key(|&(_,kind)|match (needs_part,kind){(true,1)=>0,(false,2)=>0,(_,4)=>1,(_,1|2)=>2,_=>3});
+                let Some((id,kind))=nodes.first().copied()else{won=false;break};
+                if kind==4{if !s.action(34,id){won=false;break}continue}
+                if !drive(&mut s,id as u16){won=false;break}
+                if let Some(offer)=s.draft.visible(){
+                    let equip=Equipment::fitted(&s.garage);
+                    let picked=offer.iter().copied().max_by_key(|&id|{
+                        let base=base_id(id);let def=definition(id).unwrap();
+                        if strategy!=0&&base==focus{return 100}
+                        if base==18&&s.kits==0{return 75}
+                        if equip.satisfies(def.requirement){if matches!(base,1|9|10|14){55}else{40}}
+                        else if def.requirement!=Requirement::None{5}else{20}
+                    }).unwrap();
+                    assert!(s.action(8,picked.into()));
+                }
+            }
+            if won{let mut row=OutcomeRow::default();service(&mut s,&mut row,1);let rival=s.run.rival_id();won=drive(&mut s,rival);}
+            let owned=s.cumulative.owned(focus).level>0;let fitted=Equipment::fitted(&s.garage).satisfies(definition(focus).unwrap().requirement);
+            println!("{strategy},{seed},{tier},{difficulty},{won},{owned},{fitted},{},{},{:.3},{}",owned&&fitted,s.garage.credits()as i64-start as i64,s.rating.unwrap().healthy_et_seconds,PARTS.iter().map(|&p|s.garage.condition(p)).min().unwrap());
+        }}}}
+    }
+
+    #[test]
+    #[ignore = "offline exhaustive balance evidence"]
+    fn enumerate_all_routes_and_cards(){
+        let tag=std::env::var("TREE_BALANCE_TAG").unwrap_or("baseline".into());
+        let seed_count=std::env::var("TREE_SEEDS").ok().and_then(|v|v.parse().ok()).unwrap_or(6u32);
+        let tier_filter=std::env::var("TREE_TIERS").unwrap_or("1,3,5,7".into()).split(',').map(|v|v.parse::<u32>().unwrap()).collect::<Vec<_>>();
+        println!("tag,seed,tier,difficulty,service,path_id,path,card_choices,won,loss_at,races,credit_nodes,card_nodes,challenge_nodes,mystery_nodes,net_cash,calendar_ticks,repair_spend,kits_used,kits_left,base_healthy_et,final_healthy_et,final_current_et,final_rank,min_condition,brake_condition,chassis");
+        for tier in tier_filter{for seed in 0..seed_count{for difficulty in [1,2]{for policy in [0,1]{
+            let s=fresh(seed,tier,difficulty);let mut routes=vec![];
+            paths(&s,0,None,&mut vec![],&mut routes);
+            assert!(!routes.is_empty());
+            for (path_id,path)in routes.iter().enumerate(){
+                let mut queue=vec![vec![]];while let Some(choices)=queue.pop(){
+                    if let Eval::Branch(offers)=evaluate(&tag,seed,tier,difficulty,policy,path_id,path,&choices){
+                        for id in offers.into_iter().rev(){let mut next=choices.clone();next.push(id);queue.push(next);}
+                    }
+                }
+            }
+        }}}}
     }
 }

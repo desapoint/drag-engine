@@ -1,6 +1,6 @@
 use super::*;
 use ui_style::{ButtonContent,ButtonRole,ButtonSkin,ControlSpec,Icon,ControlDensity};
-const TABS:[&str;9]=["Aperçu","Véhicules","Peinture","Dyno","Diagnostic","Entretien","Pièces","Pilote","Préparation"];
+const TABS:[&str;10]=["Aperçu","Véhicules","Peinture","Dyno","Diagnostic","Entretien","Pièces","Pilote","Préparation","Bonus"];
 const PARTS:[&str;6]=["Moteur","Boîte","Embrayage","Pneus","Fluides","Freins"];
 pub(super) fn status(k:u32)->u32{de_f_status(k,0)}
 pub(super) fn rank(n:u32)->&'static str{["—","F","E","D","C","B","A","S"].get(n as usize).copied().unwrap_or("—")}
@@ -93,6 +93,7 @@ impl Runtime{
         if self.garage_tab==6{self.parts_screen(ctx,frame,ui,p,l);return}
         if self.garage_tab==7{self.driver_screen(p,l);return}
         if self.garage_tab==8{self.preparation_screen(ctx,frame,ui,p,l);return}
+        if self.garage_tab==9{self.card_collection(p,l);return}
         let free=status(73)!=0;let kit_usable=free||(status(0)==2&&status(1)==0&&status(23)==0);
         let head=match self.garage_tab{0=>"Civic EK",1=>"Collection",2=>"Peinture",4=>"Diagnostic",5=>"Entretien",_=>"Civic EK"};
         txt(p,l,68.,207.,12.16,format!("GARAGE / {}",match self.garage_tab{0=>"VÉHICULE ACTIF",1=>"VÉHICULES",2=>"PEINTURE",4=>"DIAGNOSTIC",5=>"ENTRETIEN",_=>"APERÇU"}),GREEN,TextRole::Kicker);

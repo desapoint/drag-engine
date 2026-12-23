@@ -183,6 +183,7 @@ fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Di
 fn mystery_heading(award:u32)->String{match award{
     1|2=>format!("{} crédits",de_f_status(142,award-1)),
     3=>"Kit secours complet".into(),4=>format!("{} crédits",de_f_status(142,2)),
+    1001..=1419=>reward_ui::card_name(award-1000).into(),
     _=>"Récompense reçue".into(),
 }}
 /// A real bundled image, loaded once per context and reused. Uses the exact
@@ -236,7 +237,7 @@ fn credit_art(p:&Painter,c:Pos2,s:f32,award:u32){
     stack(-21.,23.,26.,if award==4{6}else if award==2{4}else{2});
     if award>=2{stack(18.,30.,22.,if award==4{3}else{1});}
 }
-fn mystery_tier(award:u32)->(&'static str,Color32){match award{3|4=>("JACKPOT",rgb(0xefc97e)),2=>("RÉCOMPENSE",rgb(0xc9b3ed)),_=>("PETIT BUTIN",rgb(0xc9b3ed))}}
+fn mystery_tier(award:u32)->(&'static str,Color32){match award{3|4=>("JACKPOT",rgb(0xefc97e)),1001..=1419=>("BONUS DE RUN",rgb(0xc9b3ed)),2=>("RÉCOMPENSE",rgb(0xc9b3ed)),_=>("PETIT BUTIN",rgb(0xc9b3ed))}}
 impl Runtime{
     pub(super) fn map(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         if self.route.is_none(){self.route=Some(std::sync::Arc::new(Route::read()));}
@@ -337,11 +338,12 @@ impl Runtime{
                 let g=ui_type::galley(p,l,label,size,role,tracking,col);p.galley(l.pos(960.,y)-g.size()*0.5,g,col);
             };
             center(394.,"RÉCOMPENSE MYSTÈRE",11.52,TextRole::Mono,0.13,purple);
-            if award_id==3{rescue_art(ctx,p,l.pos(960.,459.),l.scale);}else{credit_art(p,l.pos(960.,463.),l.scale,award_id);}
+            if award_id==3{rescue_art(ctx,p,l.pos(960.,459.),l.scale);}else if award_id>=1000{reward_ui::mystery_art(ctx,p,l.pos(960.,459.),l.scale,award_id-1000);}else{credit_art(p,l.pos(960.,463.),l.scale,award_id);}
             center(525.,tier,11.52,TextRole::Mono,0.13,accent);
             let heading=if award_id==0{self.message.clone()}else{mystery_heading(award_id)};
             center(559.,&heading,32.,TextRole::Heavy,-0.035,rgb(0xeff2f5));
             if award_id==3{center(602.,"Ajouté à ton inventaire. Répare entièrement",13.6,TextRole::Body,0.,rgb(0xb8c7d5));center(620.,"la voiture quand tu le souhaites.",13.6,TextRole::Body,0.,rgb(0xb8c7d5));}
+            else if award_id>=1000{let id=award_id-1000;let level=de_f_status(151,id);let rarity=drag_engine::card_rewards::Rarity::from_id(de_f_status(152,id)as u8);center(608.,&format!("{} · Niv. {level}{}",rarity.name(),if de_f_status(153,id)==2{" · Inactif"}else{""}),13.6,TextRole::Body,0.,rgb(0xb8c7d5));}
             else{center(608.,"Ajoutés à ton solde.",13.6,TextRole::Body,0.,rgb(0xb8c7d5));}
             let r=l.rect(888.,657.,144.,40.);
             let spec=ui_style::ControlSpec::new(ui_style::ButtonRole::Primary);

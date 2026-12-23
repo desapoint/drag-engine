@@ -6,6 +6,6 @@ const click=async(x,y,ms=500)=>{await p.mouse.click(x,y,{delay:180});await p.wai
 const ss=async(n)=>{await p.mouse.move(10,1050);await p.screenshot({path:path.join(destination,'m3b-'+n+'.png')})};
 const saves=async()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]'));
 await click(350,750,1000);await ss('slots');await click(350,310,3000);await ss('receipt');await click(1777,610,800);await ss('draft');
-const before=(await saves())[0].events;await click(673,792,650);await click(673,792,650);assert.deepEqual((await saves())[0].events,before,"Cancel block mode does not modify journal");await click(673,792,650);await click(422,560,1200);await ss('blocked');let events=(await saves())[0].events;assert.deepEqual(events.at(-1).Action,[9,15]);
-await click(530,560,850);await ss('taken');events=(await saves())[0].events;assert.deepEqual(events.at(-1).Action,[8,11]);assert.equal(errors.length,0);console.log('M3 reward block + choose persisted:',JSON.stringify(events.slice(-2)));
+const before=(await saves())[0].events;await click(673,792,650);await click(673,792,650);assert.deepEqual((await saves())[0].events,before,"Cancel block mode does not modify journal");await click(673,792,650);await click(422,560,1200);await ss('blocked');let events=(await saves())[0].events;assert.deepEqual(events.at(-1).Action,[9,8]);
+await click(530,560,850);await ss('taken');events=(await saves())[0].events;assert.deepEqual(events.at(-1).Action,[8,1]);assert.equal(errors.length,0);console.log('M3 reward block + choose persisted:',JSON.stringify(events.slice(-2)));
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});

@@ -9,6 +9,7 @@ pub mod f_shutdown;
 pub mod f_draft;
 pub mod driver_progress;
 pub mod campaign;
+pub mod card_rewards;
 mod f_browser;
 mod f_market;
 pub mod vehicle_rank;

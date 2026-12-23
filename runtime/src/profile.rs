@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=11;
+pub const RULESET_VERSION:u32=12;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 pub const MAX_EVENTS:usize=40_000;
@@ -45,7 +45,7 @@ impl Save {
         self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=37&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
     }
     pub fn restore_base(&self)->bool{
-        if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(2)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0{return false}
+        if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0{return false}
         true
     }
     pub fn restore(&self)->bool{
@@ -205,7 +205,7 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         let mut old=raw.clone();old["events"]=serde_json::json!([["m",2],["a",1,1],["t",1,1,100]]);assert!(!convert_legacy("drag-engine/f-e-save-v9/a-b",old).unwrap().valid());assert!(!convert_legacy("drag-engine/f-e-save-v4/a-b",raw).unwrap().valid());
     }
     #[test]fn incompatible_records_remain_isolated(){
-        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":12,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
+        let v=decode_slots(r#"[{"name":"Current","seed":450,"difficulty":1,"assists":0},{"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":13,"events":[]},{"name":"Broken","seed":789,"difficulty":"bad","assists":0}]"#);
         assert_eq!(v.len(),3);assert!(v[0].restore());assert!(!v[1].valid());assert!(!v[2].valid());assert!(v[1].incompatible_raw.is_some()&&v[2].incompatible_raw.is_some());let copy=decode_slots(&serde_json::to_string(&v).unwrap());assert_eq!(copy[1].name,"Future");assert!(!copy[1].valid());assert_eq!(copy[2].name,"Broken");assert!(!copy[2].valid());
     }
     #[test]fn custom_paint_survives_serialization_without_rules_changes(){
@@ -262,11 +262,42 @@ mod phase_one_tests{
             tickpass(s);assert_ne!(st(0),5);
             if st(23)>0{
                 let ids=(0..st(23)).map(|i|de_f_status(24,i)).collect::<Vec<_>>();
-                let id=ids.iter().find(|&&i|i==18).or_else(||ids.iter().find(|&&i|(15..=17).contains(&i))).or_else(||ids.iter().find(|&&i|i==11)).unwrap_or(&ids[0]);
+                let priority=[18,4,6,8,15,17,16,11,12,13,2,5,3,7,1,9,10,14];
+                let id=ids.iter().min_by_key(|&&i|priority.iter().position(|&v|v==drag_engine::card_rewards::base_id(i as u16)).unwrap_or(priority.len())).unwrap();
                 assert!(s.action(8,*id));
             }
         }
         panic!("funding failed cash={} health={:?} brakes={} chassis={} ready={} target={target}",st(18),(0..5).map(|i|de_f_status(20,i)).collect::<Vec<_>>(),de_f_status(106,1),st(131),st(27));
+    }
+    #[test]
+    fn generate_pit_fixture(){
+        for seed in 0..500{
+            let mut s=Save::new(format!("Puits {seed}"),seed,0,3);assert!(s.restore());
+            let mut found=false;
+            for _ in 0..5{
+                let nodes=(0..st(2)).map(|i|(de_f_status(3,i),de_f_status(4,i))).collect::<Vec<_>>();
+                let Some(&(id,_))=nodes.iter().find(|(_,kind)|*kind==2).or_else(||nodes.iter().find(|(_,kind)|*kind==1))else{break};
+                if !s.action(1,id){break}tickpass(&mut s);if st(8)!=1{break}
+                if st(23)>0{
+                    let ids=(0..st(23)).map(|i|de_f_status(24,i)).collect::<Vec<_>>();
+                    if ids.contains(&18){assert!(s.action(8,18));found=true;break}
+                    assert!(s.action(8,ids[0]));
+                }
+            }
+            if !found||st(27)==0{continue}
+            if !s.action(6,4){continue}assert!(s.action(11,0));assert!(s.action(11,0));
+            if !s.action(2,1){continue}assert!(s.action(3,0));tickpass(&mut s);
+            if st(0)!=2||st(43)!=1||st(69)!=1{continue}
+            if let Ok(path)=std::env::var("DRAG_PIT_WITNESS"){std::fs::write(path,serde_json::to_string(&s).unwrap()).unwrap();}
+            assert!(s.restore());return
+        }
+        panic!("no legal pit fixture");
+    }
+    #[test]
+    fn probe_seed_450_offers(){
+        let mut s=Save::new("Cards".into(),450,0,3);assert!(s.restore());
+        assert!(s.action(1,1));tickpass(&mut s);assert!(s.action(1,206));tickpass(&mut s);
+        assert_eq!(st(23),3);assert_eq!((0..st(23)).map(|i|de_f_status(24,i)).collect::<Vec<_>>(),vec![8,1,2]);
     }
     #[test]
     fn complete_seeded_campaign_through_final(){

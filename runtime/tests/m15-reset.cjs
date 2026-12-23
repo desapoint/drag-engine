@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url'),path=require('node:path'),fs=require('
 const [file,out]=process.argv.slice(2);if(!file||!out)throw Error('Usage: m15-reset.cjs offline.html output');fs.mkdirSync(out,{recursive:true});
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--enable-webgl']});try{
  const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));
- await p.addInitScript(()=>{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{rules_version:11,paint:[[0,0,0,0,0,0,0,0],[2,2,0,0,1,1,1,2]],name:'Sauvegarde test',seed:450,difficulty:1,assists:0,events:[{Action:[20,0]}]}]));});
+ await p.addInitScript(()=>{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{rules_version:12,paint:[[0,0,0,0,0,0,0,0],[2,2,0,0,1,1,1,2]],name:'Sauvegarde test',seed:450,difficulty:1,assists:0,events:[{Action:[20,0]}]}]));});
  await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1800);
  const click=async(x,y)=>{await p.mouse.click(x,y,{delay:420});await p.waitForTimeout(1000)};
  const save=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);

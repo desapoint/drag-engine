@@ -34,7 +34,7 @@ fn action_label(op:u32,arg:u32)->String{
         3=>if st(45)==8{format!("Finale · Passe {}",st(147)+de_f_status(147,1)+1)}else{format!("Championnat {} · Manche",rank(st(45)))},
         4=>format!("Échappement · {arg}"),5|20=>"Contrat atelier".into(),
         6=>format!("Commande · Pièce {}{}",arg&7,if arg&256!=0{" · Express"}else{""}),
-        7=>format!("Installation · Pièce {arg}"),8=>format!("Carte choisie · {}",crate::reward_ui::card_name(arg)),9=>format!("Carte bloquée · {}",crate::reward_ui::card_name(arg)),10=>"Relance des cartes".into(),
+        7=>format!("Installation · Pièce {arg}"),8 if arg==18=>"Carte choisie · Kit secours".into(),8=>if drag_engine::card_rewards::promotion(arg as u16){format!("Rareté + · {} · {}",crate::reward_ui::card_name(arg),drag_engine::card_rewards::promoted_rarity(arg as u16).unwrap().name())}else{format!("Carte choisie · {} · Niv. {}",crate::reward_ui::card_name(arg),de_f_status(154,arg))},9=>format!("Carte bloquée · {}",crate::reward_ui::card_name(arg)),10=>"Relance des cartes".into(),
         11=>"Attendre une journée".into(),12=>"Rafraîchir le marché".into(),
         13|22|26=>format!("Achat · Offre {arg} · Catégorie {} · {} cr",de_f_status(38,arg),de_f_status(39,arg)),
         14=>format!("Véhicule sélectionné · {}",arg+1),15=>format!("Service aux puits · Pièce {arg}"),
@@ -64,7 +64,10 @@ impl Record{
                     trace.push(label);
                     if matches!(op,1|3){last_race=op;}
                     if op==3&&st(1)==0{races+=1;trace.push("Passe non disputée · Défaite".into());}
-                    if op==34{trace.push(format!("Mystère révélé · Récompense {}",de_f_status(141,arg)));}
+                    if op==34{let award=de_f_status(141,arg);
+                        let desc=match award{1|2=>format!("{} cr",de_f_status(142,award-1)),3=>"Kit secours".into(),4=>format!("{} cr",de_f_status(142,2)),1001..=1419=>{let id=award-1000;format!("{} · Niv. {} · {}",crate::reward_ui::card_name(id),de_f_status(151,id),drag_engine::card_rewards::Rarity::from_id(de_f_status(152,id)as u8).name())},_=>"—".into()};
+                        trace.push(format!("Mystère révélé · {desc}"));}
+
                 },
                 Event::Ticks(n,cmd,throttle)=>{
                     for _ in 0..n{

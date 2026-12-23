@@ -4,7 +4,8 @@ const witness=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/full-fs.j
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--enable-webgl']});
 try{
 const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));
-const initial={...witness,events:witness.events.slice(0,616),started_ms:Date.now()-3600000};delete initial.terminal;
+const finalStart=witness.events.findIndex(e=>e.Action?.[0]===36);assert(finalStart>=0);
+const initial={...witness,events:witness.events.slice(0,finalStart),started_ms:Date.now()-3600000};delete initial.terminal;
 await p.addInitScript(s=>{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([s]));},initial);
 await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);
 const click=async(x,y,ms=600)=>{await p.mouse.click(x,y,{delay:90});await p.waitForTimeout(ms)};
@@ -15,7 +16,7 @@ await click(1000,723);await p.waitForFunction(()=>JSON.parse(localStorage.getIte
 for(let heat=0;heat<2;heat++){
  await click(250,770,1200);await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.at(-1).Action?.[0]===3,null,{timeout:30000});
  await p.keyboard.down('w');await p.keyboard.press('e');await p.waitForTimeout(1200);await p.keyboard.press('e');
- const expected=witness.events.slice(0,620+heat*3);
+ const expected=witness.events.slice(0,finalStart+4+heat*3);
  await p.waitForFunction(n=>{const events=JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events;return events.length>=n&&events.at(-1)?.Ticks?.[0]>1500},expected.length,{timeout:150000});
  // Actual final result/receipt is driven by the fixed timestep, not a direct state injection.
  await p.waitForFunction(e=>JSON.stringify(JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events)===JSON.stringify(e),expected,{timeout:150000});await p.keyboard.up('w');
