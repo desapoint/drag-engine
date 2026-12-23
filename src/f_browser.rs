@@ -349,7 +349,7 @@ impl Session {
             else { (base*TREE_PACE_FACTOR[(level.clamp(1,3)-1) as usize]).max(self.tree_base_et(8.)+TREE_RIVAL_GAP_SECONDS) };
         et*self.rival_scale()
     }
-    fn rival_scale(&self)->f32 { campaign::RIVAL_TIME_MULTIPLIER[self.difficulty as usize] }
+    fn rival_scale(&self)->f32 { campaign::RIVAL_TIME_MULTIPLIER[self.difficulty as usize] * if self.progression.meta {campaign::META_RIVAL_FACTOR}else{1.} }
     fn prepare(&mut self, a:Active, et:f32) {
         // A map selection must not change the championship's shutdown
         // geometry. Preserve the existing direct-entry F/E fixture track.
@@ -564,7 +564,7 @@ impl Session {
             },
             3 if matches!(self.run.state(),State::Final{..})=>{
                 self.garage.idle_pit(self.pit_ticks);self.pit_ticks=0;
-                if ready{self.prepare(Active::Final,campaign::FINAL_ET*self.rival_scale());}
+                if ready{self.prepare(Active::Final,campaign::FINAL_ET*campaign::FINAL_TIME_MULTIPLIER[self.difficulty as usize]*if self.progression.meta{campaign::META_RIVAL_FACTOR}else{1.});}
                 else{self.result=3;self.finish_final(false);}
                 true
             },
@@ -1223,7 +1223,7 @@ mod tree_loop_tests {
                 s.tier=tier;
                 let rival=s.tree_target_et(0,s.run.rival_id());
                 assert_eq!(s.tree_level(0,0),2);
-                assert_eq!(s.tree_target_et(0,s.run.stage(0)[0].id),s.tree_base_et(1.));
+                assert_eq!(s.tree_target_et(0,s.run.stage(0)[0].id),s.tree_base_et(1.)*campaign::RIVAL_TIME_MULTIPLIER[1]);
                 for stage in 0..5{
                     let nodes=s.run.stage(stage);
                     let normal:Vec<_>=nodes.iter().enumerate().filter(|(_,n)|matches!(n.reward_kind,RewardKind::Credits|RewardKind::PartCards)).collect();
@@ -1240,7 +1240,7 @@ mod tree_loop_tests {
                         let local=[1.,2.5,4.,5.5,7.][stage];
                         if node.reward_kind==RewardKind::Mystery {assert_eq!(s.tree_level(stage,i),0);assert_eq!(s.status(140,(stage*4+i)as u32),0);}
                         else if node.reward_kind==RewardKind::Challenge {
-                            assert_eq!(s.tree_level(stage,i),4);assert!((target-s.tree_base_et(local)*CHALLENGE_ET_FACTOR).abs()<0.001);
+                            assert_eq!(s.tree_level(stage,i),4);assert!((target-s.tree_base_et(local)*CHALLENGE_ET_FACTOR*campaign::RIVAL_TIME_MULTIPLIER[1]).abs()<0.001);
                         }else{assert!(target>rival);}
                     }
                 }
@@ -1256,6 +1256,22 @@ mod tree_loop_tests {
         // Actual rival timing slip comes from the same target selected above.
         s.step(1,1.);for _ in 0..12000{if s.active.is_none(){break;}s.step(0,1.);}
         let slip=s.race.frame().result.unwrap();assert!((slip.rival_et-expected).abs()<0.001);
+    }
+
+    #[test]
+    fn persistent_mode_pace_handicap_is_fixed_not_an_adaptive_outcome(){
+        for difficulty in 0..3{
+            let mut s=Session::configured_route(450,difficulty,3,2);s.reward_model=3;
+            let id=s.run.stage(0)[0].id;
+            let standard=s.tree_target_et(0,id);
+            s.progression=crate::run_progression::Progression::from_start(true,50,0).unwrap();
+            let fresh_meta=s.tree_target_et(0,id);
+            assert!((fresh_meta/standard-campaign::META_RIVAL_FACTOR).abs()<0.00001);
+            assert!(s.action(38,0));
+            assert_eq!(s.tree_target_et(0,id),fresh_meta);
+        }
+        assert!(campaign::RIVAL_TIME_MULTIPLIER.windows(2).all(|v|v[0]>v[1]));
+        assert!(campaign::FINAL_TIME_MULTIPLIER.windows(2).all(|v|v[0]>v[1]));
     }
 
     #[test]

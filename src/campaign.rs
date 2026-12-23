@@ -6,9 +6,15 @@ pub const THRESHOLDS:[f32;6]=[16.15,14.5,13.5,12.5,11.5,10.5];
 pub fn thresholds()->Thresholds {Thresholds::new(THRESHOLDS).expect("ordered campaign thresholds")}
 pub fn rank(tier:u32)->Option<Rank>{tier.checked_sub(1).and_then(|i|RANKS.get(i as usize)).copied()}
 // Easy remains more forgiving, not a guaranteed victory.
-pub const RIVAL_TIME_MULTIPLIER:[f32;3]=[1.02,1.,0.92];
+pub const RIVAL_TIME_MULTIPLIER:[f32;3]=[1.005,0.985,0.955];
+// A modest baseline handicap for the persistent mode, not an adaptive or
+// guaranteed defeat. Bought progression changes opportunities, not rival dice.
+pub const META_RIVAL_FACTOR:f32=0.99;
 pub const FINAL_SEED:u32=0x5346_494e;
 pub const FINAL_ET:f32=10.55;
+// Final rivals have their own reference pace; a prepared build has a
+// real advantage over an immediately qualified stock package.
+pub const FINAL_TIME_MULTIPLIER:[f32;3]=[0.955,0.945,0.935];
 pub const FINAL_TIER:u32=8;
 pub const EDITION_WIN:[u32;7]=[50,50,110,145,185,230,280];
 pub const EDITION_SECOND:[u32;7]=[35,35,80,110,140,175,215];

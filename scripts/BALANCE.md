@@ -36,3 +36,26 @@ The six-track progression tree is now wired to the real run journal. Policies 17
 ### Expanded decisions and opportunity costs
 
 Policies 14/17 are deliberately rushed, not well-serviced reference runs: they limit workshop earnings to low cash, defer preventive maintenance, and enter eligible championships immediately. Policies 20 and 21 pursue clutch/tire cards even when dormant, seek the required equipment through the actual market, and buy affinity/synergy/promotion perks with earned points; policy 22 chooses seeded routes and cards without optimizing the build, while spending points on a fixed order. These are heuristic player profiles, not guaranteed recipes. Draft controls are used on clearly unsuitable offers only. Reports include each career's actual part spend, installs, sales, repair and package/vehicle spend, jobs, waits, failed editions, bans and rerolls. Rates and censored careers must be interpreted with the matched seed roster, difficulty and control profile, not forced to a target.
+
+### Rules v17 calibration (provisional, development branch)
+
+The selected experimental configuration changes rival reference multipliers to 1.005/0.985/0.955 (Easy/Normal/Hard), a fixed 0.99 persistent-mode factor, and final-only multipliers 0.955/0.945/0.935. No adaptive handicapping, forced losses or forced wins; purchased perks do not affect opponent pace. This gives the final opponent a pace appropriate to a prepared car rather than an automatic win on qualification. Hard's earlier rounds are slightly more forgiving than before.
+
+Actual reference-driver matched cohorts (manual + both assists, 24 seeds 0–23 and separate 32 seeds 2000–2031; 300 races/1800 decisions observation only):
+
+| Difficulty | Policy | Calibration wins / 48 | Holdout wins / 64 |
+|---|---|---:|---:|
+| Easy | Rush championships | 30 | 39 |
+| Easy | Prepared build | 46 | 60 |
+| Easy | Perks-first rush | 32 | 29 |
+| Easy | Balanced preparation | 44 | 64 |
+| Normal | Rush championships | 18 | 13 |
+| Normal | Prepared build | 44 | 60 |
+| Normal | Perks-first rush | 18 | 15 |
+| Normal | Balanced preparation | 44 | 62 |
+| Hard | Rush championships | 3 | 3 |
+| Hard | Prepared build | 36 | 52 |
+| Hard | Perks-first rush | 6 | 4 |
+| Hard | Balanced preparation | 38 | 48 |
+
+Denominators include observation-censored and policy-blocked runs, NOT labelled defeats. See individual raw results for actual failures and censures. Easy rushed average driver with paid perks, matched 12 career seeds × 2 control modes: standard 15/24 first clears, persistent 8/24; balanced prepared 22/24 and 23/24 respectively. These are model results, not human population rates nor guarantees. Long farming is slower but can substantially improve odds; some prepared cohorts clear every observed seed, which requires further holdout and poor-choice/skill testing, not artificial failure injection. The `--career-seed-start` option supports separate matched holdouts without selecting favorable seeds. Compare metadata includes the offset.

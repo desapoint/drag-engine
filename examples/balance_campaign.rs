@@ -246,7 +246,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
         // build through accepted actions before retrying.
         let not_done=rank>0&&st(46)&(1<<(rank-1))==0;
         let times=campaign::tier(rank).opponents;
-        let pace=times[1].min(times[3])*campaign::RIVAL_TIME_MULTIPLIER[d as usize];
+        let pace=times[1].min(times[3])*campaign::RIVAL_TIME_MULTIPLIER[d as usize]*if meta{campaign::META_RIVAL_FACTOR}else{1.};
         let est=st(37)as f32/1000.+0.30;
         let ready_to_enter=match policy{
             14|17|20|21|22=>true,
@@ -287,7 +287,7 @@ fn progression(careers:u32,max_attempts:u32,policies:&[u32],diffs:&[u32],assists
         for attempt in 1..=max_attempts{
             // Matched retry seeds between the two modes. No foreknowledge
             // of which future seed will be favorable.
-            let seed=career.wrapping_add((attempt-1).wrapping_mul(0x9e37_79b9));
+            let seed=std::env::var("BALANCE_CAREER_SEED_START").ok().and_then(|x|x.parse::<u32>().ok()).unwrap_or(0).wrapping_add(career).wrapping_add((attempt-1).wrapping_mul(0x9e37_79b9));
             let begin=if meta{xp}else{initial_xp(a)};
             let (begin_points,begin_levels)=if meta{(points,levels)}else{(0,0)};
             let e=campaign_run_with_start(seed,d,a,policy,begin,meta,begin_points,begin_levels);

@@ -183,7 +183,7 @@ def progression_summary(rows, careers, attempts):
 
 def assert_matching_profiles(current, previous):
     keys=("seed_counts","ranks","difficulties","assists","policies","driver_xp")
-    for key,default in (("race_limit",120),("decision_limit",500)):
+    for key,default in (("race_limit",120),("decision_limit",500),("career_seed_start",0)):
         if current.get(key,default)!=previous.get(key,default):raise ValueError(f"Baseline settings differ ({key})")
     if current.get("driver_profile","reference")!=previous.get("driver_profile","reference"):
         raise ValueError("Baseline settings differ (driver_profile); comparison would be misleading")
@@ -301,6 +301,7 @@ def main():
     ap.add_argument("--driver-profile",choices=["reference","average","novice"],default="reference",help="Manual driver timing; assists retain real automatic behavior")
     ap.add_argument("--driver-xp",type=int,default=0,help="Existing driver XP on active manual/assisted skill tracks; zero for fresh save")
     ap.add_argument("--progression-attempts",type=int,default=0,help="Optional retry cap for matched standard/meta career sequences")
+    ap.add_argument("--career-seed-start",type=int,default=0,help="Initial seed offset for separate matched career holdouts")
     ap.add_argument("--progression-careers",type=int,default=8,help="Matched retry seed sequences per selected policy/difficulty/control")
     ap.add_argument("--compare",type=Path,help="Previous summary.json (same settings)")
     ap.add_argument("--alert-delta",type=float,default=15.,help="Absolute percentage-point change to flag")
@@ -315,10 +316,11 @@ def main():
         except ValueError: ap.error(f"Invalid list {string}")
         if not values or len(values)!=len(set(values)) or not set(values)<=valid: ap.error(f"Invalid list {string}")
     if args.race_limit<1 or args.decision_limit<1:ap.error("Invalid observation cap")
+    if not 0<=args.career_seed_start<=4294967295:ap.error("Invalid career seed offset")
     if args.progression_attempts<0 or args.progression_careers<1: ap.error("Invalid progression attempt/career count")
     if not 0<=args.driver_xp<=1000000: ap.error("Driver XP outside supported range")
     dest=args.output.resolve();dest.mkdir(parents=True,exist_ok=True)
-    env=os.environ.copy();env.update(TREE_BALANCE_TAG="balance",TREE_SEEDS=str(counts[1]),STRATEGY_SEEDS=str(counts[2]),TREE_TIERS=args.ranks,TREE_DIFFICULTIES=args.difficulties,BALANCE_DIFFICULTIES=args.difficulties,BALANCE_ASSISTS=args.assists,BALANCE_DRIVER_XP=str(args.driver_xp),BALANCE_DRIVER_PROFILE=args.driver_profile,BALANCE_RACE_LIMIT=str(args.race_limit),BALANCE_DECISION_LIMIT=str(args.decision_limit))
+    env=os.environ.copy();env.update(TREE_BALANCE_TAG="balance",TREE_SEEDS=str(counts[1]),STRATEGY_SEEDS=str(counts[2]),TREE_TIERS=args.ranks,TREE_DIFFICULTIES=args.difficulties,BALANCE_DIFFICULTIES=args.difficulties,BALANCE_ASSISTS=args.assists,BALANCE_DRIVER_XP=str(args.driver_xp),BALANCE_DRIVER_PROFILE=args.driver_profile,BALANCE_RACE_LIMIT=str(args.race_limit),BALANCE_DECISION_LIMIT=str(args.decision_limit),BALANCE_CAREER_SEED_START=str(args.career_seed_start))
     t=time.time()
     run(["cargo","run","--locked","--release","--example","balance_campaign","--","--catalog"],dest/"catalog.log",env)
     catalog=parse(dest/"catalog.log",dest/"catalog.csv","id,name,base_rarity",lambda f: len(f)>1 and f[0].isdigit())
@@ -349,7 +351,7 @@ def main():
         progression=parse(dest/"progression.log",dest/"progression.csv","career,difficulty,assists",lambda f: len(f)>1 and f[0].isdigit() and f[1].isdigit())
         data["progression"]=progression_summary(progression,args.progression_careers,args.progression_attempts)
         if len(data["progression"])!=2*n_d*n_a*n_p: raise ValueError("Missing matched retry mode group")
-    data["metadata"]=dict(commit=commit,dirty=bool(dirty),profile=args.profile,seed_counts=list(counts),ranks=args.ranks,difficulties=args.difficulties,assists=args.assists,policies=args.policies,driver_xp=args.driver_xp,driver_profile=args.driver_profile,race_limit=args.race_limit,decision_limit=args.decision_limit,progression_attempts=args.progression_attempts,progression_careers=args.progression_careers if args.progression_attempts else 0,seconds=round(time.time()-t,2))
+    data["metadata"]=dict(commit=commit,dirty=bool(dirty),profile=args.profile,seed_counts=list(counts),ranks=args.ranks,difficulties=args.difficulties,assists=args.assists,policies=args.policies,driver_xp=args.driver_xp,driver_profile=args.driver_profile,race_limit=args.race_limit,decision_limit=args.decision_limit,career_seed_start=args.career_seed_start,progression_attempts=args.progression_attempts,progression_careers=args.progression_careers if args.progression_attempts else 0,seconds=round(time.time()-t,2))
     warnings=[]
     if args.compare:
         old=json.loads(args.compare.read_text(encoding="utf-8"))
