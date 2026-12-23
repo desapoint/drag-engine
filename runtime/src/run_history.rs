@@ -42,7 +42,7 @@ fn action_label(op:u32,arg:u32)->String{
         17=>format!("2-step · {arg} tr/min"),18|19=>"Kit secours".into(),
         21=>format!("Diagnostic · Test {arg}"),23|27|30=>format!("Installation · Pièce #{arg}"),
         24|28=>format!("Commande · Modèle #{arg}"),25|29=>format!("Revente · Pièce #{arg}"),
-        31=>"Diagnostic · Freins".into(),32=>"Réparation · Châssis".into(),
+        31=>if arg==1{"Diagnostic · Suralimentation".into()}else{"Diagnostic · Freins".into()},32=>"Réparation · Châssis".into(),
         33=>format!("Préférence d’arbre · {}",if arg==0{"Auto"}else{rank(arg)}),
         34=>format!("Mystère · Arbre {} #{} · Nœud {arg}",rank(st(44)),st(135)),
         35=>format!("Préparation installée · {}",drag_engine::campaign::package(arg).map_or("—",|p|p.name)),
@@ -66,7 +66,7 @@ impl Record{
                     if matches!(op,1|3){last_race=op;}
                     if op==3&&st(1)==0{races+=1;trace.push("Passe non disputée · Défaite".into());}
                     if op==34{let award=de_f_status(141,arg);
-                        let desc=match award{1|2=>format!("{} cr",de_f_status(142,award-1)),3=>"Kit secours".into(),4=>format!("{} cr",de_f_status(142,2)),1001..=1419=>{let id=award-1000;format!("{} · Niv. {} · {}",crate::reward_ui::card_name(id),de_f_status(151,id),drag_engine::card_rewards::Rarity::from_id(de_f_status(152,id)as u8).name())},_=>"—".into()};
+                        let desc=match award{1|2=>format!("{} cr",de_f_status(142,award-1)),3=>"Kit secours".into(),4=>format!("{} cr",de_f_status(142,2)),1001..=1420=>{let id=award-1000;format!("{} · Niv. {} · {}",crate::reward_ui::card_name(id),de_f_status(151,id),drag_engine::card_rewards::Rarity::from_id(de_f_status(152,id)as u8).name())},_=>"—".into()};
                         trace.push(format!("Mystère révélé · {desc}"));}
 
                 },

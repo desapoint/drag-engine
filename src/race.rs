@@ -43,6 +43,8 @@ pub struct CarSpec {
     pub power: f32,
     pub launch: f32,
     pub shift_window: f32,
+    pub induction_kind:u8,
+    pub boost_psi:f32,
 }
 
 // Shared settled drivetrain output. The dyno uses the same pull and RPM band
@@ -61,6 +63,19 @@ fn smooth_torque(rpm_fraction:f32)->f32{
         0.98-0.17*t.powf(1.65)
     }
 }
+/// Shared alpha boost envelope: turbo has delayed spool; belt-driven blower
+/// builds earlier but absorbs power. Pressure is gauge psi at full load.
+pub(crate) fn boost_at(car:CarSpec,rpm:f32)->f32{
+    let u=(rpm/car.redline).clamp(0.,1.);
+    let ramp=|a:f32,b:f32|{let t=((u-a)/(b-a)).clamp(0.,1.);t*t*(3.-2.*t)};
+    car.boost_psi * match car.induction_kind{1=>ramp(0.30,0.68)*(1.-0.12*ramp(0.85,1.)),2=>ramp(0.08,0.30),_=>0.}
+}
+fn pressure_factor(car:CarSpec,boost:f32)->f32{
+    1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.}
+}
+fn torque_envelope(car:CarSpec,fraction:f32)->f32{
+    smooth_torque(fraction)*pressure_factor(car,boost_at(car,fraction*car.redline))
+}
 fn driven_pull(car:CarSpec, gear:usize)->f32 {
     PULL[gear] * 0.78 * car.drive * (1. + car.power / (1. + car.power * 0.85))
 }
@@ -69,7 +84,7 @@ pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){
     const TIRE_RADIUS_M:f32=0.285;
     let cap=CAPS[3]*car.spread;
     let reduction=car.redline*0.72*std::f32::consts::TAU/60.*TIRE_RADIUS_M/cap;
-    let torque=smooth_torque(rpm/car.redline);
+    let torque=torque_envelope(car,rpm/car.redline);
     (driven_pull(car,3)*torque*FIXTURE_MASS_KG*TIRE_RADIUS_M,reduction)
 }
 
@@ -133,6 +148,7 @@ pub struct Race {
     launch_tick: u32,
     rollout: f32,
     throttle: f32,
+    boost: f32,
     revised_launch: bool,
     strict_launch_motion: bool,
     traction_feedback: bool,
@@ -165,6 +181,7 @@ impl Race {
         car.shift_lag = finite(car.shift_lag, 0.03, -0.12, 0.5);
         car.power = finite(car.power, 0., -0.4, 1.8);
         car.launch = finite(car.launch, 0., 0., 0.85);
+        car.boost_psi=finite(car.boost_psi,0.,0.,18.);
         car.shift_window = finite(car.shift_window, 0., 0., car.redline * 0.25);
         let mut rng = seed ^ 0x9e37_79b9;
         if rng == 0 { rng = 1; }
@@ -173,7 +190,7 @@ impl Race {
         rng ^= rng << 5;
         Self { car, rival_et: finite(rival_et, 15., 4., 60.), rival_reaction: 0.13,
             grip: finite(grip, 1., 0.4, 1.4), tick: 0, phase: Phase::Ready,
-            stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1.,
+            stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1., boost:0.,
             revised_launch:false, strict_launch_motion:false, traction_feedback:false, engine_rpm:car.redline.mul_add(0.12,0.).clamp(600.,900.), launch_rpm:0.,
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
@@ -297,7 +314,7 @@ impl Race {
             let rpm=low+(high-low)*i as f32/64.;
             let fraction=rpm/self.car.redline;
             let next_fraction=0.28+(fraction-0.28)*next_ratio;
-            if next*smooth_torque(next_fraction)>=current*smooth_torque(fraction){return rpm;}
+            if next*torque_envelope(self.car,next_fraction)>=current*torque_envelope(self.car,fraction){return rpm;}
         }
         high
     }
@@ -401,14 +418,20 @@ impl Race {
     fn advance_car(&mut self) {
         let limit = CAPS[self.gear] * self.car.spread;
         let ratio = self.speed / limit;
-        let torque = smooth_torque(self.rpm()/self.car.redline);
+        let rpm=self.rpm();
+        // Inertia in the race only: the dyno curve measures settled output.
+        let demand=boost_at(self.car,rpm)*self.throttle*if self.cut>0{0.12}else{1.};
+        let tau=if self.car.induction_kind==1{if demand>self.boost{0.38}else{0.16}}else{0.055};
+        self.boost+=(demand-self.boost)*(DT/tau).min(1.);
+        let factor=pressure_factor(self.car,self.boost);
+        let torque = smooth_torque(rpm/self.car.redline)*factor;
         let load = if self.cut > 0 { 0.12 } else if self.penalty > 0 { 0.71 } else { 1. };
         let pull = driven_pull(self.car,self.gear);
         let launch = if self.gear == 1 && self.speed < 10. { self.launch } else { 1. };
         let grip = if self.gear <= 2 { (self.grip + self.car.grip).clamp(0.20, 1.68) } else { 1. };
         // A game-scale normalized contact-slip signal (not a tire solver).
         self.slip = if self.gear <= 2 {
-            ((pull * launch / (6.5 * grip) - 0.65).max(0.) * (1. - ratio.clamp(0., 1.)) * load).clamp(0., 1.)
+            ((pull * factor * launch / (6.5 * grip) - 0.65).max(0.) * (1. - ratio.clamp(0., 1.)) * load).clamp(0., 1.)
         } else { 0. };
         // In the new reward rules excess wheelspin wastes delivered force.
         let contact=if self.traction_feedback {(1.-0.62*(self.slip*self.throttle-0.12).max(0.)).max(0.45)}else{1.};
@@ -469,6 +492,9 @@ impl Race {
             6=>trap(checkpoint(2),checkpoint(4)),7=>trap(et,checkpoint(5)),8=>total,_=>-1.}
     }
 
+    pub fn live_boost(&self)->f32{
+        if self.phase==Phase::Racing{self.boost}else{0.}
+    }
     pub fn frame(&self) -> Frame {
         let elapsed = self.elapsed();
         let (shift_low, shift_high) = self.band();
@@ -497,7 +523,23 @@ impl Race {
 mod tests {
     use super::*;
     const CAR: CarSpec = CarSpec { id: "stock", name: "Stock", redline: 6500., drive: 0.66, grip: -0.04,
-        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0. };
+        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0. };
+    #[test]
+    fn induction_envelopes_are_distinct_smooth_and_spool_is_not_instant(){
+        let turbo=CarSpec{induction_kind:1,boost_psi:7.,..CAR};
+        let blower=CarSpec{induction_kind:2,boost_psi:5.,..CAR};
+        assert!(boost_at(turbo,CAR.redline*0.35)<boost_at(blower,CAR.redline*0.35));
+        assert!(boost_at(turbo,CAR.redline*0.8)>boost_at(blower,CAR.redline*0.8));
+        for car in [turbo,blower]{
+            for i in 0..1000{let u=i as f32/1000.;assert!((torque_envelope(car,u+0.001)-torque_envelope(car,u)).abs()<0.005);}
+        }
+        let mut r=Race::new(7,turbo,20.,1.);
+        r.phase=Phase::Racing;r.gear=3;r.speed=CAPS[3]*turbo.spread*0.8;
+        r.advance_car();let first=r.live_boost();assert!(first>0.&&first<1.);
+        for _ in 0..120{r.advance_car();}
+        let loaded=r.live_boost();assert!(loaded>first+2.);
+        r.throttle=0.;for _ in 0..120{r.advance_car();}assert!(r.live_boost()<0.1);
+    }
     fn play(car: CarSpec, delay: u32, shift: f32) -> (Vec<Action>, Vec<Frame>, ResultSlip) {
         let mut race = Race::new(7, car, 15.5, 1.);
         let mut trace = Vec::new();

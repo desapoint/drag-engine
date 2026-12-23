@@ -184,7 +184,7 @@ fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Di
 fn mystery_heading(award:u32)->String{match award{
     1|2=>format!("{} crédits",de_f_status(142,award-1)),
     3=>"Kit secours complet".into(),4=>format!("{} crédits",de_f_status(142,2)),
-    1001..=1419=>reward_ui::card_name(award-1000).into(),
+    1001..=1420=>reward_ui::card_name(award-1000).into(),
     _=>"Récompense reçue".into(),
 }}
 /// A real bundled image, loaded once per context and reused. Uses the exact
@@ -238,7 +238,7 @@ fn credit_art(p:&Painter,c:Pos2,s:f32,award:u32){
     stack(-21.,23.,26.,if award==4{6}else if award==2{4}else{2});
     if award>=2{stack(18.,30.,22.,if award==4{3}else{1});}
 }
-fn mystery_tier(award:u32)->(&'static str,Color32){match award{3|4=>("JACKPOT",rgb(0xefc97e)),1001..=1419=>("BONUS DE RUN",rgb(0xc9b3ed)),2=>("RÉCOMPENSE",rgb(0xc9b3ed)),_=>("PETIT BUTIN",rgb(0xc9b3ed))}}
+fn mystery_tier(award:u32)->(&'static str,Color32){match award{3|4=>("JACKPOT",rgb(0xefc97e)),1001..=1420=>("BONUS DE RUN",rgb(0xc9b3ed)),2=>("RÉCOMPENSE",rgb(0xc9b3ed)),_=>("PETIT BUTIN",rgb(0xc9b3ed))}}
 impl Runtime{
     pub(super) fn map(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         if self.route.is_none(){self.route=Some(std::sync::Arc::new(Route::read()));}

@@ -51,12 +51,18 @@ const MAX_CLUTCH_INVENTORY:usize=512;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum RunningPartKind { Street=1, Drag=2, EnduranceTire=3, OtherRim=4,
-    StandardBrake=5, SprintBrake=6, EnduranceBrake=7, OtherMount=8 }
+    StandardBrake=5, SprintBrake=6, EnduranceBrake=7, OtherMount=8, NaturallyAspirated=9, StreetTurbo=10, RootsSupercharger=11, OtherManifold=12 }
 impl RunningPartKind {
-    pub fn from_id(id:u32)->Option<Self>{match id{1=>Some(Self::Street),2=>Some(Self::Drag),3=>Some(Self::EnduranceTire),4=>Some(Self::OtherRim),5=>Some(Self::StandardBrake),6=>Some(Self::SprintBrake),7=>Some(Self::EnduranceBrake),8=>Some(Self::OtherMount),_=>None}}
-    pub fn compatible(self)->bool{!matches!(self,Self::OtherRim|Self::OtherMount)}
-    pub fn brake(self)->bool{self as u8>=5}
-    pub fn price(self,base:u32)->u32{base.saturating_add(match self{Self::Street|Self::StandardBrake=>0,Self::Drag|Self::SprintBrake=>12,Self::EnduranceTire|Self::EnduranceBrake=>8,_=>18})}
+    pub fn from_id(id:u32)->Option<Self>{match id{1=>Some(Self::Street),2=>Some(Self::Drag),3=>Some(Self::EnduranceTire),4=>Some(Self::OtherRim),5=>Some(Self::StandardBrake),6=>Some(Self::SprintBrake),7=>Some(Self::EnduranceBrake),8=>Some(Self::OtherMount),9=>Some(Self::NaturallyAspirated),10=>Some(Self::StreetTurbo),11=>Some(Self::RootsSupercharger),12=>Some(Self::OtherManifold),_=>None}}
+    pub fn compatible(self)->bool{!matches!(self,Self::OtherRim|Self::OtherMount|Self::OtherManifold)}
+    pub fn brake(self)->bool{(5..=8).contains(&(self as u8))}
+    pub fn induction(self)->bool{self as u8>=9}
+    pub fn family(self)->usize{if self.induction(){2}else{usize::from(self.brake())}}
+    pub fn boost_psi(self)->f32{match self{Self::StreetTurbo=>7.,Self::RootsSupercharger=>5.,_=>0.}}
+    pub fn induction_wear(self)->u8{match self{Self::StreetTurbo=>3,Self::RootsSupercharger=>2,_=>0}}
+    pub fn engine_wear(self)->i16{match self{Self::StreetTurbo=>2,Self::RootsSupercharger=>1,_=>0}}
+    pub fn induction_kind(self)->u8{match self{Self::StreetTurbo=>1,Self::RootsSupercharger=>2,_=>0}}
+    pub fn price(self,base:u32)->u32{base.saturating_add(match self{Self::Street|Self::StandardBrake=>0,Self::Drag|Self::SprintBrake=>12,Self::EnduranceTire|Self::EnduranceBrake=>8,Self::NaturallyAspirated=>0,Self::StreetTurbo=>72,Self::RootsSupercharger=>60,Self::OtherManifold=>82,_=>18})}
     /// Longitudinal grip multiplier (same tire grip for launch and shutdown).
     pub fn grip_factor(self)->f32{match self{Self::Drag=>1.18,Self::EnduranceTire=>0.96,_=>1.0}}
     /// Bite multiplier, maximum heat-fade loss fraction, cooling multiplier.
@@ -85,7 +91,7 @@ pub struct Garage {
     in_event: bool,
     fitted_clutch:ClutchPart, parked_clutch:ClutchPart,
     clutch_spares:Vec<ClutchPart>, clutch_orders:Vec<ClutchOrder>, next_clutch_id:u32,
-    fitted_running:[RunningPart;2], parked_running:[RunningPart;2],
+    fitted_running:[RunningPart;3], parked_running:[RunningPart;3],
     thermal:[Thermal;2], chassis:[u8;2],
     running_spares:Vec<RunningPart>, running_orders:Vec<RunningPartOrder>, next_running_id:u32,
 
@@ -105,8 +111,8 @@ impl Garage {
             parked_clutch:ClutchPart{id:2,kind:ClutchKind::Standard,health:100},
             clutch_spares:Vec::new(),clutch_orders:Vec::new(),next_clutch_id:3,
             thermal:[Thermal::default();2],chassis:[100;2],
-            fitted_running:[RunningPart{id:1,kind:RunningPartKind::Street,health:100},RunningPart{id:2,kind:RunningPartKind::StandardBrake,health:100}],
-            parked_running:[RunningPart{id:3,kind:RunningPartKind::Street,health:100},RunningPart{id:4,kind:RunningPartKind::StandardBrake,health:100}],
+            fitted_running:[RunningPart{id:1,kind:RunningPartKind::Street,health:100},RunningPart{id:2,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65000,kind:RunningPartKind::NaturallyAspirated,health:100}],
+            parked_running:[RunningPart{id:3,kind:RunningPartKind::Street,health:100},RunningPart{id:4,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65001,kind:RunningPartKind::NaturallyAspirated,health:100}],
             running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5 })
     }
     pub fn credits(&self) -> u32 { self.credits }
@@ -207,12 +213,13 @@ impl Garage {
         let p=self.fitted_running[usize::from(brake)];
         RunningPart{health:if brake{p.health}else{self.condition(Component::Tires)},..p}
     }
+    pub fn fitted_induction(&self)->RunningPart{self.fitted_running[2]}
     pub fn running_spares(&self)->&[RunningPart]{&self.running_spares}
     pub fn running_orders(&self)->&[RunningPartOrder]{&self.running_orders}
     pub fn has_usable_running(&self,brake:bool)->bool{
         (!brake&&self.stock(Component::Tires)>0)
-            ||self.running_spares.iter().any(|p|p.kind.brake()==brake&&p.kind.compatible()&&p.health>0)
-            ||self.running_orders.iter().any(|o|o.part.kind.brake()==brake&&o.part.kind.compatible())
+            ||self.running_spares.iter().any(|p|!p.kind.induction()&&p.kind.brake()==brake&&p.kind.compatible()&&p.health>0)
+            ||self.running_orders.iter().any(|o|!o.part.kind.induction()&&o.part.kind.brake()==brake&&o.part.kind.compatible())
     }
     pub fn thermal(&self)->Thermal {self.thermal[0]}
     pub fn chassis(&self)->u8 {self.chassis[0]}
@@ -233,13 +240,13 @@ impl Garage {
     pub fn parked_brake_health(&self)->u8{self.parked_running[1].health}
     pub fn record_brake_wear(&mut self,extra:u8){self.fitted_running[1].health=self.brake_health().saturating_sub(extra);}
     fn running_space(&self)->bool{
-        self.running_spares.len()+self.running_orders.len()<MAX_RUNNING_INVENTORY&&self.next_running_id<=u16::MAX as u32
+        self.running_spares.len()+self.running_orders.len()<MAX_RUNNING_INVENTORY&&self.next_running_id<65000
     }
     fn new_running(&mut self,kind:RunningPartKind,health:u8)->RunningPart{
         let p=RunningPart{id:self.next_running_id as u16,kind,health};self.next_running_id+=1;p
     }
     fn running_base(&self,kind:RunningPartKind)->u32{
-        if kind.brake(){BRAKE_BASE_PRICE}else{self.policy.prices[Component::Tires as usize]}
+        if kind.induction(){28}else if kind.brake(){BRAKE_BASE_PRICE}else{self.policy.prices[Component::Tires as usize]}
     }
     pub fn buy_running(&mut self,kind:RunningPartKind,health:u8,price:u32)->Result<(),Error>{
         self.ensure_free()?;
@@ -261,12 +268,12 @@ impl Garage {
         self.running_orders.push(RunningPartOrder{part,ready_at:self.now.saturating_add(u64::from(delay))});Ok(())
     }
     fn swap_running(&mut self,next:RunningPart){
-        let brake=next.kind.brake();
-        let removed=self.fitted_running(brake);
+        let family=next.kind.family();
+        let removed=if family==2{self.fitted_induction()}else{self.fitted_running(family==1)};
         self.running_spares.push(removed);
-        self.fitted_running[usize::from(brake)]=next;
-        if !brake{self.health[Component::Tires as usize]=next.health;}
-        else{self.thermal[0].rotor=0.;} // Replacement discs start cold; the hydraulic fluid does not.
+        self.fitted_running[family]=next;
+        if family==0{self.health[Component::Tires as usize]=next.health;}
+        else if family==1{self.thermal[0].rotor=0.;} // Replacement discs start cold; the hydraulic fluid does not.
         self.advance(self.policy.service_ticks);
     }
     fn do_fit_running(&mut self,id:u16,pit:bool)->Result<(),Error>{
@@ -277,7 +284,7 @@ impl Garage {
             self.new_running(RunningPartKind::Street,100)
         }else{
             let pos=self.running_spares.iter().position(|p|p.id==id&&p.kind.compatible()&&p.health>0).ok_or(Error::NoReplacement)?;
-            if pit&&self.running_spares[pos].kind.brake(){return Err(Error::InEvent);}
+            if pit&&self.running_spares[pos].kind.family()!=0{return Err(Error::InEvent);}
             self.running_spares.remove(pos)
         };
         self.swap_running(next);Ok(())
@@ -315,6 +322,7 @@ impl Garage {
                 - 0.12 * wear(Component::Clutch) * self.fitted_clutch.kind.loss_scale() - 0.07 * wear(Component::Fluids)),
             grip: self.nominal_tire_grip(healthy.grip) - 0.10 * wear(Component::Tires) - 0.09*(1.-f32::from(self.chassis())/100.),
             shift_lag: healthy.shift_lag + 0.10 * wear(Component::Gearbox),
+            boost_psi: healthy.boost_psi * f32::from(self.fitted_induction().health)/100.,
             ..healthy
         })
     }
@@ -333,6 +341,9 @@ impl Garage {
         policy_wear[Component::Clutch as usize]=self.clutch_wear();
         policy_wear[Component::Tires as usize]=self.fitted_running(false).kind.tire_wear(policy_wear[Component::Tires as usize]);
         self.record_brake_wear(brake_wear);
+        let p=&mut self.fitted_running[2];
+        p.health=p.health.saturating_sub(p.kind.induction_wear());
+        policy_wear[0]=policy_wear[0].saturating_add(p.kind.engine_wear() as u8);
         for (i,(state, wear)) in self.health.iter_mut().zip(policy_wear).enumerate() {
             let wear=(i16::from(wear)+extra[i]).clamp(0,100) as u8;
             *state = state.saturating_sub(wear);
@@ -349,8 +360,8 @@ impl Garage {
     }
     /// One rescue kit restores all components without touching supplies or time.
     pub fn emergency_restore(&mut self) -> bool {
-        if self.health.iter().all(|&v|v==100)&&self.brake_health()==100&&self.chassis()==100 {return false;}
-        self.health.fill(100);self.emergency_brake_repair();self.chassis[0]=100;
+        if self.health.iter().all(|&v|v==100)&&self.brake_health()==100&&self.chassis()==100&&self.fitted_induction().health==100 {return false;}
+        self.health.fill(100);self.emergency_brake_repair();self.chassis[0]=100;self.fitted_running[2].health=100;
         true
     }
     pub fn shop_job(&mut self) -> Result<(), Error> {

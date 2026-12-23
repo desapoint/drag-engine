@@ -209,19 +209,19 @@ impl Runtime{
                     if let Some(i)=ui_style::dropdown(ui,&right,l,l.rect(1270.,640.,260.,36.),Id::new("exhaust-dropdown"),&["A · Type origine","B · Moins étouffé"],status(15)as usize,tuning){self.run_action(frame,4,i as u32);}
 
                 }
-                let mut footer=800.;
+                let boosted=status(172)>0;let mut footer=if boosted{862.}else{800.};
                 // Same core operations, with stock and delivery information kept
                 // in their own column. The player never sees hidden condition.
-                for(i,name)in PARTS.iter().enumerate(){let y=403.+i as f32*62.;let k=i as u32;let rolling=i==3||i==5;let cat=if i==5{6}else{k};
-                    let known=if i==5{status(117)!=0}else{de_f_status(74,k)!=0};let health=if rolling{de_f_status(106,u32::from(i==5))}else{de_f_status(20,k)};
+                for(i,name)in PARTS.iter().copied().chain(boosted.then_some("Boost")).enumerate(){let y=403.+i as f32*62.;let k=i as u32;let rolling=i==3||i>=5;let cat=if i==6{8}else if i==5{6}else{k};let family=if i==6{2}else{u32::from(i==5)};
+                    let known=if i==6{status(168)!=0}else if i==5{status(117)!=0}else{de_f_status(74,k)!=0};let health=if rolling{de_f_status(106,family)}else{de_f_status(20,k)};
                     self.parts.category_art(ctx,p,l.rect(78.,y+8.,parts_ui::CATEGORY_SLOT,parts_ui::CATEGORY_SLOT),cat,DIM);
-                    txt(p,l,134.,y+15.,15.2,*name,WHITE,TextRole::Strong);condition_meter(p,l,242.,430.,y+24.,78.,known.then_some(health));
+                    txt(p,l,134.,y+15.,15.2,name,WHITE,TextRole::Strong);condition_meter(p,l,242.,430.,y+24.,78.,known.then_some(health));
                     let (count,due)=parts_ui::maintenance_stock(cat);label(p,l,465.,y+7.,&format!("{count}"));
                     if let Some(d)=due{ui_style::icon(p,l.rect(465.,y+30.,16.,16.),Icon::Clock,DIM);label(p,l,487.,y+30.,&display_prefs::day_text(d,day));}
                     if rolling{
-                        let kind=de_f_status(105,u32::from(i==5));
+                        let kind=de_f_status(105,family);
                         for (j,op,arg,cost,name)in [(0,28,kind,de_f_status(111,kind),"Commander"),(1,28,kind+256,de_f_status(112,kind),"Express")]{if small(ui,p,l,l.rect(645.+j as f32*138.,y+10.,130.,38.),("rolling-order",i,j),&format!("{name} · {cost} cr"),free&&status(18)>=cost,false){self.run_action(frame,op,arg);}}
-                        if i==5&&status(117)==0&&small(ui,p,l,l.rect(921.,y+10.,130.,38.),"maintenance-check-brake","Contrôler",free,false){self.run_action(frame,31,0);}
+                        if i>=5&&!known&&small(ui,p,l,l.rect(921.,y+10.,130.,38.),("maintenance-check",i),"Contrôler",free,false){self.run_action(frame,31,u32::from(i==6));}
                         if small(ui,p,l,l.rect(1059.,y+10.,130.,38.),("stock-open",cat),"Inventaire",true,false){self.parts.open_category(cat);self.garage_tab=6;}
                     }else{
                         for(j,(op,arg,cost,title))in [(6,k,de_f_status(22,k),"Commander"),(6,k+256,de_f_status(28,k),"Express"),(7,k,0,"Installer")].into_iter().enumerate(){

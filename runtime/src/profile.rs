@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=19;
+pub const RULESET_VERSION:u32=20;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 // No cumulative run/event cap. Individual tick records are bounded by
@@ -329,6 +329,38 @@ mod phase_one_tests{
         panic!("funding failed cash={} health={:?} brakes={} chassis={} ready={} target={target}",st(18),(0..5).map(|i|de_f_status(20,i)).collect::<Vec<_>>(),de_f_status(106,1),st(131),st(27));
     }
     #[test]
+    fn forced_induction_real_market_and_journal(){
+        // Real cash, seeded market, journal replay. No artificial part grants.
+        for (seed,kind) in [(0,11),(15,10)]{
+            let mut s=Save::new(format!("Induction {seed}"),seed,0,3);assert!(s.restore());
+            assert!(s.action(20,0));assert!(s.action(2,1));
+            for _ in 0..3{assert!(s.action(3,0));tickpass(&mut s);}
+            assert_eq!(st(0),4);assert!(s.action(16,0));
+            assert!(s.action(1,st(3)));tickpass(&mut s);
+            if st(23)>0{assert!(s.action(8,st(24)));}
+            assert!(s.action(20,0));
+            let slot=loop{
+                if let Some(slot)=(0..4).find(|&i|de_f_status(38,i)==8&&de_f_status(113,i)==kind&&st(18)>=de_f_status(114,i)){break slot}
+                assert!(s.action(12,0));assert!(s.events.len()<60);
+            };
+            let cash=st(18);let cost=de_f_status(114,slot);
+            let rpm=de_f_dyno(0,0.)*0.70;let base=de_f_dyno(2,rpm);
+            assert_eq!(de_f_instrument_mask(),0);assert!(s.action(26,slot));assert_eq!(st(18),cash-cost);
+            assert!(!s.action(26,slot));assert_eq!(st(18),cash-cost);
+            let id=(0..st(100)).find(|&i|de_f_status(102,i)==kind).map(|i|de_f_status(101,i)).unwrap();
+            assert!(s.action(27,id));assert_eq!(de_f_status(105,2),kind);
+            assert!(de_f_dyno(2,rpm)>base);assert!(de_f_dyno(3,rpm)>0.);
+            assert_eq!(de_f_instrument_mask(),1);assert!(de_f_instrument(0).is_finite());
+            let after=de_f_dyno(2,rpm).to_bits();
+            let saved=s.clone();assert!(saved.restore());assert_eq!(de_f_dyno(2,rpm).to_bits(),after);
+            let stock=(0..st(100)).find(|&i|de_f_status(102,i)==9).map(|i|de_f_status(101,i)).unwrap();
+            assert!(s.action(27,stock));assert_eq!(de_f_instrument_mask(),0);
+            assert_eq!(de_f_dyno(3,rpm),0.);assert_eq!(de_f_dyno(2,rpm).to_bits(),base.to_bits());
+            assert!(s.action(27,id));assert_eq!(de_f_dyno(2,rpm).to_bits(),after);assert!(s.restore());
+            if let Ok(dir)=std::env::var("DRAG_INDUCTION_WITNESS"){std::fs::write(std::path::Path::new(&dir).join(format!("induction-{kind}.json")),serde_json::to_string(&s).unwrap()).unwrap();}
+        }
+    }
+    #[test]
     fn generate_fe_fixture(){
         let mut s=Save::new("Full F E".into(),3,0,3);assert!(s.restore());
         assert!(s.action(20,0));assert!(s.action(2,1));
@@ -370,7 +402,7 @@ mod phase_one_tests{
     fn probe_seed_450_offers(){
         let mut s=Save::new("Cards".into(),450,0,3);assert!(s.restore());
         assert!(s.action(1,1));tickpass(&mut s);assert!(s.action(1,206));tickpass(&mut s);
-        assert_eq!(st(23),3);assert_eq!((0..st(23)).map(|i|de_f_status(24,i)).collect::<Vec<_>>(),vec![8,1,2]);
+        assert_eq!(st(23),3);assert_eq!((0..st(23)).map(|i|de_f_status(24,i)).collect::<Vec<_>>(),vec![13,4,7]);
     }
     #[test]
     fn complete_seeded_campaign_through_final(){

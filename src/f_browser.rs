@@ -115,6 +115,8 @@ impl Session {
         if package==0 {car.power+=if modified{0.23}else{0.};car.grip+=if modified{0.024}else{0.};}
         crate::race::CarSpec {
             power: car.power + 0.007 * f32::from(points) ,
+            induction_kind:garage.fitted_induction().kind.induction_kind(),
+            boost_psi:garage.fitted_induction().kind.boost_psi(),
             grip: car.grip,
             shift_lag:STOCK.shift_lag+garage.healthy_clutch_lag(),
             ..car
@@ -204,7 +206,7 @@ impl Session {
         let brake_force=8.5*(0.21+0.79*health)*brake.bite;
         match key{
             0=>if id==0{self.rating}else{self.rating_for(healthy)}.map_or(-1.,|r|r.rank as u32 as f32+1.),
-            1=>current.map_or(-1.,|c|100.*c.drive/STOCK.drive*(1.+c.power/(1.+c.power*0.85))),
+            1=>current.map_or(-1.,|c|100.*c.drive/STOCK.drive*(1.+c.power/(1.+c.power*0.85))*if c.induction_kind!=0{let peak=|car| (0..=40).map(|i|crate::race::dyno_third(car,c.redline*i as f32/40.).0).fold(0.,f32::max);peak(c)/peak(crate::race::CarSpec{boost_psi:0.,..c}).max(1.)}else{1.}),
             2=>healthy.redline,
             3=>current.map_or(-1.,|c| {
                 let mut race=Race::new(crate::civic::SEED,c,20.,1.);
@@ -225,7 +227,7 @@ impl Session {
             10=>adjusted(self.garage.clutch_wear(),2),
             11=>condition(Component::Tires),
             12=>condition(Component::Clutch),
-            13=>adjusted(FIXTURE.wear_per_pass[0],0),
+            13=>adjusted(FIXTURE.wear_per_pass[0].saturating_add(self.garage.fitted_induction().kind.engine_wear() as u8),0),
             14=>adjusted(FIXTURE.wear_per_pass[1],1),
             15=>100.*healthy.spread/STOCK.spread,
             16=>self.kits.saturating_add(u8::from(id==REPAIR_KIT)).min(2).into(),
@@ -233,6 +235,7 @@ impl Session {
             19=>healthy.launch,
             20=>adjusted(FIXTURE.wear_per_pass[4],4),
             21=>effect.grip,
+            22=>current.map_or(-1.,|c|c.boost_psi),
             _=>-1.,
         }
     }
@@ -418,7 +421,7 @@ impl Session {
     fn observed_condition(&self)->u32 {
         if !self.garage.can_start_pass(){return 2;}
         let degraded=DIAG_COMPONENTS.iter().zip(DIAG_LIMITS).any(|(&c,limit)|self.garage.condition(c)<=limit)
-            || self.garage.brake_health()<=60 || self.garage.chassis()<=65 || self.garage.condition(Component::Fluids)<=60 || self.garage.condition(Component::Gearbox)<=60;
+            || self.garage.fitted_induction().health<=60 || self.garage.brake_health()<=60 || self.garage.chassis()<=65 || self.garage.condition(Component::Fluids)<=60 || self.garage.condition(Component::Gearbox)<=60;
         u32::from(degraded)
     }
     fn action(&mut self, op:u32,arg:u32)->bool {
@@ -476,14 +479,14 @@ impl Session {
                 self.market.remove(arg as usize);true
             },
             27 if free && (1..=u16::MAX as u32).contains(&arg)=>{
-                let brake=self.garage.running_spares().iter().find(|p|p.id==arg as u16).is_some_and(|p|p.kind.brake());
+                let family=self.garage.running_spares().iter().find(|p|p.id==arg as u16).map_or(0,|p|p.kind.family());
                 if self.garage.fit_running(arg as u16).is_err(){return false;}
-                self.service_inspection(if brake{6}else{3});
+                self.service_inspection(match family{2=>7,1=>6,_=>3});
                 self.rate();true
             },
             28 if free && arg&!0x10f==0=>{
                 let Some(kind)=RunningPartKind::from_id(arg&15)else{return false;};
-                if self.garage.fitted_running(kind.brake()).kind!=kind{return false;}
+                if (if kind.induction(){self.garage.fitted_induction()}else{self.garage.fitted_running(kind.brake())}).kind!=kind{return false;}
                 self.garage.order_running(kind,arg&0x100!=0).is_ok()
             },
             29 if free && (1..=u16::MAX as u32).contains(&arg)=>self.garage.sell_running(arg as u16).is_ok(),
@@ -492,13 +495,14 @@ impl Session {
                 self.pit_ticks=left;self.service_inspection(3);self.rate();true
             },
             32 if free && arg==0=>{if self.garage.repair_chassis().is_err(){return false;}self.rate();true},
+            31 if free && arg==1 && self.inspection().known&(1<<7)==0=>{if self.garage.inspect(1).is_err(){return false;}self.inspection_mut().known|=1<<7;true},
             31 if free && arg==0 && self.inspection().known&(1<<6)==0=>{
                 if self.garage.inspect(1).is_err(){return false;}
                 self.inspection_mut().known|=1<<6;true
             },
             19 if self.kits>0 && (free||state(self.run.state())==2) && arg==0=>{
                 if !self.garage.emergency_restore(){return false;}
-                *self.inspection_mut()=Inspection{results:[0;3],known:95};
+                *self.inspection_mut()=Inspection{results:[0;3],known:223};
                 self.kits-=1;self.rate();true
             },
             20 if arg==0 && self.limited_job_available()=>{
@@ -812,8 +816,11 @@ impl Session {
             101=>self.garage.running_spares().get(j).map_or(0,|p|p.id.into()),
             102=>self.garage.running_spares().get(j).map_or(0,|p|p.kind as u32),
             103=>self.garage.running_spares().get(j).map_or(0,|p|p.health.into()),
+            104 if i==2=>self.garage.fitted_induction().id.into(),
             104 if i<2=>self.garage.fitted_running(i==1).id.into(),
+            105 if i==2=>self.garage.fitted_induction().kind as u32,
             105 if i<2=>self.garage.fitted_running(i==1).kind as u32,
+            106 if i==2=>if self.inspection().known&128!=0{self.garage.fitted_induction().health.into()}else{101},
             106 if i<2=>if self.inspection().known & (1 << if i==1{6}else{3})!=0 {
                 self.garage.fitted_running(i==1).health.into()
             }else{101},
@@ -833,7 +840,7 @@ impl Session {
                 120=>(bite*1000.).round() as u32,121=>(fade*1000.).round() as u32,122=>(cooling*1000.).round() as u32,_=>kind.brake_wear().into()}
             }),
             124=>1,
-            125=>(self.garage.chassis()<100 || self.garage.brake_health()<100 || PARTS.into_iter().any(|c|self.garage.condition(c)<100)).into(),
+            125=>(self.garage.fitted_induction().health<100||self.garage.chassis()<100 || self.garage.brake_health()<100 || PARTS.into_iter().any(|c|self.garage.condition(c)<100)).into(),
             126=>u32::from(self.runoff.missed) | (u32::from(self.runoff.hot)<<1) | (u32::from(self.runoff.boil)<<2) | (u32::from(self.runoff.entry>0.)<<3),
             127=>self.runoff.tires.into(),128=>self.runoff.chassis.into(),
             129=>((self.runoff.entry*10.).round()) as u32,
@@ -879,6 +886,11 @@ impl Session {
                     self.progression.reward(usize::from(n.reward_kind==RewardKind::Challenge),self.tree_level(j/4,j%4)==3)
                 }
             }),
+            168=>((self.inspection().known>>7)&1).into(),
+            169=>RunningPartKind::from_id(i).map_or(0,|k|(k.boost_psi()*10.) as u32),
+            170=>RunningPartKind::from_id(i).map_or(0,|k|k.induction_wear().into()),
+            172=>self.garage.fitted_induction().kind.induction_kind().into(),
+            171=>RunningPartKind::from_id(i).map_or(0,|k|k.engine_wear() as u32),
             167=>if self.reward_model==3{self.progression.reward(2,false)}else{0},
             _=>0,
         }
@@ -938,10 +950,10 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 #[no_mangle] pub extern "C" fn de_f_driver_last(i:u32)->u32{HOST.with(|h|h.borrow().driver.last(i as usize))}
 #[no_mangle] pub extern "C" fn de_f_driver_level(i:u32)->u32{HOST.with(|h|h.borrow().driver.level(i as usize) as u32)}
 /// Read-only fitted instrument interface: bit 0 = boost (psi), bit 1 =
-/// fuel (%), bit 2 = coolant (°C). The alpha vehicle has no advertised
-/// live sensors yet. Never substitute garage estimates or placeholder values.
-#[no_mangle] pub extern "C" fn de_f_instrument_mask()->u32 {0}
-#[no_mangle] pub extern "C" fn de_f_instrument(_channel:u32)->f32 {f32::NAN}
+/// fuel (%), bit 2 = coolant (°C). Boost is advertised only with a fitted
+/// induction assembly. Never substitute garage estimates or placeholder values.
+#[no_mangle] pub extern "C" fn de_f_instrument_mask()->u32 {HOST.with(|h|u32::from(h.borrow().garage.fitted_induction().kind.boost_psi()>0.))}
+#[no_mangle] pub extern "C" fn de_f_instrument(channel:u32)->f32 {HOST.with(|h|{let s=h.borrow();if channel==0&&s.garage.fitted_induction().kind.boost_psi()>0.{if s.active.is_some(){s.race.live_boost()}else{0.}}else{f32::NAN}})}
 
 
 #[no_mangle] pub extern "C" fn de_f_slip(key:u32,lane:u32)->f32 {
@@ -959,7 +971,7 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
         let mut h=h.borrow_mut();
         if h.active.is_some()||h.garage.time()!=0||h.medals!=0||h.draft.visible().is_some(){return 0;}
         h.reward_model=version;
-        h.market=Market::for_model(h.seed,version>=2);
+        h.market=Market::with_induction(h.seed,version>=2,version==3);
         h.draft=Draft::new(h.seed.into(),BASE_LIMITS);
         if version==2{h.draft.prefer_families();}
         h.rate();1
@@ -989,13 +1001,49 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
         if key==0 {return car.redline;}
         let Some(current)=h.garage.current_setup(car) else {return -1.;};
         let (torque,reduction)=crate::race::dyno_third(current,rpm);
-        match key{1=>reduction,2=>torque,_=>-1.}
+        match key{1=>reduction,2=>torque,3=>crate::race::boost_at(current,rpm),_=>-1.}
     })
 }
 
 #[cfg(test)]
 mod garage_release_tests {
     use super::*;
+    #[test]
+    fn induction_conditional_cards_rank_wear_and_dyno_share_setup(){
+        let mut s=Session::configured_route(123,0,3,2);s.reward_model=3;
+        let stock=s.build();let rpm=stock.redline*0.7;
+        let base=crate::race::dyno_third(stock,rpm).0;
+        assert!(s.cumulative.obtain(19));assert!(s.cumulative.obtain(20));
+        assert_eq!(s.build(),stock);
+        s.garage.buy_running(RunningPartKind::StreetTurbo,100,1).unwrap();
+        let id=s.garage.running_spares()[0].id;
+        assert!(s.action(27,id.into()));
+        let hot=s.build();assert_eq!(hot.induction_kind,1);
+        assert!(hot.boost_psi>7. && hot.boost_psi<8.);
+        assert!(crate::race::dyno_third(hot,rpm).0>base);
+        assert!(s.cumulative.obtain(card_rewards::promotion_id(19,card_rewards::Rarity::Epic)));
+        assert!(s.build().boost_psi>hot.boost_psi);
+        let nominal=s.build();let start=s.garage.condition(Component::Engine);
+        s.garage.record_pass_with_signed_brakes(s.current_card_effects().wear_points(),0);
+        assert!(start-s.garage.condition(Component::Engine)>FIXTURE.wear_per_pass[0]);
+        assert_eq!(s.garage.fitted_induction().health,97);
+        assert!(s.garage.current_setup(s.build()).unwrap().boost_psi<nominal.boost_psi);
+        let stock_id=s.garage.running_spares().iter().find(|p|p.kind==RunningPartKind::NaturallyAspirated).unwrap().id;
+        assert!(s.action(27,stock_id.into()));assert_eq!(s.build().boost_psi,0.);
+        assert_eq!(s.cumulative.owned(19).rarity,3);
+        let old=s.garage.running_spares().iter().find(|p|p.id==id).unwrap();assert_eq!(old.health,97);
+        s.garage.buy_running(RunningPartKind::RootsSupercharger,100,1).unwrap();
+        let blower=s.garage.running_spares().last().unwrap().id;
+        assert!(s.action(27,blower.into()));assert!(s.build().boost_psi>5.&&s.build().boost_psi<6.);
+        assert!(Equipment::fitted(&s.garage).supercharger);assert!(!Equipment::fitted(&s.garage).turbo);
+        s.garage.buy_running(RunningPartKind::OtherManifold,100,1).unwrap();
+        let bad=s.garage.running_spares().last().unwrap().id;let before=s.garage.fitted_induction();
+        assert!(!s.action(27,bad.into()));assert_eq!(s.garage.fitted_induction(),before);
+        let mut other=[100;5];s.garage.swap_condition(&mut other);
+        assert_eq!(s.garage.fitted_induction().kind,RunningPartKind::NaturallyAspirated);
+        s.garage.swap_condition(&mut other);assert_eq!(s.garage.fitted_induction(),before);
+        assert!(s.garage.emergency_restore());assert_eq!(s.garage.fitted_induction().health,100);
+    }
     #[test]
     fn actual_assistance_levels_reduce_launch_delay_without_manual_bonus(){
         let drive=|xp|{let mut s=Session::configured_route(450,0,3,2);s.strict_launch=true;s.reward_model=2;

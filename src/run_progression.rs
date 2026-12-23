@@ -75,7 +75,7 @@ pub fn unpack(packed:u32)->Option<[u8;COUNT]>{
 }
 // Categories: engine, driveline, tire/launch, brakes/thermal, maintenance.
 // Synergy is distinct: complementary categories, not a hidden odds floor.
-fn category(id:u16)->u8{match id{1|2|9|10|19=>1,3|11=>2,5|7|12|13|14=>4,8|15|16|17=>8,4|6=>16,_=>0}}
+fn category(id:u16)->u8{match id{1|2|9|10|19|20=>1,3|11=>2,5|7|12|13|14=>4,8|15|16|17=>8,4|6=>16,_=>0}}
 fn complements(cat:u8)->u8{match cat{1=>2|4|16,2=>1|4,4=>1|2|8,8=>4|16,16=>1|8,_=>0}}
 #[cfg(test)] mod tests{
     use super::*;

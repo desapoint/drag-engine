@@ -5,7 +5,7 @@ pub const KIT:u16=18;
 pub const BOOST:u16=19;
 pub const PROMOTION_OFFSET:u16=100;
 pub const MAX_LEVEL:u8=3;
-pub const MAX_CARD:u16=19;
+pub const MAX_CARD:u16=20;
 pub const CASH_FALLBACK:u32=18;
 #[derive(Clone,Copy,Debug,PartialEq,Eq,PartialOrd,Ord)]
 #[repr(u8)]
@@ -18,24 +18,24 @@ impl Rarity{
     pub fn next(self)->Option<Self>{match self{Self::Common=>Some(Self::Rare),Self::Rare=>Some(Self::Epic),Self::Epic=>Some(Self::Legendary),_=>None}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub enum Requirement{None,ReinforcedClutch,DragTire,EnduranceTire,SprintBrake,EnduranceBrake,Turbo}
+pub enum Requirement{None,ReinforcedClutch,DragTire,EnduranceTire,SprintBrake,EnduranceBrake,Turbo,Supercharger}
 impl Requirement{
-    pub fn label(self)->&'static str{match self{Self::None=>"Aucun",Self::ReinforcedClutch=>"Embrayage renforcé",Self::DragTire=>"Pneus départ",Self::EnduranceTire=>"Pneus endurance",Self::SprintBrake=>"Freins sprint",Self::EnduranceBrake=>"Freins endurance",Self::Turbo=>"Turbo"}}
+    pub fn label(self)->&'static str{match self{Self::None=>"Aucun",Self::ReinforcedClutch=>"Embrayage renforcé",Self::DragTire=>"Pneus départ",Self::EnduranceTire=>"Pneus endurance",Self::SprintBrake=>"Freins sprint",Self::EnduranceBrake=>"Freins endurance",Self::Turbo=>"Turbo",Self::Supercharger=>"Compresseur"}}
 }
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
-pub struct Equipment{pub reinforced_clutch:bool,pub drag_tire:bool,pub endurance_tire:bool,pub sprint_brake:bool,pub endurance_brake:bool,pub turbo:bool}
+pub struct Equipment{pub reinforced_clutch:bool,pub drag_tire:bool,pub endurance_tire:bool,pub sprint_brake:bool,pub endurance_brake:bool,pub turbo:bool,pub supercharger:bool}
 impl Equipment{
     pub fn fitted(g:&Garage)->Self{
         let tire=g.fitted_running(false).kind;let brake=g.fitted_running(true).kind;
-        Self{reinforced_clutch:g.fitted_clutch().kind==ClutchKind::Reinforced,drag_tire:tire==RunningPartKind::Drag,endurance_tire:tire==RunningPartKind::EnduranceTire,sprint_brake:brake==RunningPartKind::SprintBrake,endurance_brake:brake==RunningPartKind::EnduranceBrake,turbo:false}
+        Self{reinforced_clutch:g.fitted_clutch().kind==ClutchKind::Reinforced,drag_tire:tire==RunningPartKind::Drag,endurance_tire:tire==RunningPartKind::EnduranceTire,sprint_brake:brake==RunningPartKind::SprintBrake,endurance_brake:brake==RunningPartKind::EnduranceBrake,turbo:g.fitted_induction().kind==RunningPartKind::StreetTurbo,supercharger:g.fitted_induction().kind==RunningPartKind::RootsSupercharger}
     }
-    pub fn satisfies(self,r:Requirement)->bool{match r{Requirement::None=>true,Requirement::ReinforcedClutch=>self.reinforced_clutch,Requirement::DragTire=>self.drag_tire,Requirement::EnduranceTire=>self.endurance_tire,Requirement::SprintBrake=>self.sprint_brake,Requirement::EnduranceBrake=>self.endurance_brake,Requirement::Turbo=>self.turbo}}
+    pub fn satisfies(self,r:Requirement)->bool{match r{Requirement::None=>true,Requirement::ReinforcedClutch=>self.reinforced_clutch,Requirement::DragTire=>self.drag_tire,Requirement::EnduranceTire=>self.endurance_tire,Requirement::SprintBrake=>self.sprint_brake,Requirement::EnduranceBrake=>self.endurance_brake,Requirement::Turbo=>self.turbo,Requirement::Supercharger=>self.supercharger}}
 }
 #[derive(Clone,Copy,Debug)]
 pub struct Definition{pub id:u16,pub name:&'static str,pub rarity:Rarity,pub requirement:Requirement,pub description:&'static str}
 use Rarity::{Common,Rare,Epic};
-use Requirement::{None as Any,ReinforcedClutch,DragTire,EnduranceTire,SprintBrake,EnduranceBrake,Turbo};
-pub const DEFINITIONS:[Definition;19]=[
+use Requirement::{None as Any,ReinforcedClutch,DragTire,EnduranceTire,SprintBrake,EnduranceBrake,Turbo,Supercharger};
+pub const DEFINITIONS:[Definition;20]=[
     Definition{id:1,name:"Cartographie fine",rarity:Common,requirement:Any,description:"Couple + · Usure moteur +"},
     Definition{id:2,name:"Fiabilité moteur",rarity:Common,requirement:Any,description:"Usure moteur − · Couple −"},
     Definition{id:3,name:"Synchronisation",rarity:Common,requirement:Any,description:"Rapports + · Usure boîte +"},
@@ -55,6 +55,7 @@ pub const DEFINITIONS:[Definition;19]=[
     Definition{id:17,name:"Freins maîtrisés",rarity:Epic,requirement:EnduranceBrake,description:"Refroidissement + · Fading −"},
     Definition{id:18,name:"Kit secours",rarity:Rare,requirement:Any,description:"Réparation complète"},
     Definition{id:19,name:"Boost augmenté",rarity:Rare,requirement:Turbo,description:"Boost + · Usure moteur +"},
+    Definition{id:20,name:"Poulie courte",rarity:Rare,requirement:Supercharger,description:"Boost + · Usure moteur +"},
 ];
 pub fn promotion_id(id:u16,rarity:Rarity)->u16{id+PROMOTION_OFFSET*rarity as u16}
 pub fn promoted_rarity(id:u16)->Option<Rarity>{
@@ -64,14 +65,13 @@ pub fn promoted_rarity(id:u16)->Option<Rarity>{
 pub fn base_id(id:u16)->u16{if promoted_rarity(id).is_some(){id%PROMOTION_OFFSET}else{id}}
 pub fn promotion(id:u16)->bool{id!=base_id(id)}
 pub fn definition(id:u16)->Option<&'static Definition>{DEFINITIONS.get(base_id(id).checked_sub(1)? as usize)}
-/// Turbo cards are defined for future content but not offered until at
-/// least one real compatible turbo is available in the game catalogue.
-pub const TURBO_CATALOGUE_AVAILABLE:bool=false;
+/// The turbo card enters the neutral pool now that compatible hardware exists.
+pub const TURBO_CATALOGUE_AVAILABLE:bool=true;
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Default)]
 pub struct Owned{pub level:u8,pub rarity:u8}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub struct Collection{cards:[Owned;19]}
-impl Default for Collection{fn default()->Self{Self{cards:[Owned::default();19]}}}
+pub struct Collection{cards:[Owned;20]}
+impl Default for Collection{fn default()->Self{Self{cards:[Owned::default();20]}}}
 #[derive(Clone,Copy,Debug,Default,PartialEq)]
 pub struct Effects{
     pub power:f32,pub redline:f32,pub grip:f32,pub launch:f32,pub shift_lag:f32,
@@ -81,7 +81,7 @@ impl Effects{
     pub fn apply(self,mut c:CarSpec)->CarSpec{
         c.power=(c.power+self.power).clamp(-0.4,1.8);c.redline=(c.redline+self.redline).clamp(1200.,15000.);
         c.grip=(c.grip+self.grip).clamp(-0.35,0.75);c.launch=(c.launch+self.launch).clamp(0.,0.85);
-        c.shift_lag=(c.shift_lag+self.shift_lag).clamp(-0.06,0.5);c
+        c.shift_lag=(c.shift_lag+self.shift_lag).clamp(-0.06,0.5);c.boost_psi=(c.boost_psi*(1.+self.boost_multiplier)).clamp(0.,18.);c
     }
     pub fn wear_points(self)->[i16;5]{self.wear.map(|v|v.round().clamp(-25.,25.) as i16)}
     fn add(&mut self,id:u16,x:f32){
@@ -103,7 +103,7 @@ impl Effects{
             15=>{self.cooling+=0.15*x;self.fade-=0.05*x;self.bite-=0.04*x},
             16=>{self.bite+=0.08*x;self.fade+=0.04*x},
             17=>{self.cooling+=0.20*x;self.fade-=0.07*x;self.bite-=0.02*x},
-            19=>{self.boost_multiplier+=0.08*x;self.wear[0]+=1.*x},
+            19|20=>{self.boost_multiplier+=0.08*x;self.wear[0]+=1.*x},
             _=>{}
         }
     }
@@ -159,7 +159,7 @@ mod tests{
         let no=c.effects(Equipment::default());assert_eq!(no,Effects::default());
         let yes=c.effects(Equipment{reinforced_clutch:true,turbo:true,..Default::default()});assert!(yes.shift_lag<0.);assert!(yes.boost_multiplier>0.);assert!(yes.wear[0]>0.);
         assert_eq!(c.effects(Equipment::default()),no);assert_eq!(c.owned(BOOST).rarity,3);
-        assert!(!c.offers(0,true).iter().any(|&(id,_)|base_id(id)==BOOST));
+        assert!(c.offers(0,true).iter().any(|&(id,_)|base_id(id)==BOOST));
     }
     #[test]fn unowned_promotions_never_appear_but_owned_level_one_can_promote(){
         let mut c=Collection::default();assert!(c.offers(0,true).iter().all(|&(id,_)|!promotion(id)));assert!(c.obtain(1));

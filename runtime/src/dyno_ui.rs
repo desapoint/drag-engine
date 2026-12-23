@@ -359,7 +359,7 @@ impl Runtime{
         }
         txt(p,l,1270.,878.,17.,if view.bench.kind==BenchType::Hub{"Puissance aux moyeux · charge équivalente"}else{"Puissance aux roues · couple rapporté au régime moteur"},DIM,TextRole::Body);txt(p,l,1270.,906.,17.,"Modèle du jeu · aucun changement à la sauvegarde",DIM,TextRole::Body);
         if !self.fixture {let audio=self.sound.status();if audio.is_failure(){txt(p,l,1270.,940.,16.,audio.message(),Color32::from_rgb(239,179,124),TextRole::Strong);}}
-        view.audio_age+=dt;if view.car.engine&&ctx.input(|i|i.focused)&&view.audio_age>=if view.bench.phase==Phase::Idle{0.25}else{0.06}{view.audio_age=0.;self.sound.update(audio_output::Frame{rpm:view.bench.rpm as f32,load:view.bench.load as f32,slip:0.,on:true,speed:(view.bench.rollers*view.bench.kind.metre_per_rad())as f32});}
+        view.audio_age+=dt;if view.car.engine&&ctx.input(|i|i.focused)&&view.audio_age>=if view.bench.phase==Phase::Idle{0.25}else{0.06}{view.audio_age=0.;self.sound.update(audio_output::Frame{rpm:view.bench.rpm as f32,load:view.bench.load as f32,slip:0.,on:true,speed:(view.bench.rollers*view.bench.kind.metre_per_rad())as f32,induction:status(172),boost:de_f_dyno(3,view.bench.rpm as f32).max(0.)*view.bench.load as f32});}
         if !view.car.engine{self.sound.silence();}
         ctx.request_repaint();
     }

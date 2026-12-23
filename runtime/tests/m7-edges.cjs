@@ -38,13 +38,13 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2460,0,100),A(1,206)
  };
  const sampled=async(p,change,arg)=>{const before=await p.evaluate(change,arg);await wait(p,350);await p.waitForFunction(n=>window.testPadPolls>=n+2,before,{timeout:30000});};
  try{
-  let p=await page(reward);await draft(p);await p.keyboard.press('3',{delay:200});await wait(p,900);await shot(p,'digit-preview');await p.keyboard.press('Enter',{delay:200});await last(p,[8,2]);await p.close();
+  let p=await page(reward);await draft(p);await p.keyboard.press('3',{delay:200});await wait(p,900);await shot(p,'digit-preview');await p.keyboard.press('Enter',{delay:200});await last(p,[8,7]);await p.close();
   p=await page(reward);await draft(p);
   for(let i=0;i<3;i++){await p.keyboard.press('Tab',{delay:150});await wait(p,650);}
   await shot(p,'tab-reroll');await p.keyboard.press('Enter',{delay:200});await last(p,[10,0]);await p.close();
   p=await page(reward,true);await draft(p);
   await sampled(p,()=>{testPad.axes[0]=.85;return testPadPolls});await sampled(p,()=>{testPad.axes[0]=0;return testPadPolls});await shot(p,'stick-preview');
-  await sampled(p,()=>{testPad.buttons[0]={pressed:true,value:1};return testPadPolls});await sampled(p,()=>{testPad.buttons[0]={pressed:false,value:0};return testPadPolls});await last(p,[8,1]);await p.close();
+  await sampled(p,()=>{testPad.buttons[0]={pressed:true,value:1};return testPadPolls});await sampled(p,()=>{testPad.buttons[0]={pressed:false,value:0};return testPadPolls});await last(p,[8,4]);await p.close();
 
   p=await page(base('Défaite',6,0,0,[A(1,1),T(1,1,100),T(1,2,100)]));await load(p);await shot(p,'loss');await click(p,760,605,1200);assert.deepEqual(await journal(p),[]);await shot(p,'fresh-run-after-loss');await p.close();
 

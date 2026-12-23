@@ -172,6 +172,60 @@ def tester(x=0,y=0,sc=1,col=aqua):
     for j in range(3):box((x+(j-1)*.27*sc,y-.47*sc,.48*sc),(.18*sc,.16*sc,.08*sc),black if j else orange,.025*sc)
     rod((x,y-.86*sc,.14*sc),(x+.14*sc,y-1.15*sc,.14*sc),.05*sc,black)
     rod((x+.14*sc,y-1.15*sc,.14*sc),(x+.48*sc,y-1.18*sc,.14*sc),.05*sc,black)
+def hollow_rod(a,b,r,wall,m,n=64):
+    a,b=Vector(a),Vector(b);length=(b-a).length;rot=(b-a).to_track_quat('Z','Y')
+    verts=[]
+    for rad,z in [(r,0),(r,length),(r-wall,length),(r-wall,0)]:
+        for j in range(n):
+            t=j*2*pi/n;verts.append(tuple(a+rot@Vector((rad*cos(t),rad*sin(t),z))))
+    faces=[(i*n+j,i*n+(j+1)%n,((i+1)%4)*n+(j+1)%n,((i+1)%4)*n+j) for i in range(4) for j in range(n)]
+    return mesh(verts,faces,m)
+def turbo():
+    # Scroll-shaped compressor housing, flange, and separate cast turbine.
+    # The stepped spiral is a mesh, not a flat icon.
+    verts=[];faces=[];N=100;M=16
+    for i in range(N+1):
+        a=2*pi*i/N;radius=.63;section=.13+.19*i/N
+        for j in range(M):
+            b=2*pi*j/M
+            verts.append(((radius+section*cos(b))*cos(a),(radius+section*cos(b))*sin(a),.62+section*sin(b)))
+    for i in range(N):
+        for j in range(M):faces.append((i*M+j,i*M+(j+1)%M,(i+1)*M+(j+1)%M,(i+1)*M+j))
+    mesh(verts,faces,steel)
+    cyl((0,0,.53),.58,.25,dark)
+    ring([(.48,.70),(.48,1.03),(.33,1.03),(.33,.70)],bright)
+    cyl((0,0,.76),.32,.035,black)
+    for i in range(9):
+        a=i*2*pi/9;poly([(.07*cos(a),.07*sin(a)),(.30*cos(a+.28),.30*sin(a+.28)),(.29*cos(a+.48),.29*sin(a+.48)),(.11*cos(a+.28),.11*sin(a+.28))],.80,.06,steel,.005)
+    cyl((0,0,.84),.095,.12,bright,n=12)
+    hollow_rod((.65,0,.62),(.91,-.67,.62),.25,.055,steel)
+    hollow_rod((.91,-.67,.62),(1.03,-.92,.62),.26,.07,bright)
+    cyl((0,0,.23),.72,.42,dark)
+    ring([(.70,.36),(.75,.40),(.75,.46),(.70,.43)],gold)
+    hollow_rod((-.52,.30,.22),(-.94,.50,.22),.26,.055,dark)
+    box((-.10,0,-.04),(1.38,1.05,.14),dark,.05)
+    for x in [-.52,.52]:
+        for y in [-.35,.35]:cyl((x,y,.045),.095,.03,black,16)
+def blower():
+    # Roots-style ribbed cast housing, intake flange, pulley and snout.
+    box((0,0,.55),(2.05,1.33,.88),steel,.12)
+    box((0,0,1.01),(2.2,1.42,.12),bright,.05)
+    box((0,0,.10),(2.18,1.42,.18),dark,.035)
+    for i in range(9):
+        x=-.8+.20*i
+        for y in [-.70,.70]:box((x,y,.55),(.085,.14,.66),dark,.02)
+    for x in [-.85,.85]:
+        for y in [-.53,.53]:cyl((x,y,1.095),.075,.07,dark,12)
+    # Four walls form a real intake aperture above the housing.
+    for y in [-.385,.385]:box((-.30,y,1.15),(1.12,.12,.25),dark,.035)
+    for x in [-.80,.20]:box((x,0,1.15),(.12,.76,.25),dark,.035)
+    box((-.30,0,1.075),(.89,.63,.02),black,.008)
+    for x in [-.48,-.12]:
+        rod((x,-.26,1.105),(x,.26,1.105),.16,steel,12)
+    rod((1.04,0,.53),(1.67,0,.53),.23,dark,48)
+    for x in [1.61,1.70,1.79,1.88]:
+        rod((x-.033,0,.53),(x+.033,0,.53),.39,steel,64)
+    rod((1.90,0,.53),(1.98,0,.53),.14,bright,24)
 def clear():
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 def render(name,target=None,view=(4.8,-7.8,6.5)):
@@ -193,7 +247,7 @@ def render(name,target=None,view=(4.8,-7.8,6.5)):
     S.display.render_aa='16';S.view_settings.view_transform='Standard'; S.view_settings.look='None';S.render.filepath=os.path.join(OUT,name+'.png')
     bpy.ops.render.render(write_still=True)
     print('DONE',name,flush=True)
-jobs=[('tune-01',lambda:wrench(a=-.45)),('tune-02',lambda:(wrench(.47,.05,-.3,.82),screwdriver(-.46,-.12,.30,.88))),('tune-03',lambda:(tester(-.44,.05,.84),wrench(.60,.04,-.31,.66))),('tune-04',lambda:ecu(aqua)),('tune-05',lambda:tester(col=gold)),('tune-06',lambda:(tester(-.60,.12,.73,gold),ecu(orange,.57,-.31,.58))),('tune-07',lambda:(gear(-.40,0,.1,.68,13),wrench(.62,0,-.20,.79))),('tune-08',lambda:(tester(-.42,.05,.86,violet),screwdriver(.61,.02,-.21,.72))),('tune-09',lambda:ecu(orange)),('tune-10',tach),('tune-11',gears),('tire-launch',lambda:tire(0)),('tire-road',lambda:tire(1)),('tire-soft',lambda:tire(2)),('brake-pads',lambda:pads(False)),('brake-pads-sprint',lambda:pads(True)),('brake-vented',rotor),('rescue-kit',kit)]
+jobs=[('tune-01',lambda:wrench(a=-.45)),('tune-02',lambda:(wrench(.47,.05,-.3,.82),screwdriver(-.46,-.12,.30,.88))),('tune-03',lambda:(tester(-.44,.05,.84),wrench(.60,.04,-.31,.66))),('tune-04',lambda:ecu(aqua)),('tune-05',lambda:tester(col=gold)),('tune-06',lambda:(tester(-.60,.12,.73,gold),ecu(orange,.57,-.31,.58))),('tune-07',lambda:(gear(-.40,0,.1,.68,13),wrench(.62,0,-.20,.79))),('tune-08',lambda:(tester(-.42,.05,.86,violet),screwdriver(.61,.02,-.21,.72))),('tune-09',lambda:ecu(orange)),('tune-10',tach),('tune-11',gears),('tire-launch',lambda:tire(0)),('tire-road',lambda:tire(1)),('tire-soft',lambda:tire(2)),('brake-pads',lambda:pads(False)),('brake-pads-sprint',lambda:pads(True)),('brake-vented',rotor),('rescue-kit',kit),('turbo',turbo),('supercharger',blower)]
 if os.environ.get('FIRST_ONLY'):jobs=[j for j in jobs if j[0]==os.environ['FIRST_ONLY']]
 # Render current cards first.
 jobs.sort(key=lambda j:(j[0].startswith('tune-') and int(j[0].split('-')[-1])<9,j[0]))

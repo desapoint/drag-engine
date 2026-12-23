@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RANKS = {i: c for i, c in enumerate("FEDCBAS", 1)}
 DIFFICULTY = {0: "Easy", 1: "Normal", 2: "Hard"}
 POLICIES = {0: "F fallback", 1: "2 ranks lower", 2: "1 rank lower", 3: "Auto conservative",
-            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming", 20: "Speculative clutch + perks", 21: "Speculative tire + perks", 22: "Random route/card + perks", 23: "Adaptive long farming", 24: "F-only farming", 25: "Auto ceiling, same preparation", 26: "Cards-first, same preparation", 27: "Cash-first, same preparation", 28: "Challenges-first, same preparation", 29: "No perk spend, same preparation", 30: "Adaptive + draft tools", 31: "Free draft tools only", 32: "Draft choices/relances first", 33: "Category/synergy first", 34: "Owned-card promotion first", 35: "Hard ordinary races first"}
+            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming", 20: "Speculative clutch + perks", 21: "Speculative tire + perks", 22: "Random route/card + perks", 23: "Adaptive long farming", 24: "F-only farming", 25: "Auto ceiling, same preparation", 26: "Cards-first, same preparation", 27: "Cash-first, same preparation", 28: "Challenges-first, same preparation", 29: "No perk spend, same preparation", 30: "Adaptive + draft tools", 31: "Free draft tools only", 32: "Draft choices/relances first", 33: "Category/synergy first", 34: "Owned-card promotion first", 35: "Hard ordinary races first",36:"Turbo first",37:"Supercharger first",38:"Speculative boost cards"}
 STRATEGIES = {0: "Generalist", 1: "Clutch specialist", 2: "Tire specialist"}
 
 def run(cmd, dest, env):
@@ -209,7 +209,7 @@ def progression_summary(rows, careers, attempts):
             total_perk_purchases=sum(int(r.get("perk_purchases",0)) for r in g),
             total_perk_points_spent=sum(int(r.get("perk_spend",0)) for r in g),
             **route_stats,
-            **{f"total_{k}": sum(int(r.get(k,0)) for r in g) for k in ("part_spend","part_fits","part_sales","repair_spend","package_spend","vehicle_spend","workshop_credits","waits","failed_editions","bans","rerolls")})
+            **{f"total_{k}": sum(int(r.get(k,0)) for r in g) for k in ("part_spend","part_fits","part_sales","repair_spend","package_spend","vehicle_spend","workshop_credits","waits","failed_editions","bans","rerolls","induction_buys","induction_spend","induction_passes","active_boost_passes")})
     return results
 
 def matched_policy_comparisons(rows, baseline=23):
@@ -224,7 +224,7 @@ def matched_policy_comparisons(rows, baseline=23):
         if (str(baseline),) not in policies:continue
         ref=career_ends(policies[(str(baseline),)])
         for (policy,),roster in sorted(policies.items(),key=lambda x:int(x[0][0])):
-            if not ((baseline==23 and (24<=int(policy)<=29 or int(policy)==35)) or (baseline==30 and 31<=int(policy)<=34)):continue
+            if not ((baseline==23 and (24<=int(policy)<=29 or 35<=int(policy)<=38)) or (baseline==30 and 31<=int(policy)<=34)):continue
             test=career_ends(roster)
             if set(test)!=set(ref):raise ValueError("Missing matched policy career")
             pairs=[(ref[k],test[k]) for k in ref]
@@ -354,10 +354,16 @@ def report(data, warnings):
                   "|---|---|---|---|---|---:|---|---:|---:|---:|"]
         for k,v in data.get("progression",{}).items():
             d,a,p,meta=k.split("/")
-            if not 23<=int(p)<=35 or "route_rank_counts" not in v:continue
+            if not 23<=int(p)<=38 or "route_rank_counts" not in v:continue
             ranks="/".join(str(n) for n in v["route_rank_counts"].values())
             selected="/".join(str(v["selected_nodes"][n]) for n in ("cash","cards","challenge","mystery"))
             lines.append(f"| {DIFFICULTY[int(d)]} | {a} | {'Meta' if meta=='true' else 'Standard'} | {POLICIES[int(p)]} | {ranks} | {v['lower_rank_passes']} | {selected} | {v['won_nodes']['challenge']} | {v.get('hard_ordinary_wins','–')}/{v.get('hard_ordinary_selected','–')} | {v['median_ending_active_card_types']} |")
+    if any(v.get("total_induction_buys",0)>0 for v in data.get("progression",{}).values()):
+        lines += ["","## Forced-induction build choices","","Purchases include paid replacement orders. Fitted passes include worn hardware; active-card passes require the relevant owned card and fitted hardware.","","| Difficulty | Controls | Mode | Policy | Purchases | Credits | Fitted passes | Active-card passes | First clears / careers |","|---|---|---|---|---:|---:|---:|---:|---:|"]
+        for k,v in data["progression"].items():
+            d,a,p,meta=k.split("/")
+            if int(p) not in (23,36,37,38):continue
+            lines.append(f"| {DIFFICULTY[int(d)]} | {a} | {'Meta' if meta=='true' else 'Standard'} | {POLICIES[int(p)]} | {v['total_induction_buys']} | {v['total_induction_spend']} | {v['total_induction_passes']} | {v['total_active_boost_passes']} | {v['first_run_clears']}/{v['careers']} |")
     return "\n".join(lines)
 
 def main():

@@ -70,6 +70,8 @@ pub struct Audio {
     dc: f32,
     smooth: f32,
     boost: f32,
+    induction: u32,
+    pressure_demand: f32,
     boost_phase: f32,
     air_lp: f32,
     starter: f32,
@@ -94,7 +96,7 @@ impl Audio {
             sr, geom, exhaust: None, rpm: 0., load: 0., on: false, rev_phase: -(geom.port_angle as f64 * geom.per_rev as f64 / 360.), slot: 0,
             ring: [vec![0.; RING], vec![0.; RING]], head: 0, pressure: [0.; 2], low: [0.; 2],
             dc: 0., smooth: 1. - (-1. / (sr * 0.028)).exp(),
-            boost: 0., boost_phase: 0., air_lp: 0., starter: 0., starter_phase: 0.,
+            boost: 0., induction:0,pressure_demand:0., boost_phase: 0., air_lp: 0., starter: 0., starter_phase: 0.,
             tone: 0., cue_level: 0., cue_phase: 0., shift: 0., tire: TireVoice::new(sr), rng: 0x91ca5a31,
             engine_mix: 0.84, aux_mix: 0.64,
             #[cfg(test)]
@@ -104,6 +106,7 @@ impl Audio {
 
     /// The simulation supplies mechanical input at its own fixed tick rate.
     /// Slip is normalized, not a relative speed. Discrete events should be sent once, not repeated on subsequent ticks.
+    pub fn set_induction(&mut self,kind:u32,pressure_psi:f32){self.induction=kind.min(2);self.pressure_demand=if pressure_psi.is_finite(){(pressure_psi/14.7).clamp(0.,1.3)}else{0.};}
     pub fn update(&mut self, rpm: f32, load: f32, slip: f32, engine_on: bool, event: u32) {
         self.update_with_speed(rpm, load, slip, engine_on, event, 0.);
     }
@@ -225,12 +228,16 @@ impl Audio {
         self.rng ^= self.rng << 5;
         let noise = self.rng as f32 * (2. / u32::MAX as f32) - 1.;
         self.air_lp += 0.13 * (noise - self.air_lp);
-        let demand = if self.on && self.geom.turbo {
+        let demand = if self.on&&self.induction!=0 {self.pressure_demand} else if self.on && self.geom.turbo {
             self.load * ((self.rpm - 900.) / 4500.).clamp(0., 1.)
         } else { 0. };
         self.boost += self.smooth * (demand - self.boost);
-        self.boost_phase = (self.boost_phase + dt * (410. + self.boost * 1950.)) % 1.;
-        let turbo = self.boost * self.boost * (0.019 * (self.boost_phase * TAU).sin() + 0.049 * self.air_lp);
+        self.boost_phase = (self.boost_phase + dt * if self.induction==2{self.rpm*0.11+80.}else{410.+self.boost*1950.}) % 1.;
+        let turbo = if self.induction==2 {
+            // Positive-displacement blower: speed-related rotor orders, amplitude
+            // follows measured boost, while the existing native/wasm DSP stays shared.
+            self.boost*(0.022*(self.boost_phase*TAU).sin()+0.009*(self.boost_phase*TAU*2.).sin())
+        }else{self.boost * self.boost * (0.019 * (self.boost_phase * TAU).sin() + 0.049 * self.air_lp)};
 
         let starter_speed = if self.rpm > 0. { 95. + self.rpm.min(600.) * 0.28 } else { 120. };
         self.starter_phase = (self.starter_phase + dt * starter_speed) % 1.;
@@ -250,6 +257,20 @@ impl Audio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pressure_driven_induction_changes_audio_without_replacing_engine(){
+        let render=|kind,pressure|{
+            let mut a=Audio::new(48_000,4);a.set_induction(kind,pressure);
+            a.update(4000.,0.85,0.,true,0);
+            (0..16000).map(|_|a.sample()).collect::<Vec<_>>()
+        };
+        let na=render(0,0.);let turbo=render(1,7.);let blower=render(2,5.);
+        assert_eq!(na,render(1,0.));assert_eq!(na,render(2,0.));
+        assert!(turbo.iter().chain(&blower).all(|s|s.is_finite()));
+        assert!(na.iter().zip(&turbo).any(|(a,b)|(a-b).abs()>0.0001));
+        assert!(turbo.iter().zip(&blower).any(|(a,b)|(a-b).abs()>0.0001));
+        assert_eq!(turbo,render(1,7.));
+    }
     fn sample(kind: u32, rpm: f32, length: Option<f32>) -> (Vec<f32>, usize) {
         let mut a = Audio::new(24_000, kind);
         if let Some(l) = length { assert!(a.set_runner(1, l)); }
