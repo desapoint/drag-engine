@@ -107,20 +107,23 @@ impl Runtime {
             use profile::Event::{Action,Ticks};
             let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if matches!(name,"vehicles"|"progression"){(3,0,3)}else if matches!(name,"bonus"|"driver"|"champ"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"race-crossing"|"race-finish-approach"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else{(450,1,0)};
             let mut s=Save::new("Sauvegarde 1".into(),seed,difficulty,assists);
+            // Replay the current canonical journals, not stale hardcoded finish ticks.
+            let route_fixture=||serde_json::from_str::<Save>(include_str!("../tests/fixtures/route-450.json")).expect("real route 450 fixture").events;
+            let champ_fixture=||serde_json::from_str::<Save>(include_str!("../tests/fixtures/champ-450.json")).expect("real championship 450 fixture").events;
             s.events=match name{
                 "market"|"market-confirm"=>vec![Action(20,0)],
                 "settings" if reset_confirmation=>vec![Action(20,0)],
                 "deliveries"=>vec![Action(20,0),Action(28,5)],
                 "vehicles"=>{let f:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).expect("real F/E fixture");f.events[..18].to_vec()},
-                "mystery-reveal"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2466,0,100)],
+                "mystery-reveal"=>route_fixture()[..3].to_vec(),
                 "progression"=>{let f:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).expect("real F/E fixture");let mut events=f.events[..16].to_vec();events.push(Action(38,1));events},
-                "bonus"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2466,0,100),Action(1,206),Ticks(1,1,100),Ticks(2466,0,100),Action(8,13)],
-                "driver"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2466,0,100)],
+                "bonus"=>{let mut events=route_fixture();events.push(Action(8,13));events},
+                "driver"=>route_fixture()[..3].to_vec(),
                 "race-active"=>vec![Action(1,1),Ticks(1,1,100),Ticks(1200,0,100)],
                 "race-crossing"=>vec![Action(1,1),Ticks(1,1,100),Ticks(500,0,100)],
-                "race-finish-approach"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2454,0,100)],
-                "champ"=>vec![Action(2,1),Action(3,0),Ticks(1,1,100),Ticks(2452,0,100),Action(3,0),Ticks(1,1,100),Ticks(2457,0,100),Action(3,0),Ticks(1,1,100),Ticks(2504,0,100)],
-                "receipt"|"draft"|"draft-expanded"|"draft-block"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2466,0,100),Action(1,206),Ticks(1,1,100),Ticks(2466,0,100)],
+                "race-finish-approach"=>{let mut events=route_fixture()[..3].to_vec();if let Some(Ticks(n,_,_))=events.last_mut(){*n=n.saturating_sub(12);}events},
+                "champ"=>champ_fixture(),
+                "receipt"|"draft"|"draft-expanded"|"draft-block"=>route_fixture(),
                 _=>Vec::new()
             };
             if matches!(name,"preparation"|"final-ready"|"final-won"|"history"){

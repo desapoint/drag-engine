@@ -6,6 +6,7 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
   const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.addInitScript(()=>{
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});
     if(localStorage.getItem('test-seeded'))return;
     localStorage.setItem('test-seeded','1');
     localStorage.setItem('drag-engine/f-e-save-v8/old-test',JSON.stringify({name:'Ancienne sauvegarde'}));

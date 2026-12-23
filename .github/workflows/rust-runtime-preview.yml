@@ -162,19 +162,26 @@ jobs:
         run: node runtime/tests/m4-dyno.cjs bundle/Drag-Engine-Rust-Offline.html dyno-smoke
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m33-induction.cjs bundle/Drag-Engine-Rust-Offline.html induction-smoke
-      - name: Fuel purchase, delivery and reload smoke
+      - if: ${{ !cancelled() }}
+        name: Fuel purchase, delivery and reload smoke
         run: node runtime/tests/m34-fuel.cjs bundle/Drag-Engine-Rust-Offline.html fuel-smoke
-      - name: Cooling purchase, delivery and reload smoke
+      - if: ${{ !cancelled() }}
+        name: Cooling purchase, delivery and reload smoke
         run: node runtime/tests/m35-cooling.cjs bundle/Drag-Engine-Rust-Offline.html cooling-smoke
-      - name: Clutch catalogue, delivery and reload smoke
+      - if: ${{ !cancelled() }}
+        name: Clutch catalogue, delivery and reload smoke
         run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html clutch-smoke
-      - name: Flywheel catalogue, delivery and reload smoke
+      - if: ${{ !cancelled() }}
+        name: Flywheel catalogue, delivery and reload smoke
         run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html flywheel-smoke flywheel
-      - name: Gearbox catalogue, delivery and reload smoke
+      - if: ${{ !cancelled() }}
+        name: Gearbox catalogue, delivery and reload smoke
         run: node runtime/tests/m37-gears.cjs bundle/Drag-Engine-Rust-Offline.html gearbox-smoke gearbox
-      - name: Differential catalogue, delivery and reload smoke
+      - if: ${{ !cancelled() }}
+        name: Differential catalogue, delivery and reload smoke
         run: node runtime/tests/m37-gears.cjs bundle/Drag-Engine-Rust-Offline.html differential-smoke differential
-      - name: Physical wheel slip, audio and exact replay smoke
+      - if: ${{ !cancelled() }}
+        name: Physical wheel slip, audio and exact replay smoke
         run: node runtime/tests/m38-wheels.cjs bundle/Drag-Engine-Rust-Offline.html wheel-smoke
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m4-parts.cjs bundle/Drag-Engine-Rust-Offline.html parts-smoke
