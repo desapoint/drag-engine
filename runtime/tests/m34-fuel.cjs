@@ -16,7 +16,7 @@ try{
  // Fuel category lists fitted references, then the two immediately available
  // catalogue upgrade orders. Confirm the paid standard pump delivery.
  await click(1510,905);await shot('order-confirm');await click(775,707);assert.deepEqual((await journal()).at(-1).Action,[28,14]);
- await click(1530,1008);await click(400,1018);await click(400,1018);assert.deepEqual((await journal()).slice(-2).map(e=>e.Action),[[11,0],[11,0]]);
+ await click(1530,1008);await click(118,124);await click(400,1018);await click(400,1018);assert.deepEqual((await journal()).slice(-2).map(e=>e.Action),[[11,0],[11,0]]);
  await click(737,124);await click(195,808);await click(650,577);await shot('fuel-pump-spare');
  await click(1510,905);await shot('fit-confirm');await click(775,707);assert.deepEqual((await journal()).at(-1).Action,[27,5]);
  const saved=await journal();await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);await click(350,750);await click(350,310,1600);assert.deepEqual(await journal(),saved);

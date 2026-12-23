@@ -128,6 +128,7 @@ impl Runtime{
                 txt(&right,l,1270.,672.,15.2,symptom(),DIM,TextRole::Body);
                 let diag=ButtonContent::new("Ouvrir le diagnostic");let ds=diag.measure(&right,l,ButtonRole::Secondary);if ui_style::content_button(ui,&right,l,l.rect(1270.,705.,ds.x,42.),"diag-open",diag,ControlSpec::new(ButtonRole::Secondary)){self.garage_tab=4;}
                 if status(69)>0&&small(ui,&right,l,l.rect(1510.,705.,316.,42.),"kit","Kit de réparation complet",kit_usable&&status(125)!=0,false){self.run_action(frame,19,0);}
+                txt(&right,l,1270.,753.,13.,format!("Eau {:.0}° · Huile {:.0}° · Admission {:.0}°",de_f_status(177,0)as f32/10.,de_f_status(177,1)as f32/10.,de_f_status(177,2)as f32/10.),DIM,TextRole::Body);
                 let detail=ButtonContent::new("Statistiques détaillées").icon(Icon::Triangle).size(14.4).left();let dsize=detail.measure(&right,l,ButtonRole::Secondary);if ui_style::content_button(ui,&right,l,l.rect(1270.,774.,dsize.x,36.),"details",detail,ControlSpec::new(ButtonRole::Secondary).skin(ButtonSkin::Disclosure)){self.details=!self.details;self.detail_scroll=0.;}
                 if self.details{
                     let bounds=l.rect(1265.,815.,586.,216.);
@@ -184,6 +185,10 @@ impl Runtime{
                     else{condition_meter(p,l,1010.,1189.,y+27.,85.,Some(de_f_status(106,family)));}
                     p.line_segment([l.pos(68.,y+77.),l.pos(1200.,y+77.)],Stroke::new(l.scale,Color32::from_rgb(49,67,80)));
                 }
+                self.parts.category_art(ctx,p,l.rect(78.,916.,parts_ui::CATEGORY_SLOT,parts_ui::CATEGORY_SLOT),11,DIM);
+                txt(p,l,138.,908.,15.2,"Refroidissement",WHITE,TextRole::Strong);
+                label(p,l,138.,934.,&format!("Eau {:.0}° · Huile {:.0}° · Admission {:.0}°",de_f_status(177,0)as f32/10.,de_f_status(177,1)as f32/10.,de_f_status(177,2)as f32/10.));
+                if small(ui,p,l,l.rect(1000.,916.,189.,36.),"cooling-diagnostic","Contrôles",true,false){self.parts.open_category(11);self.garage_tab=6;}
                 txt(&right,l,1270.,197.,12.16,"ÉTAT DU VÉHICULE",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Constat",48.,WHITE);
                 label(&right,l,1270.,305.,symptom());
                 let confirmed=de_f_status(72,2)==2;let brake_issue=known&&health<100;
@@ -247,6 +252,7 @@ impl Runtime{
                 if status(131)<100{label(p,l,70.,footer+4.,&format!("Châssis · {} %",status(131)));if small(ui,p,l,l.rect(645.,footer,310.,42.),"chassis",&format!("Réparer · {} cr",status(132)),free&&status(18)>=status(132),false){self.run_action(frame,32,0);}footer+=50.;}
                 if status(43)>0&&status(1)==0&&de_f_status(21,4)>0&&small(ui,p,l,l.rect(645.,footer,310.,42.),"maint-pit-fluid","Aux puits · Fluides",true,false){self.run_action(frame,15,4);}
                 if small(ui,&right,l,l.rect(1270.,735.,280.,38.),"fuel-maint","Alimentation carburant",true,false){self.parts.open_category(10);self.garage_tab=6;}
+                if small(ui,&right,l,l.rect(1560.,735.,267.,38.),"cooling-maint","Refroidissement",true,false){self.parts.open_category(11);self.garage_tab=6;}
                 if status(69)>0&&status(125)!=0{
                     ui_layout::divider(&right,l,1270.,1830.,785.,Color32::from_rgb(55,73,85));
                     txt(&right,l,1270.,807.,17.,"Récupération",WHITE,TextRole::Strong);

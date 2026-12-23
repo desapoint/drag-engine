@@ -48,6 +48,8 @@ pub struct CarSpec {
     pub fuel_pump:f32,
     pub fuel_injectors:f32,
     pub fuel_demand_scale:f32,
+    pub cooling:crate::powertrain_thermal::Hardware,
+    pub heat:crate::powertrain_thermal::State,
 }
 
 // Shared settled drivetrain output. The dyno uses the same pull and RPM band
@@ -78,15 +80,22 @@ pub(crate) fn boost_at(car:CarSpec,rpm:f32)->f32{
 pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f32,f32,f32){
     // Boosted operation also needs richer mixture under load; this fixture
     // models enrichment as an extra flow demand rather than changing AFR.
-    let demand=car.fuel_demand_scale*(0.20+0.80*rpm_fraction.clamp(0.,1.))*(1.+1.55*boost.max(0.)/14.7)*load.clamp(0.,1.);
-    // Flow scales with square root of differential pressure in this proxy.
+    let requested=car.fuel_demand_scale*(0.20+0.80*rpm_fraction.clamp(0.,1.))*(1.+1.55*boost.max(0.)/14.7)*load.clamp(0.,1.);
+    let thermal=car.heat.derate(boost);
+    // Fuel-flow ceiling at unrestricted request preserves the v21 pressure
+    // coupling. The ECU combines this and temperature protection as limits
+    // on the same requested combustion load, not independent multipliers.
+    // Lowering permitted demand cannot paradoxically create more torque.
+    let pump=if requested>0.{(car.fuel_pump/requested).clamp(0.,1.)}else{1.};
+    let fuel_limit=if requested>0.{(car.fuel_injectors*pump/requested).min(pump).clamp(0.,1.)}else{1.};
+    let demand=requested*thermal;
     let pump_fraction=if demand>0.{(car.fuel_pump/demand).clamp(0.,1.)}else{1.};
     let pressure=pump_fraction*pump_fraction;
-    let ratio=if demand>0.{(car.fuel_injectors*pump_fraction/demand).min(pump_fraction).clamp(0.,1.)}else{1.};(demand,ratio,pressure)
+    let ratio=(fuel_limit/thermal.max(0.01)).clamp(0.,1.);(demand,ratio,pressure)
 }
 fn pressure_factor(car:CarSpec,boost:f32,rpm_fraction:f32,load:f32)->f32{
     let (_,delivery,_)=fuel_delivery(car,rpm_fraction,boost,load);
-    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery
+    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery*car.heat.derate(boost)
 }
 fn torque_envelope(car:CarSpec,fraction:f32)->f32{
     smooth_torque(fraction)*pressure_factor(car,boost_at(car,fraction*car.redline),fraction,1.)
@@ -94,12 +103,13 @@ fn torque_envelope(car:CarSpec,fraction:f32)->f32{
 fn driven_pull(car:CarSpec, gear:usize)->f32 {
     PULL[gear] * 0.78 * car.drive * (1. + car.power / (1. + car.power * 0.85))
 }
-pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){
+pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){dyno_third_loaded(car,rpm,1.)}
+pub(crate) fn dyno_third_loaded(car:CarSpec,rpm:f32,load:f32)->(f32,f32){
     const FIXTURE_MASS_KG:f32=1040.;
     const TIRE_RADIUS_M:f32=0.285;
     let cap=CAPS[3]*car.spread;
     let reduction=car.redline*0.72*std::f32::consts::TAU/60.*TIRE_RADIUS_M/cap;
-    let torque=torque_envelope(car,rpm/car.redline);
+    let torque=smooth_torque(rpm/car.redline)*pressure_factor(car,boost_at(car,rpm)*load,rpm/car.redline,load);
     (driven_pull(car,3)*torque*FIXTURE_MASS_KG*TIRE_RADIUS_M,reduction)
 }
 
@@ -185,6 +195,7 @@ pub struct Race {
     shift_grade: i32,
     result: Option<ResultSlip>,
     timing: [f32;6],
+    peak_heat:crate::powertrain_thermal::State,
 }
 
 impl Race {
@@ -200,6 +211,7 @@ impl Race {
         car.fuel_pump=finite(car.fuel_pump,1.34,0.01,3.);
         car.fuel_injectors=finite(car.fuel_injectors,1.29,0.01,3.);
         car.fuel_demand_scale=finite(car.fuel_demand_scale,1.,0.3,3.);
+        car.cooling=car.cooling.finite();car.heat=car.heat.finite().prepared();
         car.shift_window = finite(car.shift_window, 0., 0., car.redline * 0.25);
         let mut rng = seed ^ 0x9e37_79b9;
         if rng == 0 { rng = 1; }
@@ -213,7 +225,7 @@ impl Race {
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
             cut: 0, shift_sync: None, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
-            shift_grade: 0, result: None, timing:[0.;6] }
+            shift_grade: 0, result: None, timing:[0.;6],peak_heat:car.heat }
     }
 
     /// The browser selects the new control physics. Old input logs can still
@@ -441,7 +453,11 @@ impl Race {
         let demand=boost_at(self.car,rpm)*self.throttle*if self.cut>0{0.12}else{1.};
         let tau=if self.car.induction_kind==1{if demand>self.boost{0.38}else{0.16}}else{0.055};
         self.boost+=(demand-self.boost)*(DT/tau).min(1.);
-        let factor=pressure_factor(self.car,self.boost,rpm/self.car.redline,self.throttle*if self.cut>0{0.12}else{1.});
+        let effective_load=self.throttle*if self.cut>0{0.12}else{1.};
+        let supply=fuel_delivery(self.car,rpm/self.car.redline,self.boost,effective_load).1;
+        self.car.heat.step(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale,rpm/self.car.redline,effective_load*supply*self.car.heat.derate(self.boost),self.boost,self.speed,DT);
+        self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
+        let factor=pressure_factor(self.car,self.boost,rpm/self.car.redline,effective_load);
         let torque = smooth_torque(rpm/self.car.redline)*factor;
         let load = if self.cut > 0 { 0.12 } else if self.penalty > 0 { 0.71 } else { 1. };
         let pull = driven_pull(self.car,self.gear);
@@ -510,6 +526,8 @@ impl Race {
             6=>trap(checkpoint(2),checkpoint(4)),7=>trap(et,checkpoint(5)),8=>total,_=>-1.}
     }
 
+    pub fn peak_temperatures(&self)->crate::powertrain_thermal::State{self.peak_heat}
+    pub fn temperatures(&self)->crate::powertrain_thermal::State{self.car.heat}
     pub fn live_boost(&self)->f32{
         if self.phase==Phase::Racing{self.boost}else{0.}
     }
@@ -541,7 +559,21 @@ impl Race {
 mod tests {
     use super::*;
     const CAR: CarSpec = CarSpec { id: "stock", name: "Stock", redline: 6500., drive: 0.66, grip: -0.04,
-        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1. };
+        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:crate::powertrain_thermal::Hardware::STOCK, heat:crate::powertrain_thermal::State::WARM };
+    #[test]
+    fn heat_and_fuel_are_joint_limits_not_additive_power_bonuses(){
+        use crate::powertrain_thermal::{Hardware,State};
+        let c=CarSpec{boost_psi:9.,induction_kind:1,fuel_pump:1.85,fuel_injectors:1.85,..CAR};
+        let improved=CarSpec{cooling:Hardware{radiator:1.75,oil:1.85,charge:1.75},..c};
+        assert_eq!(dyno_third(c,c.redline),dyno_third(improved,c.redline));
+        let hot=CarSpec{heat:State{coolant:118.,oil:135.,intake:90.},..c};
+        assert!(dyno_third(hot,c.redline).0<dyno_third(c,c.redline).0);
+        // Engine protection reduces requested fuel instead of applying
+        // two independent penalties for the same missing combustion load.
+        assert!(fuel_delivery(hot,1.,9.,1.).0<fuel_delivery(c,1.,9.,1.).0);
+        let fuel_limited=CarSpec{fuel_pump:1.10,fuel_injectors:1.05,..c};
+        for t in 45..=120{let heated=CarSpec{heat:State{coolant:88.,oil:89.,intake:t as f32},..fuel_limited};assert!(dyno_third(heated,c.redline).0<=dyno_third(fuel_limited,c.redline).0+0.01);}
+    }
     #[test]
     fn fuel_bottlenecks_reduce_loaded_output_but_not_part_throttle_or_na(){
         let stock=CarSpec{boost_psi:7.,induction_kind:1,..CAR};

@@ -64,7 +64,7 @@ jobs:
           New-Item -ItemType Directory -Path native
           $exe = (Get-ChildItem bundle -Recurse -Filter Drag-Engine-Rust.exe | Select-Object -First 1).FullName
           if (!$exe) { throw "Native executable not in artifact" }
-          $scenes = @("title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades")
+          $scenes = @("title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled")
           $windowOk = $true
           foreach ($scene in $scenes) {
             $out = Join-Path $PWD "native/$scene.png"
@@ -164,6 +164,8 @@ jobs:
         run: node runtime/tests/m33-induction.cjs bundle/Drag-Engine-Rust-Offline.html induction-smoke
       - name: Fuel purchase, delivery and reload smoke
         run: node runtime/tests/m34-fuel.cjs bundle/Drag-Engine-Rust-Offline.html fuel-smoke
+      - name: Cooling purchase, delivery and reload smoke
+        run: node runtime/tests/m35-cooling.cjs bundle/Drag-Engine-Rust-Offline.html cooling-smoke
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m4-parts.cjs bundle/Drag-Engine-Rust-Offline.html parts-smoke
       - if: ${{ !cancelled() }}
@@ -213,6 +215,7 @@ jobs:
             dyno-smoke
             induction-smoke
             fuel-smoke
+            cooling-smoke
             parts-smoke
             pad-smoke
             fe-smoke

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RANKS = {i: c for i, c in enumerate("FEDCBAS", 1)}
 DIFFICULTY = {0: "Easy", 1: "Normal", 2: "Hard"}
 POLICIES = {0: "F fallback", 1: "2 ranks lower", 2: "1 rank lower", 3: "Auto conservative",
-            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming", 20: "Speculative clutch + perks", 21: "Speculative tire + perks", 22: "Random route/card + perks", 23: "Adaptive long farming", 24: "F-only farming", 25: "Auto ceiling, same preparation", 26: "Cards-first, same preparation", 27: "Cash-first, same preparation", 28: "Challenges-first, same preparation", 29: "No perk spend, same preparation", 30: "Adaptive + draft tools", 31: "Free draft tools only", 32: "Draft choices/relances first", 33: "Category/synergy first", 34: "Owned-card promotion first", 35: "Hard ordinary races first",36:"Turbo first",37:"Supercharger first",38:"Speculative boost cards",39:"Turbo + pump/injectors",40:"Roots + pump/injectors",41:"Turbo + pump only",42:"Turbo + injectors only",43:"Speculative fuel support"}
+            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming", 20: "Speculative clutch + perks", 21: "Speculative tire + perks", 22: "Random route/card + perks", 23: "Adaptive long farming", 24: "F-only farming", 25: "Auto ceiling, same preparation", 26: "Cards-first, same preparation", 27: "Cash-first, same preparation", 28: "Challenges-first, same preparation", 29: "No perk spend, same preparation", 30: "Adaptive + draft tools", 31: "Free draft tools only", 32: "Draft choices/relances first", 33: "Category/synergy first", 34: "Owned-card promotion first", 35: "Hard ordinary races first",36:"Turbo first",37:"Supercharger first",38:"Speculative boost cards",39:"Turbo + pump/injectors",40:"Roots + pump/injectors",41:"Turbo + pump only",42:"Turbo + injectors only",43:"Speculative fuel support",44:"Turbo + fuel + radiator",45:"Turbo + fuel + oil cooler",46:"Turbo + fuel + intercooler",47:"Turbo + fuel + all cooling",48:"Turbo + fuel + wait",49:"Roots + fuel + all cooling",50:"Back-to-back turbo",51:"Back-to-back + wait if hot",52:"Back-to-back + all cooling"}
 STRATEGIES = {0: "Generalist", 1: "Clutch specialist", 2: "Tire specialist"}
 
 def run(cmd, dest, env):
@@ -209,7 +209,7 @@ def progression_summary(rows, careers, attempts):
             total_perk_purchases=sum(int(r.get("perk_purchases",0)) for r in g),
             total_perk_points_spent=sum(int(r.get("perk_spend",0)) for r in g),
             **route_stats,
-            **{f"total_{k}": sum(int(r.get(k,0)) for r in g) for k in ("part_spend","part_fits","part_sales","repair_spend","package_spend","vehicle_spend","workshop_credits","waits","failed_editions","bans","rerolls","induction_buys","induction_spend","induction_passes","active_boost_passes","fuel_buys","fuel_spend","fuel_supported_passes","fuel_limited_passes")})
+            **{f"total_{k}": sum(int(r.get(k,0)) for r in g) for k in ("part_spend","part_fits","part_sales","repair_spend","package_spend","vehicle_spend","workshop_credits","waits","failed_editions","bans","rerolls","induction_buys","induction_spend","induction_passes","active_boost_passes","fuel_buys","fuel_spend","fuel_supported_passes","fuel_limited_passes","cooling_buys","cooling_spend","cooling_all_passes","thermal_hot_passes","hot_charge_passes")})
     return results
 
 def matched_policy_comparisons(rows, baseline=23):
@@ -224,7 +224,7 @@ def matched_policy_comparisons(rows, baseline=23):
         if (str(baseline),) not in policies:continue
         ref=career_ends(policies[(str(baseline),)])
         for (policy,),roster in sorted(policies.items(),key=lambda x:int(x[0][0])):
-            if not ((baseline==23 and (24<=int(policy)<=29 or 35<=int(policy)<=43)) or (baseline==30 and 31<=int(policy)<=34)):continue
+            if not ((baseline==23 and (24<=int(policy)<=29 or 35<=int(policy)<=52)) or (baseline==30 and 31<=int(policy)<=34)):continue
             test=career_ends(roster)
             if set(test)!=set(ref):raise ValueError("Missing matched policy career")
             pairs=[(ref[k],test[k]) for k in ref]
@@ -354,7 +354,7 @@ def report(data, warnings):
                   "|---|---|---|---|---|---:|---|---:|---:|---:|"]
         for k,v in data.get("progression",{}).items():
             d,a,p,meta=k.split("/")
-            if not 23<=int(p)<=43 or "route_rank_counts" not in v:continue
+            if not 23<=int(p)<=52 or "route_rank_counts" not in v:continue
             ranks="/".join(str(n) for n in v["route_rank_counts"].values())
             selected="/".join(str(v["selected_nodes"][n]) for n in ("cash","cards","challenge","mystery"))
             lines.append(f"| {DIFFICULTY[int(d)]} | {a} | {'Meta' if meta=='true' else 'Standard'} | {POLICIES[int(p)]} | {ranks} | {v['lower_rank_passes']} | {selected} | {v['won_nodes']['challenge']} | {v.get('hard_ordinary_wins','–')}/{v.get('hard_ordinary_selected','–')} | {v['median_ending_active_card_types']} |")
@@ -371,6 +371,12 @@ def report(data, warnings):
             if int(p) not in (23,36,37,38,39,40,41,42,43):continue
             lines.append(f"| {DIFFICULTY[int(d)]} | {a} | {'Meta' if meta=='true' else 'Standard'} | {POLICIES[int(p)]} | {v['total_fuel_buys']} | {v['total_fuel_spend']} | {v['total_fuel_supported_passes']} | {v['total_fuel_limited_passes']} |")
         lines += ["","* Fuel-limited passes use the pre-pass full-load redline supply estimate, not measured time at the limiter."]
+    if any(v.get("total_cooling_buys",0)>0 for v in data.get("progression",{}).values()):
+        lines += ["","## Thermal preparation","", "| Difficulty | Controls | Mode | Policy | Paid orders | Cooling credits | All upgrades fitted passes | Hot coolant/oil passes | Hot charge passes |", "|---|---|---|---|---:|---:|---:|---:|---:|"]
+        for k,v in data["progression"].items():
+            d,a,p,meta=k.split("/")
+            if int(p) not in (23,39,40,44,45,46,47,48,49,50,51,52):continue
+            lines.append(f"| {DIFFICULTY[int(d)]} | {a} | {'Meta' if meta=='true' else 'Standard'} | {POLICIES[int(p)]} | {v['total_cooling_buys']} | {v['total_cooling_spend']} | {v['total_cooling_all_passes']} | {v['total_thermal_hot_passes']} | {v['total_hot_charge_passes']} |")
     return "\n".join(lines)
 
 def main():

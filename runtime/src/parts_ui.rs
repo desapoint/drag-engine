@@ -3,7 +3,7 @@
 //! prices, part performance or wear are calculated by presentation.
 use super::*;
 use garage_ui::{small,status,rank,condition_color};
-const CATEGORIES:[(u32,&str);10]=[(99,"Toutes"),(0,"Moteur"),(1,"Boîte"),(2,"Embrayage"),(3,"Pneus"),(4,"Fluides"),(6,"Freins"),(5,"Véhicules"),(8,"Suralimentation"),(10,"Carburant")];
+const CATEGORIES:[(u32,&str);11]=[(99,"Toutes"),(0,"Moteur"),(1,"Boîte"),(2,"Embrayage"),(3,"Pneus"),(4,"Fluides"),(6,"Freins"),(5,"Véhicules"),(8,"Suralimentation"),(10,"Carburant"),(11,"Refroidissement")];
 pub(super) const CATEGORY_SLOT:f32=42.;
 const ROW_STEP:f32=67.;
 // A single table geometry for inventory, market and deliveries. Headers
@@ -23,8 +23,8 @@ const BASE:[&str;5]=["Moteur","Boîte","Embrayage","Pneus","Fluides"];
 const CLUTCH:[&str;4]=["","Embrayage origine","Embrayage renforcé","Embrayage compétition"];
 const CLUTCH_SPEC:[&str;4]=["","Organique","Organique renforcé","Céramique · autre boîte"];
 const CLUTCH_ENG:[&str;4]=["","Progressif","Plus ferme","Brusque"];
-const ROLL:[&str;19]=["","Pneus route","Pneus drag tendres","Pneus endurance","Pneus · jante incompatible","Freins origine","Freins sprint","Freins endurance","Freins · fixation incompatible","Admission origine","Turbo route","Compresseur Roots","Turbo · collecteur incompatible","Pompe origine","Pompe haut débit","Pompe incompatible","Injecteurs origine","Injecteurs haut débit","Injecteurs incompatibles"];
-const ROLL_SPEC:[&str;19]=["","Gomme route · jeu complet","Gomme tendre · départs","Gomme durable · jeu complet","Diamètre incompatible","Disques / plaquettes route","Mordant élevé · circuit court","Résistance thermique","Fixation incompatible","Atmosphérique","Kit complet · turbo","Kit complet · entraînement courroie","Collecteur incompatible","Pompe électrique","Pompe électrique renforcée","Autre raccord","Jeu 4 injecteurs","Jeu 4 injecteurs haut débit","Autre montage"];
+const ROLL:[&str;28]=["","Pneus route","Pneus drag tendres","Pneus endurance","Pneus · jante incompatible","Freins origine","Freins sprint","Freins endurance","Freins · fixation incompatible","Admission origine","Turbo route","Compresseur Roots","Turbo · collecteur incompatible","Pompe origine","Pompe haut débit","Pompe incompatible","Injecteurs origine","Injecteurs haut débit","Injecteurs incompatibles","Radiateur origine","Radiateur haute capacité","Circuit huile origine","Refroidisseur huile","Échangeur du kit","Intercooler haut débit","Radiateur incompatible","Refroidisseur incompatible","Échangeur incompatible"];
+const ROLL_SPEC:[&str;28]=["","Gomme route · jeu complet","Gomme tendre · départs","Gomme durable · jeu complet","Diamètre incompatible","Disques / plaquettes route","Mordant élevé · circuit court","Résistance thermique","Fixation incompatible","Atmosphérique","Kit complet · turbo","Kit complet · entraînement courroie","Collecteur incompatible","Pompe électrique","Pompe électrique renforcée","Autre raccord","Jeu 4 injecteurs","Jeu 4 injecteurs haut débit","Autre montage","Circuit liquide moteur","Radiateur élargi","Refroidissement passif","Circuit huile externe","Circuit de suralimentation","Échangeur air-air","Fixation incompatible","Raccord incompatible","Montage incompatible"];
 fn st(k:u32,i:u32)->u32{de_f_status(k,i)}
 fn day_text(t:u32)->String{display_prefs::day_text(t,status(30))}
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]pub enum View{Inventory,Market,Orders}
@@ -33,9 +33,9 @@ fn day_text(t:u32)->String{display_prefs::day_text(t,status(30))}
 impl Part{
     fn generic(key:String,cat:u32,at:Where)->Self{Self{key,cat,kind:0,id:0,slot:0,at,health:Some(100),price:0,express:0,due:0,legacy:false,spec:"Remplacement neuf".into(),name:if cat==5{"Civic EK bricolée".into()}else{BASE.get(cat as usize).copied().unwrap_or("Freins").into()}}}
     fn clutch(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,2,at);p.kind=kind;p.name=CLUTCH.get(kind as usize).copied().unwrap_or("Embrayage").into();p.spec=CLUTCH_SPEC.get(kind as usize).copied().unwrap_or("").into();p}
-    fn rolling(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,if kind<5{3}else if kind<9{6}else if kind<13{8}else{10},at);p.kind=kind;p.name=ROLL.get(kind as usize).copied().unwrap_or("Pièce").into();p.spec=ROLL_SPEC.get(kind as usize).copied().unwrap_or("").into();p}
-    fn rolling_kind(&self)->bool{self.kind>0&&matches!(self.cat,3|6|8|10)}
-    fn family(&self)->u32{if self.cat==10{if self.kind<16{3}else{4}}else if self.cat==8{2}else{u32::from(self.cat==6)}}
+    fn rolling(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,if kind<5{3}else if kind<9{6}else if kind<13{8}else if kind<19{10}else{11},at);p.kind=kind;p.name=ROLL.get(kind as usize).copied().unwrap_or("Pièce").into();p.spec=ROLL_SPEC.get(kind as usize).copied().unwrap_or("").into();if kind==23&&at==Where::Installed&&status(172)==0{p.name="Admission sans échangeur".into();p.spec="Inactif sans boost".into();}p}
+    fn rolling_kind(&self)->bool{self.kind>0&&matches!(self.cat,3|6|8|10|11)}
+    fn family(&self)->u32{if self.cat==11{match self.kind{19|20|25=>5,21|22|26=>6,_=>7}}else if self.cat==10{if self.kind<16{3}else{4}}else if self.cat==8{2}else{u32::from(self.cat==6)}}
     fn compatible(&self)->bool{if self.rolling_kind(){st(116,self.kind)!=0}else{self.cat!=2||self.kind!=3}}
     fn health_text(&self)->String{display_prefs::condition_percent(self.health)}
     // Comparison is meaningful only for a different nominal reference. An
@@ -57,7 +57,7 @@ fn installed_family(family:u32)->Part{let mut p=Part::rolling(format!("installed
 fn installed_rolling(cat:u32)->Part{installed_family(if cat==8{2}else{u32::from(cat==6)})}
 fn inventory()->Vec<Part>{
     let mut c=Part::clutch("fitted".into(),status(85),Where::Installed);c.id=status(84);c.health=(st(74,2)!=0).then(||st(20,2));
-    let mut out=vec![c,installed_rolling(3),installed_rolling(6),installed_rolling(8),installed_family(3),installed_family(4)];
+    let mut out=vec![c,installed_rolling(3),installed_rolling(6),installed_rolling(8),installed_family(3),installed_family(4),installed_family(5),installed_family(6),installed_family(7)];
     for i in 0..status(100){let id=st(101,i);let mut p=Part::rolling(format!("rolling-{id}"),st(102,i),Where::Spare);p.id=id;p.health=Some(st(103,i));out.push(p);}
     for i in 0..status(80){let id=st(81,i);let mut p=Part::clutch(format!("clutch-{id}"),st(82,i),Where::Spare);p.id=id;p.health=Some(st(83,i));out.push(p);}
     for i in 0..5{if !matches!(i,2|3){let mut p=Part::generic(format!("installed-{i}"),i,Where::Installed);p.spec="Montage actuel".into();p.health=(st(74,i)!=0).then(||st(20,i));out.push(p);}
@@ -69,8 +69,9 @@ fn market()->Vec<Part>{
         let mut p=match id{3=>{let mut p=Part::clutch(key,st(76,i),Where::Stock);p.health=Some(st(77,i));p.price=st(78,i);p},4|7|8=>{let mut p=Part::rolling(key,st(113,i),Where::Stock);p.health=Some(st(115,i));p.price=st(114,i);p},_=>{let mut p=Part::generic(key,id-1,Where::Stock);p.price=st(39,i);if id==6{p.spec="Véhicule complet".into();}p}};
         p.slot=i;out.push(p);
     }
-    for family in 0..5{let mut p=installed_family(family);p.key=format!("reorder-family-{family}");p.at=Where::Order;p.health=Some(100);p.spec="Même référence · Neuf".into();p.price=st(111,p.kind);p.express=st(112,p.kind);out.push(p);}
+    for family in 0..8{let mut p=installed_family(family);p.key=format!("reorder-family-{family}");p.at=Where::Order;p.health=Some(100);if p.kind==23{p.name="Échangeur du kit".into();}p.spec="Même référence · Neuf".into();p.price=st(111,p.kind);p.express=st(112,p.kind);out.push(p);}
     for kind in [13,14,16,17]{if st(105,if kind<16{3}else{4})!=kind{let mut p=Part::rolling(format!("fuel-upgrade-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
+    for kind in [19,20,21,22,23,24]{let family=5+(kind-19)/2;if st(105,family)!=kind{let mut p=Part::rolling(format!("cooling-upgrade-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     let mut p=Part::clutch("reorder-clutch".into(),status(85),Where::Order);p.price=status(91);p.express=status(92);p.spec="Même référence · Neuf".into();out.push(p);out
 }
 fn orders()->Vec<Part>{
@@ -96,12 +97,13 @@ fn actions(p:&Part,v:View)->Vec<Action>{
     }else if v==View::Inventory&&p.cat==6&&status(117)==0{out.push(action("Contrôler les freins",31,0,free,0));}
     else if v==View::Inventory&&p.cat==8&&status(168)==0{out.push(action("Contrôler la suralimentation",31,1,free,0));}
     else if v==View::Inventory&&p.at==Where::Installed&&p.cat==10&&st(174,p.family())==0{out.push(action("Contrôler le débit",31,p.family()-1,free,0));}
+    else if v==View::Inventory&&p.at==Where::Installed&&p.cat==11&&st(174,p.family())==0{out.push(action("Contrôler",31,p.family()-1,free,0));}
     else if v==View::Market{if p.at==Where::Order{let op=if p.rolling_kind(){28}else{24};out.push(action(format!("Commander · {} cr",p.price),op,p.kind,free&&credits>=p.price,p.price));out.push(action(format!("Express · {} cr",p.express),op,256+p.kind,free&&credits>=p.express,p.express));}
         else{let op=if p.rolling_kind(){26}else if p.cat==2{22}else{13};out.push(action(format!("Acheter {} · {} cr",p.name,p.price),op,p.slot,free&&credits>=p.price&&!(p.cat==5&&status(40)!=0),p.price));}}
     out
 }
-struct Art([Option<TextureHandle>;7],[TextureHandle;12],[TextureHandle;2],[TextureHandle;2]);
-const ICONS:[&str;12]=["engine","gearbox","clutch","tire","fluid","all","brake","box","vehicle","market","induction","fuel"];
+struct Art([Option<TextureHandle>;7],[TextureHandle;13],[TextureHandle;2],[TextureHandle;2],[TextureHandle;3]);
+const ICONS:[&str;13]=["engine","gearbox","clutch","tire","fluid","all","brake","box","vehicle","market","induction","fuel","cooling"];
 /// Normalize the visible stroke bounds, not the SVG canvas. Keep each
 /// symbol's aspect ratio and reserve equal optical padding inside the same slot.
 fn alpha_bounds(img:&image::RgbaImage)->Option<(u32,u32,u32,u32)>{
@@ -137,12 +139,12 @@ fn normalize_icon(img:&image::RgbaImage)->image::RgbaImage{
 }
 fn category_icon(ctx:&Context,index:usize)->TextureHandle{
     // Same approved symbol paths, extracted to standalone Rust assets.
-    let data:[&[u8];12]=[include_bytes!("../assets/part-icons/engine.svg"),include_bytes!("../assets/part-icons/gearbox.svg"),include_bytes!("../assets/part-icons/clutch.svg"),include_bytes!("../assets/part-icons/tire.svg"),include_bytes!("../assets/part-icons/fluid.svg"),include_bytes!("../assets/part-icons/all.svg"),include_bytes!("../assets/part-icons/brake.svg"),include_bytes!("../assets/part-icons/box.svg"),include_bytes!("../assets/part-icons/vehicle.svg"),include_bytes!("../assets/part-icons/market.svg"),include_bytes!("../assets/part-icons/induction.svg"),include_bytes!("../assets/part-icons/fuel.svg")];
+    let data:[&[u8];13]=[include_bytes!("../assets/part-icons/engine.svg"),include_bytes!("../assets/part-icons/gearbox.svg"),include_bytes!("../assets/part-icons/clutch.svg"),include_bytes!("../assets/part-icons/tire.svg"),include_bytes!("../assets/part-icons/fluid.svg"),include_bytes!("../assets/part-icons/all.svg"),include_bytes!("../assets/part-icons/brake.svg"),include_bytes!("../assets/part-icons/box.svg"),include_bytes!("../assets/part-icons/vehicle.svg"),include_bytes!("../assets/part-icons/market.svg"),include_bytes!("../assets/part-icons/induction.svg"),include_bytes!("../assets/part-icons/fuel.svg"),include_bytes!("../assets/part-icons/cooling.svg")];
     sprite::texture(ctx,&format!("part-icon-{}",ICONS[index]),normalize_icon(&sprite::svg(data[index],128,128)))
 }
 impl Art{
-    fn new(ctx:&Context)->Self{let imgs:[Option<&[u8]>;7]=[Some(include_bytes!("../../web/parts-art/engine.webp")),Some(include_bytes!("../../web/parts-art/gearbox.webp")),Some(include_bytes!("../../web/parts-art/clutch.webp")),Some(include_bytes!("../../web/parts-art/tire.webp")),Some(include_bytes!("../../web/parts-art/fluid.webp")),None,Some(include_bytes!("../../web/parts-art/brake.webp"))];Self(std::array::from_fn(|i|imgs[i].map(|b|sprite::texture(ctx,&format!("part-art-{i}"),crop_detail_art(&image::load_from_memory(b).expect("bundled part artwork").into_rgba8())))),std::array::from_fn(|i|category_icon(ctx,i)),std::array::from_fn(|i|{let data:[&[u8];2]=[include_bytes!("../assets/rewards/turbo.webp"),include_bytes!("../assets/rewards/supercharger.webp")];sprite::texture(ctx,&format!("induction-part-{i}"),crop_detail_art(&image::load_from_memory(data[i]).unwrap().into_rgba8()))}),std::array::from_fn(|i|{let data:[&[u8];2]=[include_bytes!("../assets/rewards/fuel-pump.webp"),include_bytes!("../assets/rewards/fuel-injectors.webp")];sprite::texture(ctx,&format!("fuel-part-{i}"),crop_detail_art(&image::load_from_memory(data[i]).unwrap().into_rgba8()))}))}
-    fn icon(&self,p:&Painter,r:Rect,cat:u32,tint:Color32){let i=match cat{99=>5,5=>8,8=>10,9=>9,10=>11,_=>cat.min(7) as usize};p.image(self.1[i].id(),r,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),tint);}
+    fn new(ctx:&Context)->Self{let imgs:[Option<&[u8]>;7]=[Some(include_bytes!("../../web/parts-art/engine.webp")),Some(include_bytes!("../../web/parts-art/gearbox.webp")),Some(include_bytes!("../../web/parts-art/clutch.webp")),Some(include_bytes!("../../web/parts-art/tire.webp")),Some(include_bytes!("../../web/parts-art/fluid.webp")),None,Some(include_bytes!("../../web/parts-art/brake.webp"))];Self(std::array::from_fn(|i|imgs[i].map(|b|sprite::texture(ctx,&format!("part-art-{i}"),crop_detail_art(&image::load_from_memory(b).expect("bundled part artwork").into_rgba8())))),std::array::from_fn(|i|category_icon(ctx,i)),std::array::from_fn(|i|{let data:[&[u8];2]=[include_bytes!("../assets/rewards/turbo.webp"),include_bytes!("../assets/rewards/supercharger.webp")];sprite::texture(ctx,&format!("induction-part-{i}"),crop_detail_art(&image::load_from_memory(data[i]).unwrap().into_rgba8()))}),std::array::from_fn(|i|{let data:[&[u8];2]=[include_bytes!("../assets/rewards/fuel-pump.webp"),include_bytes!("../assets/rewards/fuel-injectors.webp")];sprite::texture(ctx,&format!("fuel-part-{i}"),crop_detail_art(&image::load_from_memory(data[i]).unwrap().into_rgba8()))}),std::array::from_fn(|i|{let data:[&[u8];3]=[include_bytes!("../assets/rewards/radiator.webp"),include_bytes!("../assets/rewards/oil-cooler.webp"),include_bytes!("../assets/rewards/intercooler.webp")];sprite::texture(ctx,&format!("cooling-part-{i}"),crop_detail_art(&image::load_from_memory(data[i]).unwrap().into_rgba8()))}))}
+    fn icon(&self,p:&Painter,r:Rect,cat:u32,tint:Color32){let i=match cat{99=>5,5=>8,8=>10,9=>9,10=>11,11=>12,_=>cat.min(7) as usize};p.image(self.1[i].id(),r,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),tint);}
 }
 // Status labels are purely painted and cannot take pointer or keyboard focus.
 fn stat_pill(p:&Painter,l:Layout,x:f32,y:f32,label:&str,color:Color32)->f32{
@@ -178,6 +180,7 @@ fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
     let row=|a:&str,b:String,c:String|(a.into(),b,c);
     if p.rolling_kind(){let current=installed_family(p.family());let val=|k,id|if st(116,id)==0{"—".into()}else{display_prefs::value_unit(st(k,id)as f32/10.,1,"%")};
         if p.cat==8{let (scale,unit)=units.boost();let pressure=|id|display_prefs::value_unit64(st(169,id) as f64/10.*scale,1,unit);vec![row("Boost nominal",pressure(current.kind),pressure(p.kind)),row("Usure/passe",format!("{} pts",st(170,current.kind)),format!("{} pts",st(170,p.kind))),row("Usure moteur +",format!("{} pts",st(171,current.kind)),format!("{} pts",st(171,p.kind))),row("Montage","I4 1,6 L".into(),if p.compatible(){"I4 1,6 L".into()}else{"Autre collecteur".into()})]}
+        else if p.cat==11{let capacity=|id|format!("{} % réf.",st(176,id));vec![row("Échange thermique",capacity(current.kind),capacity(p.kind)),row("Circuit",match p.family(){5=>"Liquide",6=>"Huile",_=>"Air admis"}.into(),match p.family(){5=>"Liquide",6=>"Huile",_=>"Air admis"}.into()),row("Utilisation","".into(),if p.family()==7{"Suralimentation".into()}else{"Moteur".into()})]}
         else if p.cat==10{let capacity=|id|format!("{} % réf.",st(173,id));vec![row("Débit nominal",capacity(current.kind),capacity(p.kind)),row("Montage","I4 1,6 L".into(),if p.compatible(){"I4 1,6 L".into()}else{"Incompatible".into()}),row("Quantité",if p.family()==3{"1 pompe".into()}else{"4 injecteurs".into()},if p.family()==3{"1 pompe".into()}else{"4 injecteurs".into()})]}
         else if p.cat==3{let gum=["","Route","Tendre","Durable","Autre dimension"];vec![row("Montage",if current.kind==4{"17 po".into()}else{"195/55 R15".into()},if p.kind==4{"17 po".into()}else{"195/55 R15".into()}),row("Gomme",gum[current.kind as usize].into(),gum[p.kind as usize].into()),row("Adhérence nominale",val(118,current.kind),val(118,p.kind)),row("Usure par passe",format!("{} pts",st(119,current.kind)),if p.compatible(){format!("{} pts",st(119,p.kind))}else{"—".into()}),row("Quantité","Jeu complet".into(),"Jeu complet".into())]}
         else{vec![row("Mordant nominal",val(120,current.kind),val(120,p.kind)),row("Perte thermique max.",val(121,current.kind),val(121,p.kind)),row("Refroidissement",val(122,current.kind),val(122,p.kind)),row("Usure réf. (162 km/h)",format!("{} pts",st(123,current.kind)),if p.compatible(){format!("{} pts",st(123,p.kind))}else{"—".into()}),row("Montage","Ø 262 mm · 4 trous".into(),if p.kind==8{"Ø 300 mm · 5 trous".into()}else{"Ø 262 mm · 4 trous".into()})]}
@@ -203,7 +206,7 @@ impl Runtime{
         txt(p,l,70.,312.,14.,"CATÉGORIES",DIM,TextRole::TableHead);
         for(i,(cat,name))in CATEGORIES.iter().enumerate(){if v==View::Inventory&&*cat==5{continue}if rail_button(ui,p,l,l.rect(70.,348.+i as f32*49.,254.,39.),("part-category",cat),name,!modal,self.parts.category==*cat,*cat,self.parts.art.as_ref().unwrap()){self.parts.category=*cat;self.parts.selected=None;self.parts.list_scroll=0.;self.parts.info_scroll=0.;}}
         let shortcuts:&[(View,&str,u32)]=if v==View::Inventory{&[(View::Market,"Marché",9),(View::Orders,"Livraisons",7)]}else{&[(View::Inventory,"Pièces possédées",99)]};
-        for(i,&(view,name,icon))in shortcuts.iter().enumerate(){if rail_button(ui,p,l,l.rect(70.,850.+i as f32*49.,254.,39.),("part-nav",i),name,!modal,false,icon,self.parts.art.as_ref().unwrap()){self.parts.reset(view);if view==View::Inventory{self.garage_tab=6;self.change(Scene::Garage);}else{self.change(Scene::Market);}return}}
+        for(i,&(view,name,icon))in shortcuts.iter().enumerate(){if rail_button(ui,p,l,l.rect(70.,900.+i as f32*49.,254.,39.),("part-nav",i),name,!modal,false,icon,self.parts.art.as_ref().unwrap()){self.parts.reset(view);if view==View::Inventory{self.garage_tab=6;self.change(Scene::Garage);}else{self.change(Scene::Market);}return}}
         let title=match v{View::Inventory=>"Pièces",View::Market=>"Marché",View::Orders=>"Livraisons"};txt(p,l,365.,186.,12.16,if v==View::Inventory{"GARAGE / ATELIER"}else{"MARCHÉ / PIÈCES"},GREEN,TextRole::Kicker);txt(p,l,365.,213.,68.,title,WHITE,TextRole::Display);
         txt(p,l,365.,294.,15.2,match v{View::Inventory=>"Montage actuel et pièces de rechange",View::Market=>"Stock neuf et usagé · compatibilité",View::Orders=>"Pièces en attente de réception"},DIM,TextRole::Body);
         let filters:&[&str]=match v{View::Inventory=>&["Toutes","Installées","En réserve"],View::Market=>&["Toutes","Compatibles","Neuves","Usagées"],View::Orders=>&["En cours"]};
@@ -234,7 +237,7 @@ impl Runtime{
             for (label,color) in item.chips(){chip_x=stat_pill(p,l,chip_x,308.,&label,color);}
             let comparison=item.has_comparison();
             let area=ui_layout::PARTS_ART.screen(l);
-            if let Some(t)=self.parts.art.as_ref().and_then(|a|if item.cat==10{Some(&a.3[(item.family()-3)as usize])}else if item.cat==8{match item.kind{9=>a.0[0].as_ref(),10|12=>Some(&a.2[0]),11=>Some(&a.2[1]),_=>None}}else{a.0[item.cat.min(6)as usize].as_ref()}){p.image(t.id(),detail_art_rect(area,t.size_vec2(),l.scale),Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);}else if item.cat==5{let car=Rect::from_center_size(area.center(),vec2(area.width(),area.width()*357./963.));let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[1],|s|s.paint[1]);self.art.preview_vehicle(ctx,p,car,palette,true,WHITE);}
+            if let Some(t)=self.parts.art.as_ref().and_then(|a|if item.cat==11{Some(&a.4[(item.family()-5)as usize])}else if item.cat==10{Some(&a.3[(item.family()-3)as usize])}else if item.cat==8{match item.kind{9=>a.0[0].as_ref(),10|12=>Some(&a.2[0]),11=>Some(&a.2[1]),_=>None}}else{a.0[item.cat.min(6)as usize].as_ref()}){p.image(t.id(),detail_art_rect(area,t.size_vec2(),l.scale),Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);}else if item.cat==5{let car=Rect::from_center_size(area.center(),vec2(area.width(),area.width()*357./963.));let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[1],|s|s.paint[1]);self.art.preview_vehicle(ctx,p,car,palette,true,WHITE);}
             let info=ui_layout::PARTS_INFO.screen(l);let info_content=Rect::from_min_max(info.min,info.max-vec2(14.*l.scale,0.));let ip=p.with_clip_rect(info_content);let specs=spec(&item,self.units);let acts=actions(&item,v);
             let header_h=36.;
             let note_h=if item.at==Where::Delivery{0.}else{41.};
@@ -262,7 +265,7 @@ impl Runtime{
         }else{txt(p,l,1283.,219.,31.,"Aucune pièce",WHITE,TextRole::Heavy);}
         txt(p,l,365.,999.,17.,&self.message,DIM,TextRole::Body);
         if let Some(tx)=self.parts.pending.clone(){let panel=l.rect(570.,300.,780.,465.);ui_style::modal(ctx,p,l,panel,GREEN,165);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28);
-            txt(p,l,615.,340.,20.,"ATELIER / CONFIRMATION",GREEN,TextRole::Kicker);txt(p,l,615.,380.,47.,if install{"Remplacer la pièce"}else if sell{"Revendre la pièce"}else if order{"Commander la pièce"}else if a.op==31{match a.arg{1=>"Contrôler le boost",2|3=>"Contrôler le débit",_=>"Contrôler les freins"}}else{"Acheter la pièce"},WHITE,TextRole::Display);
+            txt(p,l,615.,340.,20.,"ATELIER / CONFIRMATION",GREEN,TextRole::Kicker);txt(p,l,615.,380.,47.,if install{"Remplacer la pièce"}else if sell{"Revendre la pièce"}else if order{"Commander la pièce"}else if a.op==31{match a.arg{1=>"Contrôler le boost",2|3=>"Contrôler le débit",4..=6=>"Contrôler",_=>"Contrôler les freins"}}else{"Acheter la pièce"},WHITE,TextRole::Display);
             txt(p,l,615.,453.,28.,&tx.part.name,WHITE,TextRole::Strong);txt(p,l,615.,492.,20.,tx.part.health_text(),DIM,TextRole::Body);
             let note=if install{format!("Coût : 0 cr · Temps : {} / {} j · Pièce déposée conservée.",status(93),status(30))}else if sell{format!("Revente : {} cr · Solde : {} cr.",a.price,status(18)+a.price)}else if a.op==31{format!("Temps de contrôle : {} / {} j.",status(124),status(30))}else{format!("Prix : {} cr · Solde après achat : {} cr.",a.price,status(18).saturating_sub(a.price))};txt(p,l,615.,535.,20.,note,DIM,TextRole::Body);
             if order{txt(p,l,615.,570.,20.,format!("Arrivée dans {}.",day_text(status(if a.arg>=256{34}else{33}))),DIM,TextRole::Body);}

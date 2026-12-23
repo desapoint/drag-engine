@@ -282,7 +282,7 @@ struct Instrument{
 }
 impl Instrument{
     fn order(mask:u32,mut read:impl FnMut(u32)->f32)->Vec<Self>{
-        [(0,"BOOST",0.,25.,425.),(1,"CARBURANT",0.,100.,1530.),(2,"LIQUIDE REF.",40.,140.,1433.)]
+        [(0,"BOOST",0.,25.,425.),(1,"CARBURANT",0.,100.,1530.),(2,"EAU",40.,140.,1433.)]
             .into_iter().filter_map(|(channel,name,min,max,x)|{
                 if mask&(1<<channel)==0{return None}
                 let value=read(channel);
@@ -313,6 +313,7 @@ fn draw_aux_instrument(p:&Painter,l:Layout,face:&TextureHandle,instrument:Instru
     let track=|v:f32|{let a=arc.angle(v);vec2(a.cos(),a.sin())};
     let pts=(0..=32).map(|i|pivot+track(instrument.min+(instrument.max-instrument.min)*i as f32/32.)*(r-9.*s)).collect();
     p.add(Shape::line(pts,Stroke::new(1.4*s,Color32::from_rgb(128,154,165))));
+    if instrument.channel==2{let hot=(0..=16).map(|i|pivot+track(103.+(instrument.max-103.)*i as f32/16.)*(r-9.*s)).collect();p.add(Shape::line(hot,Stroke::new(2.4*s,Color32::from_rgb(213,91,71))));}
     for i in 0..=8{
         let d=track(instrument.min+(instrument.max-instrument.min)*i as f32/8.);
         p.line_segment([pivot+d*(r-if i%2==0{16.*s}else{13.*s}),pivot+d*(r-9.*s)],Stroke::new(if i%2==0{1.6*s}else{s},Color32::from_rgb(203,219,223)));
@@ -321,7 +322,7 @@ fn draw_aux_instrument(p:&Painter,l:Layout,face:&TextureHandle,instrument:Instru
     p.add(Shape::convex_polygon(vec![pivot-d*3.*s-side*1.6*s,pivot+d*(r-15.*s),pivot-d*3.*s+side*1.6*s],Color32::from_rgb(247,195,111),Stroke::NONE));
     p.circle_filled(pivot,3.5*s,Color32::from_rgb(153,171,181));
     p.text(c+vec2(0.,14.*s),Align2::CENTER_CENTER,instrument.name,FontId::monospace(9.*s),DIM);
-    p.text(c+vec2(0.,29.*s),Align2::CENTER_CENTER,instrument.value_label(units),FontId::monospace(15.*s),GREEN);
+    p.text(c+vec2(0.,29.*s),Align2::CENTER_CENTER,instrument.value_label(units),FontId::monospace(15.*s),if instrument.channel==2&&instrument.value>103.{Color32::from_rgb(239,145,107)}else{GREEN});
 }
 /// Decorative instruction keycaps, not clickable controls. Actual bindings
 /// remain in race_tick and are unchanged on keyboard and gamepad.
@@ -691,10 +692,10 @@ impl Runtime{
 
 #[cfg(test)] mod optional_instruments_tests{
     use super::*;
-    #[test]fn current_alpha_advertises_no_instruments(){
-        assert_eq!(de_f_instrument_mask(),0);
-        assert!((0..3).all(|i|de_f_instrument(i).is_nan()));
-        assert!(Instrument::order(de_f_instrument_mask(),|c|de_f_instrument(c)).is_empty());
+    #[test]fn current_alpha_advertises_only_measured_coolant(){
+        assert_eq!(de_f_instrument_mask(),4);
+        assert!((0..2).all(|i|de_f_instrument(i).is_nan()));assert!(de_f_instrument(2).is_finite());
+        assert_eq!(Instrument::order(de_f_instrument_mask(),|c|de_f_instrument(c)).len(),1);
     }
     #[test]fn finite_advertised_channels_only(){
         assert!(Instrument::order(0,|_|panic!("read of unadvertised channel")).is_empty());

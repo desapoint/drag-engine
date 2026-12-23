@@ -252,6 +252,39 @@ def fuel_injectors():
         box((x,-.24,.91),(.23,.25,.22),black,.035)
         box((x,-.38,.91),(.16,.03,.13),dark,.01)
         for a in [-.045,.045]:box((x+a,-.407,.91),(.026,.028,.06),gold,.004)
+def heat_exchanger(kind):
+    # Real finned core with header tanks and distinct hose fittings.
+    if kind==0:
+        w,h,depth=2.2,1.45,.30
+    elif kind==1:
+        w,h,depth=1.95,.92,.33
+    else:
+        w,h,depth=2.55,.90,.45
+    box((0,0,h/2),(w,depth,h),dark,.03)
+    for i in range(int(w/.10)):
+        x=-w/2+.055+i*.10
+        box((x,-depth*.54,h/2),(.038,.07,h*.90),steel,.005)
+    for j in range(int(h/.12)):
+        z=.07+j*.12
+        box((0,-depth*.59,z),(w*.95,.026,.022),bright,.003)
+    for x in [-w/2-.12,w/2+.12]:
+        box((x,0,h/2),(.26,depth*1.2,h*.99),steel,.06)
+        box((x,0,.05),(.38,depth*1.4,.09),dark,.025)
+    if kind==0:
+        box((0,0,h+.06),(w+.45,depth*1.5,.15),steel,.035)
+        cyl((-.60,0,h+.18),.17,.16,dark)
+        cyl((-.60,0,h+.28),.21,.08,bright)
+        rod((w/2+.10,0,.30),(w/2+.10,.50,.30),.14,steel)
+        rod((-w/2-.10,0,h-.26),(-w/2-.10,.50,h-.26),.14,steel)
+    elif kind==1:
+        for x in [-w/2-.12,w/2+.12]:
+            hollow_rod((x,0,h),(x,0,h+.25),.105,.028,gold);ring([(.13,h+.22),(.13,h+.28),(.075,h+.28),(.075,h+.22)],steel,n=6,center=(x,0,0))
+    else:
+        for sign in [-1,1]:
+            hollow_rod((sign*(w/2+.22),0,h*.55),(sign*(w/2+.61),0,h*.55),.18,.035,steel)
+            hollow_rod((sign*(w/2+.56),0,h*.55),(sign*(w/2+.64),0,h*.55),.20,.05,bright)
+    for x in [-w/2+.15,w/2-.15]:
+        box((x,0,-.075),(.18,depth*1.45,.16),dark,.02)
 def clear():
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 def render(name,target=None,view=(4.8,-7.8,6.5)):
@@ -273,7 +306,7 @@ def render(name,target=None,view=(4.8,-7.8,6.5)):
     S.display.render_aa='16';S.view_settings.view_transform='Standard'; S.view_settings.look='None';S.render.filepath=os.path.join(OUT,name+'.png')
     bpy.ops.render.render(write_still=True)
     print('DONE',name,flush=True)
-jobs=[('tune-01',lambda:wrench(a=-.45)),('tune-02',lambda:(wrench(.47,.05,-.3,.82),screwdriver(-.46,-.12,.30,.88))),('tune-03',lambda:(tester(-.44,.05,.84),wrench(.60,.04,-.31,.66))),('tune-04',lambda:ecu(aqua)),('tune-05',lambda:tester(col=gold)),('tune-06',lambda:(tester(-.60,.12,.73,gold),ecu(orange,.57,-.31,.58))),('tune-07',lambda:(gear(-.40,0,.1,.68,13),wrench(.62,0,-.20,.79))),('tune-08',lambda:(tester(-.42,.05,.86,violet),screwdriver(.61,.02,-.21,.72))),('tune-09',lambda:ecu(orange)),('tune-10',tach),('tune-11',gears),('tire-launch',lambda:tire(0)),('tire-road',lambda:tire(1)),('tire-soft',lambda:tire(2)),('brake-pads',lambda:pads(False)),('brake-pads-sprint',lambda:pads(True)),('brake-vented',rotor),('rescue-kit',kit),('turbo',turbo),('supercharger',blower),('fuel-pump',fuel_pump),('fuel-injectors',fuel_injectors)]
+jobs=[('tune-01',lambda:wrench(a=-.45)),('tune-02',lambda:(wrench(.47,.05,-.3,.82),screwdriver(-.46,-.12,.30,.88))),('tune-03',lambda:(tester(-.44,.05,.84),wrench(.60,.04,-.31,.66))),('tune-04',lambda:ecu(aqua)),('tune-05',lambda:tester(col=gold)),('tune-06',lambda:(tester(-.60,.12,.73,gold),ecu(orange,.57,-.31,.58))),('tune-07',lambda:(gear(-.40,0,.1,.68,13),wrench(.62,0,-.20,.79))),('tune-08',lambda:(tester(-.42,.05,.86,violet),screwdriver(.61,.02,-.21,.72))),('tune-09',lambda:ecu(orange)),('tune-10',tach),('tune-11',gears),('tire-launch',lambda:tire(0)),('tire-road',lambda:tire(1)),('tire-soft',lambda:tire(2)),('brake-pads',lambda:pads(False)),('brake-pads-sprint',lambda:pads(True)),('brake-vented',rotor),('rescue-kit',kit),('turbo',turbo),('supercharger',blower),('fuel-pump',fuel_pump),('fuel-injectors',fuel_injectors),('radiator',lambda:heat_exchanger(0)),('oil-cooler',lambda:heat_exchanger(1)),('intercooler',lambda:heat_exchanger(2))]
 if os.environ.get('FIRST_ONLY'):jobs=[j for j in jobs if j[0]==os.environ['FIRST_ONLY']]
 # Render current cards first.
 jobs.sort(key=lambda j:(j[0].startswith('tune-') and int(j[0].split('-')[-1])<9,j[0]))

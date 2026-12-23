@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=21;
+pub const RULESET_VERSION:u32=22;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 // No cumulative run/event cap. Individual tick records are bounded by
@@ -345,16 +345,16 @@ mod phase_one_tests{
             };
             let cash=st(18);let cost=de_f_status(114,slot);
             let rpm=de_f_dyno(0,0.)*0.70;let base=de_f_dyno(2,rpm);
-            assert_eq!(de_f_instrument_mask(),0);assert!(s.action(26,slot));assert_eq!(st(18),cash-cost);
+            assert_eq!(de_f_instrument_mask()&1,0);assert!(s.action(26,slot));assert_eq!(st(18),cash-cost);
             assert!(!s.action(26,slot));assert_eq!(st(18),cash-cost);
             let id=(0..st(100)).find(|&i|de_f_status(102,i)==kind).map(|i|de_f_status(101,i)).unwrap();
             assert!(s.action(27,id));assert_eq!(de_f_status(105,2),kind);
             assert!(de_f_dyno(2,rpm)>base);assert!(de_f_dyno(3,rpm)>0.);
-            assert_eq!(de_f_instrument_mask(),1);assert!(de_f_instrument(0).is_finite());
+            assert_eq!(de_f_instrument_mask()&1,1);assert!(de_f_instrument(0).is_finite());
             let after=de_f_dyno(2,rpm).to_bits();
             let saved=s.clone();assert!(saved.restore());assert_eq!(de_f_dyno(2,rpm).to_bits(),after);
             let stock=(0..st(100)).find(|&i|de_f_status(102,i)==9).map(|i|de_f_status(101,i)).unwrap();
-            assert!(s.action(27,stock));assert_eq!(de_f_instrument_mask(),0);
+            assert!(s.action(27,stock));assert_eq!(de_f_instrument_mask()&1,0);
             assert_eq!(de_f_dyno(3,rpm),0.);assert_eq!(de_f_dyno(2,rpm).to_bits(),base.to_bits());
             assert!(s.action(27,id));assert_eq!(de_f_dyno(2,rpm).to_bits(),after);assert!(s.restore());
             if let Ok(dir)=std::env::var("DRAG_INDUCTION_WITNESS"){std::fs::write(std::path::Path::new(&dir).join(format!("induction-{kind}.json")),serde_json::to_string(&s).unwrap()).unwrap();}
@@ -379,6 +379,37 @@ mod phase_one_tests{
         let snapshot=s.events.clone();assert!(s.restore());assert_eq!(s.events,snapshot);
         assert_eq!((de_f_status(105,3),de_f_status(105,4)),(14,17));
         if let Ok(dir)=std::env::var("DRAG_FUEL_WITNESS"){std::fs::write(std::path::Path::new(&dir).join("fuel-upgrades.json"),serde_json::to_string(&s).unwrap()).unwrap();}
+    }
+    #[test]
+    fn cooling_order_install_and_save_replay(){
+        let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/fuel-upgrades.json")).unwrap();
+        let stop=s.events.iter().position(|e|matches!(e,Event::Action(28,14))).unwrap();s.events.truncate(stop);
+        s.name="Cooling support".into();assert!(s.restore());
+        let before=st(18);let cost=de_f_status(111,20);assert!(s.action(28,20));assert_eq!(st(18),before-cost);
+        assert!(s.action(11,0));assert!(s.action(11,0));
+        let id=(0..st(100)).find(|&i|de_f_status(102,i)==20).map(|i|de_f_status(101,i)).unwrap();
+        assert!(s.action(27,id));assert_eq!(de_f_status(105,5),20);
+        assert!(s.restore());assert_eq!(de_f_status(105,5),20);
+        if let Ok(dir)=std::env::var("DRAG_COOLING_WITNESS"){s.started_ms=0;std::fs::write(std::path::Path::new(&dir).join("cooling-upgrades.json"),serde_json::to_string(&s).unwrap()).unwrap();}
+    }
+    #[test]
+    fn intercooler_purchased_with_boost_and_reloaded(){
+        let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/induction-10.json")).unwrap();assert!(s.restore());
+        let order=de_f_status(111,24);
+        for _ in 0..7{
+            if st(18)>=order{break}
+            assert!(s.action(1,st(3)));tickpass(&mut s);
+            if st(23)>0{assert!(s.action(8,st(24)));}
+            if st(70)>0{assert!(s.action(20,0));}
+        }
+        assert!(st(18)>=order);
+        assert_eq!(de_f_status(105,2),10);assert_eq!(de_f_status(105,7),23);
+        let before=st(18);assert!(s.action(28,24));assert_eq!(st(18),before-order);
+        assert!(s.action(11,0));assert!(s.action(11,0));
+        let id=(0..st(100)).find(|&i|de_f_status(102,i)==24).map(|i|de_f_status(101,i)).unwrap();
+        assert!(s.action(27,id));assert!(s.restore());assert_eq!(de_f_status(105,7),24);
+        assert!(de_f_dyno(11,0.)>=1.7);
+        if let Ok(dir)=std::env::var("DRAG_COOLING_WITNESS"){s.started_ms=0;std::fs::write(std::path::Path::new(&dir).join("cooling-boosted.json"),serde_json::to_string(&s).unwrap()).unwrap();}
     }
     #[test]
     fn generate_fe_fixture(){
