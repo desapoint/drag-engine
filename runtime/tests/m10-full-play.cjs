@@ -18,7 +18,7 @@ if(!resume){await click(350,690,900);await click(142,462);await click(142,665);a
 await action(20,0,170,1018);await click(1380,51);await action(2,1,625,444);for(let i=1;i<=3;i++){await action(3,0,250,770);await race('F-'+i)}await action(16,0,250,770);
 await click(1250,51);await action(33,1,1582,30);await action(1,1,448,572);await race('route-F');await click(62,32,800);}else{await click(350,750);await click(350,310);await verify();await shot('resumed-route-F');console.log('Resumed verified prefix at event',index);}await action(20,0,170,1018);
 await click(1630,51);await click(195,711);await shot('vehicle-offer'); // buy vehicle (category 5, first filtered row)
-await click(650,446);await click(1530,950);await action(13,3,1120,707);
+await click(650,446);await click(1530,950);await action(13,3,775,707);
 await click(1510,51);await click(220,124);await action(14,1,1510,420);
 await click(1380,51);await action(2,2,625,587);for(let i=1;i<=3;i++){await action(3,0,250,770);await race('E-'+i)}
 await verify();assert.deepEqual(await journal(),expected);await shot('full-FE');assert.equal(errors.length,0,errors.join(';'));console.log(resume?'Resumed verified F/E prefix plus actual remaining UI events, exact legacy journal reproduced.':'Fresh UI F/E alpha complete, exact legacy journal reproduced.'); 

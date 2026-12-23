@@ -10,7 +10,7 @@ await click(1250,51,900);await ss('map-before-node');await click(448,572,1000);
 // a fixed wall-clock sleep. Wait for the real canonical race-entry action.
 try{await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.events?.[0]?.Action?.[0]===1,null,{timeout:30000});}catch(e){await ss('race-entry-timeout');throw e;}
 await ss('stage');assert.deepEqual((await saves())[0].events[0].Action,[1,1]);
-await click(950,530,700);await ss('staged');await p.keyboard.down('w');await p.waitForTimeout(300);await p.keyboard.press('e');await p.waitForTimeout(1800);await p.keyboard.up('w');await ss('foul');
+await click(950,660,700);await ss('staged');await p.keyboard.down('w');await p.waitForTimeout(300);await p.keyboard.press('e');await p.waitForTimeout(1800);await p.keyboard.up('w');await ss('foul');
 const s=(await saves())[0];assert(s.events.some(e=>e.Ticks));assert.equal(errors.length,0,errors.join('\n'));
 console.log('M3 staged/foul persisted',JSON.stringify(s.events).slice(0,500));
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})

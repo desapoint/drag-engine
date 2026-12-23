@@ -121,6 +121,8 @@ impl Runtime {
         // Modal sits over the paint list; the vehicle remains visible for preview.
         ui_style::modal(ctx,p,l,l.rect(1235.,150.,630.,872.),GREEN,78);
         txt(p,l,1270.,176.,30.,"Couleur personnalisée",WHITE,TextRole::Strong);
+        let close_r=l.rect(1787.,172.,43.,43.);
+        let close=ui_style::close_button(ui,p,l,close_r,"paint-close");
         txt(p,l,1270.,220.,17.,sprite::PANEL_NAMES[editor.panel],DIM,TextRole::Body);
         txt(p,l,1270.,268.,14.,"Couleur",DIM,TextRole::Strong);
         visual_color(ui,p,l,editor);
@@ -150,12 +152,14 @@ impl Runtime {
             if swatch(ui,p,l,l.rect(1270.+(i%10)as f32*56.,827.,46.,46.),Id::new(("paint-fav-recall",i)),rgb_color(paint_rgb(c)),color_value==c){editor.reset(paint_rgb(c));}
         }
         if self.paint.favorites.is_empty(){txt(p,l,1270.,840.,16.,"Aucune couleur favorite",DIM,TextRole::Body);}
-        let cancel=garage_ui::small(ui,p,l,l.rect(1270.,946.,260.,48.),"paint-cancel","Annuler",true,false);
-        let apply=garage_ui::small(ui,p,l,l.rect(1570.,946.,260.,48.),"paint-apply","Appliquer",editor.valid,true);
+        let apply=garage_ui::small(ui,p,l,l.rect(1270.,946.,260.,48.),"paint-apply","Appliquer",editor.valid,true);
+        let cancel=garage_ui::small(ui,p,l,l.rect(1570.,946.,260.,48.),"paint-cancel","Annuler",true,false);
         let target=(editor.trim,editor.panel,editor.rgb);
         if favorite_click{self.paint.favorite(color_value);if !self.fixture{if let Some(s)=frame.storage_mut(){self.paint.save(s);s.flush();}}}
-        if apply{if let Some(save)=self.current.and_then(|i|self.saves.get_mut(i)){if paint_rgb(save.paint[target.0][target.1])!=target.2{save.paint[target.0][target.1]=custom_paint(target.2);}self.store(frame);}self.paint.close_modal();}
-        if cancel{self.paint.close_modal();}
+        // Cancel and top-right close deliberately share the exact path.
+        // Saving a favorite is a separate action, not a paint commit.
+        if cancel||close{self.paint.close_modal();ctx.request_repaint();}
+        else if apply{if let Some(save)=self.current.and_then(|i|self.saves.get_mut(i)){if paint_rgb(save.paint[target.0][target.1])!=target.2{save.paint[target.0][target.1]=custom_paint(target.2);}self.store(frame);}self.paint.close_modal();ctx.request_repaint();}
     }
 }
 #[cfg(test)]mod tests{
@@ -183,6 +187,13 @@ impl Runtime {
     #[test]fn visual_hsv_roundtrip_and_hue_retained(){
         for r in (0..=255).step_by(17){for g in (0..=255).step_by(17){for b in (0..=255).step_by(17){let rgb=[r,g,b];let(h,s,v)=rgb_to_hsv(rgb);assert_eq!(hsv_to_rgb(h,s,v),rgb);}}}
         let mut e=ColorEditor::new(0,0,0);e.set_hsv(0.67,1.,1.);assert_eq!(e.rgb,[5,0,255]);e.set_hsv(0.67,0.,1.);assert_eq!(e.rgb,[255;3]);assert_eq!(e.hue,0.67);e.set_hsv(0.67,1.,1.);assert!(e.valid);
+    }
+    #[test]fn closing_paint_editor_discards_preview_but_preserves_favorites(){
+        let mut p=PaintUi::default();let base=[0;8];let rgb=[42,173,215];
+        p.open_fixture(0,2,0);p.editor.as_mut().unwrap().reset(rgb);
+        p.favorite(custom_paint(rgb));assert_eq!(p.preview(0,base)[2],custom_paint(rgb));
+        assert!(p.close_modal());assert!(!p.has_modal());assert_eq!(p.preview(0,base),base);
+        assert_eq!(p.favorites,vec![custom_paint(rgb)]);assert!(!p.close_modal());
     }
     #[test]fn bounded_favorite_toggle_and_recall(){let mut p=PaintUi::default();for i in 0..12{p.favorite(custom_paint([i,0,0]));}assert_eq!(p.favorites.len(),MAX_FAVORITES);assert_eq!(paint_rgb(p.favorites[0]),[11,0,0]);p.favorite(custom_paint([11,0,0]));assert_eq!(p.favorites.len(),MAX_FAVORITES-1);}
 }

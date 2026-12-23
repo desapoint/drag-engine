@@ -152,7 +152,7 @@ impl Runtime{
         for y in 0..rows{for x in 0..cols{let a=(y*(cols+1)+x)as u32;let b=a+cols as u32+1;bg.add_triangle(a,a+1,b);bg.add_triangle(a+1,b+1,b);}}p.add(Shape::mesh(bg));
         p.rect_filled(l.rect(0.,0.,1920.,63.),0.,Color32::from_rgb(15,25,36));
         p.line_segment([l.pos(0.,63.),l.pos(1920.,63.)],Stroke::new(l.scale,Color32::from_rgb(44,60,72)));
-        if Self::back_at(ui,p,l,l.rect(40.,10.,44.,44.),self.drive.is_none()&&!self.mystery_reveal){self.change(Scene::Garage);return}
+        if Self::back_at(ui,p,l,l.rect(40.,ui_layout::COMPACT_BACK_Y,44.,44.),self.drive.is_none()&&!self.mystery_reveal){self.change(Scene::Garage);return}
         txt(p,l,110.,10.,34.,"PARCOURS",WHITE,TextRole::Display);
         let rank_label=ui_type::galley(p,l,&format!("RANG {}",rank(route.rank)),14.4,TextRole::Mono,-0.035,rgb(0xbdcad9));
         p.galley(l.pos(1535.,31.)-vec2(rank_label.size().x,rank_label.size().y*0.5),rank_label,rgb(0xbdcad9));

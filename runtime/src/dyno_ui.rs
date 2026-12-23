@@ -85,6 +85,9 @@ fn strap_points(rig:Rig,side:usize,pitch:f64,heave:f64)->[(f64,f64);9]{
     let sag=sag.min(14.);
     std::array::from_fn(|i|{let t=i as f64/8.;(start.0+delta.0*t,start.1+delta.1*t+4.*sag*t*(1.-t))})
 }
+// Dyno telemetry is f64; localize only the rounded display string and
+// preserve the same measurement/rounding used before grouping.
+fn measurement(v:f64,unit:&str)->String{if unit.is_empty(){display_prefs::number64(v,0)}else{display_prefs::value_unit64(v,0,unit)}}
 fn chart_max(value:f64)->f64{let target=(value*1.08/5.).max(5.);let pow=10_f64.powf(target.log10().floor());5.*(target/pow).ceil()*pow}
 fn interpolate(samples:&[Sample],rpm:f64)->Option<Sample>{let first=samples.first()?;let last=samples.last()?;if rpm<first.rpm||rpm>last.rpm{return None}let hi=samples.partition_point(|s|s.rpm<rpm).min(samples.len()-1);let a=samples[hi.saturating_sub(1)];let b=samples[hi];let t=if a.rpm==b.rpm{0.}else{(rpm-a.rpm)/(b.rpm-a.rpm)};Some(Sample{rpm,nm:a.nm+(b.nm-a.nm)*t,hp:a.hp+(b.hp-a.hp)*t})}
 pub(super) struct Dyno{car:Car,bench:Bench,rig:Rig,max_nm:f64,max_hp:f64,start:f64,end:f64,carry:f64,audio_age:f64,art:TextureHandle,hover:Option<f64>,signature:Vec<u32>,present:bool}
@@ -143,15 +146,29 @@ impl Dyno{
         p.rect_stroke(chart,0.,Stroke::new(l.scale,DYNO_DIVIDER),StrokeKind::Inside);
         let xr=|rpm:f64|plot.left()+plot.width()*((rpm-self.start)/(self.end-self.start))as f32;
         let yr=|value:f64,max:f64|plot.bottom()-plot.height()*(value/max)as f32;
-        for i in 0..=5{let v=i as f64/5.;let y=yr(v,1.);p.line_segment([pos2(plot.left(),y),pos2(plot.right(),y)],Stroke::new(l.scale,Color32::from_rgb(48,70,83)));p.text(pos2(plot.left()-8.*l.scale,y),Align2::RIGHT_CENTER,format!("{:.0}",self.max_nm*v*torque_scale),l.font(12.,TextRole::Mono),blue);p.text(pos2(plot.right()+8.*l.scale,y),Align2::LEFT_CENTER,format!("{:.0}",self.max_hp*v*power_scale),l.font(12.,TextRole::Mono),green);}
-        let mut r=(self.start/1000.).ceil()*1000.;while r<=self.end{let x=xr(r);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,Color32::from_rgb(41,61,74)));p.text(pos2(x,plot.bottom()+8.*l.scale),Align2::CENTER_TOP,ui_type::grouped_integer(r.round() as u32),l.font(12.,TextRole::Mono),DIM);r+=1000.;}
+        let tick_font_for=|maximum:f64,space:f32,color:Color32|{
+            let font=l.font(12.,TextRole::Mono);
+            let width=p.layout_no_wrap(measurement(maximum,""),font.clone(),color).size().x;
+            if width>space{l.font(12.*space/width,TextRole::Mono)}else{font}
+        };
+        let left_font=tick_font_for(self.max_nm*torque_scale,plot.left()-chart.left()-12.*l.scale,blue);
+        let right_font=tick_font_for(self.max_hp*power_scale,chart.right()-plot.right()-12.*l.scale,green);
+        for i in 0..=5{let v=i as f64/5.;let y=yr(v,1.);p.line_segment([pos2(plot.left(),y),pos2(plot.right(),y)],Stroke::new(l.scale,Color32::from_rgb(48,70,83)));p.text(pos2(plot.left()-8.*l.scale,y),Align2::RIGHT_CENTER,measurement(self.max_nm*v*torque_scale,""),left_font.clone(),blue);p.text(pos2(plot.right()+8.*l.scale,y),Align2::LEFT_CENTER,measurement(self.max_hp*v*power_scale,""),right_font.clone(),green);}
+        // Keep the same 1 000 RPM grid and fixed plotting range while
+        // skipping alternate labels only if their measured widths would
+        // overlap (e.g. a future 16 000 RPM engine).
+        let tick_font=l.font(12.,TextRole::Mono);
+        let max_label=p.layout_no_wrap(measurement(self.end,""),tick_font.clone(),DIM).size().x;
+        let tick_width=plot.width()*1000./(self.end-self.start)as f32;
+        let label_every=((max_label+6.*l.scale)/tick_width).ceil().max(1.)as usize;
+        let mut i=0;let mut r=(self.start/1000.).ceil()*1000.;while r<=self.end{let x=xr(r);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,Color32::from_rgb(41,61,74)));if i%label_every==0{p.text(pos2(x,plot.bottom()+8.*l.scale),Align2::CENTER_TOP,measurement(r,""),tick_font.clone(),DIM);}i+=1;r+=1000.;}
         txt(p,l,1290.,470.,15.,torque_unit,blue,TextRole::Mono);p.text(l.pos(1847.,470.),Align2::RIGHT_TOP,power_unit,l.font(15.,TextRole::Mono),green);
         p.text(l.pos(1562.,829.),Align2::CENTER_CENTER,"tr/min",l.font(12.,TextRole::Mono),DIM);
         if self.bench.samples.len()>1{let points=|hp:bool|self.bench.samples.iter().map(|s|pos2(xr(s.rpm),if hp{yr(s.hp,self.max_hp)}else{yr(s.nm,self.max_nm)})).collect::<Vec<_>>();p.add(Shape::line(points(false),Stroke::new(3.*l.scale,blue)));p.add(Shape::line(points(true),Stroke::new(3.*l.scale,green)));}
         let hit=nav_ui::adjust(ui,plot,Id::new("dyno-chart"),Sense::click());
         if self.bench.phase!=Phase::Pull&&self.bench.samples.len()>=2{if let Some(mouse)=hit.hover_pos(){self.hover=Some(self.start+(mouse.x-plot.left())as f64/plot.width()as f64*(self.end-self.start));}else if !hit.has_focus(){self.hover=None;}
             if hit.has_focus(){let first=self.bench.samples.first().unwrap().rpm;let last=self.bench.samples.last().unwrap().rpm;let delta=match nav_ui::direction(ctx){input::Direction::Left=>-100.,input::Direction::Right=>100.,_=>0.};if delta!=0.{self.hover=Some((self.hover.unwrap_or(first)+delta).clamp(first,last));}}
-            if let Some(sample)=self.hover.and_then(|r|interpolate(&self.bench.samples,r)){let x=xr(sample.rpm);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,DIM));p.circle_filled(pos2(x,yr(sample.nm,self.max_nm)),5.*l.scale,blue);p.circle_filled(pos2(x,yr(sample.hp,self.max_hp)),5.*l.scale,green);let tx=if x+200.*l.scale>plot.right(){x-204.*l.scale}else{x+8.*l.scale};let r=Rect::from_min_size(pos2(tx,plot.top()+12.*l.scale),vec2(196.,94.)*l.scale);p.rect_filled(r,3.,DARK);p.rect_stroke(r,3.,Stroke::new(l.scale,DIM),StrokeKind::Inside);for(i,(label,color))in [(format!("{:.0} tr/min",sample.rpm),WHITE),(format!("{:.0} {}",sample.hp*power_scale,power_unit),green),(format!("{:.0} {}",sample.nm*torque_scale,torque_unit),blue)].iter().enumerate(){p.text(r.min+vec2(12.,12.+i as f32*26.)*l.scale,Align2::LEFT_TOP,label,l.font(19.,TextRole::Body),*color);}}
+            if let Some(sample)=self.hover.and_then(|r|interpolate(&self.bench.samples,r)){let x=xr(sample.rpm);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,DIM));p.circle_filled(pos2(x,yr(sample.nm,self.max_nm)),5.*l.scale,blue);p.circle_filled(pos2(x,yr(sample.hp,self.max_hp)),5.*l.scale,green);let tx=if x+200.*l.scale>plot.right(){x-204.*l.scale}else{x+8.*l.scale};let r=Rect::from_min_size(pos2(tx,plot.top()+12.*l.scale),vec2(196.,94.)*l.scale);p.rect_filled(r,3.,DARK);p.rect_stroke(r,3.,Stroke::new(l.scale,DIM),StrokeKind::Inside);for(i,(label,color))in [(measurement(sample.rpm,"tr/min"),WHITE),(measurement(sample.hp*power_scale,power_unit),green),(measurement(sample.nm*torque_scale,torque_unit),blue)].iter().enumerate(){p.text(r.min+vec2(12.,12.+i as f32*26.)*l.scale,Align2::LEFT_TOP,label,l.font(19.,TextRole::Body),*color);}}
         }else if let Some(s)=self.bench.samples.last(){let x=xr(s.rpm);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,DIM));}
     }
 }
@@ -176,7 +193,7 @@ impl Runtime{
         let state=if !view.car.operable{"VÉHICULE INDISPONIBLE"}else{match view.bench.phase{Phase::Pull=>"PASSE EN COURS",Phase::Coast=>"RETOUR AU RALENTI",Phase::Idle if view.bench.outcome.is_empty()=>"AU RALENTI",Phase::Idle=>view.bench.outcome}};
         txt(p,l,1270.,258.,12.16,state,GREEN,TextRole::Kicker);
         let value=|hp:bool|{if view.bench.phase==Phase::Pull{if hp{view.bench.hp}else{view.bench.nm}}else{view.bench.samples.iter().map(|s|if hp{s.hp}else{s.nm}).fold(0.,f64::max)}};
-        let (torque_scale,torque_unit)=self.units.torque();let (power_scale,power_unit)=self.units.power();let rows=[("Régime",if view.car.engine{format!("{:.0} tr/min",view.bench.rpm)}else{"—".into()}),("Charge",if view.car.engine{format!("{:.0} %",view.bench.load*100.)}else{"—".into()}),("Puissance aux roues",if view.bench.samples.is_empty()&&view.bench.phase==Phase::Idle{"—".into()}else{format!("{:.0} {}",value(true)*power_scale,power_unit)}),("Couple équiv. moteur",if view.bench.samples.is_empty()&&view.bench.phase==Phase::Idle{"—".into()}else{format!("{:.0} {}",value(false)*torque_scale,torque_unit)})];
+        let (torque_scale,torque_unit)=self.units.torque();let (power_scale,power_unit)=self.units.power();let rows=[("Régime",if view.car.engine{measurement(view.bench.rpm,"tr/min")}else{"—".into()}),("Charge",if view.car.engine{measurement(view.bench.load*100.,"%")}else{"—".into()}),("Puissance aux roues",if view.bench.samples.is_empty()&&view.bench.phase==Phase::Idle{"—".into()}else{measurement(value(true)*power_scale,power_unit)}),("Couple équiv. moteur",if view.bench.samples.is_empty()&&view.bench.phase==Phase::Idle{"—".into()}else{measurement(value(false)*torque_scale,torque_unit)})];
         for(i,(name,v))in rows.iter().enumerate(){let x=1270.+(i%2)as f32*302.;let y=286.+(i/2)as f32*80.;
             ui_layout::divider(p,l,x,x+286.,y,DYNO_GRID);
             txt(p,l,x,y+9.,11.84,name.to_uppercase(),DIM,TextRole::TableHead);
@@ -195,6 +212,14 @@ impl Runtime{
 }
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn measurement_grouping_preserves_rounding_and_units(){
+        assert_eq!(measurement(3722.1,"tr/min"),"3 722 tr/min");
+        assert_eq!(measurement(999.9,"hp"),"1 000 hp");
+        assert_eq!(measurement(1234.5,"N·m"),"1 234 N·m");
+        assert_eq!(measurement(1235.5,"lb·pi"),"1 236 lb·pi");
+        assert_eq!(measurement(1000.,""),"1 000");
+        assert_eq!(measurement(f64::NAN,"kW"),"—");
+    }
     #[test]fn exact_legacy_sweep(){let s=Save::new("Dyno".into(),450,1,0);assert!(s.restore());let car=Car::read();let mut b=Bench::new(car);b.start();let mut n=0;while b.phase==Phase::Pull&&n<7200{b.step(car);n+=1;}assert_eq!(n,1246);assert_eq!(b.samples.len(),157);let peak=|hp|b.samples.iter().map(|s|if hp{s.hp}else{s.nm}).fold(0.,f64::max);assert!((peak(true)-123.29398404866993).abs()<0.0001);assert!((peak(false)-142.71219286373784).abs()<0.0001);let mut coast=0;while b.phase!=Phase::Idle&&coast<12000{b.step(car);coast+=1;}assert_eq!(coast,3871);assert_eq!(b.rpm,828.);assert!(s.events.is_empty());}
     #[test]fn strap_is_static_at_rest_and_tracks_sprung_attachment(){
         let rig=Rig::fit(&Geometry::civic()).unwrap();

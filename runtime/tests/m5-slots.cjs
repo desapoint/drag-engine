@@ -18,7 +18,10 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
   await click(350,310); // obsolete row must do nothing
   assert.equal(await p.evaluate(()=>localStorage.getItem('drag-runtime-preview-v1')),null);
   await click(780,310); // delete dialog for obsolete row
-  await click(1100,591); // confirm
+  await click(1291,396); // dismiss via X, no deletion
+  assert.notEqual(await p.evaluate(()=>localStorage.getItem("drag-engine/f-e-save-v8/old-test")),null);
+  await click(780,310); // re-open
+  await click(785,591); // confirm
   await p.waitForFunction(()=>localStorage.getItem('drag-engine/f-e-save-v8/old-test')===null,null,{timeout:15000});
   const saves=await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')));
   assert.equal(saves.length,1);assert.equal(saves[0].name,'Compatible');assert.equal(saves[0].rules_version,9);assert.deepEqual(saves[0].events,[{Action:[20,0]}]);

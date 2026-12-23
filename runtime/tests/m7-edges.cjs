@@ -23,12 +23,12 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2460,0,100),A(1,206)
  const journal=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
  const load=async p=>{await click(p,350,750);await click(p,350,310,1000)};
  const last=async(p,expected)=>{await p.waitForFunction(e=>JSON.stringify(JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.at(-1)?.Action)===JSON.stringify(e),expected,{timeout:20000});assert.deepEqual((await journal(p)).at(-1).Action,expected);};
- const draft=async p=>{await load(p);await wait(p,1800);await click(p,1777,610,900);};
+ const draft=async p=>{await load(p);await wait(p,1800);await click(p,1777,610,1300);};
  try{
-  let p=await page(reward);await draft(p);await p.keyboard.press('3');await wait(p,450);await shot(p,'digit-preview');await p.keyboard.press('Enter');await last(p,[8,12]);await p.close();
+  let p=await page(reward);await draft(p);await p.keyboard.press('3',{delay:200});await wait(p,900);await shot(p,'digit-preview');await p.keyboard.press('Enter',{delay:200});await last(p,[8,12]);await p.close();
   p=await page(reward);await draft(p);
   for(let i=0;i<3;i++){await p.keyboard.press('Tab',{delay:150});await wait(p,650);}
-  await shot(p,'tab-reroll');await p.keyboard.press('Enter');await last(p,[10,0]);await p.close();
+  await shot(p,'tab-reroll');await p.keyboard.press('Enter',{delay:200});await last(p,[10,0]);await p.close();
   p=await page(reward,true);await draft(p);
   await p.evaluate(()=>testPad.axes[0]=.85);await wait(p,350);await p.evaluate(()=>testPad.axes[0]=0);await wait(p,300);await shot(p,'stick-preview');
   await p.evaluate(()=>testPad.buttons[0]={pressed:true,value:1});await wait(p,350);await p.evaluate(()=>testPad.buttons[0]={pressed:false,value:0});await last(p,[8,11]);await p.close();
@@ -39,7 +39,7 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2460,0,100),A(1,206)
 
   p=await page(JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/pit-kit.json'))));await load(p);await click(p,1380,51);await shot(p,'pit-before');await click(p,250,883);await last(p,[19,0]);await click(p,600,883);await last(p,[15,4]);await shot(p,'pit-after');await p.close();
 
-  p=await page(base('Interruption',450,1,0,[A(1,1)]));await load(p);await click(p,950,530,600);await p.keyboard.down('w');await wait(p,550);await p.keyboard.up('w');await click(p,62,32,850);const checkpoint=await journal(p);assert(checkpoint.some(e=>e.Ticks),'active checkpoint saved on exit');await shot(p,'paused');
+  p=await page(base('Interruption',450,1,0,[A(1,1)]));await load(p);await click(p,950,660,600);await p.keyboard.down('w');await wait(p,550);await p.keyboard.up('w');await click(p,62,32,850);const checkpoint=await journal(p);assert(checkpoint.some(e=>e.Ticks),'active checkpoint saved on exit');await shot(p,'paused');
   await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'));await wait(p,1500);await load(p);await click(p,62,32,850);const after=await journal(p);
   // Run-length encoding may extend the final tick record on resumption.
   const expand=events=>events.flatMap(e=>e.Ticks?Array.from({length:e.Ticks[0]},()=>[e.Ticks[1],e.Ticks[2]]):[e.Action]);

@@ -3,6 +3,8 @@
 use super::*;
 pub(super) const GUTTER:f32=68.;
 pub(super) const HUD_GUTTER:f32=40.;
+pub(super) const SESSION_LOGO_X:f32=125.;
+pub(super) const COMPACT_BACK_Y:f32=16.;
 pub(super) const SPACE:f32=8.;
 #[derive(Copy,Clone)]
 pub(super) struct Layout { pub origin:Pos2,pub scale:f32 }

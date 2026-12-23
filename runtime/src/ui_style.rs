@@ -10,14 +10,28 @@ impl ButtonRole{
     pub(super) fn selectable(self)->bool{matches!(self,Self::Segment|Self::Navigation|Self::Tab|Self::Rail)}
     fn label_role(self)->ui_type::Role{if matches!(self,Self::Primary|Self::Danger|Self::Navigation|Self::Tab){TextRole::Strong}else if matches!(self,Self::Rail){TextRole::Medium}else{TextRole::Body}}
 }
+/// Shared optical density presets. Geometry and action semantics remain
+/// caller-authored; roles define colors, density defines legibility.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum ControlDensity{Compact,Standard,Large}
+impl ControlDensity{
+    pub fn text(self)->f32{match self{Self::Compact=>15.2,Self::Standard=>17.,Self::Large=>18.}}
+    pub fn height(self)->f32{match self{Self::Compact=>38.,Self::Standard=>44.,Self::Large=>48.}}
+    pub fn toggle(self)->ToggleStyle{match self{
+        Self::Compact=>ToggleStyle{marker:30.,text:14.4,inset:2.,gap:24.},
+        Self::Standard=>ToggleStyle{marker:34.,text:17.,inset:2.,gap:20.},
+        Self::Large=>ToggleStyle{marker:36.,text:25.,inset:2.,gap:20.},
+    }}
+}
 #[derive(Clone,Copy,Debug)]
-pub(super) struct ControlSpec{pub role:ButtonRole,pub enabled:bool,pub selected:bool,pub skin:ButtonSkin}
+pub(super) struct ControlSpec{pub role:ButtonRole,pub enabled:bool,pub selected:bool,pub skin:ButtonSkin,pub density:ControlDensity}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum ButtonSkin{Default,Header,Underline,FlatSegment,ChoiceRow,Disclosure,Square}
 impl ControlSpec{
-    pub fn new(role:ButtonRole)->Self{Self{role,enabled:true,selected:false,skin:match role{ButtonRole::Navigation=>ButtonSkin::Header,ButtonRole::Tab=>ButtonSkin::Underline,_=>ButtonSkin::Default}}}
+    pub fn new(role:ButtonRole)->Self{Self{role,enabled:true,selected:false,density:ControlDensity::Compact,skin:match role{ButtonRole::Navigation=>ButtonSkin::Header,ButtonRole::Tab=>ButtonSkin::Underline,_=>ButtonSkin::Default}}}
     pub fn enabled(mut self,v:bool)->Self{self.enabled=v;self}
     pub fn skin(mut self,v:ButtonSkin)->Self{self.skin=v;self}
+    pub fn density(mut self,v:ControlDensity)->Self{self.density=v;self}
     pub fn selected(mut self,v:bool)->Self{self.selected=v&&self.role.selectable();self}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -92,7 +106,7 @@ pub(super) fn button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Ha
     let Some(c)=control(ui,p,r,Id::new(id),spec)else{return false};
     let fg=button_frame(p,l,r,spec,c.state);
     let role=spec.role.label_role();
-    control_text(p,l,r,label,if spec.role==ButtonRole::Tab{14.88}else{15.2},role,fg);c.clicked()
+    control_text(p,l,r,label,spec.density.text(),role,fg);c.clicked()
 }
 /// Composable label contents usable with any semantic action or selected skin.
 #[derive(Clone,Copy)]
@@ -103,6 +117,7 @@ impl<'a> ButtonContent<'a>{
     pub fn subtitle(mut self,sub:&'a str)->Self{self.subtitle=Some(sub);self.left=true;self}
     pub fn left(mut self)->Self{self.left=true;self}
     pub fn size(mut self,v:f32)->Self{self.size=v;self}
+    pub fn density(mut self,v:ControlDensity)->Self{self.size=v.text();self}
     pub fn measure(self,p:&Painter,l:Layout,role:ButtonRole)->Vec2{
         let a=p.layout_no_wrap(self.title.into(),l.font(self.size,role.label_role()),WHITE).size()/l.scale;
         let b=self.subtitle.map_or(Vec2::ZERO,|v|p.layout_no_wrap(v.into(),l.font(12.8,TextRole::Body),DIM).size()/l.scale);
@@ -162,12 +177,8 @@ pub(super) fn slider(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,value:f32,enabl
 }
 pub(super) fn toggle(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,value:bool,radio:bool)->bool{toggle_enabled(ui,p,l,r,id,label,value,radio,true)}
 #[derive(Clone,Copy)]pub(super) struct ToggleStyle{pub marker:f32,pub text:f32,pub inset:f32,pub gap:f32}
-impl ToggleStyle{
-    pub const FORM:Self=Self{marker:30.,text:14.4,inset:2.,gap:24.};
-    pub const SETTINGS:Self=Self{marker:36.,text:25.,inset:2.,gap:20.};
-}
 pub(super) fn toggle_enabled(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,value:bool,radio:bool,enabled:bool)->bool{
-    toggle_sized(ui,p,l,r,id,label,value,radio,enabled,ToggleStyle::FORM)
+    toggle_sized(ui,p,l,r,id,label,value,radio,enabled,ControlDensity::Compact.toggle())
 }
 pub(super) fn toggle_sized(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,label:&str,value:bool,radio:bool,enabled:bool,style:ToggleStyle)->bool{
     let spec=ControlSpec::new(ButtonRole::Segment).selected(value).enabled(enabled);
@@ -210,6 +221,17 @@ pub(super) fn icon(p:&Painter,r:Rect,kind:Icon,c:Color32){
         Icon::Check=>{poly(&[(4.,12.),(9.,17.),(20.,6.)]);}
         Icon::Arrow=>{line((3.,12.),(21.,12.));poly(&[(14.,5.),(21.,12.),(14.,19.)]);}
     }
+}
+/// A vector close icon: always the same cancellation affordance, never a
+/// confirmation action. Callers must route its result through their cancel path.
+pub(super) fn close_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash)->bool{
+    let spec=ControlSpec::new(ButtonRole::Secondary).skin(ButtonSkin::Square);
+    let Some(c)=control(ui,p,r,Id::new(id),spec)else{return false};let fg=button_frame(p,l,r,spec,c.state);
+    paint_close_glyph(p,l,r,fg);c.clicked()
+}
+fn paint_close_glyph(p:&Painter,l:Layout,r:Rect,fg:Color32){
+    let center=r.center();let v=Vec2::splat(8.*l.scale);let stroke=Stroke::new(2.8*l.scale,fg);
+    p.line_segment([center-v,center+v],stroke);p.line_segment([center+vec2(-v.x,v.y),center+vec2(v.x,-v.y)],stroke);
 }
 /// Compact seed-copy action shares normal pointer/keyboard/controller interaction
 /// while retaining the approved web square surface and exact copy glyph.
@@ -267,14 +289,14 @@ pub(super) fn nav_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash
         if label.is_empty(){icon(p,Rect::from_center_size(r.center(),Vec2::splat(25.*l.scale)),glyph,fg);}
         else{icon(p,Rect::from_center_size(r.left_center()+vec2(17.*l.scale,0.),Vec2::splat(21.*l.scale)),glyph,fg);
             let content=Rect::from_min_max(r.min+vec2(30.*l.scale,0.),r.max);
-            control_text(p,l,content,label,14.88,TextRole::Strong,fg);}
+            control_text(p,l,content,label,ControlDensity::Standard.text(),TextRole::Strong,fg);}
     }else{control_text(p,l,r,label,15.2,TextRole::Body,fg);}
     c.clicked()
 }
 
 /// Session tabs use the same typography, focus treatment and underline.
 pub(super) fn session_tab(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,label:&str,selected:bool)->bool{
-    button(ui,p,l,r,id,label,ControlSpec::new(ButtonRole::Tab).selected(selected))
+    button(ui,p,l,r,id,label,ControlSpec::new(ButtonRole::Tab).density(ControlDensity::Standard).selected(selected))
 }
 pub(super) fn tab_rule(p:&Painter,l:Layout){p.line_segment([l.pos(68.,152.),l.pos(1852.,152.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));}
 impl Runtime{
@@ -282,7 +304,7 @@ impl Runtime{
     /// remain intact, including the race resume gate and modal focus block.
     pub(super) fn session_header(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,back:Option<Scene>)->bool{
         p.rect_filled(l.rect(0.,0.,1920.,98.),0.,Color32::from_rgb(16,26,36));
-        let x=if back.is_some(){126.}else{ui_layout::GUTTER};
+        let x=ui_layout::SESSION_LOGO_X;
         if let Some(dest)=back{if Self::back_at(ui,p,l,l.rect(ui_layout::HUD_GUTTER,26.,44.,44.),true){
             self.session_back(dest);return true
         }}
@@ -398,6 +420,10 @@ pub(super) fn kit_variants(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
             let rr=l.row(265.,y,250.,62.,25.,j);let spec=ControlSpec::new(role).skin(skin).selected(role.selectable()).enabled(enabled);let fg=button_frame(p,l,rr,spec,ControlState{enabled,hot,pressed,selected:spec.selected});paint_content(p,l,rr,demo,role,fg);
         }
     }
+    txt(p,l,68.,900.,18.,"Density presets",WHITE,TextRole::Strong);
+    for(i,(density,label))in [(ControlDensity::Compact,"Compact"),(ControlDensity::Standard,"Standard"),(ControlDensity::Large,"Large")].into_iter().enumerate(){
+        let x=265.+i as f32*325.;let _=toggle_sized(ui,p,l,l.rect(x,930.,306.,46.),Id::new(("kit-density",i)),label,true,false,true,density.toggle());
+    }
     let right=l.rect(1395.,225.,455.,740.);p.rect_stroke(right,4.*l.scale,Stroke::new(l.scale,DIM),StrokeKind::Inside);
     txt(p,l,1420.,245.,20.,"Auto width",WHITE,TextRole::Strong);let demo=ButtonContent::new("Contrat · +12 cr").icon(Icon::Wrench);let sz=demo.measure(p,l,ButtonRole::Primary);let _=content_button(ui,p,l,l.rect(1420.,281.,sz.x,sz.y),"kit-measured",demo,ControlSpec::new(ButtonRole::Primary));
     txt(p,l,1420.,344.,20.,"Dropdown",WHITE,TextRole::Strong);let _=dropdown(ui,p,l,l.rect(1420.,378.,255.,38.),Id::new("kit-drop"),&["Type origine","Moins étouffé"],0,true);
@@ -414,6 +440,7 @@ pub(super) fn kit_dialogs(p:&Painter,l:Layout){
     let samples=[("Staging","PRÊT À TE PLACER ?","Engager / Lancer",DialogSkin::Standard,GREEN),("Run lost","RUN TERMINÉE","Recommencer",DialogSkin::Loss,Color32::from_rgb(239,119,119)),("Mystery reward","Kit secours complet","Continuer",DialogSkin::Mystery,Color32::from_rgb(239,201,126)),("Purchase","Acheter la pièce","Confirmer",DialogSkin::Standard,GREEN),("Delete","SUPPRIMER LA SAUVEGARDE ?","Supprimer",DialogSkin::Loss,Color32::from_rgb(239,119,119)),("Color editor","Couleur personnalisée","Appliquer",DialogSkin::Standard,GREEN)];
     for (i,(name,title,action,skin,accent)) in samples.into_iter().enumerate(){let x=68.+(i%3)as f32*602.;let y=225.+(i/3)as f32*390.;let r=l.rect(x,y,550.,315.);txt(p,l,x,y-25.,16.,name,DIM,TextRole::Strong);dialog_skin(p,l,r,skin,accent);txt(p,l,x+30.,y+30.,12.,"DRAG ENGINE",accent,TextRole::Kicker);txt(p,l,x+30.,y+62.,28.,title,WHITE,if i==1||i==4{TextRole::Display}else{TextRole::Strong});
         let spec=ControlSpec::new(if i==4{ButtonRole::Danger}else{ButtonRole::Primary});let b=l.rect(x+30.,y+238.,180.,40.);let fg=button_frame(p,l,b,spec,ControlState{enabled:true,hot:false,pressed:false,selected:false});paint_content(p,l,b,ButtonContent::new(action),spec.role,fg);
-        if i==1||i==3||i==4||i==5{let b=l.rect(x+222.,y+238.,155.,40.);let spec=ControlSpec::new(ButtonRole::Secondary);let fg=button_frame(p,l,b,spec,ControlState{enabled:true,hot:false,pressed:false,selected:false});paint_content(p,l,b,ButtonContent::new("Annuler"),spec.role,fg);}
+        if i==1||i==3||i==4||i==5{let b=l.rect(x+222.,y+238.,155.,40.);let spec=ControlSpec::new(ButtonRole::Secondary);let fg=button_frame(p,l,b,spec,ControlState{enabled:true,hot:false,pressed:false,selected:false});paint_content(p,l,b,ButtonContent::new(if i==1{"Menu principal"}else{"Annuler"}),spec.role,fg);}
+        if i==3||i==4||i==5{let b=l.rect(x+485.,y+16.,42.,42.);let spec=ControlSpec::new(ButtonRole::Secondary).skin(ButtonSkin::Square);let fg=button_frame(p,l,b,spec,ControlState{enabled:true,hot:false,pressed:false,selected:false});paint_close_glyph(p,l,b,fg);}
     }
 }

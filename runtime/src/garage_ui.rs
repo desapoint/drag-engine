@@ -1,15 +1,15 @@
 use super::*;
-use ui_style::{ButtonContent,ButtonRole,ButtonSkin,ControlSpec,Icon};
+use ui_style::{ButtonContent,ButtonRole,ButtonSkin,ControlSpec,Icon,ControlDensity};
 const TABS:[&str;7]=["Aperçu","Véhicules","Peinture","Dyno","Diagnostic","Entretien","Pièces"];
 const PARTS:[&str;6]=["Moteur","Boîte","Embrayage","Pneus","Fluides","Freins"];
 pub(super) fn status(k:u32)->u32{de_f_status(k,0)}
 pub(super) fn rank(n:u32)->&'static str{["—","F","E","D","C","B","A","S"].get(n as usize).copied().unwrap_or("—")}
 fn label(p:&Painter,l:Layout,x:f32,y:f32,s:&str){txt(p,l,x,y,15.2,s,DIM,TextRole::Body);}
 pub(super) fn small(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,title:&str,enabled:bool,active:bool)->bool{
-    ui_style::button(ui,p,l,r,id,title,ui_style::ControlSpec::new(if active{ui_style::ButtonRole::Primary}else{ui_style::ButtonRole::Secondary}).enabled(enabled))
+    ui_style::button(ui,p,l,r,id,title,ui_style::ControlSpec::new(if active{ui_style::ButtonRole::Primary}else{ui_style::ButtonRole::Secondary}).density(if r.height()/l.scale>=50.{ControlDensity::Standard}else{ControlDensity::Compact}).enabled(enabled))
 }
 fn row(p:&Painter,l:Layout,y:f32,left:&str,right:&str){
-    ui_style::stat_row(p,l,1275.,1828.,y,left,right,14.8,WHITE);
+    ui_style::stat_row(p,l,1275.,1828.,y,left,right,14.8,if right==display_prefs::UNMEASURED{DIM}else{WHITE});
 }
 fn fmt(v:f32,n:usize,unit:&str)->String{display_prefs::value_unit(v,n,unit)}
 fn stat(k:u32)->f32{de_f_vehicle_stat(0,k)}
@@ -45,22 +45,22 @@ impl Runtime{
         }
         if self.garage_tab==0{
             p.line_segment([l.pos(68.,982.),l.pos(1200.,982.)],Stroke::new(l.scale,Color32::from_rgb(59,79,92)));
-            let message=format!("Contrat · +{} cr · {}/{} j",status(32),status(31),day);let job=ButtonContent::new(&message).icon(Icon::Wrench);let job_size=job.measure(p,l,ButtonRole::Primary);
-            let wait=ButtonContent::new("Attendre une journée").icon(Icon::Clock);let wait_size=wait.measure(p,l,ButtonRole::Secondary);
-            if ui_style::content_button(ui,p,l,l.rect(68.,998.,job_size.x,42.),"job",job,ControlSpec::new(ButtonRole::Primary).enabled(free&&status(70)!=0)){self.run_action(frame,20,0);}
-            if ui_style::content_button(ui,p,l,l.rect(68.+job_size.x+10.,998.,wait_size.x,42.),"wait",wait,ControlSpec::new(ButtonRole::Secondary).enabled(free)){self.run_action(frame,11,0);}
+            let message=format!("Contrat · +{} cr · {}/{} j",status(32),status(31),day);let job=ButtonContent::new(&message).icon(Icon::Wrench).density(ControlDensity::Standard);let job_size=job.measure(p,l,ButtonRole::Primary);
+            let wait=ButtonContent::new("Attendre une journée").icon(Icon::Clock).density(ControlDensity::Standard);let wait_size=wait.measure(p,l,ButtonRole::Secondary);
+            if ui_style::content_button(ui,p,l,l.rect(68.,998.,job_size.x,ControlDensity::Standard.height()),"job",job,ControlSpec::new(ButtonRole::Primary).enabled(free&&status(70)!=0)){self.run_action(frame,20,0);}
+            if ui_style::content_button(ui,p,l,l.rect(68.+job_size.x+10.,998.,wait_size.x,ControlDensity::Standard.height()),"wait",wait,ControlSpec::new(ButtonRole::Secondary).enabled(free)){self.run_action(frame,11,0);}
             p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(12.48,TextRole::Body),DIM);
         }else if self.garage_tab==2{ui_layout::divider(p,l,68.,1200.,982.,Color32::from_rgb(59,79,92));txt(p,l,68.,1019.,12.48,"La peinture ne change pas les performances.",DIM,TextRole::Body);}
         let right=p.with_clip_rect(ui_layout::garage_right().screen(l));
         match self.garage_tab{
             0=>{
                 txt(&right,l,1270.,197.,12.16,"APERÇU",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Fiche technique",48.,WHITE);
-                let summary=[("Rang",rank(status(35)).into()),("Couple",fmt(stat(1),0,"% réf.")),("Régime max.",format!("{} tr/min",ui_type::grouped_integer(status(58)))),("Patinage",fmt(stat(3),0,"%")),("Température des freins",match status(130){2=>"Très chauds",1=>"Chauds",_=>"Refroidis"}.into()),("Freins froids",if status(117)!=0{fmt(stat(5),2,"m/s²")}else{"Non mesuré".into()})];
+                let summary=[("Rang",rank(status(35)).into()),("Couple",fmt(stat(1),0,"% réf.")),("Régime max.",format!("{} tr/min",ui_type::grouped_integer(status(58)))),("Patinage",fmt(stat(3),0,"%")),("Température des freins",match status(130){2=>"Très chauds",1=>"Chauds",_=>"Refroidis"}.into()),("Freins froids",if status(117)!=0{fmt(stat(5),2,"m/s²")}else{display_prefs::UNMEASURED.into()})];
                 for(i,(name,value))in summary.iter().enumerate(){row(&right,l,305.+i as f32*39.,name,value);}
                 for(i,k)in [0u32,2,3,6].into_iter().enumerate(){let known=if k==6{status(117)!=0}else{de_f_status(74,k)!=0};let v=if k==6{de_f_status(106,1)}else{de_f_status(20,k)};
                     let y=553.+i as f32*28.;label(&right,l,1275.,y,if k==6{"Freins"}else{PARTS[k as usize]});
                     if known{let rr=l.rect(1550.,y+6.,170.,9.);right.rect_filled(rr,2.,DARK);right.rect_filled(Rect::from_min_size(rr.min,vec2(rr.width()*v.min(100)as f32/100.,rr.height())),2.,GREEN);}
-                    right.text(l.pos(1830.,y+10.),Align2::RIGHT_CENTER,if known{format!("{v} %")}else{"Non mesuré".into()},l.font(13.,TextRole::Body),DIM);
+                    right.text(l.pos(1830.,y+10.),Align2::RIGHT_CENTER,display_prefs::condition_percent(known.then_some(v)),l.font(13.,TextRole::Body),DIM);
                 }
                 txt(&right,l,1270.,672.,15.2,symptom(),DIM,TextRole::Body);
                 let diag=ButtonContent::new("Ouvrir le diagnostic");let ds=diag.measure(&right,l,ButtonRole::Secondary);if ui_style::content_button(ui,&right,l,l.rect(1270.,705.,ds.x,42.),"diag-open",diag,ControlSpec::new(ButtonRole::Secondary)){self.garage_tab=4;}
@@ -70,7 +70,7 @@ impl Runtime{
                     let bounds=l.rect(1265.,815.,586.,216.);
                     let clip=right.with_clip_rect(bounds);
                     ui_layout::scrollbar(ctx,ui,&right,l,bounds,&mut self.detail_scroll,bounds.height()/l.scale+432.,true,Id::new("garage-details-scroll"));
-                    let rows=[("Couple",fmt(stat(1),0,"% réf.")),("Régime max.",fmt(stat(2),0,"tr/min")),("Rapports",fmt(stat(15),0,"% réf.")),("Patinage",fmt(stat(3),0,"%")),("Freins froids",fmt(stat(5),2,"m/s²")),("Freins chauds",fmt(stat(5)*(1.-stat(7)*((0.8_f32-0.32)/0.67).clamp(0.,1.)),2,"m/s²")),("Refroidissement",fmt(stat(8)*100.,0,"% réf.")),("Usure pneus",fmt(stat(9),0,"pts")),("Usure embrayage",fmt(stat(10),0,"pts")),("Usure moteur",fmt(stat(13),0,"pts")),("Usure boîte",fmt(stat(14),0,"pts")),("Pneus",if de_f_status(74,3)!=0{fmt(stat(11),0,"%")}else{"Non mesuré".into()}),("Embrayage",if de_f_status(74,2)!=0{fmt(stat(12),0,"%")}else{"Non mesuré".into()}),("Kits secours",status(69).to_string())];
+                    let rows=[("Couple",fmt(stat(1),0,"% réf.")),("Régime max.",fmt(stat(2),0,"tr/min")),("Rapports",fmt(stat(15),0,"% réf.")),("Patinage",fmt(stat(3),0,"%")),("Freins froids (nom.)",fmt(stat(5),2,"m/s²")),("Freins chauds (nom.)",fmt(stat(5)*(1.-stat(7)*((0.8_f32-0.32)/0.67).clamp(0.,1.)),2,"m/s²")),("Refroidissement",fmt(stat(8)*100.,0,"% réf.")),("Usure pneus",fmt(stat(9),0,"pts")),("Usure embrayage",fmt(stat(10),0,"pts")),("Usure moteur",fmt(stat(13),0,"pts")),("Usure boîte",fmt(stat(14),0,"pts")),("Pneus",if de_f_status(74,3)!=0{fmt(stat(11),0,"%")}else{display_prefs::UNMEASURED.into()}),("Embrayage",if de_f_status(74,2)!=0{fmt(stat(12),0,"%")}else{display_prefs::UNMEASURED.into()}),("Kits secours",status(69).to_string())];
                     for(i,(name,v))in rows.iter().enumerate(){row(&clip,l,836.+i as f32*40.-self.detail_scroll,name,v);}
                 }
             }
@@ -94,7 +94,7 @@ impl Runtime{
                     if i==3{label(p,l,86.,y+44.,match status(130){2=>"Freins très chauds. Laisser refroidir.",1=>"Freins encore chauds.",_=>"Freins refroidis."});}
                     else if outcome>0{txt(p,l,86.,y+44.,15.2,results[i][(outcome-1).min(1) as usize],GREEN,TextRole::Body);}
                     let title=if outcome>0{if i==3{format!("Mesuré · {health} %")}else{"Mesuré".into()}}else{format!("Contrôler · {}/{} j",if i==3{status(124)}else{de_f_status(75,i as u32)},day)};
-                    let c=ButtonContent::new(&title).size(14.);let size=c.measure(p,l,ButtonRole::Secondary);if ui_style::content_button(ui,p,l,l.rect(1189.-size.x,y+13.,size.x,38.),("diagnostic-test",i),c,ControlSpec::new(ButtonRole::Secondary).enabled(free&&outcome==0)){self.run_action(frame,if i==3{31}else{21},if i==3{0}else{i as u32});}
+                    let c=ButtonContent::new(&title).density(ControlDensity::Compact);let size=c.measure(p,l,ButtonRole::Secondary);if ui_style::content_button(ui,p,l,l.rect(1189.-size.x,y+13.,size.x,ControlDensity::Compact.height()),("diagnostic-test",i),c,ControlSpec::new(ButtonRole::Secondary).enabled(free&&outcome==0)){self.run_action(frame,if i==3{31}else{21},if i==3{0}else{i as u32});}
                     p.line_segment([l.pos(68.,y+77.),l.pos(1200.,y+77.)],Stroke::new(l.scale,Color32::from_rgb(49,67,80)));
                 }
                 txt(&right,l,1270.,197.,12.16,"ÉTAT DU VÉHICULE",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Constat",48.,WHITE);
@@ -117,9 +117,9 @@ impl Runtime{
                     let tuning=free&&status(1)==0&&status(23)==0;
                     let target=status(57);
                     txt(&right,l,1270.,304.,17.,"Réglage du départ",WHITE,TextRole::Strong);
-                    if ui_style::toggle_enabled(ui,&right,l,l.rect(1270.,354.,420.,45.),Id::new("two-step"),"Limiteur de départ (2-step)",target>0,false,tuning){self.run_action(frame,17,if target>0{0}else{4000.min(status(58).saturating_sub(100))});}
+                    if ui_style::toggle_sized(ui,&right,l,l.rect(1270.,354.,556.,48.),Id::new("two-step"),"Limiteur de départ (2-step)",target>0,false,tuning,ControlDensity::Large.toggle()){self.run_action(frame,17,if target>0{0}else{4000.min(status(58).saturating_sub(100))});}
                     let max=status(58).saturating_sub(100).max(1500);let current=if target==0{4000.min(max)}else{target};
-                    label(&right,l,1270.,427.,&format!("Régime cible : {current} tr/min"));
+                    label(&right,l,1270.,427.,&format!("Régime cible : {} tr/min",ui_type::grouped_integer(current)));
                     let rr=l.rect(1270.,466.,556.,28.);let span=(max-1500).max(1)as f32;
                     let fraction=(current.saturating_sub(1500)as f32/span).clamp(0.,1.);
                     if let Some(v)=ui_style::slider(ui,&right,l,rr,Id::new("two-step-slider"),fraction,tuning&&target>0,100./span,true){
@@ -137,7 +137,7 @@ impl Runtime{
                 // in their own column. The player never sees hidden condition.
                 for(i,name)in PARTS.iter().enumerate(){let y=403.+i as f32*62.;let k=i as u32;let rolling=i==3||i==5;let cat=if i==5{6}else{k};
                     let known=if i==5{status(117)!=0}else{de_f_status(74,k)!=0};let health=if rolling{de_f_status(106,u32::from(i==5))}else{de_f_status(20,k)};
-                    txt(p,l,78.,y+11.,15.2,*name,WHITE,TextRole::Strong);label(p,l,280.,y+14.,&if known{format!("{health} %")}else{"Non mesuré".into()});
+                    txt(p,l,78.,y+11.,15.2,*name,WHITE,TextRole::Strong);label(p,l,280.,y+14.,&display_prefs::condition_percent(known.then_some(health)));
                     let (count,due)=parts_ui::maintenance_stock(cat);label(p,l,465.,y+7.,&format!("{count}"));
                     if let Some(d)=due{label(p,l,465.,y+31.,&format!("Arrive {d}/{day} j"));}
                     if rolling{

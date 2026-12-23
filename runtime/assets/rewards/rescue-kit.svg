@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <title>Emergency kit</title>
+  <g stroke="#17222a" stroke-width="3" stroke-linejoin="round">
+    <path fill="#7a858f" d="m59 53 3-21 31-6 8 4 1 16-10 3-1-12-19 4-2 13z"/>
+    <path fill="#854338" d="m24 58 94-13 23 17v52l-97 20-20-17z"/>
+    <path fill="#c6775d" d="m24 58 94-13 23 17-97 18z"/>
+    <path fill="#a95346" d="m44 80 97-18v52l-97 20z"/>
+    <path fill="#e89b76" d="m49 84 85-15v6L49 92z" stroke="none"/>
+    <path fill="#ece5d7" d="m85 88 13-2v10l10-2v11l-10 2v10l-13 2v-10l-10 2v-11l10-2z" stroke-width="2"/>
+    <path fill="#3d4851" d="m54 78 9-2v13l-9 2zm62-11 9-2v13l-9 2z" stroke-width="2"/>
+  </g>
+</svg>

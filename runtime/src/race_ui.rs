@@ -97,6 +97,7 @@ impl RaceView {
     pub(super) fn fixture_result(draft:bool)->Self{Self{restored:true,result_visible:true,draft,receipt_age:2.,reward:reward_ui::Draft::fixture(),..Self::default()}}
     pub(super) fn nav_layer(&self)->u64{if self.result_visible{if self.draft{8}else if status(0)==5&&(f(13)>0.||self.loss){7}else{6}}else if status(1)!=0&&f(0)==0.{5}else{0}}
     pub(super) fn result_or_finishing(&self)->bool{self.result_visible||f(0)==3.}
+    pub(super) fn fixture_block(&mut self){self.reward.block=true;}
     pub(super) fn cancel_draft_block(&mut self){self.reward.cancel_block();}
     fn release(&mut self){self.gas=0;self.command=0;self.carry=0.;}
 }
@@ -130,10 +131,9 @@ impl GaugeArc{fn angle(self,value:f32)->f32{
     let fraction=if self.max>self.min&&value.is_finite(){((value-self.min)/(self.max-self.min)).clamp(0.,1.)}else{0.};
     (self.start+self.sweep*fraction).to_radians()
 }}
-fn gauge(p:&Painter,l:Layout,c:Pos2,diam:f32,max:f32,value:f32,n:usize,label:&str,redline:Option<f32>,face:Option<&TextureHandle>){
+fn gauge(p:&Painter,l:Layout,c:Pos2,diam:f32,max:f32,value:f32,n:usize,label:&str,redline:Option<f32>,face:&TextureHandle){
     let s=l.scale;let r=diam*0.5*s;let u=s*diam/150.;
-    if let Some(t)=face{draw_texture(p,t,Rect::from_center_size(c,Vec2::splat(2.*r)),255);}
-    else{p.circle_filled(c,r,Color32::from_rgb(16,24,33));p.circle_stroke(c,r,Stroke::new(2.6*u,Color32::from_rgb(75,91,105)));p.circle_stroke(c,r-4.*u,Stroke::new(u,DIM));}
+    draw_texture(p,face,Rect::from_center_size(c,Vec2::splat(2.*r)),255);
     let arc=GaugeArc{start:142.,sweep:256.,min:0.,max};let angle=|v:f32|arc.angle(v*max);
     let arc=(0..=48).map(|i|{let a=angle(i as f32/48.);c+vec2(a.cos(),a.sin())*(r-5.*u)}).collect();
     p.add(Shape::line(arc,Stroke::new(1.15*u,Color32::from_rgb(106,128,143))));
@@ -144,12 +144,33 @@ fn gauge(p:&Painter,l:Layout,c:Pos2,diam:f32,max:f32,value:f32,n:usize,label:&st
     }
     if let Some(limit)=redline{
         let start=(limit/max).clamp(0.,1.);
-        let pts=(0..=30).map(|i|{let a=angle(start+(1.-start)*i as f32/30.);c+vec2(a.cos(),a.sin())*(r-5.*u)}).collect();p.add(Shape::line(pts,Stroke::new(3.5*u,Color32::from_rgb(220,93,83))));
+        // The red band begins at the actual fitted engine's redline,
+        // not at an arbitrary last tick on the dial.
+        let pts=(0..=40).map(|i|{let a=angle(start+(1.-start)*i as f32/40.);c+vec2(a.cos(),a.sin())*(r-5.*u)}).collect();
+        p.add(Shape::line(pts,Stroke::new(5.*u,Color32::from_rgb(227,82,72))));
     }
     let a=angle(value/max);let d=vec2(a.cos(),a.sin());let side=vec2(-d.y,d.x);
-    p.add(Shape::convex_polygon(vec![c-d*12.*u-side*2.*u,c+d*(r-18.*u)-side*1.1*u,c+d*(r-12.*u),c+d*(r-18.*u)+side*1.1*u,c-d*12.*u+side*2.*u],Color32::from_rgb(234,185,117),Stroke::NONE));
+    let pointer=vec![c-d*12.*u-side*2.8*u,c+d*(r-18.*u)-side*1.8*u,c+d*(r-9.*u),c+d*(r-18.*u)+side*1.8*u,c-d*12.*u+side*2.8*u];
+    p.add(Shape::convex_polygon(pointer.iter().map(|&q|q+vec2(0.5,1.5)*u).collect(),Color32::from_black_alpha(180),Stroke::NONE));
+    p.add(Shape::convex_polygon(pointer,Color32::from_rgb(247,195,111),Stroke::NONE));
     p.circle_filled(c,5.*u,Color32::from_rgb(46,60,71));p.circle_stroke(c,5.*u,Stroke::new(u,Color32::from_rgb(157,172,180)));p.circle_filled(c,2.7*u,Color32::from_rgb(163,179,186));
-    p.text(c+vec2(0.,r*0.65),Align2::CENTER_CENTER,label,FontId::monospace(11.*u),DIM);
+    p.text(c+vec2(0.,r*0.68),Align2::CENTER_CENTER,label,FontId::monospace(10.3*u),Color32::from_rgb(193,207,215));
+}
+/// Decorative instruction keycaps, not clickable controls. Actual bindings
+/// remain in race_tick and are unchanged on keyboard and gamepad.
+fn stage_binding(p:&Painter,l:Layout,x:f32,y:f32,keys:&[&str],label:&str){
+    let mut xx=x;
+    for key in keys{
+        let text=p.layout_no_wrap((*key).into(),l.font(13.,TextRole::Mono),WHITE);
+        let width=(text.size().x/l.scale+14.).max(28.);
+        let r=l.rect(xx,y,width,26.);
+        p.rect_filled(r,3.*l.scale,Color32::from_rgb(30,42,54));
+        p.rect_stroke(r,3.*l.scale,Stroke::new(l.scale,Color32::from_rgb(97,116,129)),StrokeKind::Inside);
+        p.line_segment([r.left_bottom()+vec2(3.,-2.)*l.scale,r.right_bottom()+vec2(-3.,-2.)*l.scale],Stroke::new(l.scale,Color32::from_rgb(74,90,103)));
+        p.galley(r.center()-text.size()/2.,text,WHITE);
+        xx+=width+5.;
+    }
+    p.text(l.pos(xx+4.,y+13.),Align2::LEFT_CENTER,label,l.font(14.,TextRole::Body),WHITE);
 }
 impl Runtime{
     pub(super) fn enter_race(&mut self,ctx:&Context){
@@ -313,13 +334,15 @@ impl Runtime{
             race_fx::digits(p,l,board-105.,305.,&c,1.04,lit);race_fx::digits(p,l,board+43.,305.,&d,1.04,lit);
             race_fx::digits(p,l,board-105.,348.,&a,1.04,lit);race_fx::digits(p,l,board+43.,348.,&b,1.04,lit);
         }
-        let (gy,diam,sx,rx)=(933.,150.,820.,1100.);
+        let (gy,diam,sx,rx)=(926.,178.,820.,1100.);
         draw_texture(p,&art.dash,l.rect(0.,770.,1920.,310.),255);
-        let face=Some(&art.gauge_face);let rpm=if finish{self.race.rpm}else{f(2)};
+        let face=&art.gauge_face;let rpm=if finish{self.race.rpm}else{f(2)};
         gauge(p,l,l.pos(sx,gy),diam,if self.units.speed==1{150.}else{240.},self.units.speed(velocity),6,self.units.speed_unit(),None,face);
-        gauge(p,l,l.pos(rx,gy),diam,7.,rpm/1000.,7,"tr/min",Some(status(58)as f32/1000.),face);
-        p.rect_filled(l.rect(sx-18.,gy+16.,36.,30.),2.*l.scale,Color32::from_rgba_unmultiplied(7,13,19,180));
-        p.text(l.pos(sx,gy+29.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),FontId::monospace(30.*l.scale),WHITE);
+        let redline=status(58) as f32/1000.;
+        let tach_limit=(redline.ceil()+1.).max(7.);
+        gauge(p,l,l.pos(rx,gy),diam,tach_limit,rpm/1000.,tach_limit as usize,"×1000 tr/min",Some(redline),face);
+        p.rect_filled(l.rect(sx-33.,gy+17.,66.,34.),2.*l.scale,Color32::from_rgba_unmultiplied(7,13,19,180));
+        p.text(l.pos(sx,gy+34.),Align2::CENTER_CENTER,format!("{:.0}",self.units.speed(velocity)),FontId::monospace(30.*l.scale),WHITE);
         let gear_y=gy-3.;
         p.text(l.pos(960.,gear_y),Align2::CENTER_CENTER,"RAPPORT",FontId::monospace(12.*l.scale),DIM);
         p.text(l.pos(960.,gear_y+33.),Align2::CENTER_CENTER,if f(9)==0.||(finish&&velocity<3.5){"N".into()}else{format!("{:.0}",f(9))},FontId::monospace(46.*l.scale),GREEN);
@@ -327,7 +350,7 @@ impl Runtime{
         if lamps>0{let rpm=if finish{self.race.rpm}else{f(2)};let level=if phase==2&&f(9)>0.&&rpm>=f(11)*0.9{if rpm>=f(12){3}else if rpm>=f(11){2}else{1}}else{0};let count=if lamps==1{1}else{3};let light_y=gy-38.;p.rect_filled(l.rect(934.,light_y-10.,52.,20.),3.,Color32::from_rgb(9,15,22));for i in 0..count{let x=960.+(i as f32-(count-1)as f32/2.)*15.;let c=if count==1&&level>=2||count==3&&i<level{if i==2{Color32::from_rgb(220,116,91)}else{Color32::from_rgb(227,179,85)}}else{Color32::from_rgb(45,59,64)};p.circle_filled(l.pos(x,light_y),5.*l.scale,c);}}
         draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);
         p.rect_filled(l.rect(0.,0.,1920.,88.),0.,Color32::from_rgb(16,27,39));
-        if Self::back_at(ui,p,l,l.rect(40.,10.,44.,44.),!self.race.result_visible){
+        if Self::back_at(ui,p,l,l.rect(40.,ui_layout::COMPACT_BACK_Y,44.,44.),!self.race.result_visible){
             if finish{self.race.restored=true;}else{self.leave_race_ui(frame);return}
         }
         let at=l.pos(109.,13.);let w=ui_type::TypeStyle::HUD_TITLE.paint(p,l,at,"PISTE",WHITE).x;let dist=l.pos(109.+w/l.scale+12.,24.);p.text(dist,Align2::LEFT_TOP,self.units.distance(END),ui_type::font(l,14.,ui_type::Role::Mono),DIM);
@@ -337,12 +360,18 @@ impl Runtime{
         if active&&f(9)==0.&&status(57)>0{p.text(l.pos(1868.,30.),Align2::RIGHT_CENTER,format!("2-STEP · {} tr/min",status(57)),l.font(17.,TextRole::Mono),GREEN);}
         lane_progress(p,l,69.,rival,Color32::from_rgb(173,145,205));lane_progress(p,l,77.,player,GREEN);
         if active&&phase==0{
-            ui_style::modal(ctx,p,l,l.rect(744.,410.,432.,260.),GREEN,151);
-            txt(p,l,775.,439.,14.,"ZONE DE DÉPART",DIM,TextRole::Kicker);txt(p,l,775.,465.,29.,"PRÊT À TE PLACER ?",WHITE,TextRole::Display);
-            let stage_click=small(ui,p,l,l.rect(775.,515.,370.,45.),"stage","Engager / Lancer",true,true);
-            for (i,line) in ["W / ↑ : plein gaz · 0–9 : dosage","E / Espace : départ et rapports","Manette : A pour se placer · RT pour accélérer","RB pour passer un rapport"].iter().enumerate(){
-                p.text(l.pos(775.,573.+i as f32*17.),Align2::LEFT_TOP,*line,FontId::monospace(12.5*l.scale),DIM);
-            }
+            ui_style::modal(ctx,p,l,l.rect(680.,370.,560.,340.),GREEN,151);
+            txt(p,l,715.,398.,13.,"ZONE DE DÉPART",DIM,TextRole::Kicker);
+            txt(p,l,715.,423.,32.,"PRÊT À TE PLACER ?",WHITE,TextRole::Display);
+            txt(p,l,715.,478.,12.,"CLAVIER",DIM,TextRole::Kicker);
+            txt(p,l,980.,478.,12.,"MANETTE",DIM,TextRole::Kicker);
+            stage_binding(p,l,715.,504.,&["W","↑"],"Plein gaz");
+            stage_binding(p,l,715.,540.,&["0–9"],"Dosage des gaz");
+            stage_binding(p,l,715.,576.,&["E","Espace"],"Départ / rapports");
+            stage_binding(p,l,980.,504.,&["RT"],"Accélérer");
+            stage_binding(p,l,980.,540.,&["A"],"Se placer");
+            stage_binding(p,l,980.,576.,&["RB"],"Départ / rapports");
+            let stage_click=small(ui,p,l,l.rect(715.,638.,490.,46.),"stage","Engager / Lancer",true,true);
             self.race_tick(ctx,frame,dt,stage_click);
         }
         if self.race.result_visible{self.race_results(ctx,frame,ui,p,l,dt);}
