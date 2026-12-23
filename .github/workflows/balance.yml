@@ -1,0 +1,37 @@
+name: Headless gameplay balance
+on:
+  push:
+    branches: [main, gameplay-dev]
+    paths: ['src/**', 'examples/balance_campaign.rs', 'scripts/balance.py', 'scripts/balance-baseline-v12-quick.json', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
+  pull_request:
+    paths: ['src/**', 'examples/balance_campaign.rs', 'scripts/balance.py', 'scripts/balance-baseline-v12-quick.json', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'Seed coverage (quick or full)'
+        type: choice
+        options: [quick, full]
+        default: full
+permissions:
+  contents: read
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate deterministic balance report
+        run: |
+          PROFILE="${{ inputs.profile || 'quick' }}"
+          args=()
+          if [ "$PROFILE" = quick ]; then args+=(--compare scripts/balance-baseline-v12-quick.json); fi
+          python3 scripts/balance.py --profile "$PROFILE" --output balance-results "${args[@]}"
+      - name: Summarize in Actions
+        if: success()
+        run: cat balance-results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Drag-Engine-Balance
+          path: balance-results/

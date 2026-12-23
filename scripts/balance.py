@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Deterministic headless balance regression report (stdlib + Rust only)."""
+import argparse
+import collections
+import csv
+import json
+import os
+from pathlib import Path
+import statistics
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+RANKS = {i: c for i, c in enumerate("FEDCBAS", 1)}
+DIFFICULTY = {0: "Easy", 1: "Normal", 2: "Hard"}
+POLICIES = {0: "F fallback", 1: "2 ranks lower", 2: "1 rank lower", 3: "Auto conservative",
+            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls"}
+STRATEGIES = {0: "Generalist", 1: "Clutch specialist", 2: "Tire specialist"}
+
+def run(cmd, dest, env):
+    print("+", " ".join(cmd), flush=True)
+    with dest.open("w", encoding="utf-8") as raw:
+        subprocess.run(cmd, cwd=ROOT, env=env, stdout=raw, stderr=subprocess.STDOUT, check=True)
+
+def parse(raw, output, header, validator):
+    names = None
+    rows = []
+    for line in raw.read_text(encoding="utf-8").splitlines():
+        fields = next(csv.reader([line]))
+        if line.startswith(header):
+            names = fields
+            continue
+        if names and fields and validator(fields):
+            if len(fields) != len(names):
+                raise ValueError(f"Malformed row in {raw}: {len(fields)} != {len(names)}: {line}")
+            rows.append(dict(zip(names, [v.strip() for v in fields])))
+    if not names or not rows:
+        raise ValueError(f"No rows in {raw}")
+    with output.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, names); w.writeheader(); w.writerows(rows)
+    return rows
+
+def group(rows, columns):
+    result = collections.defaultdict(list)
+    for r in rows:
+        result[tuple(r[c] for c in columns)].append(r)
+    return result
+
+def pct(n, d):
+    return round(100 * n / d, 1) if d else None
+
+def wins(rows, field, target):
+    return sum(r[field] == target for r in rows)
+
+def median(rows, column):
+    return round(statistics.median(float(r[column]) for r in rows), 2) if rows else None
+
+def rate_stats(rows, field, target, seed_cols):
+    by_seed = group(rows, seed_cols)
+    rates = [pct(wins(g, field, target), len(g)) for g in by_seed.values()]
+    return dict(attempts=len(rows), wins=wins(rows, field, target),
+                win_pct=pct(wins(rows, field, target), len(rows)),
+                seeds=len(rates), worst_seed_pct=min(rates),
+                median_seed_pct=statistics.median(rates), best_seed_pct=max(rates),
+                all_losing_seeds=sum(r == 0 for r in rates), all_winning_seeds=sum(r == 100 for r in rates))
+
+def summaries(campaigns, paths, strategies, roster, catalog):
+    c = {}
+    for key, g in sorted(group([r for r in campaigns if r["test"] == "campaign"],
+                               ["difficulty","assists","policy"]).items()):
+        k = "/".join(key); result = rate_stats(g,"outcome","win",["seed"])
+        result.update(median_races=median(g,"races"),median_repair=median(g,"repair"),
+                      median_workshop=median(g,"job"),median_cash=median(g,"cash"),
+                      median_rank=median(g,"rank"),median_cards=median(g,"cards"),full_medal_winners=sum(r["outcome"]=="win" and int(r["medals"])==127 for r in g),median_bans=median(g,"bans"),median_rerolls=median(g,"rerolls"),
+                      outcomes=dict(collections.Counter(r["outcome"] for r in g)))
+        c[k] = result
+    t = {}
+    for key,g in sorted(group(paths,["tier","difficulty","service"]).items()):
+        result = rate_stats(g,"won","true",["seed"]); result.update(
+            unique_paths=len({(r["seed"],r["path_id"]) for r in g}),
+            median_net_cash=median(g,"net_cash"),
+            median_et_gain=round(statistics.median(float(r["base_healthy_et"])-float(r["final_healthy_et"]) for r in g),3))
+        t["/".join(key)] = result
+    sp = {}
+    for key,g in sorted(group(strategies,["strategy","tier","difficulty"]).items()):
+        result = rate_stats(g,"won","true",["seed"]); owned=[r for r in g if r["card_owned"]=="true"]
+        active=[r for r in owned if r["activated"]=="true"]; dormant=[r for r in owned if r["activated"]=="false"]
+        result.update(card_owned=len(owned),activated=len(active),dormant=len(dormant),
+                      active_wins=wins(active,"won","true"),dormant_wins=wins(dormant,"won","true"),
+                      active_win_pct=pct(wins(active,"won","true"),len(active)),
+                      dormant_win_pct=pct(wins(dormant,"won","true"),len(dormant)))
+        sp["/".join(key)] = result
+    # Compare paths by their full planned composition, including paths
+    # whose runs all lose before the later nodes can be reached.
+    planned={(r["seed"],r["tier"],r["path_id"]):r for r in roster}
+    comparisons=[]
+    for key,g in sorted(group(paths,["seed","tier","difficulty","service"]).items()):
+        per_path=group(g,["path_id"])
+        if len(per_path)<2: continue
+        def card_count(h):
+            row=planned[(key[0],key[1],h[0]["path_id"])]
+            return int(row["planned_card"])+int(row["planned_challenge"])
+        def credit_count(h):
+            return int(planned[(key[0],key[1],h[0]["path_id"])]["planned_credit"])
+        ca=max(per_path.values(),key=lambda h:(card_count(h),-credit_count(h)))
+        mo=max(per_path.values(),key=lambda h:(credit_count(h),-card_count(h)))
+        if ca is mo or card_count(ca)<=card_count(mo) or credit_count(mo)<=credit_count(ca): continue
+        def detail(h):
+            w=[r for r in h if r["won"]=="true"]
+            gain=round(statistics.median(float(r["base_healthy_et"])-float(r["final_healthy_et"]) for r in w),3) if w else None
+            return dict(path=h[0]["path"],win_pct=pct(len(w),len(h)),
+                        planned_cards=card_count(h),planned_cash=credit_count(h),
+                        median_cash=median(w,"net_cash"),median_et_gain=gain)
+        cards,cash=detail(ca),detail(mo)
+        def dominates(a,b):
+            keys=["win_pct","median_cash","median_et_gain"]
+            return all(a[k] is not None and b[k] is not None and a[k]>=b[k] for k in keys) and any(a[k]>b[k] for k in keys)
+        comparisons.append(dict(seed=key[0],rank=key[1],difficulty=key[2],service=key[3],cards=cards,cash=cash,
+                                dominates="cards" if dominates(cards,cash) else "cash" if dominates(cash,cards) else None))
+    # Counts of legal leaf decisions, not human pick frequencies or causal
+    # card rankings. A card might be present only in longer surviving runs.
+    cards={}
+    for card in catalog:
+        base=int(card["id"])
+        used=[r for r in paths if any(int(i)%100==base for i in r["card_choices"].split("-") if i)]
+        promoted=[r for r in used if any(int(i)>=200 and int(i)%100==base for i in r["card_choices"].split("-") if i)]
+        cards[str(base)]=dict(name=card["name"],requirement=card["requirement"],rarity=card["base_rarity"],
+                              leaves_with_choice=len(used),winning_leaves=wins(used,"won","true"),
+                              win_pct=pct(wins(used,"won","true"),len(used)),promotion_leaves=len(promoted))
+    return dict(campaign=c,trees=t,specialists=sp,matched_path_comparisons=comparisons,cards=cards)
+
+def compare(now, old, tolerance):
+    warnings=[]
+    for category in ("campaign","trees","specialists"):
+        for key, fresh in now[category].items():
+            previous=old.get(category,{}).get(key)
+            if not previous: continue
+            if fresh["seeds"]!=previous["seeds"]:
+                warnings.append(f"{category} {key}: different seed count; not comparable");continue
+            delta=round(fresh["win_pct"]-previous["win_pct"],1)
+            if abs(delta)>=tolerance:
+                warnings.append(f"{category} {key}: {delta:+.1f} percentage points ({previous['win_pct']}% → {fresh['win_pct']}%)")
+    return warnings
+
+def report(data, warnings):
+    lines=["# Drag Engine – headless balance report", "",
+           f"Commit: `{data['metadata']['commit']}` · Profile: {data['metadata']['profile']} · Starting driver XP: {data['metadata']['driver_xp']}" + (" · working-tree experiment" if data["metadata"]["dirty"] else ""),
+           "", "No 50% victory target. All rates describe these deterministic simulated scenarios, not human players.",
+           "The campaign and isolated trees use the real Rust simulation. Tree leaf rates are weighted by the number of distinct card choices, not independent players. Rerolls and blocks are not enumerated. Very difficult seeds and failed builds are expected.", "",
+           "## Campaign", "", "| Difficulty | Controls | Policy | Wins | Win % | Median races | Median workshop credits | Median rank |",
+           "|---|---|---|---:|---:|---:|---:|---:|"]
+    # Compact overview before the detailed breakdown.
+    overview=["## Overview", "", "| Difficulty | Campaign wins (all policies) | Serviced tree leaves won |", "|---|---:|---:|"]
+    for d in range(3):
+        c=[t for key,t in data["campaign"].items() if key.split("/")[0]==str(d)]
+        tr=[t for key,t in data["trees"].items() if key.split("/")[1]==str(d) and key.endswith("/1")]
+        if not c:continue
+        cw,cn=sum(t["wins"] for t in c),sum(t["attempts"] for t in c)
+        tw,tn=sum(t["wins"] for t in tr),sum(t["attempts"] for t in tr)
+        overview.append(f"| {DIFFICULTY[d]} | {cw}/{cn} ({pct(cw,cn)}%) | {tw}/{tn} ({pct(tw,tn)}%) |")
+    overview += ["", "These aggregates summarize the tested policy mixture, not the player population.",""]
+    lines[7:7]=overview
+    for key,t in data["campaign"].items():
+        d,a,p=map(int,key.split("/"))
+        lines.append(f"| {DIFFICULTY[d]} | {'Manual' if a==0 else f'Assists {a}'} | {POLICIES[p]} | {t['wins']}/{t['attempts']} | {t['win_pct']} | {t['median_races']} | {t['median_workshop']} | {t['median_rank']} |")
+    lines += ["","## Exhaustive paths and offered card choices","","| Rank | Difficulty | Maintenance | Paths | Wins / leaves | % | Seed range | Zero-win seeds |",
+              "|---|---|---|---:|---:|---:|---:|---:|"]
+    for key,t in data["trees"].items():
+        rank,d,service=map(int,key.split("/"))
+        lines.append(f"| {RANKS[rank]} | {DIFFICULTY[d]} | {'Yes' if service else 'No'} | {t['unique_paths']} | {t['wins']}/{t['attempts']} | {t['win_pct']} | {t['worst_seed_pct']}–{t['best_seed_pct']}% | {t['all_losing_seeds']}/{t['seeds']} |")
+    lines += ["","## Speculative builds (real market, no injected parts)","","| Strategy | Rank | Difficulty | Wins | Card obtained | Activated | Dormant | Dormant wins |",
+              "|---|---|---|---:|---:|---:|---:|---:|"]
+    for key,t in data["specialists"].items():
+        strategy,rank,d=map(int,key.split("/"))
+        lines.append(f"| {STRATEGIES[strategy]} | {RANKS[rank]} | {DIFFICULTY[d]} | {t['wins']}/{t['attempts']} | {t['card_owned']} | {t['activated']} | {t['dormant']} | {t['dormant_wins']}/{t['dormant']} |")
+    pairs=data["matched_path_comparisons"]
+    counts=collections.Counter(p["dominates"] or "neither" for p in pairs)
+    lines += ["","## Matched planned cash-heavy vs card-heavy paths","",
+              f"{len(pairs)} comparable seed/rank/difficulty/service groups. Strict Pareto dominance across survival, successful-run cash and ET improvement: cards {counts['cards']}, cash {counts['cash']}, neither/unresolved {counts['neither']}. A path with no winning leaf has no success-conditional cash/ET median."]
+    lines += ["","## Card choice coverage","","| Card | Required part | Leaves containing choice | Promotion leaves | Winning leaves |","|---|---|---:|---:|---:|"]
+    for card in data["cards"].values():
+        lines.append(f"| {card['name']} | {card['requirement']} | {card['leaves_with_choice']} | {card['promotion_leaves']} | {card['winning_leaves']} |")
+    lines += ["","Coverage is observational: a card that appears late only in surviving trees can look stronger than it is. Mystery card grants are not manual choices and are excluded from this table."]
+    lines += ["","## Alerts (review, not automatic balance failures)"]
+    zero=[k for k,v in data["trees"].items() if v["win_pct"]==0 and k.endswith("/1")]
+    lines += [f"- No winning leaf under the serviced policy in rank/difficulty {k}." for k in zero]
+    lines += [f"- {w}" for w in warnings]
+    if not zero and not warnings: lines.append("- None.")
+    lines += ["","See raw CSVs and summary.json for seed-level comparisons and matched cash/card paths. A rate change in either direction may be intentional; never adjust merely to reach 50%.",""]
+    return "\n".join(lines)
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--profile",choices=["quick","full"],default="quick")
+    ap.add_argument("--output",type=Path,default=Path("balance-results"))
+    ap.add_argument("--campaign-seeds",type=int)
+    ap.add_argument("--tree-seeds",type=int)
+    ap.add_argument("--strategy-seeds",type=int)
+    ap.add_argument("--ranks",default="1,3,5,7")
+    ap.add_argument("--difficulties",default="0,1,2")
+    ap.add_argument("--assists",default="0,3")
+    ap.add_argument("--policies",default="0,1,2,3,4,5,6,7,8,9")
+    ap.add_argument("--driver-xp",type=int,default=0,help="Existing driver XP on active manual/assisted skill tracks; zero for fresh save")
+    ap.add_argument("--compare",type=Path,help="Previous summary.json (same settings)")
+    ap.add_argument("--alert-delta",type=float,default=15.,help="Absolute percentage-point change to flag")
+    ap.add_argument("--fail-on-change",action="store_true",help="Optional gate: fail when comparison flags a material change (either direction)")
+    args=ap.parse_args()
+    full=args.profile=="full"; counts=(args.campaign_seeds or (32 if full else 2),args.tree_seeds or (6 if full else 2),args.strategy_seeds or (128 if full else 8))
+    if any(n<1 for n in counts): ap.error("Seed counts must be positive")
+    for string,valid in [(args.ranks,set(range(1,8))),(args.difficulties,{0,1,2}),(args.assists,{0,1,2,3}),(args.policies,set(POLICIES))]:
+        try: values=list(map(int,string.split(",")))
+        except ValueError: ap.error(f"Invalid list {string}")
+        if not values or len(values)!=len(set(values)) or not set(values)<=valid: ap.error(f"Invalid list {string}")
+    if not 0<=args.driver_xp<=1000000: ap.error("Driver XP outside supported range")
+    dest=args.output.resolve();dest.mkdir(parents=True,exist_ok=True)
+    env=os.environ.copy();env.update(TREE_BALANCE_TAG="balance",TREE_SEEDS=str(counts[1]),STRATEGY_SEEDS=str(counts[2]),TREE_TIERS=args.ranks,TREE_DIFFICULTIES=args.difficulties,BALANCE_DIFFICULTIES=args.difficulties,BALANCE_ASSISTS=args.assists,BALANCE_DRIVER_XP=str(args.driver_xp))
+    t=time.time()
+    run(["cargo","run","--locked","--release","--example","balance_campaign","--","--catalog"],dest/"catalog.log",env)
+    catalog=parse(dest/"catalog.log",dest/"catalog.csv","id,name,base_rarity",lambda f: len(f)>1 and f[0].isdigit())
+    run(["cargo","run","--locked","--release","--example","balance_campaign","--",str(counts[0]),"balance","0",args.policies],dest/"campaign.log",env)
+    campaign=parse(dest/"campaign.log",dest/"campaign.csv","tag,test,seed",lambda f: f[0]=="balance")
+    run(["cargo","test","--locked","--release","--lib","exhaustive_tree_balance::exhaustive_route_roster","--","--ignored","--nocapture"],dest/"roster.log",env)
+    roster=parse(dest/"roster.log",dest/"roster.csv","seed,tier,path_id",lambda f: len(f)>1 and f[0].isdigit() and f[1].isdigit())
+    run(["cargo","test","--locked","--release","--lib","exhaustive_tree_balance::enumerate_all_routes_and_cards","--","--ignored","--nocapture"],dest/"trees.log",env)
+    tree=parse(dest/"trees.log",dest/"trees.csv","tag,seed,tier",lambda f: f[0]=="balance")
+    run(["cargo","test","--locked","--release","--lib","exhaustive_tree_balance::speculative_equipment_builds","--","--ignored","--nocapture"],dest/"specialists.log",env)
+    specialist=parse(dest/"specialists.log",dest/"specialists.csv","strategy,seed,tier",lambda f: len(f)>1 and f[0] in {"0","1","2"} and f[1].isdigit())
+    n_d=len(args.difficulties.split(","));n_a=len(args.assists.split(","));n_p=len(args.policies.split(","));n_r=len(args.ranks.split(","))
+    expected=counts[0]*n_d*n_a*(2+n_p)
+    if len(campaign)!=expected or len(specialist)!=3*counts[2]*n_d*n_r: raise ValueError("Missing campaign or specialist cases")
+    unique=lambda data,keys: len({tuple(row[k] for k in keys) for row in data})==len(data)
+    if not unique(campaign,["test","seed","difficulty","assists","policy"]) or not unique(specialist,["strategy","seed","tier","difficulty"]) or not unique(tree,["seed","tier","difficulty","service","path_id","card_choices"]): raise ValueError("Duplicate cases")
+    if len(group(tree,["seed","tier","difficulty","service"]))!=counts[1]*n_r*n_d*2: raise ValueError("Missing tree configuration")
+    if any(int(r["fouls"]) for r in campaign): raise ValueError("Reference driver unexpectedly fouled")
+    commit=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+    # A staged working-tree experiment must not masquerade as a released commit.
+    dirty=subprocess.check_output(["git","status","--porcelain","--untracked-files=no"],cwd=ROOT,text=True).strip()
+    actual_paths=group(tree,["seed","tier","path_id"])
+    if not unique(roster,["seed","tier","path_id"]) or set(actual_paths)!={(r["seed"],r["tier"],r["path_id"]) for r in roster}: raise ValueError("Every planned route must be present in tree results")
+    if any(len(group(rows,["difficulty","service"]))!=n_d*2 for rows in actual_paths.values()): raise ValueError("A planned route is missing a difficulty/service combination")
+    data=summaries(campaign,tree,specialist,roster,catalog)
+    data["metadata"]=dict(commit=commit,dirty=bool(dirty),profile=args.profile,seed_counts=counts,ranks=args.ranks,difficulties=args.difficulties,assists=args.assists,policies=args.policies,driver_xp=args.driver_xp,seconds=round(time.time()-t,2))
+    warnings=[]
+    if args.compare:
+        old=json.loads(args.compare.read_text(encoding="utf-8"))
+        keys=["seed_counts","ranks","difficulties","assists","policies","driver_xp"]
+        if any(old["metadata"].get(k)!=data["metadata"].get(k) for k in keys): raise ValueError("Baseline settings differ; comparison would be misleading")
+        warnings=compare(data,old,args.alert_delta)
+    data["review_alerts"]=warnings
+    (dest/"summary.json").write_text(json.dumps(data,indent=2),encoding="utf-8")
+    (dest/"report.md").write_text(report(data,warnings),encoding="utf-8")
+    print(f"Saved {len(campaign)} campaign/driver cases, {len(tree)} exhaustive leaves, {len(specialist)} specialist simulations to {dest}")
+    if args.fail_on_change and warnings: sys.exit(2)
+if __name__=="__main__":
+    main()

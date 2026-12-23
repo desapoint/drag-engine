@@ -1478,6 +1478,8 @@ mod exhaustive_tree_balance{
     fn fresh(seed:u32,tier:u32,difficulty:u32)->Session{
         let mut s=Session::configured_route(seed,difficulty,3,2);
         s.reward_model=3;s.revised_launch=true;s.strict_launch=true;
+        let xp=std::env::var("BALANCE_DRIVER_XP").ok().and_then(|v|v.parse().ok()).unwrap_or(0);
+        s.driver=crate::driver_progress::DriverProgress::with_start([0,0,xp,xp]).expect("valid skill fixture");
         s.market=Market::for_model(seed,true);
         if tier==2{s.modified=true;s.second=true}
         if tier>=3{s.packages[0]=tier;}
@@ -1560,7 +1562,9 @@ mod exhaustive_tree_balance{
     #[ignore = "offline exhaustive balance evidence"]
     fn exhaustive_route_roster(){
         println!("seed,tier,path_id,path,planned_credit,planned_card,planned_challenge,planned_mystery,levels");
-        for tier in [1,3,5,7] {for seed in 0..6 {
+        let seeds=std::env::var("TREE_SEEDS").ok().and_then(|v|v.parse().ok()).unwrap_or(6u32);
+        let tiers=std::env::var("TREE_TIERS").unwrap_or("1,3,5,7".into()).split(',').map(|v|v.parse::<u32>().unwrap()).collect::<Vec<_>>();
+        for tier in tiers {for seed in 0..seeds {
             let s=fresh(seed,tier,1);let mut routes=vec![];
             paths(&s,0,None,&mut vec![],&mut routes);
             for (path_id,path) in routes.iter().enumerate(){
@@ -1579,7 +1583,10 @@ mod exhaustive_tree_balance{
     fn speculative_equipment_builds(){
         use crate::card_rewards::{base_id,Requirement,definition};
         println!("strategy,seed,tier,difficulty,won,card_owned,part_fitted,activated,net_cash,healthy_et,min_condition");
-        for tier in [1,3,5,7]{for difficulty in [1,2]{for seed in 0..128{for strategy in 0..3{
+        let seeds=std::env::var("STRATEGY_SEEDS").ok().and_then(|v|v.parse().ok()).unwrap_or(128u32);
+        let tiers=std::env::var("TREE_TIERS").unwrap_or("1,3,5,7".into()).split(',').map(|v|v.parse::<u32>().unwrap()).collect::<Vec<_>>();
+        let difficulties=std::env::var("TREE_DIFFICULTIES").unwrap_or("1,2".into()).split(',').map(|v|v.parse::<u32>().unwrap()).collect::<Vec<_>>();
+        for tier in tiers{for &difficulty in &difficulties{for seed in 0..seeds{for strategy in 0..3{
             let mut s=fresh(seed,tier,difficulty);let start=s.garage.credits();
             let mut won=true;
             let focus=if strategy==2{12}else{11};
@@ -1632,7 +1639,8 @@ mod exhaustive_tree_balance{
         let seed_count=std::env::var("TREE_SEEDS").ok().and_then(|v|v.parse().ok()).unwrap_or(6u32);
         let tier_filter=std::env::var("TREE_TIERS").unwrap_or("1,3,5,7".into()).split(',').map(|v|v.parse::<u32>().unwrap()).collect::<Vec<_>>();
         println!("tag,seed,tier,difficulty,service,path_id,path,card_choices,won,loss_at,races,credit_nodes,card_nodes,challenge_nodes,mystery_nodes,net_cash,calendar_ticks,repair_spend,kits_used,kits_left,base_healthy_et,final_healthy_et,final_current_et,final_rank,min_condition,brake_condition,chassis");
-        for tier in tier_filter{for seed in 0..seed_count{for difficulty in [1,2]{for policy in [0,1]{
+        let difficulties=std::env::var("TREE_DIFFICULTIES").unwrap_or("1,2".into()).split(',').map(|v|v.parse::<u32>().unwrap()).collect::<Vec<_>>();
+        for tier in tier_filter{for seed in 0..seed_count{for &difficulty in &difficulties{for policy in [0,1]{
             let s=fresh(seed,tier,difficulty);let mut routes=vec![];
             paths(&s,0,None,&mut vec![],&mut routes);
             assert!(!routes.is_empty());
