@@ -142,6 +142,9 @@ fn drum_art(p:&Painter,l:Layout,d:Drum,cy:f64,angle:f64){
     p.add(Shape::convex_polygon(disk(near-0.048,0.27),Color32::from_rgb(128,147,151),Stroke::new(l.scale,outline)));
     for i in 0..6{let a=angle+i as f64*TAU/6.;p.circle_filled(radial(a,near-0.031,0.51),2.1*l.scale,outline);}
 }
+// World Z points up, unlike the wheel texture's screen Y. The cylinder
+// therefore takes a positive world angle to spin opposite the wheel.
+fn roller_angle(travel:f64)->f64{travel/ROLLER%TAU}
 fn roller_pair(p:&Painter,l:Layout,axle:Axle,angle:f64){
     let Some(drums)=axle.drums else{return};
     let r=drums[0].r/near_scale();let left=world_x(drums[0].x)-r-0.045;let right=world_x(drums[1].x)+r+0.045;
@@ -246,7 +249,7 @@ impl Dyno{
         let hub=self.bench.kind==BenchType::Hub;
         art.shadow(&clip,sl.rect(960.-rig.w as f32*0.5,rig.y as f32+rig.h as f32-55.,rig.w as f32,75.));
         for (i,a) in rig.axles.into_iter().enumerate(){
-            if a.drums.is_some(){if hub{self.art.back[i].draw(&clip,sl,a);}else{roller_pair(&clip,sl,a,-(self.bench.travel/ROLLER%TAU));}}
+            if a.drums.is_some(){if hub{self.art.back[i].draw(&clip,sl,a);}else{roller_pair(&clip,sl,a,roller_angle(self.bench.travel));}}
             else{self.art.chocks[i].draw(&clip,sl,a);}
         }
         if !hub{for side in 0..2{strap_art(&clip,sl,strap_points(rig,side,self.bench.pitch,self.bench.heave),art);}}
@@ -384,6 +387,23 @@ impl Runtime{
         }
         assert_eq!(hub.phase,Phase::Idle);assert!(hub.samples.len()>100);assert!(save.events.is_empty());
         assert_eq!(BenchType::Hub.ratio(),1.);
+    }
+    #[test]fn rolling_contact_has_equal_surface_velocity(){
+        // The car wheel is clockwise on screen (negative world angle),
+        // whereas the drums rotate positive in world X/Z. Check both
+        // oblique contacts, not just the direction of a horizontal line.
+        let v=4.2;
+        for n in [[-0.6_f64,-0.8_f64],[0.6,-0.8]]{
+            let tire_point=[n[0]*TIRE,n[1]*TIRE];
+            let drum_point=[-n[0]*ROLLER,-n[1]*ROLLER];
+            let twist=|p:[f64;2],w:f64|[-p[1]*w,p[0]*w];
+            let a=twist(tire_point,-v/TIRE);
+            let b=twist(drum_point,v/ROLLER);
+            assert!((a[0]-b[0]).abs()<1e-12&&(a[1]-b[1]).abs()<1e-12);
+        }
+        assert!(roller_angle(0.01)>0.);
+        let (a,b)=(project3(0.1,NEAR_Y,0.),project3(0.1*0.2_f64.cos(),NEAR_Y,0.1*0.2_f64.sin()));
+        assert!(b.1<a.1); // positive world rotation is counter-clockwise on screen
     }
     #[test]fn geometry_handles_fwd_rwd_awd(){for mode in [[false,true],[true,false],[true,true]]{let mut g=Geometry::civic();g.driven_axles=mode;let rig=Rig::fit(&g).unwrap();for(i,a)in rig.axles.into_iter().enumerate(){assert_eq!(a.drums.is_some(),mode[i]);if let Some(drums)=a.drums{for d in drums{assert!(((d.x-a.x).hypot(d.y-a.y)-(d.r+a.r)).abs()<1e-8);}}}let angles=rig.angles(1.0);for i in 0..2{assert_eq!(angles[i]!=0.,mode[i]);}}}
 }
