@@ -145,6 +145,18 @@ fn tile_road(p:&Painter,l:Layout,t:&TextureHandle,offset:f32){
     for i in 0..6{let a=i*2;mesh.add_triangle(a,a+1,a+2);mesh.add_triangle(a+1,a+3,a+2);}
     p.add(Shape::mesh(mesh));
 }
+// Ground-plane paint projection in the same depth bands as the asphalt.
+// Centreline at y=643 remains at the original world position. Longitudinal
+// lengths increase towards the near lane, and transverse edges recede with
+// the staging line's slight slant.
+fn road_mark_xy(x:f32,along:f32,y:f32)->(f32,f32){
+    let stops=[(455.,0.72),(550.,0.82),(630.,0.92),(710.,1.0),(790.,1.08),(870.,1.16),(1080.,1.24)];
+    let depth=stops.windows(2).find(|w|y<=w[1].0).map_or(1.24,|w|{
+        let t=((y-w[0].0)/(w[1].0-w[0].0)).clamp(0.,1.);w[0].1+(w[1].1-w[0].1)*t
+    });
+    (x+along*depth/0.933-(y-643.)*17./278.,y)
+}
+fn road_mark(l:Layout,x:f32,along:f32,y:f32)->Pos2{let (x,y)=road_mark_xy(x,along,y);l.pos(x,y)}
 fn lane_progress(p:&Painter,l:Layout,y:f32,dist:f32,col:Color32){p.rect_filled(l.rect(45.,y,1830.,4.),0.,Color32::from_rgb(53,75,89));p.rect_filled(l.rect(45.,y,1830.*(dist/END).clamp(0.,1.),4.),0.,col);let progress=(dist/END).clamp(0.,1.);if progress>0.&&progress<1.{p.rect_filled(l.rect(45.+1830.*progress-1.,y,2.,4.),0.,mix(col,WHITE,0.42));}}
 /// Presentation-only configurable gauge arc; car layouts supply sizes and
 /// sensor ranges. A fitted auxiliary gauge can use another arc without changing
@@ -288,13 +300,18 @@ impl Runtime{
         if arrestor<1920.{let x=arrestor.max(0.);let u=(x-arrestor)/80.;p.image(art.gravel.id(),l.rect(x,553.,1920.-x,527.),Rect::from_min_max(pos2(u,0.),pos2(u+(1920.-x)/80.,527./55.)),WHITE);
             if arrestor>=0.{for y in (553..1080).step_by(24){p.rect_filled(l.rect(x,y as f32,4.,12.),0.,Color32::from_rgb(208,195,164));}}
         }
+        // Road markings share the same transverse projection. A centre
+        // dash has physical width across the road rather than a thin UI line.
         for i in -2..12{
             let x=(i as f32*177.)-((camera*ppm).rem_euclid(177.));
-            p.rect_filled(l.rect(x,641.,96.,4.),0.,Color32::from_rgb(152,157,145));
+            let mark=|left:f32,right:f32,top:f32,bottom:f32,color:Color32|
+                p.add(Shape::convex_polygon(vec![road_mark(l,x,left,top),road_mark(l,x,right,top),
+                    road_mark(l,x,right,bottom),road_mark(l,x,left,bottom)],color,Stroke::NONE));
+            mark(0.,108.,639.,647.,Color32::from_rgb(152,157,145));
             let world_index=(camera*ppm/177.).floor()as i32+i;
             let weather=(world_index.wrapping_mul(37).rem_euclid(83))as f32;
-            p.rect_filled(l.rect(x+weather,641.,7.+weather%6.,1.8),0.,Color32::from_rgb(91,101,101));
-            p.rect_filled(l.rect(x+13.+weather%28.,643.,12.,2.),0.,Color32::from_rgb(108,115,109));
+            mark(weather,weather+7.+weather%6.,639.5,641.5,Color32::from_rgb(91,101,101));
+            mark(13.+weather%28.,25.+weather%28.,644.5,647.,Color32::from_rgb(108,115,109));
         }
         // Board is positioned in world metres, not snapped to the car.
         let board=anchor+(END+198.-player)*ppm;
@@ -346,14 +363,19 @@ impl Runtime{
         if (-20.0..1940.0).contains(&start_x){p.line_segment([l.pos(start_x,460.),l.pos(start_x-17.,700.)],Stroke::new(4.*l.scale,Color32::from_rgb(200,201,188)));}
         let finish_x=anchor+(END-player)*ppm;
         if (-120.0..2040.0).contains(&finish_x){
-            // The timing line stays fixed; checker paint is a wide ground
-            // rectangle projected with the same slant as the staging line.
-            let pt=|u:f32,v:f32|l.pos(finish_x-17.*v+u*(30.+9.*v),458.+v*278.);
-            for i in 0..6{for j in 0..2{let a=i as f32/6.;let b=(i+1)as f32/6.;let u=j as f32-1.;
+            // Keep the existing timing location. Extend the painted band
+            // across the entire asphalt plane; the cockpit naturally occludes
+            // the near end. Preserve the large cells and project their width.
+            let pt=|u:f32,y:f32|road_mark(l,finish_x,u*35.,y);
+            for i in 0..14{for j in 0..2{
+                let a=(458.+i as f32*46.).min(1080.);
+                let b=(a+46.).min(1080.);
+                if b<=a{continue}
+                let u=j as f32-1.;
                 let color=if(i+j)%2==0{Color32::from_rgb(198,201,189)}else{Color32::from_rgb(49,58,63)};
                 p.add(Shape::convex_polygon(vec![pt(u,a),pt(u+1.,a),pt(u+1.,b),pt(u,b)],color,Stroke::NONE));
-                let v=a+(b-a)*0.64;
-                p.line_segment([pt(u+0.10,v),pt(u+0.29,v+0.006)],Stroke::new(l.scale,mix(color,Color32::from_rgb(95,109,116),0.6)));
+                let y=a+(b-a)*0.64;
+                p.line_segment([pt(u+0.10,y),pt(u+0.29,y+1.5)],Stroke::new(l.scale,mix(color,Color32::from_rgb(95,109,116),0.6)));
             }}
         }
         // Original per-race visual seed. No game RNG calls, and no effect on grip.
@@ -515,3 +537,5 @@ impl Runtime{
 }
 
 #[cfg(test)] mod gauge_tests{use super::*;#[test]fn gauge_arc_clamps_sensor_values(){let a=GaugeArc{start:10.,sweep:180.,min:-5.,max:15.};assert!((a.angle(5.).to_degrees()-100.).abs()<0.001);assert!((a.angle(-40.).to_degrees()-10.).abs()<0.001);assert!((a.angle(30.).to_degrees()-190.).abs()<0.001);}}
+
+#[cfg(test)] mod road_mark_tests{use super::*;#[test]fn paint_projects_continuously_across_asphalt(){let x=800.;assert_eq!(road_mark_xy(x,0.,643.),(x,643.));let far=road_mark_xy(x,35.,458.).0-road_mark_xy(x,-35.,458.).0;let near=road_mark_xy(x,35.,1080.).0-road_mark_xy(x,-35.,1080.).0;assert!(near>far);assert!(road_mark_xy(x,0.,1080.).0<road_mark_xy(x,0.,458.).0);assert_eq!(road_mark_xy(x,0.,1080.).1,1080.);}}
