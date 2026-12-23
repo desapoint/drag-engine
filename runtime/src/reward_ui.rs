@@ -2,7 +2,7 @@
 //! read from the canonical session; animation never draws new rewards.
 use super::*;
 use garage_ui::{small,status,rank};
-use sprite::{svg,texture};
+use sprite::texture;
 const NAMES:[&str;19]=["","Mise au point légère","Réglage fin","Optimisation moteur","Cartographie sport","Mise au point piste","Cartographie compétition","Préparation de pointe","Préparation maximale","Carto agressive","Haut régime","Rapports courts","Pneus départ","Pneus route","Gomme tendre","Plaquettes endurance","Plaquettes sprint","Disques ventilés","Kit secours"];
 const AMBER:Color32=Color32::from_rgb(225,160,100);
 use display_prefs::{number,UNMEASURED};
@@ -69,33 +69,33 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
         let size=ui_layout::ButtonSize{min_width:145.,height:43.,..ui_layout::ButtonSize::NORMAL}.measure(l,p,title,ui_type::font(l,20.,ui_type::Role::Strong));
         small(ui,p,l,ui_layout::Box2::new(x,y+h+15.,w,size.y).bottom_right(size.x,size.y).screen(l),"result-continue",title,true,true)}else{false}
 }
-// One authored, cel-shaded illustration for every known card ID. Historical
+// One cel-shaded 3D model render for every known card ID. Historical
 // point-tuning cards are kept distinct from current perks. No generic fallback.
 const REWARD_ART: [&[u8];18] = [
-    include_bytes!("../assets/rewards/tune-01.svg"),
-    include_bytes!("../assets/rewards/tune-02.svg"),
-    include_bytes!("../assets/rewards/tune-03.svg"),
-    include_bytes!("../assets/rewards/tune-04.svg"),
-    include_bytes!("../assets/rewards/tune-05.svg"),
-    include_bytes!("../assets/rewards/tune-06.svg"),
-    include_bytes!("../assets/rewards/tune-07.svg"),
-    include_bytes!("../assets/rewards/tune-08.svg"),
-    include_bytes!("../assets/rewards/tune-09.svg"),
-    include_bytes!("../assets/rewards/tune-10.svg"),
-    include_bytes!("../assets/rewards/tune-11.svg"),
-    include_bytes!("../assets/rewards/tire-launch.svg"),
-    include_bytes!("../assets/rewards/tire-road.svg"),
-    include_bytes!("../assets/rewards/tire-soft.svg"),
-    include_bytes!("../assets/rewards/brake-pads.svg"),
-    include_bytes!("../assets/rewards/brake-pads-sprint.svg"),
-    include_bytes!("../assets/rewards/brake-vented.svg"),
-    include_bytes!("../assets/rewards/rescue-kit.svg"),
+    include_bytes!("../assets/rewards/tune-01.webp"),
+    include_bytes!("../assets/rewards/tune-02.webp"),
+    include_bytes!("../assets/rewards/tune-03.webp"),
+    include_bytes!("../assets/rewards/tune-04.webp"),
+    include_bytes!("../assets/rewards/tune-05.webp"),
+    include_bytes!("../assets/rewards/tune-06.webp"),
+    include_bytes!("../assets/rewards/tune-07.webp"),
+    include_bytes!("../assets/rewards/tune-08.webp"),
+    include_bytes!("../assets/rewards/tune-09.webp"),
+    include_bytes!("../assets/rewards/tune-10.webp"),
+    include_bytes!("../assets/rewards/tune-11.webp"),
+    include_bytes!("../assets/rewards/tire-launch.webp"),
+    include_bytes!("../assets/rewards/tire-road.webp"),
+    include_bytes!("../assets/rewards/tire-soft.webp"),
+    include_bytes!("../assets/rewards/brake-pads.webp"),
+    include_bytes!("../assets/rewards/brake-pads-sprint.webp"),
+    include_bytes!("../assets/rewards/brake-vented.webp"),
+    include_bytes!("../assets/rewards/rescue-kit.webp"),
 ];
 pub(super) struct RewardArt([TextureHandle;18],TextureHandle);
 impl RewardArt{
     pub fn new(ctx:&Context)->Self{
         let icons=std::array::from_fn(|i|{
-            let img=svg(REWARD_ART[i],320,320);
+            let img=image::load_from_memory(REWARD_ART[i]).expect("bundled reward model render").into_rgba8();
             texture(ctx,&format!("reward-icon-{}",i+1),img)
         });
         // Original thermal paper colors and fine feed lines are one cached image;
@@ -257,7 +257,9 @@ pub(super) fn catalog(p:&Painter,l:Layout,art:&RewardArt){
         assert_eq!(REWARD_ART.len()+1,NAMES.len());
         assert_eq!(index(0),None);assert_eq!(index(19),None);
         for id in 1..=18{
-            let img=svg(REWARD_ART[index(id).unwrap()],160,160);
+            let img=image::load_from_memory(REWARD_ART[index(id).unwrap()]).expect("bundled reward model render").into_rgba8();
+            assert_eq!(img.dimensions(),(512,512));
+            assert_eq!(img.get_pixel(0,0)[3],0);
             assert!(img.pixels().filter(|p|p[3]>0).count()>1000,"empty art for {id}");
             assert!(images.insert(img.into_raw()),"duplicate art for {id}");
         }
