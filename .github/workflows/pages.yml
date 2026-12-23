@@ -1,7 +1,5 @@
-name: Web build and Pages
+name: Legacy HTML archive build (manual only)
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,20 +17,7 @@ jobs:
       - run: node tests/f-dyno-model.cjs
       - run: node tests/f-paint-saves.cjs
       - run: mkdir -p site && cp dist/Drag-Engine-F-Offline.html site/index.html && touch site/.nojekyll
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
+          name: Legacy-Web-Archive
           path: site
-  deploy:
-    # Configure Settings > Pages > Source > GitHub Actions before enabling deployments.
-    if: github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

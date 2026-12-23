@@ -1,7 +1,7 @@
-name: Rust runtime preview
+name: Rust runtime build and gated release
 on:
   push:
-    branches: [rust-runtime]
+    branches: [main, rust-runtime, gameplay-dev]
   workflow_dispatch:
 permissions:
   contents: read
@@ -257,3 +257,64 @@ jobs:
         with:
           name: Drag-Engine-Parity-Differences
           path: differences
+
+  publish-pages:
+    if: github.ref == 'refs/heads/main'
+    needs: [web, windows, compare-parity, web-smoke, web-full-play]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: drag-engine-production-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drag-Engine-Rust-Web
+          path: bundle
+      - name: Stage exact tested offline WASM build
+        run: |
+          mkdir -p site
+          cp bundle/Drag-Engine-Rust-Offline.html site/index.html
+          touch site/.nojekyll
+          cmp bundle/Drag-Engine-Rust-Offline.html site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+  publish-release:
+    if: github.ref == 'refs/heads/main'
+    needs: [web, windows, compare-parity, web-smoke, web-full-play]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drag-Engine-Rust-Windows
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drag-Engine-Rust-Web
+          path: web
+      - name: Publish exact validated native and offline builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          exe=$(find release -name Drag-Engine-Rust.exe -print -quit)
+          zip=$(find release -name Drag-Engine-Rust-Windows-Portable.zip -print -quit)
+          test -n "$exe" && test -n "$zip"
+          unzip -p "$zip" Drag-Engine-Rust.exe | cmp - "$exe"
+          tag="alpha-rust-${GITHUB_SHA:0:12}"
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          gh release create "$tag" "$exe" "$zip" web/Drag-Engine-Rust-Offline.html \
+            --target "$GITHUB_SHA" --prerelease --title "Drag Engine Rust alpha (${GITHUB_SHA:0:12})" \
+            --notes "Validated native x64 EXE, portable ZIP and offline WASM. Early F/E alpha, not the full F-S campaign. No installation or internet required to play."

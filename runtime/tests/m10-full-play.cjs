@@ -6,12 +6,26 @@
 const {chromium}=require('playwright'),{pathToFileURL}=require('node:url'),path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const [file,out,resumeArg]=process.argv.slice(2);const resume=resumeArg?Number(resumeArg.replace('--resume=','')):0;assert([0,16].includes(resume),'Only the verified route-F boundary is supported');fs.mkdirSync(out,{recursive:true});const url=pathToFileURL(path.resolve(file)).href,expected=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/full-fe.json'))).events;
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--enable-webgl']});let p;try{
-p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));if(resume)await p.addInitScript(s=>localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([s])),{name:'Full F E resumed witness',seed:3,difficulty:0,assists:3,events:expected.slice(0,resume)});await p.goto(url);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1800);
+p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(()=>Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true}));if(resume)await p.addInitScript(s=>localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([s])),{name:'Full F E resumed witness',seed:3,difficulty:0,assists:3,events:expected.slice(0,resume)});await p.goto(url);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1800);
 const click=async(x,y,ms=650)=>{await p.mouse.click(x,y,{delay:150});await p.waitForTimeout(ms)},shot=n=>p.screenshot({path:path.join(out,n+'.png')});
 const save=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]')[0]);const journal=async()=>((await save())?.events||[]);
 let index=resume;
 const verify=async()=>{let a=await journal();assert.deepEqual(a,expected.slice(0,index),'Exact legacy journal prefix, event '+index)};
-const action=async(op,arg,x,y)=>{assert.deepEqual(expected[index].Action,[op,arg]);await click(x,y);await p.waitForFunction(n=>(JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]?.events?.length||0)>=n,index+1,{timeout:25000});index++;await verify();fs.writeFileSync(path.join(out,'verified-save.json'),JSON.stringify(await save()));console.log('Action',op,arg,'event',index)};
+const action=async(op,arg,x,y)=>{
+ assert.deepEqual(expected[index].Action,[op,arg]);
+ // CI software rendering can miss a click during the previous scene fade.
+ // Retry only while the entire canonical prefix is wholly unchanged.
+ // Never retry an unexpected or already-applied action or relax journal equality.
+ for(let attempt=0;attempt<3;attempt++){
+  const before=await journal();
+  if(before.length===index+1){assert.deepEqual(before,expected.slice(0,index+1));break;}
+  assert.deepEqual(before,expected.slice(0,index),'unexpected journal before action');
+  await click(x,y,900);
+  try{await p.waitForFunction(n=>(JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]?.events?.length||0)>=n,index+1,{timeout:25000});break;}
+  catch(e){const actual=await journal();if(actual.length!==index){assert.deepEqual(actual,expected.slice(0,index+1));break;}if(attempt===2)throw e;console.log('Retry unchanged action',op,arg,'after scene/input delay');}
+ }
+ index++;await verify();fs.writeFileSync(path.join(out,'verified-save.json'),JSON.stringify(await save()));console.log('Action',op,arg,'event',index)
+};
 const waitReceipt=async()=>{for(let i=0;i<100;i++){const b=await p.screenshot({clip:{x:1740,y:615,width:4,height:4}});const lit=await p.evaluate(async b64=>{const a=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const bm=await createImageBitmap(new Blob([a],{type:'image/png'}));const cn=document.createElement('canvas');cn.width=4;cn.height=4;const c=cn.getContext('2d');c.drawImage(bm,0,0);let v=c.getImageData(0,0,4,4).data;return v[0]>165&&v[1]>180&&v[2]>100&&v[2]<180},b.toString('base64'));if(lit)return;await p.waitForTimeout(1500);}throw Error('Receipt continuation never appeared')};
 const race=async(name)=>{await p.waitForTimeout(1200);await p.keyboard.down('w');await p.keyboard.press('e');await p.waitForTimeout(1200);await p.keyboard.press('e');let count=index+2,target=expected[count-1].Ticks[0];await p.waitForFunction(({count,target})=>{const e=JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events;return e.length>count||(e.length===count&&(e.at(-1).Ticks?.[0]||0)>=target)},{count,target},{timeout:240000});await p.keyboard.up('w');index=count;await verify();fs.writeFileSync(path.join(out,'verified-save.json'),JSON.stringify(await save()));console.log('Actual pass',name,'matches legacy at event',index);await waitReceipt();await shot(name);await click(1777,610,800)};
 if(!resume){await click(350,690,900);await click(142,462);await click(142,665);await click(142,711);await click(290,810);await p.keyboard.press('Control+a');await p.waitForTimeout(250);await p.keyboard.insertText('3');await p.waitForTimeout(600);await shot('create-seed');await click(210,884,1000);let s=await save();assert.equal(s.seed,3);assert.equal(s.assists,3);assert.equal(s.difficulty,0);assert.deepEqual(s.events,[]);
