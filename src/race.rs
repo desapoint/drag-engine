@@ -15,6 +15,7 @@ const SHIFT_COAST_RPM_FACTOR: f32 = 0.45;
 struct ShiftSync {
     from_rpm: f32,
     ticks: u32,
+    actual_rpm:f32,
 }
 
 impl ShiftSync {
@@ -50,6 +51,7 @@ pub struct CarSpec {
     pub fuel_demand_scale:f32,
     pub cooling:crate::powertrain_thermal::Hardware,
     pub heat:crate::powertrain_thermal::State,
+    pub clutch:crate::powertrain_clutch::Hardware,
 }
 
 // Shared settled drivetrain output. The dyno uses the same pull and RPM band
@@ -105,6 +107,11 @@ fn driven_pull(car:CarSpec, gear:usize)->f32 {
 }
 pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){dyno_third_loaded(car,rpm,1.)}
 pub(crate) fn dyno_third_loaded(car:CarSpec,rpm:f32,load:f32)->(f32,f32){
+    let (raw,ratio)=dyno_third_uncapped(car,rpm,load);
+    let limit=car.clutch.capacity(car.clutch.temperature)*ratio/load.clamp(0.001,1.);
+    (raw.min(limit),ratio)
+}
+pub(crate) fn dyno_third_uncapped(car:CarSpec,rpm:f32,load:f32)->(f32,f32){
     const FIXTURE_MASS_KG:f32=1040.;
     const TIRE_RADIUS_M:f32=0.285;
     let cap=CAPS[3]*car.spread;
@@ -196,6 +203,9 @@ pub struct Race {
     result: Option<ResultSlip>,
     timing: [f32;6],
     peak_heat:crate::powertrain_thermal::State,
+    clutch:crate::powertrain_clutch::State,
+    previous_coupled_rpm:f32,
+    crank_demand_nm:f32, transmitted_nm:f32,
 }
 
 impl Race {
@@ -211,7 +221,7 @@ impl Race {
         car.fuel_pump=finite(car.fuel_pump,1.34,0.01,3.);
         car.fuel_injectors=finite(car.fuel_injectors,1.29,0.01,3.);
         car.fuel_demand_scale=finite(car.fuel_demand_scale,1.,0.3,3.);
-        car.cooling=car.cooling.finite();car.heat=car.heat.finite().prepared();
+        car.clutch=car.clutch.finite();car.cooling=car.cooling.finite();car.heat=car.heat.finite().prepared();
         car.shift_window = finite(car.shift_window, 0., 0., car.redline * 0.25);
         let mut rng = seed ^ 0x9e37_79b9;
         if rng == 0 { rng = 1; }
@@ -225,7 +235,7 @@ impl Race {
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
             cut: 0, shift_sync: None, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
-            shift_grade: 0, result: None, timing:[0.;6],peak_heat:car.heat }
+            shift_grade: 0, result: None, timing:[0.;6],peak_heat:car.heat,clutch:crate::powertrain_clutch::State::new(car.clutch),previous_coupled_rpm:0.,crank_demand_nm:0.,transmitted_nm:0. }
     }
 
     /// The browser selects the new control physics. Old input logs can still
@@ -259,7 +269,7 @@ impl Race {
         }
         let combustion=if self.limiter_cut {0.} else {self.throttle*(11_500.-2_300.*u)};
         let drag=340.+4_300.*u+1_100.*u*u;
-        self.engine_rpm=(self.engine_rpm+(combustion-drag)*DT).clamp(idle,cap);
+        self.engine_rpm=(self.engine_rpm+(combustion-drag)*DT*0.27/self.car.clutch.inertia).clamp(idle,cap);
     }
 
     fn couple_launch_rpm(&mut self) {
@@ -267,7 +277,7 @@ impl Race {
         let coupled=self.driveline_rpm().max(self.idle_rpm());
         let clutch_slip=(1.-self.speed/7.5).clamp(0.,1.);
         let target=coupled+(self.launch_rpm-coupled).max(0.)*clutch_slip*self.throttle;
-        self.engine_rpm+=(target-self.engine_rpm)*0.085;
+        self.engine_rpm+=(target-self.engine_rpm)*(0.085*0.27/self.car.clutch.inertia).min(1.);
     }
 
     fn leave_beam(&mut self,since:u32,release_model:bool) {
@@ -311,8 +321,12 @@ impl Race {
     }
 
     fn rpm(&self) -> f32 {
+        let base=self.base_rpm();
+        if self.gear>0&&self.cut==0{(base+self.clutch.excess_rpm).min(self.car.redline)}else{base}
+    }
+    fn base_rpm(&self) -> f32 {
         if let Some(sync) = self.shift_sync.filter(|_| self.cut > 0) {
-            return sync.rpm(self.cut, self.driveline_rpm());
+            return if self.car.clutch.nominal_nm<100_000.{sync.actual_rpm}else{sync.rpm(self.cut, self.driveline_rpm())};
         }
         if self.revised_launch {
             return match (self.phase,self.gear) {
@@ -432,7 +446,8 @@ impl Race {
                     self.gear += 1;
                     let extra = if self.shift_grade < 0 { 0.23 } else if self.shift_grade > 0 { 0.13 } else { 0. };
                     self.cut = (((0.17 + self.car.shift_lag).max(0.05) + extra) * TICK_HZ as f32).round() as u32;
-                    self.shift_sync = Some(ShiftSync { from_rpm: rpm, ticks: self.cut });
+                    self.shift_sync = Some(ShiftSync { from_rpm: rpm, ticks: self.cut, actual_rpm:rpm });
+                    self.clutch.excess_rpm=0.;
                     self.penalty = (if self.shift_grade < 0 { 0.65 } else if self.shift_grade > 0 { 0.28 } else { 0. }
                         * TICK_HZ as f32).round() as u32;
                     self.event = 4;
@@ -448,6 +463,9 @@ impl Race {
     fn advance_car(&mut self) {
         let limit = CAPS[self.gear] * self.car.spread;
         let ratio = self.speed / limit;
+        let base=self.base_rpm();
+        if self.cut==0&&self.clutch.excess_rpm>0.01&&self.previous_coupled_rpm>0.{self.clutch.excess_rpm=(self.clutch.excess_rpm-(base-self.previous_coupled_rpm)).max(0.).min((self.car.redline-base).max(0.));}
+        self.previous_coupled_rpm=base;
         let rpm=self.rpm();
         // Inertia in the race only: the dyno curve measures settled output.
         let demand=boost_at(self.car,rpm)*self.throttle*if self.cut>0{0.12}else{1.};
@@ -459,17 +477,38 @@ impl Race {
         self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
         let factor=pressure_factor(self.car,self.boost,rpm/self.car.redline,effective_load);
         let torque = smooth_torque(rpm/self.car.redline)*factor;
-        let load = if self.cut > 0 { 0.12 } else if self.penalty > 0 { 0.71 } else { 1. };
+        let engagement=self.shift_sync.map_or(1.,|sync|((1.-self.cut as f32/sync.ticks as f32-SHIFT_REENGAGE_START)/(1.-SHIFT_REENGAGE_START)).clamp(0.,1.));
+        let load = if self.cut > 0 { 0.12*if self.car.clutch.nominal_nm<100_000.{engagement}else{1.} } else if self.penalty > 0 { 0.71 } else { 1. };
         let pull = driven_pull(self.car,self.gear);
         let launch = if self.gear == 1 && self.speed < 10. { self.launch } else { 1. };
+        let reduction=self.car.redline*0.72*std::f32::consts::TAU/60.*0.285/(CAPS[3]*self.car.spread);
+        let raw_crank=driven_pull(self.car,3)*torque*1040.*0.285/reduction;
+        let demand=raw_crank*launch*load*self.throttle;
+        let capacity=self.car.clutch;
+        let transmitted=if self.cut>0 {self.clutch.cool(DT);demand.min(capacity.capacity(self.clutch.temperature))}else{self.clutch.step(capacity,demand,self.base_rpm(),self.car.redline,DT)};
+        // Apply the transmitted fraction to the existing tractive envelope.
+        // The alpha envelope has no explicit wheel-side inertia, so do not
+        // separately credit released flywheel energy as bonus tractive power.
+        self.crank_demand_nm=demand;self.transmitted_nm=transmitted.min(demand);
+        let clutch_factor=if demand>0. {self.transmitted_nm/demand}else{1.};
+        let drive_torque=torque*load*self.throttle*launch*clutch_factor;
+        // Existing launch and shift RPM coupling also dissipates friction
+        // energy at the clutch, separate from additional overload slip.
+        if capacity.nominal_nm<100_000.&&self.cut==0&&self.gear==1{let launch_slip=(self.base_rpm()-self.driveline_rpm()).max(0.);self.clutch.add_heat(capacity,transmitted,launch_slip*crate::powertrain_clutch::RPM_TO_RAD,DT);}
         let grip = if self.gear <= 2 { (self.grip + self.car.grip).clamp(0.20, 1.68) } else { 1. };
         // A game-scale normalized contact-slip signal (not a tire solver).
         self.slip = if self.gear <= 2 {
-            ((pull * factor * launch / (6.5 * grip) - 0.65).max(0.) * (1. - ratio.clamp(0., 1.)) * load).clamp(0., 1.)
+            ((pull * factor * launch * clutch_factor / (6.5 * grip) - 0.65).max(0.) * (1. - ratio.clamp(0., 1.)) * load).clamp(0., 1.)
         } else { 0. };
         // In the new reward rules excess wheelspin wastes delivered force.
         let contact=if self.traction_feedback {(1.-0.62*(self.slip*self.throttle-0.12).max(0.)).max(0.45)}else{1.};
-        self.speed = (self.speed + (pull * grip * launch * torque * load * self.throttle * contact - 0.27 - self.speed * 0.011) * DT)
+        // The existing acceleration envelope was calibrated at stock inertia.
+        // Reflect engine-side inertia through the actual gear's speed/RPM
+        // slope while coupled; no artificial torque multiplier or static HP.
+        let slope=self.car.redline*0.72*crate::powertrain_clutch::RPM_TO_RAD/limit;
+        let coupling=if self.cut>0{0.}else{(1.-(self.rpm()-self.driveline_rpm()).abs()/250.).clamp(0.,1.)};
+        let inertia_ratio=(1040.+0.27*slope*slope*coupling)/(1040.+self.car.clutch.inertia*slope*slope*coupling);
+        self.speed = (self.speed + (pull * grip * drive_torque * contact - 0.27 - self.speed * 0.011) * DT*inertia_ratio)
             .clamp(0., limit);
     }
 
@@ -495,7 +534,23 @@ impl Race {
             self.event = 5;
         } else { self.distance += step_distance; }
         self.cut = self.cut.saturating_sub(1);
-        if self.cut == 0 { self.shift_sync = None; }
+        if let Some(mut sync)=self.shift_sync {
+            if self.car.clutch.nominal_nm<100_000.{
+                let target=sync.rpm(self.cut,self.driveline_rpm());
+                let ease=((1.-self.cut as f32/sync.ticks as f32-SHIFT_REENGAGE_START)/(1.-SHIFT_REENGAGE_START)).clamp(0.,1.);
+                let free_drag=SHIFT_COAST_BASE_RPM_S+SHIFT_COAST_RPM_FACTOR*sync.from_rpm;
+                let friction=self.car.clutch.capacity(self.clutch.temperature)*self.car.clutch.kinetic_ratio*ease;
+                let sync_inertia=0.12*self.car.clutch.inertia/0.27;
+                let max_drop=(free_drag*0.27/self.car.clutch.inertia+friction/sync_inertia/crate::powertrain_clutch::RPM_TO_RAD)*DT;
+                let next=sync.actual_rpm+(target-sync.actual_rpm).clamp(-max_drop,max_drop);
+                let shaft=self.driveline_rpm();
+                let actual_friction=((sync.actual_rpm-next).max(0.)/DT-free_drag*0.27/self.car.clutch.inertia).max(0.)*sync_inertia*crate::powertrain_clutch::RPM_TO_RAD;
+                self.clutch.add_heat(self.car.clutch,actual_friction.min(friction),((sync.actual_rpm+next)*0.5-shaft).max(0.)*crate::powertrain_clutch::RPM_TO_RAD,DT);
+                sync.actual_rpm=next;
+                if self.cut==0{self.clutch.excess_rpm=(next-shaft).max(0.);self.previous_coupled_rpm=shaft;}
+            }
+            self.shift_sync=if self.cut==0{None}else{Some(sync)};
+        }
         self.penalty = self.penalty.saturating_sub(1);
     }
 
@@ -526,6 +581,10 @@ impl Race {
             6=>trap(checkpoint(2),checkpoint(4)),7=>trap(et,checkpoint(5)),8=>total,_=>-1.}
     }
 
+    /// Coupling target from the existing alpha gear-speed relation.
+    pub fn coupling_target_rpm(&self)->f32{self.driveline_rpm()}
+    pub fn clutch_torque(&self)->(f32,f32){(self.crank_demand_nm,self.transmitted_nm)}
+    pub fn clutch_state(&self)->crate::powertrain_clutch::State{self.clutch}
     pub fn peak_temperatures(&self)->crate::powertrain_thermal::State{self.peak_heat}
     pub fn temperatures(&self)->crate::powertrain_thermal::State{self.car.heat}
     pub fn live_boost(&self)->f32{
@@ -559,7 +618,55 @@ impl Race {
 mod tests {
     use super::*;
     const CAR: CarSpec = CarSpec { id: "stock", name: "Stock", redline: 6500., drive: 0.66, grip: -0.04,
-        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:crate::powertrain_thermal::Hardware::STOCK, heat:crate::powertrain_thermal::State::WARM };
+        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:crate::powertrain_thermal::Hardware::STOCK, heat:crate::powertrain_thermal::State::WARM, clutch:crate::powertrain_clutch::Hardware::UNLIMITED };
+    #[test]
+    fn flywheel_inertia_changes_transient_rpm_not_steady_torque(){
+        let profile=crate::f_garage::ClutchKind::Standard.profile();
+        use crate::f_garage::RunningPartKind::*;
+        let spec=|part:crate::f_garage::RunningPartKind|CarSpec{clutch:profile.hardware(1.,22.,part.flywheel_inertia()),..CAR};
+        let light=spec(LightFlywheel);let normal=spec(StockFlywheel);let heavy=spec(HeavyFlywheel);
+        assert!(light.clutch.inertia<normal.clutch.inertia&&normal.clutch.inertia<heavy.clutch.inertia);
+        assert_eq!(dyno_third(light,4500.),dyno_third(heavy,4500.));
+        let drive=|c|{let mut r=Race::new(5,c,30.,1.);r.configure_launch(true,0);for _ in 0..50{r.step_controlled(Action::None,0.65);}let high=r.rpm();for _ in 0..20{r.step_controlled(Action::None,0.);} (high,r.rpm())};
+        let a=drive(light);let b=drive(heavy);
+        assert!(a.0>b.0);assert!(a.0-a.1>b.0-b.1);
+    }
+    #[test]
+    fn material_geometry_determines_nominal_capacity_and_hot_fade(){
+        use crate::f_garage::ClutchKind::*;
+        let o=Standard.profile();let c=Competition.profile();let d=Drag.profile();
+        assert_eq!(Standard.capacity_nm(),420);assert_eq!(Reinforced.capacity_nm(),750);assert_eq!(Competition.capacity_nm(),1250);assert_eq!(Drag.capacity_nm(),2200);
+        let h=|p:crate::powertrain_clutch::Profile|p.hardware(1.,22.,0.1089);
+        let organic=h(o);let ceramic=h(c);
+        assert!(organic.capacity(250.)/organic.nominal_nm<ceramic.capacity(250.)/ceramic.nominal_nm);
+        assert_eq!(d.faces,4);assert!(c.assembly_kg<o.assembly_kg);
+    }
+    #[test]
+    fn clutch_overload_engine_flare_recovers_and_does_not_make_tire_smoke(){
+        use crate::powertrain_clutch::Hardware;
+        let spec=CarSpec{clutch:Hardware{nominal_nm:120.,health:0.7,temperature:22.,..Hardware::UNLIMITED},..CAR};
+        let mut weak=Race::new(7,spec,20.,1.);let mut strong=Race::new(7,CAR,20.,1.);
+        for r in [&mut weak,&mut strong]{r.phase=Phase::Racing;r.gear=3;r.speed=14.;r.throttle=1.;}
+        let rpm=weak.rpm();for _ in 0..90{weak.advance_car();strong.advance_car();}
+        assert!(weak.rpm()>rpm+500.);assert!(weak.clutch.excess_rpm>1000.);assert!(weak.speed<strong.speed);
+        assert_eq!(weak.frame().slip,0.);assert!(weak.clutch.energy_j>1000.);
+        let before=weak.rpm();weak.step_controlled(Action::Shift,1.);assert!((weak.rpm()-before).abs()<400.);
+        for _ in 0..15{let was=weak.rpm();weak.step_controlled(Action::None,1.);assert!((weak.rpm()-was).abs()<450.);}
+        for _ in 0..240{weak.throttle=0.;weak.advance_car();}
+        assert!(weak.clutch.excess_rpm<10.);
+        assert!(weak.clutch.temperature>22.);
+    }
+    #[test]
+    fn clutch_capacity_limits_output_without_adding_power(){
+        use crate::powertrain_clutch::Hardware;
+        let fit=|nominal_nm,health|CarSpec{clutch:Hardware{nominal_nm,health,temperature:22.,..Hardware::UNLIMITED},..CAR};
+        let rpm=CAR.redline*0.7;
+        let weak=fit(150.,1.);let good=fit(500.,1.);let worn=fit(500.,0.02);
+        assert_eq!(dyno_third(good,rpm),dyno_third(CAR,rpm));
+        assert!(dyno_third(weak,rpm).0<dyno_third(good,rpm).0);
+        assert_eq!(dyno_third_loaded(weak,rpm,0.1),dyno_third_loaded(good,rpm,0.1));
+        assert!(dyno_third(worn,rpm).0<dyno_third(good,rpm).0);
+    }
     #[test]
     fn heat_and_fuel_are_joint_limits_not_additive_power_bonuses(){
         use crate::powertrain_thermal::{Hardware,State};

@@ -49,9 +49,15 @@ jobs:
         run: python3 scripts/balance.py --profile quick --campaign-seeds 1 --tree-seeds 1 --strategy-seeds 1 --ranks 1 --difficulties 0,1,2 --assists 0,3 --policies 23,39,40,44,45,46,47,48,49 --driver-profile average --career-seed-start 12000 --race-limit 450 --decision-limit 3500 --progression-careers 2 --progression-attempts 3 --output balance-results/cooling
       - name: Compare back-to-back races and optional heat recovery
         run: python3 scripts/balance.py --profile quick --campaign-seeds 1 --tree-seeds 1 --strategy-seeds 1 --ranks 1 --difficulties 0,1,2 --assists 0,3 --policies 50,51,52 --driver-profile average --career-seed-start 12000 --race-limit 450 --decision-limit 3500 --progression-careers 2 --progression-attempts 3 --output balance-results/hot-laps
+      - name: Compare paid clutch support and actual overload work
+        run: |
+          cargo run --locked --release --example clutch_probe > balance-results/clutch-probe.csv
+          cargo run --locked --release --example clutch_probe -- --trace > balance-results/clutch-trace.csv
+          cargo run --locked --release --example clutch_probe -- --flywheel > balance-results/flywheel-probe.csv
+          python3 scripts/balance.py --profile quick --campaign-seeds 1 --tree-seeds 1 --strategy-seeds 1 --ranks 1 --difficulties 0,1,2 --assists 0,3 --policies 53,54,55,56,57 --driver-profile average --career-seed-start 17800 --race-limit 450 --decision-limit 3500 --progression-careers 2 --progression-attempts 3 --output balance-results/clutch
       - name: Summarize in Actions
         if: success()
-        run: cat balance-results/report.md balance-results/easy-risk/report.md balance-results/retries/report.md balance-results/long-runs/report.md balance-results/paid-perks/report.md balance-results/learning/report.md balance-results/route-economy/report.md balance-results/induction/report.md balance-results/fuel/report.md balance-results/cooling/report.md balance-results/hot-laps/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat balance-results/report.md balance-results/easy-risk/report.md balance-results/retries/report.md balance-results/long-runs/report.md balance-results/paid-perks/report.md balance-results/learning/report.md balance-results/route-economy/report.md balance-results/induction/report.md balance-results/fuel/report.md balance-results/cooling/report.md balance-results/hot-laps/report.md balance-results/clutch/report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

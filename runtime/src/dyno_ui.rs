@@ -26,23 +26,26 @@ impl BenchType{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Phase{Idle,Pull,Coast}
 #[derive(Clone,Copy,Debug,PartialEq)]struct Sample{rpm:f64,nm:f64,hp:f64}
-#[derive(Clone,Copy,Debug)]struct Car{redline:f64,idle:f64,gear:f64,first:f64,operable:bool,engine:bool,cooling:Cooling,effort:f32,heat:Heat}
-impl Car{fn read()->Self{let redline=(de_f_dyno(0,0.)as f64).clamp(1500.,16000.);let idle=(redline*0.12).clamp(600.,900.);let gear=(de_f_dyno(1,0.)as f64).clamp(1.,30.);Self{redline,idle,gear,first:(redline-50.).min((idle+180.).max(1500.)),operable:status(0)==0&&status(1)==0&&status(23)==0&&status(27)!=0&&torque(redline*0.6)>0.,engine:status(1)==0&&status(23)==0&&status(175)>0,cooling:Cooling{radiator:de_f_dyno(9,0.),oil:de_f_dyno(10,0.),charge:de_f_dyno(11,0.)}.finite(),effort:de_f_dyno(12,0.).max(0.5),heat:Heat{coolant:de_f_dyno(6,0.),oil:de_f_dyno(7,0.),intake:de_f_dyno(8,0.)}.finite().prepared()}}}
-#[derive(Clone,Debug)]struct Bench{kind:BenchType,phase:Phase,rpm:f64,rollers:f64,load:f64,travel:f64,pitch:f64,pitch_v:f64,heave:f64,heave_v:f64,wheel_nm:f64,nm:f64,hp:f64,time:f64,outcome:&'static str,samples:Vec<Sample>,heat:Heat,peak:Heat,min_fuel:f32,min_pressure:f32}
+#[derive(Clone,Copy,Debug)]struct Car{redline:f64,idle:f64,gear:f64,first:f64,operable:bool,engine:bool,cooling:Cooling,effort:f32,heat:Heat,clutch:drag_engine::powertrain_clutch::Hardware}
+impl Car{fn read()->Self{let redline=(de_f_dyno(0,0.)as f64).clamp(1500.,16000.);let idle=(redline*0.12).clamp(600.,900.);let gear=(de_f_dyno(1,0.)as f64).clamp(1.,30.);Self{redline,idle,gear,first:(redline-50.).min((idle+180.).max(1500.)),operable:status(0)==0&&status(1)==0&&status(23)==0&&status(27)!=0&&torque(redline*0.6)>0.,engine:status(1)==0&&status(23)==0&&status(175)>0,cooling:Cooling{radiator:de_f_dyno(9,0.),oil:de_f_dyno(10,0.),charge:de_f_dyno(11,0.)}.finite(),effort:de_f_dyno(12,0.).max(0.5),clutch:drag_engine::powertrain_clutch::Hardware{nominal_nm:de_f_dyno(15,0.).max(0.),health:de_f_dyno(16,0.).max(0.),temperature:de_f_dyno(14,0.).max(22.),inertia:de_f_dyno(17,0.),kinetic_ratio:de_f_dyno(18,0.),fade_start:de_f_dyno(19,0.),fade_end:de_f_dyno(20,0.),heat_capacity:de_f_dyno(21,0.),wear_energy_j:90_000.}.finite(),heat:Heat{coolant:de_f_dyno(6,0.),oil:de_f_dyno(7,0.),intake:de_f_dyno(8,0.)}.finite().prepared()}}}
+#[derive(Clone,Debug)]struct Bench{kind:BenchType,phase:Phase,rpm:f64,rollers:f64,load:f64,travel:f64,pitch:f64,pitch_v:f64,heave:f64,heave_v:f64,wheel_nm:f64,nm:f64,hp:f64,time:f64,outcome:&'static str,samples:Vec<Sample>,heat:Heat,peak:Heat,min_fuel:f32,min_pressure:f32,clutch_temp:f64}
 impl Bench{
     fn new(car:Car)->Self{Self::with_kind(car,BenchType::Roller)}
-    fn with_kind(car:Car,kind:BenchType)->Self{Self{kind,phase:Phase::Idle,rpm:car.idle,rollers:0.,load:0.05,travel:0.,pitch:0.,pitch_v:0.,heave:0.,heave_v:0.,wheel_nm:0.,nm:0.,hp:0.,time:0.,outcome:"",samples:Vec::new(),heat:car.heat,peak:car.heat,min_fuel:100.,min_pressure:100.}}
+    fn with_kind(car:Car,kind:BenchType)->Self{Self{kind,phase:Phase::Idle,rpm:car.idle,rollers:0.,load:0.05,travel:0.,pitch:0.,pitch_v:0.,heave:0.,heave_v:0.,wheel_nm:0.,nm:0.,hp:0.,time:0.,outcome:"",samples:Vec::new(),heat:car.heat,peak:car.heat,min_fuel:100.,min_pressure:100.,clutch_temp:car.clutch.temperature as f64}}
     fn coast(&mut self,finished:bool){if self.phase==Phase::Pull{self.phase=Phase::Coast;self.time=0.;self.outcome=if finished{"PASSE TERMINÉE"}else{"PASSE INTERROMPUE"};}}
     fn start(&mut self){self.phase=Phase::Pull;self.time=0.;self.samples.clear();self.outcome="";self.peak=self.heat;self.min_fuel=100.;self.min_pressure=100.;}
     fn step(&mut self,car:Car){
         let omega=self.rpm*RPM;let ratio=self.kind.ratio();let gear=car.gear;let reflected=self.rollers*gear/ratio;
         if self.phase==Phase::Pull{
             self.time+=STEP;self.load=smooth(self.load,1.,STEP*8.);
-            let motor=f64::from(de_f_dyno_with_heat(2,self.rpm as f32,self.heat.coolant,self.heat.oil,self.heat.intake,self.load as f32).max(0.))*self.load/gear;let clutch=(self.time/0.44).clamp(0.,1.);
-            let coupling=motor.min(((omega-reflected)*2.35).max(0.)*clutch);
+            let motor=f64::from(de_f_dyno_with_heat(14,self.rpm as f32,self.heat.coolant,self.heat.oil,self.heat.intake,self.load as f32).max(0.))*self.load/gear;let clutch=(self.time/0.44).clamp(0.,1.);
+            let slip=(omega-reflected).max(0.);
+            let capacity=car.clutch.capacity(self.clutch_temp as f32) as f64;
+            let coupling=motor.min(slip*2.35*clutch).min(capacity*clutch);
+            self.clutch_temp=(self.clutch_temp+coupling*slip*STEP/car.clutch.heat_capacity as f64).min(450.);
             let drag=self.kind.drag(self.rollers);
             self.rollers=(self.rollers+(coupling*gear/ratio-drag)/self.kind.inertia()*STEP).max(0.);
-            self.rpm=((omega+(motor-coupling-3.)/0.27*STEP)/RPM).clamp(car.idle,car.redline);
+            self.rpm=((omega+(motor-coupling-3.)/car.clutch.inertia as f64*STEP)/RPM).clamp(car.idle,car.redline);
             self.wheel_nm=coupling*gear;self.hp=self.wheel_nm*self.rollers/ratio/WATTS;
             self.nm=self.hp*WATTS/(self.rpm*RPM).max(1.);
             if clutch>=1.&&self.rpm>=car.first&&self.samples.last().map_or(true,|p|self.rpm>p.rpm+32.||self.rpm>=car.redline){self.samples.push(Sample{rpm:self.rpm,nm:self.nm,hp:self.hp});
@@ -66,6 +69,7 @@ impl Bench{
             self.heat.step(car.cooling,car.effort,rpm,load*delivered*self.heat.derate(boost),boost,air,STEP as f32);
             self.peak.coolant=self.peak.coolant.max(self.heat.coolant);self.peak.oil=self.peak.oil.max(self.heat.oil);self.peak.intake=self.peak.intake.max(self.heat.intake);
         }
+        self.clutch_temp=22.+(self.clutch_temp-22.)*(-STEP/450.).exp();
         let force=self.wheel_nm/TIRE;let pitch=(-force*0.0000045).clamp(-0.035,0.);let heave=(-force*0.0012).clamp(-8.,0.);
         self.pitch_v+=(pitch-self.pitch)*98.*STEP-self.pitch_v*13.*STEP;self.pitch+=self.pitch_v*STEP;
         self.heave_v+=(heave-self.heave)*118.*STEP-self.heave_v*14.*STEP;self.heave+=self.heave_v*STEP;
@@ -256,7 +260,7 @@ pub(super) struct Dyno{car:Car,bench:Bench,rig:Rig,max_nm:f64,max_hp:f64,start:f
 impl Dyno{
     pub(super) fn fixture_completed(ctx:&Context)->Self{Self::fixture_mode(ctx,false)}
     pub(super) fn fixture_mode(ctx:&Context,hub:bool)->Self{let mut view=Self::new(ctx);if hub{view.switch_kind(BenchType::Hub);}view.bench.start();for _ in 0..14400{if view.bench.phase==Phase::Idle{break}view.bench.step(view.car);}view.hover=Some(3720.);view}
-    fn signature(car:Car)->Vec<u32>{let mut s=vec![car.redline as u32,(car.gear as f32).to_bits(),status(41),car.operable as u32,car.engine as u32];s.extend((0..41).map(|i|(torque(car.first+(car.redline-car.first)*i as f64/40.)as f32).to_bits()));s}
+    fn signature(car:Car)->Vec<u32>{let mut s=vec![car.redline as u32,(car.gear as f32).to_bits(),status(41),car.operable as u32,car.engine as u32,car.clutch.nominal_nm.to_bits(),car.clutch.inertia.to_bits(),car.clutch.temperature.to_bits()];s.extend((0..41).map(|i|(torque(car.first+(car.redline-car.first)*i as f64/40.)as f32).to_bits()));s}
     fn new(ctx:&Context)->Self{
         let car=Car::read();let rig=Rig::fit(&Geometry::civic()).expect("validated Civic axle manifest");
         let mut forecast=Bench::new(car);forecast.start();if car.operable{for _ in 0..7200{if forecast.phase!=Phase::Pull{break}forecast.step(car);}}

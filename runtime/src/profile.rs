@@ -2,7 +2,7 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=22;
+pub const RULESET_VERSION:u32=23;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
 // No cumulative run/event cap. Individual tick records are bounded by
@@ -154,7 +154,7 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         let t=de_f_status(19,0);let c=de_f_status(18,0);
         assert!(s.action(19,0));assert_eq!(de_f_status(19,0),t);assert_eq!(de_f_status(43,0),1);assert_eq!(de_f_status(69,0),0);
         assert!(s.action(15,4));assert_eq!(de_f_status(19,0),t+1);assert_eq!(de_f_status(43,0),0);assert_eq!(de_f_status(18,0),c);
-        let mut m=Save::new("Mystère".into(),450,0,3);use Event::{Action,Ticks};m.events=vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)];assert!(m.restore());
+        let mut m=Save::new("Mystère".into(),450,0,3);assert!(m.restore());assert!(m.action(1,1));assert!(m.tick(1,100));for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(m.tick(0,100));}assert_eq!(de_f_status(1,0),0);assert!(m.restore());
         let before=(de_f_status(19,0),de_f_status(17,0),de_f_status(18,0));
         assert!(m.action(34,204));assert_eq!(de_f_status(141,204),3);assert_eq!((de_f_status(19,0),de_f_status(17,0),de_f_status(18,0)),before);assert!(!m.action(34,204));
     }
@@ -292,6 +292,7 @@ mod phase_one_tests{
         if st(69)>0 && (0..5).any(|i|de_f_status(20,i)<65){assert!(s.action(19,0));}
         for i in 0..5{
             if de_f_status(20,i)<55 && st(18)>=de_f_status(22,i){
+                if i==2&&st(85)!=1{let kind=st(85);if st(18)>=de_f_status(96,kind){assert!(s.action(24,kind));assert!(s.action(11,0));assert!(s.action(11,0));let id=(0..st(80)).find(|&j|de_f_status(82,j)==kind&&de_f_status(83,j)==100).map(|j|de_f_status(81,j)).unwrap();assert!(s.action(23,id));}continue}
                 if de_f_status(21,i)==0{assert!(s.action(6,i));for _ in 0..2{assert!(s.action(11,0));}}
                 assert!(s.action(7,i));
             }
@@ -327,6 +328,14 @@ mod phase_one_tests{
             }
         }
         panic!("funding failed cash={} health={:?} brakes={} chassis={} ready={} target={target}",st(18),(0..5).map(|i|de_f_status(20,i)).collect::<Vec<_>>(),de_f_status(106,1),st(131),st(27));
+    }
+    fn fit_clutch_for(s:&mut Save,kind:u32){
+        if st(85)==kind{return}
+        let price=de_f_status(96,kind);
+        fund(s,price+30);
+        assert!(s.action(24,kind));assert!(s.action(11,0));assert!(s.action(11,0));
+        let id=(0..st(80)).find(|&i|de_f_status(82,i)==kind&&de_f_status(83,i)==100).map(|i|de_f_status(81,i)).unwrap();
+        assert!(s.action(23,id));
     }
     #[test]
     fn forced_induction_real_market_and_journal(){
@@ -367,11 +376,11 @@ mod phase_one_tests{
         for _ in 0..3{assert!(s.action(3,0));tickpass(&mut s);}
         assert_eq!(st(0),4);assert!(s.action(16,0));
         for _ in 0..3{
-            assert!(s.action(1,st(3)));tickpass(&mut s);
+            repair(&mut s);assert!(s.action(1,st(3)));tickpass(&mut s);
             if st(23)>0{assert!(s.action(8,st(24)));}
             if st(70)>0{assert!(s.action(20,0));}
         }
-        let cash=st(18);let price=de_f_status(111,14)+de_f_status(111,17);
+        let price=de_f_status(111,14)+de_f_status(111,17);fund(&mut s,price);let cash=st(18);
         assert!(cash>=price);assert!(s.action(28,14));assert!(s.action(28,17));assert_eq!(st(18),cash-price);
         assert!(s.action(11,0));assert!(s.action(11,0));
         for (family,kind) in [(3,14),(4,17)]{let id=(0..st(100)).find(|&i|de_f_status(102,i)==kind).map(|i|de_f_status(101,i)).unwrap();
@@ -379,6 +388,34 @@ mod phase_one_tests{
         let snapshot=s.events.clone();assert!(s.restore());assert_eq!(s.events,snapshot);
         assert_eq!((de_f_status(105,3),de_f_status(105,4)),(14,17));
         if let Ok(dir)=std::env::var("DRAG_FUEL_WITNESS"){std::fs::write(std::path::Path::new(&dir).join("fuel-upgrades.json"),serde_json::to_string(&s).unwrap()).unwrap();}
+    }
+    #[test]
+    fn flywheel_install_changes_inertia_and_survives_replay(){
+        let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).unwrap();
+        let stop=s.events.iter().position(|e|matches!(e,Event::Action(13,_))).unwrap();
+        s.events.truncate(stop);s.name="Light flywheel".into();s.started_ms=0;assert!(s.restore());
+        let old=de_f_status(104,8);let normal=de_f_dyno(17,0.);let torque=de_f_dyno(2,4500.);let price=de_f_status(111,29);let before=st(18);assert!(before>=price);
+        assert!(s.action(28,29));assert_eq!(st(18),before-price);assert_eq!(de_f_status(105,8),28);
+        assert!(s.action(11,0));assert!(s.action(11,0));let id=(0..st(100)).find(|&i|de_f_status(102,i)==29).map(|i|de_f_status(101,i)).unwrap();
+        assert!(s.action(27,id));assert_eq!(de_f_status(105,8),29);assert!(de_f_dyno(17,0.)<normal);assert_eq!(de_f_dyno(2,4500.),torque);
+        assert!((0..st(100)).any(|i|de_f_status(101,i)==old));
+        let journal=s.events.clone();assert!(s.restore());assert_eq!(s.events,journal);assert_eq!(de_f_status(105,8),29);
+        if let Ok(dir)=std::env::var("DRAG_FLYWHEEL_WITNESS"){std::fs::write(std::path::Path::new(&dir).join("flywheel-upgrade.json"),serde_json::to_string(&s).unwrap()).unwrap();}
+    }
+    #[test]
+    fn clutch_catalogue_orders_are_paid_and_replayed(){
+        let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).unwrap();
+        let stop=s.events.iter().position(|e|matches!(e,Event::Action(13,_))).unwrap();
+        s.events.truncate(stop);s.name="Clutch support".into();s.started_ms=0;assert!(s.restore());
+        let kind=2;let current=st(84);let price=de_f_status(96,kind);
+        let before=st(18);assert!(before>=price);
+        assert!(!s.action(24,3));assert!(s.action(24,kind));assert_eq!(st(18),before-price);
+        assert_eq!(st(85),1);assert!(s.action(11,0));assert!(s.action(11,0));
+        let id=(0..st(80)).find(|&i|de_f_status(82,i)==kind).map(|i|de_f_status(81,i)).unwrap();
+        assert!(s.action(23,id));assert_eq!(st(85),kind);assert_eq!(st(84),id);
+        assert!((0..st(80)).any(|i|de_f_status(81,i)==current));
+        let journal=s.events.clone();assert!(s.restore());assert_eq!(s.events,journal);assert_eq!(st(85),kind);
+        if let Ok(dir)=std::env::var("DRAG_CLUTCH_WITNESS"){std::fs::write(std::path::Path::new(&dir).join("clutch-upgrade.json"),serde_json::to_string(&s).unwrap()).unwrap();}
     }
     #[test]
     fn cooling_order_install_and_save_replay(){
@@ -454,6 +491,7 @@ mod phase_one_tests{
         let mut s=Save::new("Cards".into(),450,0,3);assert!(s.restore());
         assert!(s.action(1,1));tickpass(&mut s);assert!(s.action(1,206));tickpass(&mut s);
         assert_eq!(st(23),3);assert_eq!((0..st(23)).map(|i|de_f_status(24,i)).collect::<Vec<_>>(),vec![13,4,7]);
+        if let Ok(dir)=std::env::var("DRAG_450_WITNESS"){s.started_ms=0;std::fs::write(std::path::Path::new(&dir).join("route-450.json"),serde_json::to_string(&s).unwrap()).unwrap();let mut c=Save::new("Qualification 450".into(),450,0,3);assert!(c.restore());assert!(c.action(2,1));for _ in 0..3{assert!(c.action(3,0));tickpass(&mut c);}assert_eq!(st(0),4);c.started_ms=0;std::fs::write(std::path::Path::new(&dir).join("champ-450.json"),serde_json::to_string(&c).unwrap()).unwrap();}
     }
     #[test]
     fn complete_seeded_campaign_through_final(){
@@ -462,6 +500,7 @@ mod phase_one_tests{
         assert!(s.restore());assert!(s.action(16,0));
         assert!(!s.action(36,0));assert!(!s.action(35,7));
         for tier in 3..=7{
+            fit_clutch_for(&mut s,match tier{3|4=>2,5|6=>4,_=>5});
             fund(&mut s,de_f_status(145,tier));
             assert!(s.action(35,tier));
             let rank=st(35);

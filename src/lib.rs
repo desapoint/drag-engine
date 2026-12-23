@@ -17,15 +17,16 @@ pub mod vehicle_rank;
 pub mod progression;
 pub mod race;
 pub mod powertrain_thermal;
+pub mod powertrain_clutch;
 mod bridge;
 
 use race::CarSpec;
 
 pub const CARS: [CarSpec; 2] = [
     CarSpec { id:"turbo-i4", name:"Kestrel 2.0T", redline:7100.0, drive:0.672, grip:0.06,
-        spread:0.86, shift_lag:0.024, power:0.0, launch:0.0, shift_window:0.0, induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:powertrain_thermal::Hardware::STOCK, heat:powertrain_thermal::State::WARM },
+        spread:0.86, shift_lag:0.024, power:0.0, launch:0.0, shift_window:0.0, induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:powertrain_thermal::Hardware::STOCK, heat:powertrain_thermal::State::WARM, clutch:powertrain_clutch::Hardware::UNLIMITED },
     CarSpec { id:"crossplane-v8", name:"Ironwood 5.0", redline:6500.0, drive:0.69, grip:-0.018,
-        spread:0.91, shift_lag:0.039, power:0.0, launch:0.0, shift_window:0.0, induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:powertrain_thermal::Hardware::STOCK, heat:powertrain_thermal::State::WARM },
+        spread:0.91, shift_lag:0.039, power:0.0, launch:0.0, shift_window:0.0, induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:powertrain_thermal::Hardware::STOCK, heat:powertrain_thermal::State::WARM, clutch:powertrain_clutch::Hardware::UNLIMITED },
 ];
 
 pub fn career_car(c: &progression::Campaign) -> CarSpec {

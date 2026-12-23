@@ -166,6 +166,10 @@ jobs:
         run: node runtime/tests/m34-fuel.cjs bundle/Drag-Engine-Rust-Offline.html fuel-smoke
       - name: Cooling purchase, delivery and reload smoke
         run: node runtime/tests/m35-cooling.cjs bundle/Drag-Engine-Rust-Offline.html cooling-smoke
+      - name: Clutch catalogue, delivery and reload smoke
+        run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html clutch-smoke
+      - name: Flywheel catalogue, delivery and reload smoke
+        run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html flywheel-smoke flywheel
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m4-parts.cjs bundle/Drag-Engine-Rust-Offline.html parts-smoke
       - if: ${{ !cancelled() }}
@@ -216,6 +220,8 @@ jobs:
             induction-smoke
             fuel-smoke
             cooling-smoke
+            clutch-smoke
+            flywheel-smoke
             parts-smoke
             pad-smoke
             fe-smoke

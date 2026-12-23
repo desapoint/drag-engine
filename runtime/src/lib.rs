@@ -112,15 +112,15 @@ impl Runtime {
                 "settings" if reset_confirmation=>vec![Action(20,0)],
                 "deliveries"=>vec![Action(20,0),Action(28,5)],
                 "vehicles"=>{let f:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).expect("real F/E fixture");f.events[..18].to_vec()},
-                "mystery-reveal"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)],
+                "mystery-reveal"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2466,0,100)],
                 "progression"=>{let f:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fe.json")).expect("real F/E fixture");let mut events=f.events[..16].to_vec();events.push(Action(38,1));events},
-                "bonus"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100),Action(1,206),Ticks(1,1,100),Ticks(2476,0,100),Action(8,13)],
-                "driver"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100)],
+                "bonus"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2466,0,100),Action(1,206),Ticks(1,1,100),Ticks(2466,0,100),Action(8,13)],
+                "driver"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2466,0,100)],
                 "race-active"=>vec![Action(1,1),Ticks(1,1,100),Ticks(1200,0,100)],
                 "race-crossing"=>vec![Action(1,1),Ticks(1,1,100),Ticks(500,0,100)],
-                "race-finish-approach"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2448,0,100)],
-                "champ"=>vec![Action(2,1),Action(3,0),Ticks(1,1,100),Ticks(2446,0,100),Action(3,0),Ticks(1,1,100),Ticks(2467,0,100),Action(3,0),Ticks(1,1,100),Ticks(2530,0,100)],
-                "receipt"|"draft"|"draft-expanded"|"draft-block"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2460,0,100),Action(1,206),Ticks(1,1,100),Ticks(2476,0,100)],
+                "race-finish-approach"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2454,0,100)],
+                "champ"=>vec![Action(2,1),Action(3,0),Ticks(1,1,100),Ticks(2452,0,100),Action(3,0),Ticks(1,1,100),Ticks(2457,0,100),Action(3,0),Ticks(1,1,100),Ticks(2504,0,100)],
+                "receipt"|"draft"|"draft-expanded"|"draft-block"=>vec![Action(1,1),Ticks(1,1,100),Ticks(2466,0,100),Action(1,206),Ticks(1,1,100),Ticks(2466,0,100)],
                 _=>Vec::new()
             };
             if matches!(name,"preparation"|"final-ready"|"final-won"|"history"){

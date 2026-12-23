@@ -27,7 +27,7 @@ pub struct Equipment{pub reinforced_clutch:bool,pub drag_tire:bool,pub endurance
 impl Equipment{
     pub fn fitted(g:&Garage)->Self{
         let tire=g.fitted_running(false).kind;let brake=g.fitted_running(true).kind;
-        Self{reinforced_clutch:g.fitted_clutch().kind==ClutchKind::Reinforced,drag_tire:tire==RunningPartKind::Drag,endurance_tire:tire==RunningPartKind::EnduranceTire,sprint_brake:brake==RunningPartKind::SprintBrake,endurance_brake:brake==RunningPartKind::EnduranceBrake,turbo:g.fitted_induction().kind==RunningPartKind::StreetTurbo,supercharger:g.fitted_induction().kind==RunningPartKind::RootsSupercharger}
+        Self{reinforced_clutch:matches!(g.fitted_clutch().kind,ClutchKind::Reinforced|ClutchKind::Competition|ClutchKind::Drag),drag_tire:tire==RunningPartKind::Drag,endurance_tire:tire==RunningPartKind::EnduranceTire,sprint_brake:brake==RunningPartKind::SprintBrake,endurance_brake:brake==RunningPartKind::EnduranceBrake,turbo:g.fitted_induction().kind==RunningPartKind::StreetTurbo,supercharger:g.fitted_induction().kind==RunningPartKind::RootsSupercharger}
     }
     pub fn satisfies(self,r:Requirement)->bool{match r{Requirement::None=>true,Requirement::ReinforcedClutch=>self.reinforced_clutch,Requirement::DragTire=>self.drag_tire,Requirement::EnduranceTire=>self.endurance_tire,Requirement::SprintBrake=>self.sprint_brake,Requirement::EnduranceBrake=>self.endurance_brake,Requirement::Turbo=>self.turbo,Requirement::Supercharger=>self.supercharger}}
 }
