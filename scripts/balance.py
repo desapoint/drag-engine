@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RANKS = {i: c for i, c in enumerate("FEDCBAS", 1)}
 DIFFICULTY = {0: "Easy", 1: "Normal", 2: "Hard"}
 POLICIES = {0: "F fallback", 1: "2 ranks lower", 2: "1 rank lower", 3: "Auto conservative",
-            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming"}
+            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks", 12: "Risky challenges", 13: "Budget/random path", 14: "Rush championships", 15: "Prepared build", 16: "Long lower-rank farming", 17: "Perks-first rush", 18: "Balanced preparation", 19: "Parts-first farming", 20: "Speculative clutch + perks", 21: "Speculative tire + perks", 22: "Random route/card + perks"}
 STRATEGIES = {0: "Generalist", 1: "Clutch specialist", 2: "Tire specialist"}
 
 def run(cmd, dest, env):
@@ -165,6 +165,8 @@ def progression_summary(rows, careers, attempts):
         clear=[r for r in ends if r["first_clear"]=="true"]
         results["/".join(key)]=dict(careers=careers,cleared=len(clear),clear_pct=pct(len(clear),careers),
             first_run_clears=sum(r["attempt"]=="1" for r in clear),censored=careers-len(clear),
+            final_outcomes=dict(collections.Counter(r.get("outcome","unknown") for r in ends)),
+            individual_run_outcomes=dict(collections.Counter(r.get("outcome","unknown") for r in g)),
             median_attempts_to_first_clear=median(clear,"attempt"),
             median_race_seconds_to_first_clear=round(median(clear,"cumulative_race_ticks")/120,2) if clear else None,
             median_actions_to_first_clear=median(clear,"cumulative_actions"),
@@ -175,7 +177,8 @@ def progression_summary(rows, careers, attempts):
             median_races_through_clear_or_cap=median(ends,"cumulative_races") if "cumulative_races" in ends[0] else None,
             cleared_by_attempt={str(n):sum(int(r["attempt"])<=n for r in clear) for n in range(1,attempts+1)},
             total_perk_purchases=sum(int(r.get("perk_purchases",0)) for r in g),
-            total_perk_points_spent=sum(int(r.get("perk_spend",0)) for r in g))
+            total_perk_points_spent=sum(int(r.get("perk_spend",0)) for r in g),
+            **{f"total_{k}": sum(int(r.get(k,0)) for r in g) for k in ("part_spend","part_fits","part_sales","repair_spend","package_spend","vehicle_spend","workshop_credits","waits","failed_editions","bans","rerolls")})
     return results
 
 def assert_matching_profiles(current, previous):
@@ -267,12 +270,13 @@ def report(data, warnings):
     lines += ["","Coverage is observational: a card that appears late only in surviving trees can look stronger than it is. Mystery card grants are not manual choices and are excluded from this table."]
     if data.get("progression"):
         lines += ["","## First-clear progression across retries (currently actual XP and paid progression upgrades)","",
-                  "| Difficulty | Controls | Policy | Mode | Clears | First attempt clears | Median attempts (clear only) | Mean attempts (all) | Median race sec (all) | Median actions (all) |",
-                  "|---|---|---|---|---:|---:|---:|---:|---:|---:|"]
+                  "| Difficulty | Controls | Policy | Mode | Clears | First attempt clears | Median attempts (clear only) | Mean attempts (all) | Median race sec (all) | Median actions (all) | Stop reasons | Perk buys | Parts spend | Part fits | Repairs spend | Workshop income |",
+                  "|---|---|---|---|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|"]
         for key,t in data["progression"].items():
             d,a,p,meta=key.split("/")
-            lines.append(f"| {DIFFICULTY[int(d)]} | Assists {a} | {POLICIES[int(p)]} | {'Carry XP' if meta=='true' else 'Reset XP'} | {t['cleared']}/{t['careers']} | {t['first_run_clears']} | {t['median_attempts_to_first_clear']} | {t['mean_attempts_through_clear_or_cap']} | {t['median_race_seconds_through_clear_or_cap']} | {t['median_actions_through_clear_or_cap']} | {t['total_perk_purchases']} |")
-        lines += ["","Non-cleared careers are right-censored by the retry cap; all-career statistics measure effort through first clear or cap. Success-only medians are identified separately. Simulated race time excludes time spent deciding, viewing menus, and loading. All perk purchases use earned points and real game actions; no hypothetical perk effects are injected."]
+            stops=", ".join(f"{k}: {v}" for k,v in sorted(t["final_outcomes"].items()))
+            lines.append(f"| {DIFFICULTY[int(d)]} | Assists {a} | {POLICIES[int(p)]} | {'Persistent perks + XP' if meta=='true' else 'Run-reset perks + XP'} | {t['cleared']}/{t['careers']} | {t['first_run_clears']} | {t['median_attempts_to_first_clear']} | {t['mean_attempts_through_clear_or_cap']} | {t['median_race_seconds_through_clear_or_cap']} | {t['median_actions_through_clear_or_cap']} | {stops} | {t['total_perk_purchases']} | {t['total_part_spend']} | {t['total_part_fits']} | {t['total_repair_spend']} | {t['total_workshop_credits']} |")
+        lines += ["","Non-cleared careers are observed until the retry cap, a nonterminal run observation cap, or a policy blocker; none are falsely marked as a game defeat. Actual terminal run outcomes are reported separately in summary.json. All-career statistics measure effort through first clear or the observation endpoint. Success-only medians are identified separately. Simulated race time excludes time spent deciding, viewing menus, and loading. All perk purchases use earned points and real game actions; no hypothetical perk effects are injected."]
     lines += ["","## Alerts (review, not automatic balance failures)"]
     zero=[k for k,v in data["trees"].items() if v["win_pct"]==0 and k.endswith("/1")]
     lines += [f"- No winning leaf under the serviced policy in rank/difficulty {k}." for k in zero]

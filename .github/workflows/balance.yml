@@ -36,7 +36,7 @@ jobs:
       - name: Compare rushed and extended runs without treating caps as losses
         run: python3 scripts/balance.py --profile quick --campaign-seeds 4 --tree-seeds 1 --strategy-seeds 2 --ranks 1 --difficulties 0,1,2 --assists 0,3 --policies 14,15,16 --race-limit 300 --decision-limit 2000 --output balance-results/long-runs
       - name: Verify real paid perk purchases and reset or carry
-        run: python3 scripts/balance.py --profile quick --campaign-seeds 2 --tree-seeds 1 --strategy-seeds 2 --ranks 1 --difficulties 0,1 --assists 3 --policies 17,18,19 --race-limit 300 --decision-limit 2000 --progression-careers 4 --progression-attempts 5 --require-perk-purchases --output balance-results/paid-perks
+        run: python3 scripts/balance.py --profile quick --campaign-seeds 2 --tree-seeds 1 --strategy-seeds 2 --ranks 1 --difficulties 0,1 --assists 3 --policies 17,18,19,20,21,22 --driver-profile average --race-limit 300 --decision-limit 2000 --progression-careers 4 --progression-attempts 5 --require-perk-purchases --output balance-results/paid-perks
       - name: Summarize in Actions
         if: success()
         run: cat balance-results/report.md balance-results/easy-risk/report.md balance-results/retries/report.md balance-results/long-runs/report.md balance-results/paid-perks/report.md >> "$GITHUB_STEP_SUMMARY"
