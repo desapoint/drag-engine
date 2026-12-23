@@ -14,7 +14,7 @@ pub const FINAL_SEED:u32=0x5346_494e;
 pub const FINAL_ET:f32=10.55;
 // Final rivals have their own reference pace; a prepared build has a
 // real advantage over an immediately qualified stock package.
-pub const FINAL_TIME_MULTIPLIER:[f32;3]=[0.955,0.945,0.935];
+pub const FINAL_TIME_MULTIPLIER:[f32;3]=[0.975,0.945,0.935];
 pub const FINAL_TIER:u32=8;
 pub const EDITION_WIN:[u32;7]=[50,50,110,145,185,230,280];
 pub const EDITION_SECOND:[u32;7]=[35,35,80,110,140,175,215];
