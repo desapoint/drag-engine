@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RANKS = {i: c for i, c in enumerate("FEDCBAS", 1)}
 DIFFICULTY = {0: "Easy", 1: "Normal", 2: "Hard"}
 POLICIES = {0: "F fallback", 1: "2 ranks lower", 2: "1 rank lower", 3: "Auto conservative",
-            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls"}
+            4: "Limited workshop", 5: "Cards first", 6: "Cash first", 7: "Clutch specialist", 8: "Tire specialist", 9: "Draft controls", 10: "Proactive maintenance Auto", 11: "Proactive maintenance lower ranks"}
 STRATEGIES = {0: "Generalist", 1: "Clutch specialist", 2: "Tire specialist"}
 
 def run(cmd, dest, env):
@@ -73,7 +73,9 @@ def summaries(campaigns, paths, strategies, roster, catalog):
         result.update(median_races=median(g,"races"),median_repair=median(g,"repair"),
                       median_workshop=median(g,"job"),median_cash=median(g,"cash"),
                       median_rank=median(g,"rank"),median_cards=median(g,"cards"),full_medal_winners=sum(r["outcome"]=="win" and int(r["medals"])==127 for r in g),median_bans=median(g,"bans"),median_rerolls=median(g,"rerolls"),
-                      outcomes=dict(collections.Counter(r["outcome"] for r in g)))
+                      outcomes=dict(collections.Counter(r["outcome"] for r in g)),
+                      failure_rank_counts=dict(collections.Counter(r["rank"] for r in g if r["outcome"]!="win")),
+                      medal_masks=dict(collections.Counter(r["medals"] for r in g)))
         c[k] = result
     t = {}
     for key,g in sorted(group(paths,["tier","difficulty","service"]).items()):
@@ -130,6 +132,12 @@ def summaries(campaigns, paths, strategies, roster, catalog):
                               win_pct=pct(wins(used,"won","true"),len(used)),promotion_leaves=len(promoted))
     return dict(campaign=c,trees=t,specialists=sp,matched_path_comparisons=comparisons,cards=cards)
 
+def assert_matching_profiles(current, previous):
+    keys=("seed_counts","ranks","difficulties","assists","policies","driver_xp")
+    for key in keys:
+        if current.get(key)!=previous.get(key):
+            raise ValueError(f"Baseline settings differ ({key}); comparison would be misleading")
+
 def compare(now, old, tolerance):
     warnings=[]
     for category in ("campaign","trees","specialists"):
@@ -164,6 +172,13 @@ def report(data, warnings):
     for key,t in data["campaign"].items():
         d,a,p=map(int,key.split("/"))
         lines.append(f"| {DIFFICULTY[d]} | {'Manual' if a==0 else f'Assists {a}'} | {POLICIES[p]} | {t['wins']}/{t['attempts']} | {t['win_pct']} | {t['median_races']} | {t['median_workshop']} | {t['median_rank']} |")
+    lines += ["","### Where unsuccessful campaigns stopped","","| Difficulty | Controls | Policy | Failure ranks (count) |",
+              "|---|---|---|---|"]
+    for key,t in data["campaign"].items():
+        d,a,p=map(int,key.split("/"))
+        if t["failure_rank_counts"]:
+            counts=", ".join(f"{RANKS.get(int(k),'?')}: {v}" for k,v in sorted(t["failure_rank_counts"].items()))
+            lines.append(f"| {DIFFICULTY[d]} | {'Manual' if a==0 else f'Assists {a}'} | {POLICIES[p]} | {counts} |")
     lines += ["","## Exhaustive paths and offered card choices","","| Rank | Difficulty | Maintenance | Paths | Wins / leaves | % | Seed range | Zero-win seeds |",
               "|---|---|---|---:|---:|---:|---:|---:|"]
     for key,t in data["trees"].items():
@@ -240,12 +255,11 @@ def main():
     if not unique(roster,["seed","tier","path_id"]) or set(actual_paths)!={(r["seed"],r["tier"],r["path_id"]) for r in roster}: raise ValueError("Every planned route must be present in tree results")
     if any(len(group(rows,["difficulty","service"]))!=n_d*2 for rows in actual_paths.values()): raise ValueError("A planned route is missing a difficulty/service combination")
     data=summaries(campaign,tree,specialist,roster,catalog)
-    data["metadata"]=dict(commit=commit,dirty=bool(dirty),profile=args.profile,seed_counts=counts,ranks=args.ranks,difficulties=args.difficulties,assists=args.assists,policies=args.policies,driver_xp=args.driver_xp,seconds=round(time.time()-t,2))
+    data["metadata"]=dict(commit=commit,dirty=bool(dirty),profile=args.profile,seed_counts=list(counts),ranks=args.ranks,difficulties=args.difficulties,assists=args.assists,policies=args.policies,driver_xp=args.driver_xp,seconds=round(time.time()-t,2))
     warnings=[]
     if args.compare:
         old=json.loads(args.compare.read_text(encoding="utf-8"))
-        keys=["seed_counts","ranks","difficulties","assists","policies","driver_xp"]
-        if any(old["metadata"].get(k)!=data["metadata"].get(k) for k in keys): raise ValueError("Baseline settings differ; comparison would be misleading")
+        assert_matching_profiles(data["metadata"],old["metadata"])
         warnings=compare(data,old,args.alert_delta)
     data["review_alerts"]=warnings
     (dest/"summary.json").write_text(json.dumps(data,indent=2),encoding="utf-8")

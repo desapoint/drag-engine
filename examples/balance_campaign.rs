@@ -119,7 +119,7 @@ fn specialist(m:&mut Metrics,policy:u32){
 }
 fn route(m:&mut Metrics,seed:u32,assists:u32,policy:u32)->bool{
     let highest=st(137);let rank=st(35);
-    let desired=if policy>=3&&policy!=4{0}else if policy==0{1}else{rank.saturating_sub(if policy==1||policy==4{2}else{1}).clamp(1,highest.saturating_sub(1).max(1))};
+    let desired=if policy>=3&&policy!=4&&policy!=11{0}else if policy==0{1}else{rank.saturating_sub(if policy==1||policy==4{2}else{1}).clamp(1,highest.saturating_sub(1).max(1))};
     if highest>1&&st(138)!=desired{m.action(33,desired);}
     let stage=st(5);let mut options=(0..st(2)).map(|i|{
         let id=si(3,i);let reward=si(4,i);
@@ -162,7 +162,7 @@ fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{
             continue
         }
         if st(70)>0&&(policy!=4||st(18)<35){m.action(20,0);}
-        repair(&mut m,55);specialist(&mut m,policy);
+        repair(&mut m,if policy>=10{80}else{55});specialist(&mut m,policy);
         if st(27)==0{
             if st(70)>0{continue}
             if st(40)>0&&m.action(14,1-st(41))&&st(27)>0{continue}

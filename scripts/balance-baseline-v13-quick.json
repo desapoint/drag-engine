@@ -1,0 +1,4074 @@
+{
+  "campaign": {
+    "0/0/0": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 36.0,
+      "median_repair": 728.5,
+      "median_workshop": 252.0,
+      "median_cash": 138.0,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/0/1": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 37.0,
+      "median_repair": 783.0,
+      "median_workshop": 264.0,
+      "median_cash": 139.5,
+      "median_rank": 7.0,
+      "median_cards": 3.0,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/0/2": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 34.5,
+      "median_repair": 714.5,
+      "median_workshop": 234.0,
+      "median_cash": 173.0,
+      "median_rank": 7.0,
+      "median_cards": 3.0,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/0/3": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.5,
+      "median_repair": 765.0,
+      "median_workshop": 222.0,
+      "median_cash": 148.5,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/0/4": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 47.5,
+      "median_repair": 981.0,
+      "median_workshop": 66.0,
+      "median_cash": 146.0,
+      "median_rank": 7.0,
+      "median_cards": 6.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "111": 1
+      }
+    },
+    "0/0/5": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 30.5,
+      "median_repair": 665.5,
+      "median_workshop": 198.0,
+      "median_cash": 125.5,
+      "median_rank": 7.0,
+      "median_cards": 2.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "111": 1
+      }
+    },
+    "0/0/6": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 32.0,
+      "median_repair": 697.5,
+      "median_workshop": 204.0,
+      "median_cash": 160.0,
+      "median_rank": 7.0,
+      "median_cards": 1.0,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/0/7": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 30.5,
+      "median_repair": 665.5,
+      "median_workshop": 198.0,
+      "median_cash": 125.5,
+      "median_rank": 7.0,
+      "median_cards": 2.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "111": 1
+      }
+    },
+    "0/0/8": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 30.5,
+      "median_repair": 665.5,
+      "median_workshop": 198.0,
+      "median_cash": 125.5,
+      "median_rank": 7.0,
+      "median_cards": 2.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "111": 1
+      }
+    },
+    "0/0/9": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.5,
+      "median_repair": 765.0,
+      "median_workshop": 222.0,
+      "median_cash": 148.5,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/3/0": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 36.0,
+      "median_repair": 728.5,
+      "median_workshop": 252.0,
+      "median_cash": 138.0,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/3/1": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 37.0,
+      "median_repair": 783.0,
+      "median_workshop": 264.0,
+      "median_cash": 139.5,
+      "median_rank": 7.0,
+      "median_cards": 3.0,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/3/2": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 34.5,
+      "median_repair": 714.5,
+      "median_workshop": 234.0,
+      "median_cash": 173.0,
+      "median_rank": 7.0,
+      "median_cards": 3.0,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/3/3": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.5,
+      "median_repair": 765.0,
+      "median_workshop": 222.0,
+      "median_cash": 148.5,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/3/4": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 46.5,
+      "median_repair": 968.0,
+      "median_workshop": 60.0,
+      "median_cash": 140.5,
+      "median_rank": 7.0,
+      "median_cards": 5.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "0/3/5": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 30.5,
+      "median_repair": 665.5,
+      "median_workshop": 198.0,
+      "median_cash": 125.5,
+      "median_rank": 7.0,
+      "median_cards": 2.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "111": 1
+      }
+    },
+    "0/3/6": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 32.0,
+      "median_repair": 697.5,
+      "median_workshop": 204.0,
+      "median_cash": 160.0,
+      "median_rank": 7.0,
+      "median_cards": 1.0,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "0/3/7": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 30.5,
+      "median_repair": 665.5,
+      "median_workshop": 198.0,
+      "median_cash": 125.5,
+      "median_rank": 7.0,
+      "median_cards": 2.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "111": 1
+      }
+    },
+    "0/3/8": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 30.5,
+      "median_repair": 665.5,
+      "median_workshop": 198.0,
+      "median_cash": 125.5,
+      "median_rank": 7.0,
+      "median_cards": 2.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "111": 1
+      }
+    },
+    "0/3/9": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.5,
+      "median_repair": 765.0,
+      "median_workshop": 222.0,
+      "median_cash": 148.5,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 2,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 2
+      }
+    },
+    "1/0/0": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 37.0,
+      "median_repair": 791.0,
+      "median_workshop": 276.0,
+      "median_cash": 72.0,
+      "median_rank": 7.0,
+      "median_cards": 2.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/0/1": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 34.0,
+      "median_repair": 716.5,
+      "median_workshop": 240.0,
+      "median_cash": 95.5,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/0/2": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.0,
+      "median_repair": 692.5,
+      "median_workshop": 228.0,
+      "median_cash": 103.5,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/0/3": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.0,
+      "median_repair": 626.0,
+      "median_workshop": 228.0,
+      "median_cash": 105.0,
+      "median_rank": 7.0,
+      "median_cards": 2.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/0/4": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 42.0,
+      "median_repair": 842.0,
+      "median_workshop": 66.0,
+      "median_cash": 62.5,
+      "median_rank": 7.0,
+      "median_cards": 3.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "111": 1
+      }
+    },
+    "1/0/5": {
+      "attempts": 2,
+      "wins": 1,
+      "win_pct": 50.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 50.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 1,
+      "all_winning_seeds": 1,
+      "median_races": 29.0,
+      "median_repair": 541.5,
+      "median_workshop": 222.0,
+      "median_cash": 55.0,
+      "median_rank": 5.5,
+      "median_cards": 4.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 1,
+        "route_loss": 1
+      },
+      "failure_rank_counts": {
+        "4": 1
+      },
+      "medal_masks": {
+        "127": 1,
+        "11": 1
+      }
+    },
+    "1/0/6": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.0,
+      "median_repair": 775.0,
+      "median_workshop": 228.0,
+      "median_cash": 108.0,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/0/7": {
+      "attempts": 2,
+      "wins": 1,
+      "win_pct": 50.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 50.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 1,
+      "all_winning_seeds": 1,
+      "median_races": 29.0,
+      "median_repair": 541.5,
+      "median_workshop": 222.0,
+      "median_cash": 55.0,
+      "median_rank": 5.5,
+      "median_cards": 5.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 1,
+        "route_loss": 1
+      },
+      "failure_rank_counts": {
+        "4": 1
+      },
+      "medal_masks": {
+        "127": 1,
+        "11": 1
+      }
+    },
+    "1/0/8": {
+      "attempts": 2,
+      "wins": 1,
+      "win_pct": 50.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 50.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 1,
+      "all_winning_seeds": 1,
+      "median_races": 29.0,
+      "median_repair": 541.5,
+      "median_workshop": 222.0,
+      "median_cash": 55.0,
+      "median_rank": 5.5,
+      "median_cards": 4.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 1,
+        "route_loss": 1
+      },
+      "failure_rank_counts": {
+        "4": 1
+      },
+      "medal_masks": {
+        "127": 1,
+        "11": 1
+      }
+    },
+    "1/0/9": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 35.0,
+      "median_repair": 726.5,
+      "median_workshop": 252.0,
+      "median_cash": 116.5,
+      "median_rank": 7.0,
+      "median_cards": 3.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.5,
+      "median_rerolls": 0.5,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/3/0": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 37.0,
+      "median_repair": 791.0,
+      "median_workshop": 276.0,
+      "median_cash": 72.0,
+      "median_rank": 7.0,
+      "median_cards": 2.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/3/1": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 34.0,
+      "median_repair": 716.5,
+      "median_workshop": 240.0,
+      "median_cash": 95.5,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/3/2": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.0,
+      "median_repair": 692.5,
+      "median_workshop": 228.0,
+      "median_cash": 103.5,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/3/3": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.0,
+      "median_repair": 626.0,
+      "median_workshop": 228.0,
+      "median_cash": 105.0,
+      "median_rank": 7.0,
+      "median_cards": 2.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/3/4": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 42.0,
+      "median_repair": 842.0,
+      "median_workshop": 66.0,
+      "median_cash": 62.5,
+      "median_rank": 7.0,
+      "median_cards": 3.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "111": 1
+      }
+    },
+    "1/3/5": {
+      "attempts": 2,
+      "wins": 1,
+      "win_pct": 50.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 50.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 1,
+      "all_winning_seeds": 1,
+      "median_races": 29.0,
+      "median_repair": 541.5,
+      "median_workshop": 222.0,
+      "median_cash": 55.0,
+      "median_rank": 5.5,
+      "median_cards": 4.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 1,
+        "route_loss": 1
+      },
+      "failure_rank_counts": {
+        "4": 1
+      },
+      "medal_masks": {
+        "127": 1,
+        "11": 1
+      }
+    },
+    "1/3/6": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.0,
+      "median_repair": 775.0,
+      "median_workshop": 228.0,
+      "median_cash": 108.0,
+      "median_rank": 7.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/3/7": {
+      "attempts": 2,
+      "wins": 1,
+      "win_pct": 50.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 50.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 1,
+      "all_winning_seeds": 1,
+      "median_races": 29.0,
+      "median_repair": 541.5,
+      "median_workshop": 222.0,
+      "median_cash": 55.0,
+      "median_rank": 5.5,
+      "median_cards": 5.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 1,
+        "route_loss": 1
+      },
+      "failure_rank_counts": {
+        "4": 1
+      },
+      "medal_masks": {
+        "127": 1,
+        "11": 1
+      }
+    },
+    "1/3/8": {
+      "attempts": 2,
+      "wins": 1,
+      "win_pct": 50.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 50.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 1,
+      "all_winning_seeds": 1,
+      "median_races": 29.0,
+      "median_repair": 541.5,
+      "median_workshop": 222.0,
+      "median_cash": 55.0,
+      "median_rank": 5.5,
+      "median_cards": 4.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 1,
+        "route_loss": 1
+      },
+      "failure_rank_counts": {
+        "4": 1
+      },
+      "medal_masks": {
+        "127": 1,
+        "11": 1
+      }
+    },
+    "1/3/9": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 35.0,
+      "median_repair": 726.5,
+      "median_workshop": 252.0,
+      "median_cash": 116.5,
+      "median_rank": 7.0,
+      "median_cards": 3.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.5,
+      "median_rerolls": 0.5,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "2/0/0": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 63.5,
+      "median_repair": 1530.5,
+      "median_workshop": 714.0,
+      "median_cash": 915.5,
+      "median_rank": 3.0,
+      "median_cards": 6.0,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 1,
+        "race_limit": 1
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/0/1": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 63.5,
+      "median_repair": 1579.5,
+      "median_workshop": 714.0,
+      "median_cash": 1098.5,
+      "median_rank": 3.0,
+      "median_cards": 6.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 1,
+        "race_limit": 1
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/0/2": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 63.5,
+      "median_repair": 1552.0,
+      "median_workshop": 714.0,
+      "median_cash": 1172.0,
+      "median_rank": 3.0,
+      "median_cards": 6.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 1,
+        "race_limit": 1
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/0/3": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 18.0,
+      "median_repair": 313.5,
+      "median_workshop": 168.0,
+      "median_cash": 280.5,
+      "median_rank": 3.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/0/4": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 63.5,
+      "median_repair": 1552.5,
+      "median_workshop": 18.0,
+      "median_cash": 377.0,
+      "median_rank": 2.5,
+      "median_cards": 6.0,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 1,
+        "race_limit": 1
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "4": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/0/5": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 7.0,
+      "median_repair": 48.0,
+      "median_workshop": 60.0,
+      "median_cash": 155.0,
+      "median_rank": 1.0,
+      "median_cards": 0.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 2
+      },
+      "medal_masks": {
+        "1": 2
+      }
+    },
+    "2/0/6": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 18.0,
+      "median_repair": 313.5,
+      "median_workshop": 168.0,
+      "median_cash": 280.5,
+      "median_rank": 3.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/0/7": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 7.0,
+      "median_repair": 48.0,
+      "median_workshop": 60.0,
+      "median_cash": 155.0,
+      "median_rank": 1.0,
+      "median_cards": 0.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 2
+      },
+      "medal_masks": {
+        "1": 2
+      }
+    },
+    "2/0/8": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 7.0,
+      "median_repair": 48.0,
+      "median_workshop": 60.0,
+      "median_cash": 155.0,
+      "median_rank": 1.0,
+      "median_cards": 0.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 2
+      },
+      "medal_masks": {
+        "1": 2
+      }
+    },
+    "2/0/9": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 18.0,
+      "median_repair": 313.5,
+      "median_workshop": 168.0,
+      "median_cash": 280.5,
+      "median_rank": 3.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/3/0": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 63.5,
+      "median_repair": 1530.5,
+      "median_workshop": 714.0,
+      "median_cash": 915.5,
+      "median_rank": 3.0,
+      "median_cards": 6.0,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 1,
+        "race_limit": 1
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/3/1": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 63.5,
+      "median_repair": 1579.5,
+      "median_workshop": 714.0,
+      "median_cash": 1098.5,
+      "median_rank": 3.0,
+      "median_cards": 6.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 1,
+        "race_limit": 1
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/3/2": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 63.5,
+      "median_repair": 1552.0,
+      "median_workshop": 714.0,
+      "median_cash": 1172.0,
+      "median_rank": 3.0,
+      "median_cards": 6.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 1,
+        "race_limit": 1
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/3/3": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 18.0,
+      "median_repair": 313.5,
+      "median_workshop": 168.0,
+      "median_cash": 280.5,
+      "median_rank": 3.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/3/4": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 63.5,
+      "median_repair": 1552.5,
+      "median_workshop": 18.0,
+      "median_cash": 377.0,
+      "median_rank": 2.5,
+      "median_cards": 6.0,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 1,
+        "race_limit": 1
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "4": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/3/5": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 7.0,
+      "median_repair": 48.0,
+      "median_workshop": 60.0,
+      "median_cash": 155.0,
+      "median_rank": 1.0,
+      "median_cards": 0.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 2
+      },
+      "medal_masks": {
+        "1": 2
+      }
+    },
+    "2/3/6": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 18.0,
+      "median_repair": 313.5,
+      "median_workshop": 168.0,
+      "median_cash": 280.5,
+      "median_rank": 3.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    },
+    "2/3/7": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 7.0,
+      "median_repair": 48.0,
+      "median_workshop": 60.0,
+      "median_cash": 155.0,
+      "median_rank": 1.0,
+      "median_cards": 0.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 2
+      },
+      "medal_masks": {
+        "1": 2
+      }
+    },
+    "2/3/8": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 7.0,
+      "median_repair": 48.0,
+      "median_workshop": 60.0,
+      "median_cash": 155.0,
+      "median_rank": 1.0,
+      "median_cards": 0.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 2
+      },
+      "medal_masks": {
+        "1": 2
+      }
+    },
+    "2/3/9": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 18.0,
+      "median_repair": 313.5,
+      "median_workshop": 168.0,
+      "median_cash": 280.5,
+      "median_rank": 3.0,
+      "median_cards": 1.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "1": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "1": 1,
+        "7": 1
+      }
+    }
+  },
+  "trees": {
+    "1/0/0": {
+      "attempts": 106,
+      "wins": 106,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 16,
+      "median_net_cash": 170.0,
+      "median_et_gain": 0.0
+    },
+    "1/0/1": {
+      "attempts": 106,
+      "wins": 106,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 16,
+      "median_net_cash": 170.0,
+      "median_et_gain": 0.0
+    },
+    "1/1/0": {
+      "attempts": 106,
+      "wins": 106,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 16,
+      "median_net_cash": 170.0,
+      "median_et_gain": 0.0
+    },
+    "1/1/1": {
+      "attempts": 106,
+      "wins": 106,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 16,
+      "median_net_cash": 170.0,
+      "median_et_gain": 0.0
+    },
+    "1/2/0": {
+      "attempts": 64,
+      "wins": 1,
+      "win_pct": 1.6,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 4.15,
+      "best_seed_pct": 8.3,
+      "all_losing_seeds": 1,
+      "all_winning_seeds": 0,
+      "unique_paths": 16,
+      "median_net_cash": 120.0,
+      "median_et_gain": 0.0
+    },
+    "1/2/1": {
+      "attempts": 64,
+      "wins": 4,
+      "win_pct": 6.2,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 16.65,
+      "best_seed_pct": 33.3,
+      "all_losing_seeds": 1,
+      "all_winning_seeds": 0,
+      "unique_paths": 16,
+      "median_net_cash": 120.0,
+      "median_et_gain": 0.0
+    },
+    "3/0/0": {
+      "attempts": 1087,
+      "wins": 1087,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 33,
+      "median_net_cash": 114.0,
+      "median_et_gain": 0.252
+    },
+    "3/0/1": {
+      "attempts": 1087,
+      "wins": 1087,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 33,
+      "median_net_cash": 114.0,
+      "median_et_gain": 0.252
+    },
+    "3/1/0": {
+      "attempts": 1087,
+      "wins": 480,
+      "win_pct": 44.2,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 23.55,
+      "best_seed_pct": 47.1,
+      "all_losing_seeds": 1,
+      "all_winning_seeds": 0,
+      "unique_paths": 33,
+      "median_net_cash": 114.0,
+      "median_et_gain": 0.252
+    },
+    "3/1/1": {
+      "attempts": 1087,
+      "wins": 528,
+      "win_pct": 48.6,
+      "seeds": 2,
+      "worst_seed_pct": 11.9,
+      "median_seed_pct": 31.45,
+      "best_seed_pct": 51.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 0,
+      "unique_paths": 33,
+      "median_net_cash": 88.0,
+      "median_et_gain": 0.252
+    },
+    "3/2/0": {
+      "attempts": 255,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "unique_paths": 33,
+      "median_net_cash": 52.0,
+      "median_et_gain": 0.325
+    },
+    "3/2/1": {
+      "attempts": 255,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "unique_paths": 33,
+      "median_net_cash": 52.0,
+      "median_et_gain": 0.325
+    },
+    "5/0/0": {
+      "attempts": 164,
+      "wins": 164,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 14,
+      "median_net_cash": 238.0,
+      "median_et_gain": 0.077
+    },
+    "5/0/1": {
+      "attempts": 164,
+      "wins": 164,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 14,
+      "median_net_cash": 238.0,
+      "median_et_gain": 0.077
+    },
+    "5/1/0": {
+      "attempts": 164,
+      "wins": 161,
+      "win_pct": 98.2,
+      "seeds": 2,
+      "worst_seed_pct": 82.4,
+      "median_seed_pct": 91.2,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 1,
+      "unique_paths": 14,
+      "median_net_cash": 238.0,
+      "median_et_gain": 0.077
+    },
+    "5/1/1": {
+      "attempts": 164,
+      "wins": 161,
+      "win_pct": 98.2,
+      "seeds": 2,
+      "worst_seed_pct": 82.4,
+      "median_seed_pct": 91.2,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 1,
+      "unique_paths": 14,
+      "median_net_cash": 238.0,
+      "median_et_gain": 0.077
+    },
+    "5/2/0": {
+      "attempts": 50,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "unique_paths": 14,
+      "median_net_cash": 152.0,
+      "median_et_gain": 0.0
+    },
+    "5/2/1": {
+      "attempts": 50,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "unique_paths": 14,
+      "median_net_cash": 152.0,
+      "median_et_gain": 0.0
+    },
+    "7/0/0": {
+      "attempts": 147,
+      "wins": 147,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 17,
+      "median_net_cash": 410.0,
+      "median_et_gain": 0.0
+    },
+    "7/0/1": {
+      "attempts": 147,
+      "wins": 147,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 17,
+      "median_net_cash": 410.0,
+      "median_et_gain": 0.0
+    },
+    "7/1/0": {
+      "attempts": 147,
+      "wins": 147,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 17,
+      "median_net_cash": 410.0,
+      "median_et_gain": 0.0
+    },
+    "7/1/1": {
+      "attempts": 147,
+      "wins": 147,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "unique_paths": 17,
+      "median_net_cash": 410.0,
+      "median_et_gain": 0.0
+    },
+    "7/2/0": {
+      "attempts": 81,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "unique_paths": 17,
+      "median_net_cash": 200.0,
+      "median_et_gain": 0.0
+    },
+    "7/2/1": {
+      "attempts": 81,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "unique_paths": 17,
+      "median_net_cash": 200.0,
+      "median_et_gain": 0.0
+    }
+  },
+  "specialists": {
+    "0/1/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/1/1": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/1/2": {
+      "attempts": 8,
+      "wins": 3,
+      "win_pct": 37.5,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 5,
+      "all_winning_seeds": 3,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/3/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/3/1": {
+      "attempts": 8,
+      "wins": 5,
+      "win_pct": 62.5,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 3,
+      "all_winning_seeds": 5,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/3/2": {
+      "attempts": 8,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 8,
+      "all_winning_seeds": 0,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/5/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/5/1": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/5/2": {
+      "attempts": 8,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 8,
+      "all_winning_seeds": 0,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/7/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/7/1": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/7/2": {
+      "attempts": 8,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 8,
+      "all_winning_seeds": 0,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "1/1/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "1/1/1": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "1/1/2": {
+      "attempts": 8,
+      "wins": 3,
+      "win_pct": 37.5,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 5,
+      "all_winning_seeds": 3,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "1/3/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 2,
+      "activated": 1,
+      "dormant": 1,
+      "active_wins": 1,
+      "dormant_wins": 1,
+      "active_win_pct": 100.0,
+      "dormant_win_pct": 100.0
+    },
+    "1/3/1": {
+      "attempts": 8,
+      "wins": 5,
+      "win_pct": 62.5,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 3,
+      "all_winning_seeds": 5,
+      "card_owned": 2,
+      "activated": 1,
+      "dormant": 1,
+      "active_wins": 1,
+      "dormant_wins": 0,
+      "active_win_pct": 100.0,
+      "dormant_win_pct": 0.0
+    },
+    "1/3/2": {
+      "attempts": 8,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 8,
+      "all_winning_seeds": 0,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": 0.0
+    },
+    "1/5/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 2,
+      "activated": 0,
+      "dormant": 2,
+      "active_wins": 0,
+      "dormant_wins": 2,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "1/5/1": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 2,
+      "activated": 0,
+      "dormant": 2,
+      "active_wins": 0,
+      "dormant_wins": 2,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "1/5/2": {
+      "attempts": 8,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 8,
+      "all_winning_seeds": 0,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": 0.0
+    },
+    "1/7/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "1/7/1": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "1/7/2": {
+      "attempts": 8,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 8,
+      "all_winning_seeds": 0,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "2/1/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "2/1/1": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "2/1/2": {
+      "attempts": 8,
+      "wins": 3,
+      "win_pct": 37.5,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 5,
+      "all_winning_seeds": 3,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": 0.0
+    },
+    "2/3/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "2/3/1": {
+      "attempts": 8,
+      "wins": 5,
+      "win_pct": 62.5,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 3,
+      "all_winning_seeds": 5,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": 0.0
+    },
+    "2/3/2": {
+      "attempts": 8,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 8,
+      "all_winning_seeds": 0,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": 0.0
+    },
+    "2/5/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "2/5/1": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "2/5/2": {
+      "attempts": 8,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 8,
+      "all_winning_seeds": 0,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": 0.0
+    },
+    "2/7/0": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "2/7/1": {
+      "attempts": 8,
+      "wins": 8,
+      "win_pct": 100.0,
+      "seeds": 8,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 8,
+      "card_owned": 1,
+      "activated": 0,
+      "dormant": 1,
+      "active_wins": 0,
+      "dormant_wins": 1,
+      "active_win_pct": null,
+      "dormant_win_pct": 100.0
+    },
+    "2/7/2": {
+      "attempts": 8,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 8,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 8,
+      "all_winning_seeds": 0,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    }
+  },
+  "matched_path_comparisons": [
+    {
+      "seed": "0",
+      "rank": "1",
+      "difficulty": "0",
+      "service": "0",
+      "cards": {
+        "path": "1-204-209-212-217",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 130.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 210.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "1",
+      "difficulty": "0",
+      "service": "1",
+      "cards": {
+        "path": "1-204-209-212-217",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 130.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 210.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "1",
+      "difficulty": "1",
+      "service": "0",
+      "cards": {
+        "path": "1-204-209-212-217",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 130.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 210.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "1",
+      "difficulty": "1",
+      "service": "1",
+      "cards": {
+        "path": "1-204-209-212-217",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 130.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 210.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "1",
+      "difficulty": "2",
+      "service": "0",
+      "cards": {
+        "path": "1-204-209-212-217",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "1-204-208-212-216",
+        "win_pct": 0.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "1",
+      "difficulty": "2",
+      "service": "1",
+      "cards": {
+        "path": "1-204-209-212-217",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "1-204-208-212-216",
+        "win_pct": 0.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "3",
+      "difficulty": "0",
+      "service": "0",
+      "cards": {
+        "path": "69-1565-1569-1573-1576",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 166.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1576",
+        "win_pct": 100.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": 322.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "3",
+      "difficulty": "0",
+      "service": "1",
+      "cards": {
+        "path": "69-1565-1569-1573-1576",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 166.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1576",
+        "win_pct": 100.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": 322.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "3",
+      "difficulty": "1",
+      "service": "0",
+      "cards": {
+        "path": "69-1565-1569-1573-1576",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1576",
+        "win_pct": 0.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "3",
+      "difficulty": "1",
+      "service": "1",
+      "cards": {
+        "path": "69-1565-1569-1573-1576",
+        "win_pct": 29.6,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 166.0,
+        "median_et_gain": -0.024
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1576",
+        "win_pct": 0.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "3",
+      "difficulty": "2",
+      "service": "0",
+      "cards": {
+        "path": "69-1565-1569-1573-1576",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1576",
+        "win_pct": 0.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "3",
+      "difficulty": "2",
+      "service": "1",
+      "cards": {
+        "path": "69-1565-1569-1573-1576",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1576",
+        "win_pct": 0.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "5",
+      "difficulty": "0",
+      "service": "0",
+      "cards": {
+        "path": "85-1885-1891-1892-1896",
+        "win_pct": 100.0,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": 314.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "85-1884-1889-1892-1896",
+        "win_pct": 100.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": 466.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "5",
+      "difficulty": "0",
+      "service": "1",
+      "cards": {
+        "path": "85-1885-1891-1892-1896",
+        "win_pct": 100.0,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": 314.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "85-1884-1889-1892-1896",
+        "win_pct": 100.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": 466.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "5",
+      "difficulty": "1",
+      "service": "0",
+      "cards": {
+        "path": "85-1885-1891-1892-1896",
+        "win_pct": 66.7,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": 314.0,
+        "median_et_gain": 0.018
+      },
+      "cash": {
+        "path": "85-1884-1889-1892-1896",
+        "win_pct": 100.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": 466.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "5",
+      "difficulty": "1",
+      "service": "1",
+      "cards": {
+        "path": "85-1885-1891-1892-1896",
+        "win_pct": 66.7,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": 314.0,
+        "median_et_gain": 0.018
+      },
+      "cash": {
+        "path": "85-1884-1889-1892-1896",
+        "win_pct": 100.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": 466.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "5",
+      "difficulty": "2",
+      "service": "0",
+      "cards": {
+        "path": "85-1885-1891-1892-1896",
+        "win_pct": 0.0,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "85-1884-1889-1892-1896",
+        "win_pct": 0.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "5",
+      "difficulty": "2",
+      "service": "1",
+      "cards": {
+        "path": "85-1885-1891-1892-1896",
+        "win_pct": 0.0,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "85-1884-1889-1892-1896",
+        "win_pct": 0.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "7",
+      "difficulty": "0",
+      "service": "0",
+      "cards": {
+        "path": "101-2205-2209-2212-2216",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 310.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "101-2204-2208-2212-2217",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 618.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "7",
+      "difficulty": "0",
+      "service": "1",
+      "cards": {
+        "path": "101-2205-2209-2212-2216",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 310.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "101-2204-2208-2212-2217",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 618.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "7",
+      "difficulty": "1",
+      "service": "0",
+      "cards": {
+        "path": "101-2205-2209-2212-2216",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 310.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "101-2204-2208-2212-2217",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 618.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "7",
+      "difficulty": "1",
+      "service": "1",
+      "cards": {
+        "path": "101-2205-2209-2212-2216",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 310.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "101-2204-2208-2212-2217",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 618.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "7",
+      "difficulty": "2",
+      "service": "0",
+      "cards": {
+        "path": "101-2205-2209-2212-2216",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "101-2204-2208-2212-2217",
+        "win_pct": 0.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "0",
+      "rank": "7",
+      "difficulty": "2",
+      "service": "1",
+      "cards": {
+        "path": "101-2205-2209-2212-2216",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "101-2204-2208-2212-2217",
+        "win_pct": 0.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "1",
+      "difficulty": "0",
+      "service": "0",
+      "cards": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": 170.0,
+        "median_et_gain": 0.16
+      },
+      "cash": {
+        "path": "1-204-208-213-217",
+        "win_pct": 100.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": 250.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "1",
+      "difficulty": "0",
+      "service": "1",
+      "cards": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": 170.0,
+        "median_et_gain": 0.16
+      },
+      "cash": {
+        "path": "1-204-208-213-217",
+        "win_pct": 100.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": 250.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "1",
+      "difficulty": "1",
+      "service": "0",
+      "cards": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": 170.0,
+        "median_et_gain": 0.16
+      },
+      "cash": {
+        "path": "1-204-208-213-217",
+        "win_pct": 100.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": 250.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "1",
+      "difficulty": "1",
+      "service": "1",
+      "cards": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": 170.0,
+        "median_et_gain": 0.16
+      },
+      "cash": {
+        "path": "1-204-208-213-217",
+        "win_pct": 100.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": 250.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "1",
+      "difficulty": "2",
+      "service": "0",
+      "cards": {
+        "path": "1-204-208-212-216",
+        "win_pct": 14.3,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": 170.0,
+        "median_et_gain": 0.991
+      },
+      "cash": {
+        "path": "1-204-208-213-217",
+        "win_pct": 0.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "1",
+      "difficulty": "2",
+      "service": "1",
+      "cards": {
+        "path": "1-204-208-212-216",
+        "win_pct": 42.9,
+        "planned_cards": 2,
+        "planned_cash": 3,
+        "median_cash": 144.0,
+        "median_et_gain": 0.797
+      },
+      "cash": {
+        "path": "1-204-208-213-217",
+        "win_pct": 0.0,
+        "planned_cards": 0,
+        "planned_cash": 5,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "3",
+      "difficulty": "0",
+      "service": "0",
+      "cards": {
+        "path": "69-1565-1569-1572-1576",
+        "win_pct": 100.0,
+        "planned_cards": 4,
+        "planned_cash": 1,
+        "median_cash": 114.0,
+        "median_et_gain": 0.297
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1577",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 270.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "3",
+      "difficulty": "0",
+      "service": "1",
+      "cards": {
+        "path": "69-1565-1569-1572-1576",
+        "win_pct": 100.0,
+        "planned_cards": 4,
+        "planned_cash": 1,
+        "median_cash": 88.0,
+        "median_et_gain": 0.297
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1577",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 270.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "3",
+      "difficulty": "1",
+      "service": "0",
+      "cards": {
+        "path": "69-1565-1569-1572-1576",
+        "win_pct": 49.4,
+        "planned_cards": 4,
+        "planned_cash": 1,
+        "median_cash": 114.0,
+        "median_et_gain": 0.456
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1577",
+        "win_pct": 33.3,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 270.0,
+        "median_et_gain": 0.325
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "3",
+      "difficulty": "1",
+      "service": "1",
+      "cards": {
+        "path": "69-1565-1569-1572-1576",
+        "win_pct": 51.9,
+        "planned_cards": 4,
+        "planned_cash": 1,
+        "median_cash": 88.0,
+        "median_et_gain": 0.451
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1577",
+        "win_pct": 33.3,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 244.0,
+        "median_et_gain": 0.325
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "3",
+      "difficulty": "2",
+      "service": "0",
+      "cards": {
+        "path": "69-1565-1569-1572-1576",
+        "win_pct": 0.0,
+        "planned_cards": 4,
+        "planned_cash": 1,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1577",
+        "win_pct": 0.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "3",
+      "difficulty": "2",
+      "service": "1",
+      "cards": {
+        "path": "69-1565-1569-1572-1576",
+        "win_pct": 0.0,
+        "planned_cards": 4,
+        "planned_cash": 1,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "69-1564-1568-1572-1577",
+        "win_pct": 0.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "5",
+      "difficulty": "0",
+      "service": "0",
+      "cards": {
+        "path": "85-1884-1888-1892-1897",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 238.0,
+        "median_et_gain": 0.164
+      },
+      "cash": {
+        "path": "85-1885-1888-1892-1896",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 390.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "5",
+      "difficulty": "0",
+      "service": "1",
+      "cards": {
+        "path": "85-1884-1888-1892-1897",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 238.0,
+        "median_et_gain": 0.164
+      },
+      "cash": {
+        "path": "85-1885-1888-1892-1896",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 390.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "5",
+      "difficulty": "1",
+      "service": "0",
+      "cards": {
+        "path": "85-1884-1888-1892-1897",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 238.0,
+        "median_et_gain": 0.164
+      },
+      "cash": {
+        "path": "85-1885-1888-1892-1896",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 390.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "5",
+      "difficulty": "1",
+      "service": "1",
+      "cards": {
+        "path": "85-1884-1888-1892-1897",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 238.0,
+        "median_et_gain": 0.164
+      },
+      "cash": {
+        "path": "85-1885-1888-1892-1896",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 390.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "5",
+      "difficulty": "2",
+      "service": "0",
+      "cards": {
+        "path": "85-1884-1888-1892-1897",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "85-1885-1888-1892-1896",
+        "win_pct": 0.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "5",
+      "difficulty": "2",
+      "service": "1",
+      "cards": {
+        "path": "85-1884-1888-1892-1897",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "85-1885-1888-1892-1896",
+        "win_pct": 0.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "7",
+      "difficulty": "0",
+      "service": "0",
+      "cards": {
+        "path": "101-2204-2208-2212-2216",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 310.0,
+        "median_et_gain": 0.081
+      },
+      "cash": {
+        "path": "101-2204-2208-2213-2217",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 510.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "7",
+      "difficulty": "0",
+      "service": "1",
+      "cards": {
+        "path": "101-2204-2208-2212-2216",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 310.0,
+        "median_et_gain": 0.081
+      },
+      "cash": {
+        "path": "101-2204-2208-2213-2217",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 510.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "7",
+      "difficulty": "1",
+      "service": "0",
+      "cards": {
+        "path": "101-2204-2208-2212-2216",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 310.0,
+        "median_et_gain": 0.081
+      },
+      "cash": {
+        "path": "101-2204-2208-2213-2217",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 510.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "7",
+      "difficulty": "1",
+      "service": "1",
+      "cards": {
+        "path": "101-2204-2208-2212-2216",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 310.0,
+        "median_et_gain": 0.081
+      },
+      "cash": {
+        "path": "101-2204-2208-2213-2217",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 510.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "7",
+      "difficulty": "2",
+      "service": "0",
+      "cards": {
+        "path": "101-2204-2208-2212-2216",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "101-2204-2208-2213-2217",
+        "win_pct": 0.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    },
+    {
+      "seed": "1",
+      "rank": "7",
+      "difficulty": "2",
+      "service": "1",
+      "cards": {
+        "path": "101-2204-2208-2212-2216",
+        "win_pct": 0.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "cash": {
+        "path": "101-2204-2208-2213-2217",
+        "win_pct": 0.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": null,
+        "median_et_gain": null
+      },
+      "dominates": null
+    }
+  ],
+  "cards": {
+    "1": {
+      "name": "Cartographie fine",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 2672,
+      "winning_leaves": 2001,
+      "win_pct": 74.9,
+      "promotion_leaves": 0
+    },
+    "2": {
+      "name": "Fiabilit\u00e9 moteur",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 2198,
+      "winning_leaves": 1493,
+      "win_pct": 67.9,
+      "promotion_leaves": 0
+    },
+    "3": {
+      "name": "Synchronisation",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 164,
+      "winning_leaves": 92,
+      "win_pct": 56.1,
+      "promotion_leaves": 0
+    },
+    "4": {
+      "name": "Refroidissement",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 3648,
+      "winning_leaves": 2497,
+      "win_pct": 68.4,
+      "promotion_leaves": 678
+    },
+    "5": {
+      "name": "Pneus m\u00e9nag\u00e9s",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 436,
+      "winning_leaves": 291,
+      "win_pct": 66.7,
+      "promotion_leaves": 0
+    },
+    "6": {
+      "name": "Fluides pr\u00e9serv\u00e9s",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "7": {
+      "name": "Motricit\u00e9 fine",
+      "requirement": "Aucun",
+      "rarity": "Rare",
+      "leaves_with_choice": 2098,
+      "winning_leaves": 1502,
+      "win_pct": 71.6,
+      "promotion_leaves": 0
+    },
+    "8": {
+      "name": "Freinage dos\u00e9",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 3024,
+      "winning_leaves": 2185,
+      "win_pct": 72.3,
+      "promotion_leaves": 324
+    },
+    "9": {
+      "name": "Carto agressive",
+      "requirement": "Aucun",
+      "rarity": "Rare",
+      "leaves_with_choice": 2822,
+      "winning_leaves": 2437,
+      "win_pct": 86.4,
+      "promotion_leaves": 0
+    },
+    "10": {
+      "name": "Haut r\u00e9gime",
+      "requirement": "Aucun",
+      "rarity": "Rare",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "11": {
+      "name": "Passages \u00e9clair",
+      "requirement": "Embrayage renforc\u00e9",
+      "rarity": "Rare",
+      "leaves_with_choice": 12,
+      "winning_leaves": 10,
+      "win_pct": 83.3,
+      "promotion_leaves": 0
+    },
+    "12": {
+      "name": "D\u00e9part pr\u00e9par\u00e9",
+      "requirement": "Pneus d\u00e9part",
+      "rarity": "Rare",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "13": {
+      "name": "Endurance gomme",
+      "requirement": "Pneus endurance",
+      "rarity": "Rare",
+      "leaves_with_choice": 1384,
+      "winning_leaves": 916,
+      "win_pct": 66.2,
+      "promotion_leaves": 0
+    },
+    "14": {
+      "name": "D\u00e9part explosif",
+      "requirement": "Aucun",
+      "rarity": "\u00c9pique",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "15": {
+      "name": "Gestion thermique",
+      "requirement": "Aucun",
+      "rarity": "Rare",
+      "leaves_with_choice": 96,
+      "winning_leaves": 80,
+      "win_pct": 83.3,
+      "promotion_leaves": 0
+    },
+    "16": {
+      "name": "Attaque freinage",
+      "requirement": "Freins sprint",
+      "rarity": "Rare",
+      "leaves_with_choice": 236,
+      "winning_leaves": 128,
+      "win_pct": 54.2,
+      "promotion_leaves": 0
+    },
+    "17": {
+      "name": "Freins ma\u00eetris\u00e9s",
+      "requirement": "Freins endurance",
+      "rarity": "\u00c9pique",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "18": {
+      "name": "Kit secours",
+      "requirement": "Aucun",
+      "rarity": "Rare",
+      "leaves_with_choice": 96,
+      "winning_leaves": 88,
+      "win_pct": 91.7,
+      "promotion_leaves": 0
+    }
+  },
+  "metadata": {
+    "commit": "182e85d32cba2e5b371c7bc727745423c06a07b3",
+    "dirty": true,
+    "profile": "quick",
+    "seed_counts": [
+      2,
+      2,
+      8
+    ],
+    "ranks": "1,3,5,7",
+    "difficulties": "0,1,2",
+    "assists": "0,3",
+    "policies": "0,1,2,3,4,5,6,7,8,9",
+    "driver_xp": 0,
+    "seconds": 246.79,
+    "role": "M23 provisional v13 baseline; exact matching subset of locally executed extended profile"
+  },
+  "review_alerts": [
+    "campaign 0/0/0: +50.0 percentage points (50.0% \u2192 100.0%)",
+    "campaign 0/0/3: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/0/4: +50.0 percentage points (50.0% \u2192 100.0%)",
+    "campaign 0/0/5: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/0/6: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/0/7: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/0/8: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/0/9: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/3/3: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/3/4: +50.0 percentage points (50.0% \u2192 100.0%)",
+    "campaign 0/3/5: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/3/6: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/3/7: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/3/8: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 0/3/9: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 1/0/0: +50.0 percentage points (50.0% \u2192 100.0%)",
+    "campaign 1/0/1: +50.0 percentage points (50.0% \u2192 100.0%)",
+    "campaign 1/0/2: +50.0 percentage points (50.0% \u2192 100.0%)",
+    "campaign 1/0/3: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 1/0/4: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 1/0/5: +50.0 percentage points (0.0% \u2192 50.0%)",
+    "campaign 1/0/6: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 1/0/7: +50.0 percentage points (0.0% \u2192 50.0%)",
+    "campaign 1/0/8: +50.0 percentage points (0.0% \u2192 50.0%)",
+    "campaign 1/0/9: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 1/3/0: +50.0 percentage points (50.0% \u2192 100.0%)",
+    "campaign 1/3/2: +50.0 percentage points (50.0% \u2192 100.0%)",
+    "campaign 1/3/3: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 1/3/4: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 1/3/5: +50.0 percentage points (0.0% \u2192 50.0%)",
+    "campaign 1/3/6: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "campaign 1/3/7: +50.0 percentage points (0.0% \u2192 50.0%)",
+    "campaign 1/3/8: +50.0 percentage points (0.0% \u2192 50.0%)",
+    "campaign 1/3/9: +100.0 percentage points (0.0% \u2192 100.0%)",
+    "trees 3/0/0: +38.8 percentage points (61.2% \u2192 100.0%)",
+    "trees 3/0/1: +38.1 percentage points (61.9% \u2192 100.0%)",
+    "trees 3/1/0: +44.2 percentage points (0.0% \u2192 44.2%)",
+    "trees 3/1/1: +48.6 percentage points (0.0% \u2192 48.6%)",
+    "trees 5/1/0: +98.2 percentage points (0.0% \u2192 98.2%)",
+    "trees 5/1/1: +98.2 percentage points (0.0% \u2192 98.2%)",
+    "trees 7/1/0: +97.8 percentage points (2.2% \u2192 100.0%)",
+    "trees 7/1/1: +80.0 percentage points (20.0% \u2192 100.0%)",
+    "specialists 0/3/1: +50.0 percentage points (12.5% \u2192 62.5%)",
+    "specialists 0/5/1: +87.5 percentage points (12.5% \u2192 100.0%)",
+    "specialists 0/7/1: +37.5 percentage points (62.5% \u2192 100.0%)",
+    "specialists 1/3/1: +62.5 percentage points (0.0% \u2192 62.5%)",
+    "specialists 1/5/1: +87.5 percentage points (12.5% \u2192 100.0%)",
+    "specialists 1/7/1: +37.5 percentage points (62.5% \u2192 100.0%)",
+    "specialists 2/3/1: +50.0 percentage points (12.5% \u2192 62.5%)",
+    "specialists 2/5/1: +87.5 percentage points (12.5% \u2192 100.0%)",
+    "specialists 2/7/1: +37.5 percentage points (62.5% \u2192 100.0%)"
+  ]
+}
