@@ -5,6 +5,7 @@ pub mod championship;
 pub mod f_tree;
 pub mod f_run;
 pub mod f_garage;
+pub mod workshop;
 pub mod f_shutdown;
 pub mod f_draft;
 pub mod driver_progress;

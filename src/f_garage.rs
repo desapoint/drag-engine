@@ -116,6 +116,10 @@ const BRAKE_BASE_PRICE:u32=30;
 #[derive(Debug, Eq, PartialEq)]
 pub enum Error { InvalidPolicy, InEvent, InsufficientCredits, NoReplacement, InventoryFull }
 
+/// A purchased part reserved for a workshop intervention; cannot be sold or fitted twice.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum ReservedPart { Generic(Component), Clutch(ClutchPart), Running(RunningPart) }
+
 #[derive(Clone)]
 pub struct Garage {
     policy: Policy,
@@ -132,6 +136,8 @@ pub struct Garage {
     gear_temperatures:[[f32;2];2],gear_fatigue:[[f32;2];2],tire_temperature:[[f32;4];2],brake_slip_wear_remainder:[f32;2],
     thermal:[Thermal;2], heat:[crate::powertrain_thermal::State;2], chassis:[u8;2],
     running_spares:Vec<RunningPart>, running_orders:Vec<RunningPartOrder>, next_running_id:u32,
+    reserved_clutches:usize,reserved_running:usize,
+    remembered_kits:Vec<crate::workshop::RunningKit>,reserved_parts:Vec<ReservedPart>,
 
 }
 
@@ -151,7 +157,7 @@ impl Garage {
             thermal:[Thermal::default();2],heat:[crate::powertrain_thermal::State::COLD;2],chassis:[100;2],
             fitted_running:[RunningPart{id:1,kind:RunningPartKind::Street,health:100},RunningPart{id:2,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65000,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65002,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65003,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65006,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65007,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65008,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65012,kind:RunningPartKind::StockFlywheel,health:100},RunningPart{id:65014,kind:RunningPartKind::StockGearbox,health:100},RunningPart{id:65015,kind:RunningPartKind::StockDifferential,health:100}],
             parked_running:[RunningPart{id:3,kind:RunningPartKind::Street,health:100},RunningPart{id:4,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65001,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65004,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65005,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65009,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65010,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65011,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65013,kind:RunningPartKind::StockFlywheel,health:100},RunningPart{id:65016,kind:RunningPartKind::StockGearbox,health:100},RunningPart{id:65017,kind:RunningPartKind::StockDifferential,health:100}],
-            running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5 })
+            running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5,reserved_clutches:0,reserved_running:0,remembered_kits:Vec::new(),reserved_parts:Vec::new() })
     }
     pub fn credits(&self) -> u32 { self.credits }
     pub fn time(&self) -> u64 { self.now }
@@ -191,7 +197,7 @@ impl Garage {
             || self.clutch_orders.iter().any(|p|p.part.kind.compatible())
     }
     fn clutch_space(&self)->bool{
-        self.clutch_spares.len()+self.clutch_orders.len()<MAX_CLUTCH_INVENTORY && self.next_clutch_id<=u16::MAX as u32
+        self.clutch_spares.len()+self.clutch_orders.len()+self.reserved_clutches<MAX_CLUTCH_INVENTORY && self.next_clutch_id<=u16::MAX as u32
     }
     fn new_clutch(&mut self,kind:ClutchKind,health:u8)->ClutchPart{
         let p=ClutchPart{id:self.next_clutch_id as u16,kind,health};
@@ -229,11 +235,13 @@ impl Garage {
             let pos=self.clutch_spares.iter().position(|p|p.id==id&&p.kind.compatible()&&p.health>0).ok_or(Error::NoReplacement)?;
             self.clutch_spares.remove(pos)
         };
+        self.swap_clutch(next);self.advance(self.policy.service_ticks);Ok(())
+    }
+    fn swap_clutch(&mut self,next:ClutchPart){
         let removed=self.fitted_clutch();
         self.clutch_spares.push(removed);
         self.fitted_clutch=next;self.clutch_temperature[0]=22.;self.last_clutch_overload[0]=0.;
         self.health[Component::Clutch as usize]=next.health;
-        self.advance(self.policy.service_ticks);Ok(())
     }
     pub fn clutch_resale(&self,id:u16)->Option<u32>{
         self.clutch_spares.iter().find(|p|p.id==id).map(|p|{
@@ -297,7 +305,7 @@ impl Garage {
     pub fn parked_brake_health(&self)->u8{self.parked_running[1].health}
     pub fn record_brake_wear(&mut self,extra:u8){self.fitted_running[1].health=self.brake_health().saturating_sub(extra);}
     fn running_space(&self)->bool{
-        self.running_spares.len()+self.running_orders.len()<MAX_RUNNING_INVENTORY&&self.next_running_id<65000
+        self.running_spares.len()+self.running_orders.len()+self.reserved_running<MAX_RUNNING_INVENTORY&&self.next_running_id<65000
     }
     fn new_running(&mut self,kind:RunningPartKind,health:u8)->RunningPart{
         let p=RunningPart{id:self.next_running_id as u16,kind,health};self.next_running_id+=1;p
@@ -333,7 +341,6 @@ impl Garage {
         else if family==9{self.health[Component::Gearbox as usize]=next.health;self.gear_temperatures[0][0]=22.;self.gear_fatigue[0][0]=0.;}
         else if family==10{self.gear_temperatures[0][1]=22.;self.gear_fatigue[0][1]=0.;}
         else if family==1{self.thermal[0].rotor=0.;} // Replacement discs start cold; the hydraulic fluid does not.
-        self.advance(self.policy.service_ticks);
     }
     fn do_fit_running(&mut self,id:u16,pit:bool)->Result<(),Error>{
         let next=if id==0 {
@@ -346,12 +353,104 @@ impl Garage {
             if pit&&self.running_spares[pos].kind.family()!=0{return Err(Error::InEvent);}
             self.running_spares.remove(pos)
         };
-        self.swap_running(next);Ok(())
+        self.swap_running(next);self.advance(self.policy.service_ticks);Ok(())
     }
     pub fn fit_running(&mut self,id:u16)->Result<(),Error>{self.ensure_free()?;self.do_fit_running(id,false)}
     pub fn pit_fit_running(&mut self,id:u16,remaining:u32)->Result<u32,Error>{
         if !self.in_event||remaining<self.policy.service_ticks{return Err(Error::InEvent);}
         self.do_fit_running(id,true)?;Ok(remaining-self.policy.service_ticks)
+    }
+    /// Take ownership of a real spare; the reservation occupies its inventory
+    /// slot until the removed part is returned when installation completes.
+    pub fn reserve_clutch(&mut self,id:u16)->Result<ReservedPart,Error>{
+        self.ensure_free()?;
+        let part=if id==0{
+            if self.stock(Component::Clutch)==0||!self.clutch_space(){return Err(Error::NoReplacement)}
+            self.stock[Component::Clutch as usize]-=1;self.new_clutch(ClutchKind::Standard,100)
+        }else{
+            let pos=self.clutch_spares.iter().position(|p|p.id==id&&p.kind.compatible()&&p.health>0).ok_or(Error::NoReplacement)?;
+            self.clutch_spares.remove(pos)
+        };
+        self.reserved_clutches+=1;let reserved=ReservedPart::Clutch(part);self.reserved_parts.push(reserved);Ok(reserved)
+    }
+    pub fn reserve_running(&mut self,id:u16)->Result<ReservedPart,Error>{
+        self.ensure_free()?;
+        let part=if id==0{
+            if self.stock(Component::Tires)==0||!self.running_space(){return Err(Error::NoReplacement)}
+            self.stock[Component::Tires as usize]-=1;self.new_running(RunningPartKind::Street,100)
+        }else{
+            let pos=self.running_spares.iter().position(|p|p.id==id&&p.kind.compatible()&&p.health>0).ok_or(Error::NoReplacement)?;
+            self.running_spares.remove(pos)
+        };
+        self.reserved_running+=1;let reserved=ReservedPart::Running(part);self.reserved_parts.push(reserved);Ok(reserved)
+    }
+    pub fn reserve_generic(&mut self,c:Component)->Result<ReservedPart,Error>{
+        self.ensure_free()?;
+        match c{
+            Component::Clutch=>return self.reserve_clutch(0),
+            Component::Tires=>return self.reserve_running(0),
+            Component::Gearbox=>{
+                if self.stock(c)==0||!self.running_space(){return Err(Error::NoReplacement)}
+                self.stock[c as usize]-=1;let part=self.new_running(RunningPartKind::StockGearbox,100);
+                self.reserved_running+=1;let reserved=ReservedPart::Running(part);self.reserved_parts.push(reserved);return Ok(reserved)
+            },
+            _=>{}
+        }
+        self.stock[c as usize]=self.stock[c as usize].checked_sub(1).ok_or(Error::NoReplacement)?;
+        let reserved=ReservedPart::Generic(c);self.reserved_parts.push(reserved);Ok(reserved)
+    }
+    pub(crate) fn complete_reserved(&mut self,part:ReservedPart)->usize{
+        let pos=self.reserved_parts.iter().position(|p|*p==part).expect("accepted reservation");self.reserved_parts.remove(pos);
+        match part{
+            ReservedPart::Generic(c)=>{self.health[c as usize]=100;c as usize},
+            ReservedPart::Clutch(p)=>{self.reserved_clutches-=1;self.swap_clutch(p);Component::Clutch as usize},
+            ReservedPart::Running(p)=>{
+                self.reserved_running-=1;self.swap_running(p);
+                [3,6,7,8,9,10,11,12,13,1,15][p.kind.family()]
+            }
+        }
+    }
+    pub fn workshop_elapsed(&mut self,ticks:u32){self.advance(ticks);}
+    /// Initial commercial kit purchase delivers independent catalogue parts.
+    /// This first core slice reuses the standard/express delivery path; market
+    /// offers and the player-facing grouped install/maintenance are later UI.
+    pub fn purchase_running_kit(&mut self,kit:crate::workshop::RunningKit,express:bool)->Result<(),Error>{
+        self.ensure_free()?;
+        if !kit.valid()||self.remembered_kits.iter().any(|k|k.id==kit.id){return Err(Error::NoReplacement)}
+        let mut trial=self.clone();
+        for &kind in &kit.parts{trial.order_running(kind,express)?;}
+        trial.remembered_kits.push(kit);*self=trial;Ok(())
+    }
+    pub fn remembered_kits(&self)->&[crate::workshop::RunningKit]{&self.remembered_kits}
+    /// Installed and spare are distinct; pick the healthiest compatible
+    /// exact reference, preferring the installed one on a tie. Incoming parts
+    /// count as pending rather than missing so completing never double orders.
+    pub fn running_kit_plan(&self,id:u32)->Option<Vec<crate::workshop::KitItem>>{
+        use crate::workshop::KitItem;
+        let kit=self.remembered_kits.iter().find(|k|k.id==id)?;
+        Some(kit.parts.iter().map(|&kind|{
+            let fitted=self.fitted_family(kind.family());
+            let best=self.running_spares.iter().filter(|p|p.kind==kind&&p.health>0)
+                .max_by_key(|p|(p.health,std::cmp::Reverse(p.id))).copied();
+            if fitted.kind==kind&&fitted.health>0&&best.is_none_or(|p|fitted.health>=p.health){
+                KitItem::Installed(fitted)
+            }else if let Some(p)=best{KitItem::Spare(p)}
+            else if let Some(p)=self.reserved_parts.iter().filter_map(|r|match r{ReservedPart::Running(p) if p.kind==kind=>Some(*p),_=>None}).max_by_key(|p|(p.health,std::cmp::Reverse(p.id))){KitItem::Reserved(p)}
+            else if let Some(o)=self.running_orders.iter().filter(|o|o.part.kind==kind&&o.part.health>0).min_by_key(|o|(o.ready_at,o.part.id)){
+                KitItem::Incoming{part:o.part,ready_at:o.ready_at}
+            }else{KitItem::Missing{kind,standard:self.running_quote(kind,false).0,express:self.running_quote(kind,true).0}}
+        }).collect())
+    }
+    /// Completion orders only missing lines, paying exactly the displayed
+    /// catalogue quote. Atomic for cash, identity allocation and deliveries.
+    pub fn complete_running_kit(&mut self,id:u32,express:bool)->Result<(),Error>{
+        use crate::workshop::KitItem;
+        self.ensure_free()?;
+        let plan=self.running_kit_plan(id).ok_or(Error::NoReplacement)?;
+        let mut trial=self.clone();let mut count=0;
+        for line in plan{if let KitItem::Missing{kind,..}=line{trial.order_running(kind,express)?;count+=1;}}
+        if count==0{return Err(Error::NoReplacement)}
+        *self=trial;Ok(())
     }
     pub fn running_resale(&self,id:u16)->Option<u32>{
         self.running_spares.iter().find(|p|p.id==id).map(|p|{
@@ -513,7 +612,7 @@ impl Garage {
     }
     pub fn install(&mut self, component: Component) -> Result<(), Error> {
         if component==Component::Tires{return self.fit_running(0);}
-        if component==Component::Gearbox{self.ensure_free()?;if self.stock[component as usize]==0||!self.running_space(){return Err(Error::NoReplacement)}self.stock[component as usize]-=1;let next=self.new_running(RunningPartKind::StockGearbox,100);self.swap_running(next);return Ok(())}
+        if component==Component::Gearbox{self.ensure_free()?;if self.stock[component as usize]==0||!self.running_space(){return Err(Error::NoReplacement)}self.stock[component as usize]-=1;let next=self.new_running(RunningPartKind::StockGearbox,100);self.swap_running(next);self.advance(self.policy.service_ticks);return Ok(())}
         self.ensure_free()?;
         let i = component as usize;
         self.stock[i] = self.stock[i].checked_sub(1).ok_or(Error::NoReplacement)?;
@@ -826,5 +925,49 @@ mod runoff_maintenance_tests {
         let credits=g.credits();let quote=g.chassis_quote();
         g.repair_chassis().unwrap();assert_eq!(g.credits(),credits-quote);
         assert_eq!(g.chassis(),100);assert_eq!(g.brake_health(),96);
+    }
+}
+
+#[cfg(test)]
+mod kit_tests{
+    use super::*;
+    use crate::workshop::{RunningKit,KitItem};
+    #[test]fn commercial_kit_stays_visible_incomplete_without_duplicate_orders(){
+        let mut g=super::tests::fixture();g.award(400);
+        let kit=RunningKit{id:1,parts:vec![RunningPartKind::LargeRadiator,RunningPartKind::OilCooler]};
+        let before=g.credits();let total=kit.parts.iter().map(|&k|g.running_quote(k,false).0).sum::<u32>();
+        g.purchase_running_kit(kit.clone(),false).unwrap();assert_eq!(g.credits(),before-total);
+        assert_eq!(g.remembered_kits(),&[kit]);assert_eq!(g.running_orders().len(),2);
+        assert!(g.running_kit_plan(1).unwrap().iter().all(|l|matches!(l,KitItem::Incoming{..})));
+        assert!(g.complete_running_kit(1,true).is_err());assert_eq!(g.credits(),before-total);
+        g.wait_day().unwrap();g.wait_day().unwrap();
+        let p=g.running_spares().iter().find(|p|p.kind==RunningPartKind::LargeRadiator).unwrap().id;
+        g.fit_running(p).unwrap();assert!(matches!(g.running_kit_plan(1).unwrap()[0],KitItem::Installed(_)));
+        let oil=g.running_spares().iter().find(|p|p.kind==RunningPartKind::OilCooler).unwrap().id;
+        g.sell_running(oil).unwrap();
+        assert!(matches!(g.running_kit_plan(1).unwrap()[1],KitItem::Missing{..}));
+        let before=g.credits();let exact=g.running_quote(RunningPartKind::OilCooler,true).0;
+        g.complete_running_kit(1,true).unwrap();assert_eq!(g.credits(),before-exact);
+        assert_eq!(g.running_orders().len(),1);assert_eq!(g.running_orders()[0].part.kind,RunningPartKind::OilCooler);
+        assert!(g.complete_running_kit(1,true).is_err());
+        assert_eq!(g.credits(),before-exact);
+    }
+    #[test]fn bundles_choose_highest_condition_and_never_partially_charge(){
+        let mut g=super::tests::fixture();
+        let kit=RunningKit{id:2,parts:vec![RunningPartKind::HighFlowPump,RunningPartKind::HighFlowInjectors]};
+        let money=g.credits();assert!(g.purchase_running_kit(kit.clone(),false).is_err());
+        assert_eq!(g.credits(),money);assert!(g.running_orders().is_empty());assert!(g.remembered_kits().is_empty());
+        g.award(400);g.purchase_running_kit(kit,false).unwrap();g.wait_day().unwrap();g.wait_day().unwrap();
+        g.buy_running(RunningPartKind::HighFlowPump,80,4).unwrap();
+        let first=g.running_spares().iter().find(|p|p.kind==RunningPartKind::HighFlowPump&&p.health==100).unwrap().id;
+        assert!(matches!(g.running_kit_plan(2).unwrap()[0],KitItem::Spare(p) if p.id==first));
+        let first_reservation=g.reserve_running(first).unwrap();
+        let alternate=g.running_spares().iter().find(|p|p.kind==RunningPartKind::HighFlowPump).unwrap().id;
+        let alternate_reservation=g.reserve_running(alternate).unwrap();
+        assert!(matches!(g.running_kit_plan(2).unwrap()[0],KitItem::Reserved(p) if p.id==first));
+        assert!(g.complete_running_kit(2,true).is_err());
+        g.complete_reserved(first_reservation);g.complete_reserved(alternate_reservation);
+        assert!(g.purchase_running_kit(RunningKit{id:3,parts:vec![RunningPartKind::OtherPump]},false).is_err());
+        assert!(g.purchase_running_kit(RunningKit{id:4,parts:vec![RunningPartKind::StockPump,RunningPartKind::HighFlowPump]},false).is_err());
     }
 }

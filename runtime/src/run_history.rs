@@ -47,7 +47,8 @@ fn action_label(op:u32,arg:u32)->String{
         34=>format!("Mystère · Arbre {} #{} · Nœud {arg}",rank(st(44)),st(135)),
         35=>format!("Préparation installée · {}",drag_engine::campaign::package(arg).map_or("—",|p|p.name)),
         38=>format!("Investissement · {} · Niveau {}",drag_engine::run_progression::NAMES.get(arg as usize).copied().unwrap_or("—"),de_f_status(160,arg)+1),
-        36=>"Inscription · Championnat final".into(),37=>"Égalité · Retour aux parcours".into(),_=>format!("Action {op} · {arg}"),
+        36=>"Inscription · Championnat final".into(),37=>"Égalité · Retour aux parcours".into(),
+        39|41|43=>format!("Atelier · Montage professionnel · {arg}"),40|42|44=>format!("Atelier · Montage autonome · {arg}"),45=>"Atelier · Règles de montage".into(),46|47=>format!("Kit · Achat · {arg}"),48|49=>format!("Kit · Compléter · {arg}"),_=>format!("Action {op} · {arg}"),
     }
 }
 impl Record{

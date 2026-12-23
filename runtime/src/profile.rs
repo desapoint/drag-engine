@@ -44,7 +44,7 @@ impl Save {
         drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
-        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=38&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
+        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=49&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
     }
     pub fn restore_base(&self)->bool{
         if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
@@ -72,7 +72,7 @@ impl Save {
         next
     }
     pub fn action(&mut self,op:u32,arg:u32)->bool{
-        if op>38||arg>65535||de_f_action(op,arg)==0{return false}
+        if op>49||arg>65535||de_f_action(op,arg)==0{return false}
         self.events.push(Event::Action(op,arg));self.finish_if_terminal();true
     }
     pub fn tick(&mut self,cmd:u32,throttle:u32)->bool{
@@ -557,5 +557,54 @@ mod phase_one_tests{
         assert_eq!(n.history.len(),1);assert_eq!(n.history[0].outcome,Outcome::Abandoned);assert_eq!(n.history[0].seed,450);
         assert!(n.history[0].elapsed_ms.unwrap()>=20_000);assert!(!n.history[0].eligible());assert_eq!(n.history[0].trace,vec!["Contrat atelier"]);assert!(n.restore());
 
+    }
+}
+
+#[cfg(test)]
+mod workshop_journal_tests{
+    use super::*;
+    #[test]
+    fn kit_purchase_completion_replays_as_independent_catalogue_orders(){
+        let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/full-fs.json")).unwrap();
+        // Find the earliest free-state journal prefix with sufficient real cash.
+        let source=s.clone();s.events.clear();s.terminal=None;assert!(s.restore());
+        for e in source.events{
+            match e{
+                Event::Action(op,arg)=>assert!(s.action(op,arg)),
+                Event::Ticks(n,cmd,g)=>for _ in 0..n{assert!(s.tick(cmd,g));},
+            }
+            if de_f_status(73,0)!=0&&de_f_status(18,0)>=de_f_status(207,1)+20{break}
+        }
+        assert!(de_f_status(18,0)>=de_f_status(207,1)+20);
+        assert!(s.action(45,0));let quote=de_f_status(207,1);let cash=de_f_status(18,0);
+        assert!(s.action(47,1));assert_eq!(de_f_status(18,0),cash-quote);
+        assert_eq!(de_f_status(201,0),1);assert_eq!(de_f_status(202,0),1);
+        assert!(s.action(11,0));let oil=(0..de_f_status(100,0)).find(|&i|de_f_status(102,i)==22).map(|i|de_f_status(101,i)).unwrap();
+        assert!(s.action(29,oil));assert_eq!(de_f_status(205,1),1);
+        let missing=de_f_status(204,1);let cash=de_f_status(18,0);
+        assert!(s.action(49,1));assert_eq!(de_f_status(18,0),cash-missing);
+        assert!(!s.action(49,1));
+        let snapshot=(de_f_status(18,0),de_f_status(107,0),de_f_status(201,0),de_f_status(205,1));
+        assert!(s.restore());assert_eq!((de_f_status(18,0),de_f_status(107,0),de_f_status(201,0),de_f_status(205,1)),snapshot);
+    }
+    #[test]
+    fn professional_job_replays_pending_then_completed_and_diy_is_deterministic(){
+        let mut s=Save::new("Atelier".into(),123,0,3);
+        assert!(s.restore());
+        assert!(s.action(45,0));
+        assert!(s.action(20,0)); // cash for the seed's brake market offer
+        assert_eq!(de_f_status(113,3),5);
+        assert!(s.action(26,3));
+        let id=de_f_status(101,0);
+        let before=de_f_status(104,1);
+        let credits=de_f_status(18,0);
+        assert!(s.action(39,id));
+        let pending=(de_f_status(18,0),de_f_status(19,0),de_f_status(199,0),de_f_status(104,1));
+        assert_eq!(pending.0,credits-de_f_status(193,205));assert_eq!(pending.3,before);
+        assert!(pending.2>0);
+        assert!(s.restore());
+        assert_eq!((de_f_status(18,0),de_f_status(19,0),de_f_status(199,0),de_f_status(104,1)),pending);
+        assert!(s.action(11,0));assert_eq!(de_f_status(199,0),0);assert_eq!(de_f_status(104,1),id);
+        assert!(s.restore());assert_eq!(de_f_status(104,1),id);assert_eq!(de_f_status(199,0),0);
     }
 }
