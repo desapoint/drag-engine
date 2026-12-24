@@ -48,7 +48,7 @@ fn action_label(op:u32,arg:u32)->String{
         35=>format!("Préparation installée · {}",drag_engine::campaign::package(arg).map_or("—",|p|p.name)),
         38=>format!("Investissement · {} · Niveau {}",drag_engine::run_progression::NAMES.get(arg as usize).copied().unwrap_or("—"),de_f_status(160,arg)+1),
         36=>"Inscription · Championnat final".into(),37=>"Égalité · Retour aux parcours".into(),
-        39|41|43=>format!("Atelier · Montage professionnel · {arg}"),40|42|44=>format!("Atelier · Montage autonome · {arg}"),45=>"Atelier · Règles de montage".into(),46|47=>format!("Kit · Achat · {arg}"),48|49=>format!("Kit · Compléter · {arg}"),50=>"Atelier · Attendre la fin du montage".into(),57=>"Atelier · Culasse et arbre à cames (alpha)".into(),58=>"Atelier · Réglage ECU (alpha)".into(),59|60=>format!("ECU · Préréglage {arg}"),61=>"ECU · Réglage personnalisé".into(),62=>"ECU · Diagnostic professionnel".into(),_=>format!("Action {op} · {arg}"),
+        39|41|43=>format!("Atelier · Montage professionnel · {arg}"),40|42|44=>format!("Atelier · Montage autonome · {arg}"),45=>"Atelier · Règles de montage".into(),46|47=>format!("Kit · Achat · {arg}"),48|49=>format!("Kit · Compléter · {arg}"),50=>"Atelier · Attendre la fin du montage".into(),57=>"Atelier · Culasse et arbre à cames (alpha)".into(),58=>"Atelier · Réglage ECU (alpha)".into(),59|60=>format!("ECU · Préréglage {arg}"),61=>"ECU · Réglage personnalisé".into(),62=>"ECU · Diagnostic professionnel".into(),63=>"Atelier · Allumage (alpha)".into(),_=>format!("Action {op} · {arg}"),
     }
 }
 impl Record{

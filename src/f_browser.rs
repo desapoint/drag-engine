@@ -552,7 +552,7 @@ impl Session {
         if !self.active_ready(){return 2;}
         if self.garage.clutch_overload_observed(){return 3;}
         let degraded=DIAG_COMPONENTS.iter().zip(DIAG_LIMITS).any(|(&c,limit)|self.garage.condition(c)<=limit)
-            || ((19..=23).any(|i|self.garage.internal_family_enabled(i)&&self.garage.fitted_family(i).health<=60)) || self.garage.fitted_family(5).health<=60 || self.garage.fitted_family(6).health<=60 || self.garage.fitted_family(7).health<=60 || self.garage.fitted_family(8).health<=60 || self.garage.fitted_family(10).health<=60 || self.garage.powertrain_heat().coolant>103. || self.garage.powertrain_heat().oil>120. || self.garage.fitted_family(3).health<=60 || self.garage.fitted_family(4).health<=60 || self.garage.fitted_induction().health<=60 || self.garage.brake_health()<=60 || self.garage.chassis()<=65 || self.garage.condition(Component::Fluids)<=60 || self.garage.condition(Component::Gearbox)<=60;
+            || (self.garage.ignition_enabled()&&self.garage.fitted_family(25).health<=60) || ((19..=23).any(|i|self.garage.internal_family_enabled(i)&&self.garage.fitted_family(i).health<=60)) || self.garage.fitted_family(5).health<=60 || self.garage.fitted_family(6).health<=60 || self.garage.fitted_family(7).health<=60 || self.garage.fitted_family(8).health<=60 || self.garage.fitted_family(10).health<=60 || self.garage.powertrain_heat().coolant>103. || self.garage.powertrain_heat().oil>120. || self.garage.fitted_family(3).health<=60 || self.garage.fitted_family(4).health<=60 || self.garage.fitted_induction().health<=60 || self.garage.brake_health()<=60 || self.garage.chassis()<=65 || self.garage.condition(Component::Fluids)<=60 || self.garage.condition(Component::Gearbox)<=60;
         u32::from(degraded)
     }
     fn action(&mut self,op:u32,arg:u32)->bool{
@@ -588,6 +588,7 @@ impl Session {
         // are being migrated. The gate and all workshop actions are journaled.
         if self.workshop_enabled&&free&&matches!(op,7|23|27){return false}
         match op {
+            63 if free&&arg==0&&self.workshop_enabled&&self.reward_model==3&&!self.workshop_jobs.iter().any(Option::is_some)=>{if !self.garage.enable_ignition(){return false}self.rate();true},
             58 if free&&arg==0&&self.workshop_enabled&&self.reward_model==3&&!self.workshop_jobs.iter().any(Option::is_some)=>{if !self.garage.enable_ecu(){return false}self.rate();true},
             59..=61 if free&&self.workshop_enabled&&self.reward_model==3=>self.start_ecu_work(op,arg),
             62 if free&&self.garage.programmable_ecu()&&crate::powertrain_ecu::Tune::decode(arg).is_some()=>{
@@ -652,7 +653,7 @@ impl Session {
             },
             28 if free && arg&!0x17f==0=>{
                 let Some(kind)=RunningPartKind::from_id(arg&127)else{return false;};
-                if !kind.compatible()||(kind.ecu()&&!self.garage.ecu_enabled())||((kind.crank()||kind.long_stroke())&&!self.garage.crank_enabled())||(kind.internals()&&!self.garage.internals_enabled())||(kind.valvetrain()&&!self.garage.valvetrain_enabled())||((kind.axle_brake()||kind.suspension()||kind.rims())&&(!self.workshop_enabled||self.reward_model!=3))||(kind.brake()&&self.garage.split_brakes())||(!kind.fuel()&&!kind.cooling()&&!kind.flywheel()&&!kind.gearbox()&&!kind.differential()&&!kind.internals()&&!kind.ecu()&&!((kind.axle_brake()||kind.suspension()||kind.rims())&&self.workshop_enabled)&&self.garage.fitted_family(kind.family()).kind!=kind){return false;}
+                if !kind.compatible()||(kind.ecu()&&!self.garage.ecu_enabled())||(kind.ignition()&&!self.garage.ignition_enabled())||((kind.crank()||kind.long_stroke())&&!self.garage.crank_enabled())||(kind.internals()&&!self.garage.internals_enabled())||(kind.valvetrain()&&!self.garage.valvetrain_enabled())||((kind.axle_brake()||kind.suspension()||kind.rims())&&(!self.workshop_enabled||self.reward_model!=3))||(kind.brake()&&self.garage.split_brakes())||(!kind.fuel()&&!kind.cooling()&&!kind.flywheel()&&!kind.gearbox()&&!kind.differential()&&!kind.internals()&&!kind.ecu()&&!kind.ignition()&&!((kind.axle_brake()||kind.suspension()||kind.rims())&&self.workshop_enabled)&&self.garage.fitted_family(kind.family()).kind!=kind){return false;}
                 self.garage.order_running(kind,arg&0x100!=0).is_ok()
             },
             29 if free && (1..=u16::MAX as u32).contains(&arg)=>self.garage.sell_running(arg as u16).is_ok(),
@@ -1037,7 +1038,7 @@ impl Session {
                 }else{0}
             }),
             // Current order eligibility, not theoretical catalogue price.
-            209=>RunningPartKind::from_id(i).is_some_and(|kind|kind.compatible()&&(!kind.ecu()||self.garage.ecu_enabled())&&(!(kind.crank()||kind.long_stroke())||self.garage.crank_enabled())&&(!kind.internals()||self.garage.internals_enabled())&&(!kind.valvetrain()||self.garage.valvetrain_enabled())&&(!(kind.axle_brake()||kind.suspension()||kind.rims())||self.workshop_enabled&&self.reward_model==3)&&(!kind.brake()||!self.garage.split_brakes())&&(kind.fuel()||kind.cooling()||kind.flywheel()||kind.gearbox()||kind.differential()||kind.internals()||kind.ecu()||(kind.axle_brake()||kind.suspension()||kind.rims())&&self.workshop_enabled||self.garage.fitted_family(kind.family()).kind==kind)).into(),
+            209=>RunningPartKind::from_id(i).is_some_and(|kind|kind.compatible()&&(!kind.ecu()||self.garage.ecu_enabled())&&(!kind.ignition()||self.garage.ignition_enabled())&&(!(kind.crank()||kind.long_stroke())||self.garage.crank_enabled())&&(!kind.internals()||self.garage.internals_enabled())&&(!kind.valvetrain()||self.garage.valvetrain_enabled())&&(!(kind.axle_brake()||kind.suspension()||kind.rims())||self.workshop_enabled&&self.reward_model==3)&&(!kind.brake()||!self.garage.split_brakes())&&(kind.fuel()||kind.cooling()||kind.flywheel()||kind.gearbox()||kind.differential()||kind.internals()||kind.ecu()||kind.ignition()||(kind.axle_brake()||kind.suspension()||kind.rims())&&self.workshop_enabled||self.garage.fitted_family(kind.family()).kind==kind)).into(),
 
 
 
@@ -1048,6 +1049,13 @@ impl Session {
             210=>self.garage.split_brakes().into(),
             212=>self.garage.suspension_setup().into(),
             213=>self.garage.internals_enabled().into(),
+            241=>self.garage.ignition_enabled().into(),
+            242=>RunningPartKind::from_id(i).filter(|k|k.ignition()&&k.compatible()).map_or(0,|k|(1000.*k.ignition_profile().0).round()as u32),
+            243=>RunningPartKind::from_id(i).filter(|k|k.ignition()&&k.compatible()).map_or(0,|k|k.ignition_profile().1 as u32),
+            104 if i==25&&self.garage.ignition_enabled()=>self.garage.fitted_family(25).id.into(),
+            105 if i==25&&self.garage.ignition_enabled()=>self.garage.fitted_family(25).kind as u32,
+            106 if i==25&&self.garage.ignition_enabled()=>self.garage.fitted_family(25).health.into(),
+            174 if i==25&&self.garage.ignition_enabled()=>1,
             231=>self.garage.ecu_enabled().into(),
             232=>self.garage.ecu_calibration().tune.encode().unwrap(),
             233=>self.garage.programmable_ecu().into(),
@@ -1220,7 +1228,7 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
             50..=51=>h.race.wheel_state().driven[(k-50)as usize].temperature,
             52..=53=>h.race.wheel_state().driven[(k-52)as usize].energy_j,
             54=>h.race.wheel_state().peak_transfer_nm,55=>h.race.wheel_state().differential_transfer_nm,
-            56=>h.race.wheel_wear()as f32,57=>h.race.coupling_target_rpm(),58..=59=>h.race.wheel_state().driven[(k-58)as usize].peak_slip,60..=61=>h.race.wheel_state().driven[(k-60)as usize].peak_temperature,62..=63=>h.race.internal_state().damage[(k-62)as usize],64..=65=>h.race.internal_state().peak_load[(k-64)as usize],66=>h.race.internal_state().damage[2],67=>h.race.internal_state().peak_load[2],68..=69=>h.race.internal_state().damage[(k-65)as usize],70..=71=>h.race.internal_state().peak_load[(k-67)as usize],_=>0.
+            56=>h.race.wheel_wear()as f32,57=>h.race.coupling_target_rpm(),58..=59=>h.race.wheel_state().driven[(k-58)as usize].peak_slip,60..=61=>h.race.wheel_state().driven[(k-60)as usize].peak_temperature,62..=63=>h.race.internal_state().damage[(k-62)as usize],64..=65=>h.race.internal_state().peak_load[(k-64)as usize],66=>h.race.internal_state().damage[2],67=>h.race.internal_state().peak_load[2],68..=69=>h.race.internal_state().damage[(k-65)as usize],70..=71=>h.race.internal_state().peak_load[(k-67)as usize],72=>h.race.internal_state().ignition_damage,73=>h.race.internal_state().ignition_peak,_=>0.
     }})
 }
 
@@ -2454,5 +2462,28 @@ mod ecu_workshop_tests {
         let mut other=[100;5];s.garage.swap_condition(&mut other);assert_eq!(s.status(233,0),0);assert_eq!(s.status(232,0),Tune::STOCK.encode().unwrap());
         s.garage.swap_condition(&mut other);assert_eq!(s.status(232,0),risk);
         s.garage.apply_internal_wear(crate::powertrain_internals::State{damage:[20.,0.,0.,0.,0.],..Default::default()});assert!(s.garage.emergency_restore());assert_eq!(s.status(232,0),risk);
+    }
+}
+
+#[cfg(test)]
+mod ignition_workshop_tests{
+    use super::*;
+    #[test] fn ignition_orders_cost_time_and_wear_are_per_vehicle(){
+        let mut s=Session::configured_route(95,0,3,2);s.reward_model=3;s.garage.award(350);
+        assert!(!s.action(63,0));assert!(!s.action(28,95));
+        for op in [45,53,57,58,63]{assert!(s.action(op,0));}
+        assert!(!s.action(63,0));assert!(!s.action(28,97));assert_eq!(s.status(209,97),0);
+        assert_eq!(s.status(105,25),94);
+        let cash=s.status(18,0);let cost=s.status(111,95);
+        assert!(s.action(28,95));assert_eq!(s.status(18,0),cash-cost);
+        assert!(s.action(11,0));assert!(s.action(11,0));
+        let id=s.garage.running_spares().iter().find(|p|p.kind as u32==95).unwrap().id as u32;
+        let cash=s.status(18,0);assert!(s.action(39,id));assert_eq!(s.status(18,0),cash-s.status(193,295));
+        assert!(s.action(50,0));assert_eq!(s.status(105,25),95);
+        s.garage.apply_internal_wear(crate::powertrain_internals::State{ignition_damage:100.,..Default::default()});
+        assert_eq!(s.status(106,25),0);assert!(!s.garage.can_start_pass());
+        let mut other=[100;5];s.garage.swap_condition(&mut other);assert_eq!(s.status(105,25),94);assert!(s.garage.can_start_pass());
+        s.garage.swap_condition(&mut other);assert!(s.garage.emergency_restore());assert_eq!(s.status(105,25),95);assert_eq!(s.status(106,25),100);
+        assert!(s.garage.can_start_pass());
     }
 }

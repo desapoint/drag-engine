@@ -415,3 +415,31 @@ is not a proven superior strategy. The improvement is physical, not a
 guaranteed career outcome; an economy-aware optional investment policy and
 additional seeds should be evaluated before general activation. No opponent
 pacing or earlier part prices were modified for this milestone.
+
+### M51 ignition kits (opt-in alpha)
+Action 63 after ECU activation adds an independently replaceable compatible
+ignition set (plugs, coils and wiring). Ordinary aspirated engines with healthy
+stock ignition gain no power from upgrades. Relative charge pressure and
+recharge frequency limit the mean successful combustion fraction under load;
+worn or overloaded parts reduce realized race and dyno torque, and accrue
+condition loss from the same pressure/RPM demand. This is a simplified
+average combustion model, not per-cylinder misfire acoustics or OEM ratings.
+No starter or battery gameplay is introduced. Stock/sport/drag fitted prices
+are 18/31/49 credits (3 labor, 2 professional ticks, 3 DIY ticks, expertise 3).
+An incompatible family is rejected before ordering. ECU professional
+diagnostics and advanced expertise flag ignition capacity concerns without
+blocking a physically compatible but unwise tune. Condition and installed
+identity are per vehicle; the rare repair kit retains parts and restores
+condition. No previous price or opponent pace is changed.
+Controlled matched synthetic pass results from `ignition_probe`:
+| Setup | ET (s) | Ignition wear (points) |
+|---|---:|---:|
+| Healthy NA stock / sport | 12.115 / 12.115 | 0.261 / 0.261 |
+| Boosted stock / sport | 11.856 / 11.716 | 3.635 / 0.251 |
+| High-RPM boosted stock / drag | 11.644 / 11.604 | 3.977 / 0.258 |
+
+The headless matrix compares the previous ECU-enabled baseline, stock-only
+ignition, purchase when boost is present, and a rank-based drag upgrade. It
+uses actual order/installation fees and independent seeds across difficulties,
+standard/meta and paid/DIY, with unchanged pacing. A technical cap is unfinished,
+not a gameplay loss. No guaranteed successful strategy is assumed.

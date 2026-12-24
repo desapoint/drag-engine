@@ -74,7 +74,7 @@ fn redundant_order(op:u32,arg:u32)->bool{
     }else{false}
 }
 fn family_for_kind(kind:u32)->Option<usize>{
-    RunningPartKind::from_id(kind).map(|k|if k.ecu(){21}else if k.internals(){match k.family(){19=>16,20=>17,21=>18,22=>19,_=>20}}else if k.axle_brake(){5}else if k.suspension(){14}else if k.rims(){15}else{[3,5,6,7,8,9,10,11,12,1,13][k.family()]})
+    RunningPartKind::from_id(kind).map(|k|if k.ignition(){22}else if k.ecu(){21}else if k.internals(){match k.family(){19=>16,20=>17,21=>18,22=>19,_=>20}}else if k.axle_brake(){5}else if k.suspension(){14}else if k.rims(){15}else{[3,5,6,7,8,9,10,11,12,1,13][k.family()]})
 }
 fn part_family(op:u32,arg:u32)->Option<usize>{
     match op{
@@ -125,7 +125,7 @@ fn initial_xp(a:u32)->[u32;4]{
 fn init_with_progression(seed:u32,d:u32,a:u32,xp:[u32;4],meta:bool,points:u32,levels:u32){
     assert_eq!(de_f_configure_route(seed,d,a,2),1);assert_eq!(de_f_reward_model(3),1);assert_eq!(de_f_launch_model(3),1);
     assert_eq!(de_f_driver_start(xp[0],xp[1],xp[2],xp[3]),1);assert_eq!(de_f_progression_start(meta as u32,points,levels),1);
-    if shop_mode()>0{assert!(act(45,0));if axle_grade().is_some(){assert!(act(51,0));}if std::env::var_os("BALANCE_INTERNALS").is_some_and(|v|v!="legacy"){assert!(act(53,0));}if std::env::var_os("BALANCE_CRANK").is_some(){assert!(act(54,0));}if std::env::var_os("BALANCE_VALVETRAIN").is_some(){assert!(act(57,0));}if std::env::var_os("BALANCE_ECU").is_some(){assert!(act(58,0));}}
+    if shop_mode()>0{assert!(act(45,0));if axle_grade().is_some(){assert!(act(51,0));}if std::env::var_os("BALANCE_INTERNALS").is_some_and(|v|v!="legacy"){assert!(act(53,0));}if std::env::var_os("BALANCE_CRANK").is_some(){assert!(act(54,0));}if std::env::var_os("BALANCE_VALVETRAIN").is_some(){assert!(act(57,0));}if std::env::var_os("BALANCE_ECU").is_some(){assert!(act(58,0));}if std::env::var_os("BALANCE_IGNITION").is_some(){assert!(act(63,0));}}
 }
 fn init(seed:u32,d:u32,a:u32){init_with_progression(seed,d,a,initial_xp(a),false,0,0)}
 #[derive(Default)]
@@ -160,7 +160,7 @@ struct Metrics{races:u32,race_ticks:u64,actions:u32,tree:u32,champ:u32,final_pas
     // opportunity cost. No inferred/proxy spend is counted.
     all_spend:u64,all_income:u64,purchase_spend:u32,resale_income:u32,labor_spend:u32,
     paid_fits:u32,diy_fits:u32,fit_denied:u32,service_ticks:u32,service_wait_ticks:u32,
-    crank_pair_fits:u32,stroker_passes:u32,crank_wear_milli:u64,peak_crank_load_milli:u32, fleet_switches:u32,budget_declined:u32,duplicate_declined:u32,buy_family:[u32;22],spend_family:[u32;22],labor_family:[u32;22],ecu_tunes:u32,ecu_tuned_passes:u32,ecu_tune_spend:u32
+    crank_pair_fits:u32,stroker_passes:u32,crank_wear_milli:u64,peak_crank_load_milli:u32, fleet_switches:u32,budget_declined:u32,duplicate_declined:u32,buy_family:[u32;23],spend_family:[u32;23],labor_family:[u32;23],ecu_tunes:u32,ecu_tuned_passes:u32,ecu_tune_spend:u32
 }
 impl Metrics{
     fn action(&mut self,op:u32,arg:u32)->bool{
@@ -395,6 +395,19 @@ fn prepare_ecu(m:&mut Metrics){
     if m.action(op,arg){
         m.ecu_tunes+=1;m.ecu_tune_spend+=fee;m.service_ticks+=duration;m.labor_spend+=fee;m.labor_family[21]+=fee;m.repair+=fee;
         if op==59{let before=st(19);assert!(m.raw_action(50,0));m.service_wait_ticks+=st(19)-before;}
+    }
+}
+fn prepare_ignition(m:&mut Metrics){
+    if st(241)==0{return}
+    let profile=std::env::var("BALANCE_IGNITION").unwrap_or_default();
+    let current=si(105,25);let health=si(106,25);
+    // Load-matched upgrades rather than force a purchase on an NA car.
+    let desired=if profile=="drag"&&st(137)>=4{96}else if profile=="matched"&&matches!(si(105,2),10|11){95}else{current};
+    if current==desired&&health>=55{return}
+    if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==desired&&si(103,i)>=80).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);return}
+    if st(18)>=si(111,desired)+if health==0{0}else{35}&&m.action(28,desired){
+        for _ in 0..2{m.action(11,0);}
+        if let Some(id)=(0..st(100)).find(|&i|si(102,i)==desired&&si(103,i)>=90).map(|i|si(101,i)){m.action(27,id);}
     }
 }
 fn repair(m:&mut Metrics,threshold:u32){repair_for(m,threshold,false)}
@@ -742,7 +755,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
         let hot_lap=(50..=52).contains(&policy);
         if policy==51&&(si(177,0)>1000||si(177,1)>1150){m.action(11,0);}
         if st(70)>0&&(!hot_lap&&!matches!(plan,4|13|14|17|20|21|22)||st(18)<35||stroker_farming()){m.action(20,0);}
-        repair_for(&mut m,if hot_lap{45}else{match plan{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55}},hot_lap);prepare_crank(&mut m);if !stroker_farming(){specialist(&mut m,policy);prepare_parts(&mut m,policy);prepare_induction(&mut m,policy);prepare_fuel(&mut m,policy);prepare_cooling(&mut m,policy);prepare_clutch(&mut m,policy);prepare_flywheel(&mut m,policy);prepare_gears(&mut m,policy);prepare_chassis_parts(&mut m);}prepare_internals(&mut m);prepare_valvetrain(&mut m);prepare_ecu(&mut m);spend_progression(&mut m,policy);
+        repair_for(&mut m,if hot_lap{45}else{match plan{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55}},hot_lap);prepare_crank(&mut m);if !stroker_farming(){specialist(&mut m,policy);prepare_parts(&mut m,policy);prepare_induction(&mut m,policy);prepare_fuel(&mut m,policy);prepare_cooling(&mut m,policy);prepare_clutch(&mut m,policy);prepare_flywheel(&mut m,policy);prepare_gears(&mut m,policy);prepare_chassis_parts(&mut m);}prepare_internals(&mut m);prepare_valvetrain(&mut m);prepare_ecu(&mut m);prepare_ignition(&mut m);spend_progression(&mut m,policy);
         if shop_mode()==3&&st(199)>0{continue}
         if st(27)==0{
             if st(70)>0&&m.action(20,0){continue}
@@ -837,7 +850,7 @@ fn workshop_matrix(count:u32,start:u32,policies:&[u32]){
     let diffs=std::env::var("BALANCE_DIFFICULTIES").unwrap_or("0,1,2".into()).split(',').map(|x|x.parse::<u32>().unwrap()).collect::<Vec<_>>();
     let assists=std::env::var("BALANCE_ASSISTS").unwrap_or("0,3".into()).split(',').map(|x|x.parse::<u32>().unwrap()).collect::<Vec<_>>();
     let metas=std::env::var("BALANCE_METAS").unwrap_or("0,1".into()).split(',').map(|x|x.parse::<u32>().unwrap()).collect::<Vec<_>>();
-    let families=["engine","gearbox","clutch","tires","fluids","brakes","induction","pump","injectors","radiator","oilcooler","intercooler","flywheel","differential","suspension","rims","block","piston_rods","crank","head","cam","ecu"];
+    let families=["engine","gearbox","clutch","tires","fluids","brakes","induction","pump","injectors","radiator","oilcooler","intercooler","flywheel","differential","suspension","rims","block","piston_rods","crank","head","cam","ecu","ignition"];
     let mut header="mode,seed,difficulty,assists,policy,meta,outcome,rank,medals,races,losses,days,starting_cash,ending_cash,gross_income,gross_spend,purchase_spend,labor_spend,resale_income,package_spend,part_fits,paid_fits,diy_fits,fit_denied,service_ticks,service_wait_ticks,fleet_switches,budget_declined,duplicate_declined,mechanic_xp,mechanical_dnfs,runoffs,reward,job_income,orders,kits,balance_error".to_string();
     for f in families{header+=&format!(",{f}_buys,{f}_purchase,{f}_labor");}
     header+=",crank_pair_fits,stroker_passes,crank_wear_milli,peak_crank_load_milli,rank_passes,route_ranks,champ_failures,highest_unlocked,championship_entries,failed_editions,perk_purchases,perk_spend,part_sales,waits,lower_rank_passes,card_types,card_levels,driver_fouls,final_et,final_rival,ecu_tunes,ecu_tuned_passes,ecu_tune_spend";

@@ -64,9 +64,9 @@ impl Runtime{
         ctx.data_mut(|d|d.insert_temp(id,(key,draft)));
         let arg=draft.encode().unwrap_or(code);
         let warning=st(234,arg);
-        let text=if warning&16!=0{if warning&7==0{"Aucun risque détecté par ce contrôle."}else{"Risques détectés (le réglage reste possible)."}}else if warning&8!=0{"Diagnostic partiel · expertise insuffisante."}else{"Risques inconnus · expertise insuffisante."};
-        txt(p,l,1270.,811.,15.,text,if warning&7!=0{Color32::from_rgb(235,174,112)}else{DIM},TextRole::Body);
-        for (i,(_,risk)) in [(1,"Régime supérieur à la résistance"),(2,"Risque de combustion anormale"),(4,"Débit de carburant insuffisant")].into_iter().filter(|(b,_)|warning&b!=0).enumerate(){txt(p,l,1270.,838.+i as f32*23.,14.,risk,Color32::from_rgb(235,174,112),TextRole::Body);}
+        let text=if warning&16!=0{if warning&39==0{"Aucun risque détecté par ce contrôle."}else{"Risques détectés (le réglage reste possible)."}}else if warning&8!=0{"Diagnostic partiel · expertise insuffisante."}else{"Risques inconnus · expertise insuffisante."};
+        txt(p,l,1270.,811.,15.,text,if warning&39!=0{Color32::from_rgb(235,174,112)}else{DIM},TextRole::Body);
+        for (i,(_,risk)) in [(1,"Régime supérieur à la résistance"),(2,"Risque de combustion anormale"),(4,"Débit de carburant insuffisant"),(32,"Allumage insuffisant sous charge")].into_iter().filter(|(b,_)|warning&b!=0).enumerate(){txt(p,l,1270.,838.+i as f32*23.,14.,risk,Color32::from_rgb(235,174,112),TextRole::Body);}
         if small(ui,p,l,l.rect(1270.,927.,260.,42.),"ecu-diagnostic","Diagnostic · 5 cr",ready&&status(18)>=5&&warning&16==0,false){self.run_action(frame,62,arg);return}
         if small(ui,p,l,l.rect(1540.,927.,288.,42.),"ecu-apply",&format!("Appliquer · {}",display_prefs::day_text(1,status(30))),ready&&arg!=code,true){self.run_action(frame,61,arg);}
         if small(ui,p,l,l.rect(1270.,981.,260.,42.),"ecu-reset","Réinitialiser le brouillon",arg!=code,false){ctx.data_mut(|d|d.insert_temp(id,(key,current)));}

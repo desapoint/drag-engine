@@ -102,7 +102,7 @@ pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f
 }
 fn pressure_factor(car:CarSpec,boost:f32,rpm_fraction:f32,load:f32)->f32{
     let (_,delivery,_)=fuel_delivery(car,rpm_fraction,boost,load);
-    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery*car.ecu.efficiency(boost)*car.heat.derate(boost)*car.internals.sealing()*car.internals.displacement()*car.internals.breathing(rpm_fraction*car.redline)
+    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery*car.ecu.efficiency(boost)*car.heat.derate(boost)*car.internals.sealing()*car.internals.displacement()*car.internals.breathing(rpm_fraction*car.redline)*car.internals.ignition_efficiency(rpm_fraction*car.redline,boost,load)
 }
 fn mapped_torque(car:CarSpec,rpm:f32)->f32{
     let physical=rpm/car.ecu.reference(car.redline);
@@ -524,6 +524,7 @@ impl Race {
             self.speed=self.wheels.speed;
             self.crank_demand_nm=demand;self.transmitted_nm=self.wheels.clutch_nm;
             self.internals.step(self.car.internals,demand,rpm,self.car.heat.oil,dt);
+            self.internals.ignition_step(self.car.internals,rpm,self.boost,combustible,dt);
             self.internals.combustion_stress(self.car.internals,self.car.ecu.stress(self.boost,self.car.heat.intake,combustible),dt);
             let shaft=self.wheels.shaft_omega(ratio);
             self.clutch.excess_rpm=(self.engine_rpm-shaft/crate::powertrain_clutch::RPM_TO_RAD).max(0.);

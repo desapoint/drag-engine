@@ -72,6 +72,7 @@ impl Calibration{
         if self.stress(car.boost_psi,car.heat.intake,1.)>0.17{bits|=2}
         let (_,delivery,_)=crate::race::fuel_delivery(car,1.,crate::race::boost_at(car,car.redline),1.);
         if delivery<0.92{bits|=4}
+        if h.ignition_load(car.redline,car.boost_psi,1.)>1.05{bits|=32}
         bits
     }
 }
