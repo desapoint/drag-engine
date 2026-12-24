@@ -255,3 +255,19 @@ a deliberately risky tune. Race and dyno use the same absolute-RPM torque and
 fuel model; the limiter cannot strengthen the engine or change gear ratios.
 The model uses synthetic gameplay calibration steps rather than actual maps.
 The experimental opt-in keeps prior save replay rules intact.
+
+### Experimental front half-shaft assemblies
+
+With workshop enabled, the cardan option adds four compatible FWD CV axle
+pairs (stock, street, sport and drag) in the differential category. Torque
+ratings are per side — not ring-gear torque or engine horsepower. The actual
+signed torque delivered by the differential and accelerating wheel inertia
+drives wear/overload. The stronger assemblies do not add torque or grip. A
+failed pair interrupts a pass and prevents another start until replaced;
+replacement cost, delivery, labor, vehicle identity and wear are independent
+of the gearbox/differential. Full restoration repairs the fitted pair as
+well, without changing its identity. These are synthetic game ratings; RWD
+prop shafts and AWD transfer cases require the corresponding axle topology.
+The opt-in (journaled action 70) preserves existing replay and balance.
+Use `cargo run --release --example shaft_probe` and
+`BALANCE_SHAFTS=drag BALANCE_WORKSHOP_MODES=1,2 cargo run --release --example balance_campaign -- --workshop 2 36400 14,23`.
