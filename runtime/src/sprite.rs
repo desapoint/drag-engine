@@ -91,7 +91,7 @@ fn mechanical_uv(index:u32)->Rect{
     Rect::from_min_max(Pos2::new(x as f32/n,y as f32/n),Pos2::new((x+TILE)as f32/n,(y+TILE)as f32/n))
 }
 pub struct CarArt{
-    material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,mechanical:TextureHandle,
+    material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,mechanical:TextureHandle,steel:TextureHandle,
     cache:VecDeque<([u32;8],TextureHandle)>,active:[u32;8],active_texture:TextureHandle, shadow:TextureHandle, panel_highlights:[Option<TextureHandle>;8],
 }
 impl CarArt{
@@ -106,7 +106,8 @@ impl CarArt{
                 image::Rgba([0,0,0,(115.*k*k*(3.-2.*k)).round()as u8])
             })),
             under:texture(ctx,"underlay",svg(include_bytes!("../../web/civic-sprite/underlay.svg"),W,H)),
-            mechanical:texture(ctx,"mechanical-wheel-atlas",mechanical_atlas())}
+            mechanical:texture(ctx,"mechanical-wheel-atlas",mechanical_atlas()),
+            steel:texture(ctx,"steel-wheel",svg(include_bytes!("../../web/civic-sprite/wheel-steel.svg"),TILE,TILE))}
     }
     pub fn set_paint(&mut self,ctx:&egui::Context,palette:[u32;8]){
         if self.active==palette{return}
@@ -120,7 +121,7 @@ impl CarArt{
         if self.cache.len()>16{self.cache.pop_front();}t
     }
     pub fn preview_vehicle(&mut self,ctx:&egui::Context,p:&egui::Painter,rect:Rect,palette:[u32;8],modified:bool,tint:Color32){
-        let body=self.cached_body(ctx,palette);self.draw(p,rect,&body,modified,[0.;2],0.,0.,0.,tint,[true;2]);
+        let body=self.cached_body(ctx,palette);self.draw(p,rect,&body,modified,[0.;2],0.,0.,0.,tint,[true;2],0);
     }
     /// Garage-only, transient overlay on the selected real panel. Texture
     /// creation is lazy per mask, and never affects the painted body cache.
@@ -137,20 +138,20 @@ impl CarArt{
         p.image(self.shadow.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::WHITE);
     }
     pub fn paint(&self,p:&egui::Painter,rect:Rect,title:bool,angle:f32,tint:Color32){
-        self.draw(p,rect,if title{&self.title}else{&self.active_texture},title,[angle;2],0.,0.,0.,tint,[true;2]);
+        self.draw(p,rect,if title{&self.title}else{&self.active_texture},title,[angle;2],0.,0.,0.,tint,[true;2],0);
     }
     pub fn vehicle(&self,p:&egui::Painter,rect:Rect,modified:bool,angle:f32,heading:f32,tint:Color32){
-        self.draw(p,rect,&self.active_texture,modified,[angle;2],heading,0.,0.,tint,[true;2]);
+        self.draw(p,rect,&self.active_texture,modified,[angle;2],heading,0.,0.,tint,[true;2],super::de_f_status(105,18));
     }
     pub fn race_vehicle(&self,p:&egui::Painter,rect:Rect,rival:bool,modified:bool,pose:super::race_fx::Pose,tint:Color32){
-        self.draw(p,rect,if rival{&self.rival_body}else{&self.active_texture},modified,pose.angles,0.,pose.pitch,pose.heave,tint,[true;2]);
+        self.draw(p,rect,if rival{&self.rival_body}else{&self.active_texture},modified,pose.angles,0.,pose.pitch,pose.heave,tint,[true;2],if rival{0}else{super::de_f_status(105,18)});
     }
     /// Dyno only: omit the tire/rim on driven hubs while preserving the
     /// stationary caliper, independent rotor and sprung wheel-arch liner.
     pub fn dyno_vehicle(&self,p:&egui::Painter,rect:Rect,modified:bool,pose:super::race_fx::Pose,wheels:[bool;2]){
-        self.draw(p,rect,&self.active_texture,modified,pose.angles,0.,pose.pitch,pose.heave,Color32::WHITE,wheels);
+        self.draw(p,rect,&self.active_texture,modified,pose.angles,0.,pose.pitch,pose.heave,Color32::WHITE,wheels,super::de_f_status(105,18));
     }
-    fn draw(&self,p:&egui::Painter,rect:Rect,body:&TextureHandle,modified:bool,angles:[f32;2],heading:f32,pitch:f32,heave:f32,tint:Color32,wheels:[bool;2]){
+    fn draw(&self,p:&egui::Painter,rect:Rect,body:&TextureHandle,modified:bool,angles:[f32;2],heading:f32,pitch:f32,heave:f32,tint:Color32,wheels:[bool;2],rim:u32){
         let uv=Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.));let s=rect.width()/W as f32;
         let rotate=|mesh:&mut egui::Mesh,c:Pos2,a:f32|{if a!=0.{let(sin,cos)=a.sin_cos();for v in &mut mesh.vertices{let d=v.pos-c;v.pos=c+Vec2::new(d.x*cos-d.y*sin,d.x*sin+d.y*cos);}}};
         let draw_layer=|tex:&TextureHandle,r:Rect,center:Pos2,a:f32,chassis:bool,uv:Rect|{
@@ -168,7 +169,7 @@ impl CarArt{
                 for j in 0..5{p.rect_filled(Rect::from_center_size(c-Vec2::new(0.,(r*0.7-j as f32*6.)*s),Vec2::new(23.*s,3.*s)),s,Color32::from_rgb(108,123,130));}
             }
             draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(0));draw_layer(&self.mechanical,wheel,c,0.,false,mechanical_uv(1));
-            if wheels[i]{draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(if modified{3}else{2}));}
+            if wheels[i]{if rim==66{draw_layer(&self.steel,wheel,c,angles[i],false,uv);}else{draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(if rim==65||rim==0&&modified{3}else{2}));}}
         }
         draw_layer(body,rect,rect.center(),0.,true,uv);
     }

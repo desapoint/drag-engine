@@ -9,16 +9,18 @@ pub struct Hardware{
     pub enabled:bool,pub mass_kg:f32,pub radius_m:f32,pub inertia_kgm2:f32,
     pub peak_mu:f32,pub peak_slip:f32,pub sliding_ratio:f32,
     pub front_weight:f32,pub wheelbase_m:f32,pub cg_height_m:f32,
+    pub pitch_omega:f32,pub pitch_damping:f32,pub camber_deg:f32,
     pub rolling_coeff:f32,pub temperatures:[f32;2],pub wear_energy_j:f32,
 }
 impl Hardware{
-    pub const LEGACY:Self=Self{enabled:false,mass_kg:1040.,radius_m:0.285,inertia_kgm2:0.95,peak_mu:1.45,peak_slip:0.105,sliding_ratio:0.77,front_weight:0.62,wheelbase_m:2.62,cg_height_m:0.48,rolling_coeff:0.015,temperatures:[AMBIENT;2],wear_energy_j:100_000.};
+    pub const LEGACY:Self=Self{enabled:false,mass_kg:1040.,radius_m:0.285,inertia_kgm2:0.95,peak_mu:1.45,peak_slip:0.105,sliding_ratio:0.77,front_weight:0.62,wheelbase_m:2.62,cg_height_m:0.48,pitch_omega:0.,pitch_damping:1.,camber_deg:0.,rolling_coeff:0.015,temperatures:[AMBIENT;2],wear_energy_j:100_000.};
     pub const FWD:Self=Self{enabled:true,..Self::LEGACY};
     pub fn finite(mut self)->Self{
         let f=|x:f32,d:f32,l:f32,h:f32|if x.is_finite(){x.clamp(l,h)}else{d};
         self.mass_kg=f(self.mass_kg,1040.,500.,3500.);self.radius_m=f(self.radius_m,0.285,0.15,0.65);self.inertia_kgm2=f(self.inertia_kgm2,0.95,0.2,5.);
         self.peak_mu=f(self.peak_mu,1.45,0.25,3.);self.peak_slip=f(self.peak_slip,0.105,0.035,0.30);self.sliding_ratio=f(self.sliding_ratio,0.77,0.3,1.);
         self.front_weight=f(self.front_weight,0.62,0.35,0.75);self.wheelbase_m=f(self.wheelbase_m,2.62,1.6,4.);self.cg_height_m=f(self.cg_height_m,0.48,0.2,0.9);
+        self.pitch_omega=f(self.pitch_omega,0.,0.,20.);self.pitch_damping=f(self.pitch_damping,1.,0.4,2.);self.camber_deg=f(self.camber_deg,0.,0.,6.);
         self.rolling_coeff=f(self.rolling_coeff,0.015,0.005,0.05);self.temperatures=self.temperatures.map(|t|f(t,AMBIENT,AMBIENT,260.));self.wear_energy_j=f(self.wear_energy_j,100000.,20000.,500000.);self
     }
 }
@@ -26,9 +28,9 @@ impl Hardware{
 pub struct Wheel{pub omega:f32,pub angle:f32,pub slip:f32,pub force_n:f32,pub torque_nm:f32,pub normal_n:f32,pub temperature:f32,pub peak_temperature:f32,pub energy_j:f32,pub peak_slip:f32}
 impl Wheel{fn new(t:f32)->Self{Self{omega:0.,angle:0.,slip:0.,force_n:0.,torque_nm:0.,normal_n:0.,temperature:t,peak_temperature:t,energy_j:0.,peak_slip:0.}}}
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub struct State{pub driven:[Wheel;2],pub rear_angle:f32,pub speed:f32,pub accel:f32,pub engine_omega:f32,pub clutch_nm:f32,pub clutch_work_j:f32,pub differential_transfer_nm:f32,pub differential_work_j:f32,pub peak_transfer_nm:f32}
+pub struct State{pub driven:[Wheel;2],pub rear_angle:f32,pub speed:f32,pub accel:f32,pub engine_omega:f32,pub clutch_nm:f32,pub clutch_work_j:f32,pub differential_transfer_nm:f32,pub differential_work_j:f32,pub peak_transfer_nm:f32,pub pitch_accel:f32,pub pitch_rate:f32}
 impl State{
-    pub fn new(h:Hardware,idle_rpm:f32)->Self{Self{driven:h.temperatures.map(Wheel::new),rear_angle:0.,speed:0.,accel:0.,engine_omega:idle_rpm*RPM_TO_RAD,clutch_nm:0.,clutch_work_j:0.,differential_transfer_nm:0.,differential_work_j:0.,peak_transfer_nm:0.}}
+    pub fn new(h:Hardware,idle_rpm:f32)->Self{Self{driven:h.temperatures.map(Wheel::new),rear_angle:0.,speed:0.,accel:0.,engine_omega:idle_rpm*RPM_TO_RAD,clutch_nm:0.,clutch_work_j:0.,differential_transfer_nm:0.,differential_work_j:0.,peak_transfer_nm:0.,pitch_accel:0.,pitch_rate:0.}}
     pub fn shaft_omega(self,ratio:f32)->f32{0.5*(self.driven[0].omega+self.driven[1].omega)*ratio}
     pub fn smoke(self,h:Hardware)->f32{self.driven.iter().map(|w|(((w.omega*h.radius_m-self.speed).abs()-0.8)/7.0).clamp(0.,1.)*((w.slip.abs()-h.peak_slip*0.85)/0.30).clamp(0.,1.)).fold(0.,f32::max)}
     pub fn wear(self,h:Hardware)->u8{(self.driven.iter().map(|w|w.energy_j).sum::<f32>()/(2.*h.wear_energy_j)).floor().clamp(0.,15.)as u8}
@@ -42,7 +44,8 @@ impl State{
         let mass=h.mass_kg+2.*h.inertia_kgm2/(r*r); // passive rear wheels reflected into chassis
         let iw=h.inertia_kgm2;let ie=engine_inertia.max(0.08);
         let g=ratio.max(0.01);let eta=efficiency.clamp(0.5,1.);
-        let front=(h.mass_kg*(G*h.front_weight-self.accel*h.cg_height_m/h.wheelbase_m)).clamp(h.mass_kg*G*0.08,h.mass_kg*G*0.95);
+        let transfer_accel=pitch_step(h,self.accel,&mut self.pitch_accel,&mut self.pitch_rate,dt);
+        let front=(h.mass_kg*(G*h.front_weight-transfer_accel*h.cg_height_m/h.wheelbase_m)).clamp(h.mass_kg*G*0.08,h.mass_kg*G*0.95);
         let omega_before=[self.driven[0].omega,self.driven[1].omega];let shaft_before=self.shaft_omega(g);let engine_before=self.engine_omega;
         let slip_before=engine_before-shaft_before;
         // Constant viscous/aero fixture + rolling resistance; nonnegative speed
@@ -108,7 +111,8 @@ fn contact_limits(h:Hardware,grip:f32,normal:f32,temperature:f32,omega:f32,speed
     let beyond=((k.abs()-h.peak_slip)/0.30).max(0.);
     let slide=h.sliding_ratio+(1.-h.sliding_ratio)/(1.+beyond*beyond);
     let thermal=(1.-0.30*((temperature-95.)/120.).clamp(0.,1.)).max(0.5);
-    let peak=h.peak_mu*grip.clamp(0.,2.5)*thermal*normal;
+    let camber_contact=(1.-0.018*h.camber_deg.powi(2)).max(0.5);
+    let peak=h.peak_mu*grip.clamp(0.,2.5)*thermal*normal*camber_contact;
     let kvel=peak/(h.peak_slip*speed.abs().max(1.5));
     (peak*slide*dt,1./(dt*kvel.max(1.)))
 }
@@ -118,7 +122,7 @@ fn contact_limits(h:Hardware,grip:f32,normal:f32,temperature:f32,omega:f32,speed
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub struct BrakingState {
     pub wheels:[Wheel;4],pub speed:f32,pub accel:f32,
-    pub rotor_work:[f32;4],pub lock_seconds:[f32;4],pub max_brake_slip:[f32;4],
+    pub pitch_accel:f32,pub pitch_rate:f32,pub rotor_work:[f32;4],pub lock_seconds:[f32;4],pub max_brake_slip:[f32;4],
 }
 impl BrakingState {
     pub fn from_pass(h:Hardware,pass:State,speed:f32,rear_temperatures:[f32;2])->Self {
@@ -129,7 +133,7 @@ impl BrakingState {
             if i>=2{wheels[i].omega=speed/h.radius_m;wheels[i].angle=pass.rear_angle;}
             wheels[i].energy_j=0.;wheels[i].peak_slip=0.;wheels[i].torque_nm=0.;
         }
-        Self{wheels,speed,accel:pass.accel,rotor_work:[0.;4],lock_seconds:[0.;4],max_brake_slip:[0.;4]}
+        Self{wheels,speed,accel:pass.accel,pitch_accel:pass.pitch_accel,pitch_rate:pass.pitch_rate,rotor_work:[0.;4],lock_seconds:[0.;4],max_brake_slip:[0.;4]}
     }
     pub fn wheel_smoke(&self,h:Hardware,i:usize)->f32{
         let w=self.wheels[i];if self.speed<0.6{return 0.}
@@ -141,7 +145,8 @@ impl BrakingState {
     pub fn step(&mut self,h:Hardware,grip:[f32;4],torque:[f32;4],resistance:f32,dt:f32){
         let h=h.finite();let old_v=self.speed;let r=h.radius_m;let mass=h.mass_kg;let iw=h.inertia_kgm2;
         let old=self.wheels.map(|w|w.omega);
-        let front=(mass*(G*h.front_weight-self.accel*h.cg_height_m/h.wheelbase_m)).clamp(mass*G*0.08,mass*G*0.95);
+        let transfer_accel=pitch_step(h,self.accel,&mut self.pitch_accel,&mut self.pitch_rate,dt);
+        let front=(mass*(G*h.front_weight-transfer_accel*h.cg_height_m/h.wheelbase_m)).clamp(mass*G*0.08,mass*G*0.95);
         let rear=mass*G-front;let normals=[front*0.5,front*0.5,rear*0.5,rear*0.5];
         self.speed=(self.speed-resistance.max(0.)*dt).max(0.);
         let mut omega=old;let mut brake=[0.;4];let mut tire=[0.;4];let mut limits=[0.;4];let mut soft=[0.;4];
@@ -170,6 +175,12 @@ impl BrakingState {
             if self.speed>1.5{self.max_brake_slip[i]=self.max_brake_slip[i].max(-w.slip);if w.slip< -0.85{self.lock_seconds[i]+=dt;}}
         }
     }
+}
+/// Lumped sprung pitch response; static transfer is unchanged at steady acceleration.
+fn pitch_step(h:Hardware,target:f32,value:&mut f32,rate:&mut f32,dt:f32)->f32{
+    if h.pitch_omega==0.{*value=target;*rate=0.;return target}
+    *rate+=(h.pitch_omega.powi(2)*(target-*value)-2.*h.pitch_damping*h.pitch_omega* *rate)*dt;
+    *value+=*rate*dt;*value
 }
 pub fn slip_ratio(surface:f32,speed:f32)->f32{(surface-speed)/speed.abs().max(1.5)}
 pub fn cool(t:f32,seconds:f32)->f32{AMBIENT+(t-AMBIENT)*(-seconds.max(0.)/180.).exp()}
@@ -209,4 +220,29 @@ mod tests{
     assert!(s.driven[0].normal_n<h.mass_kg*G*h.front_weight/2.);
     assert!(s.speed>0.&&s.driven[0].energy_j>0.&&s.driven[0].temperature>AMBIENT);
  }
+}
+
+#[cfg(test)]
+mod suspension_tests{
+    use super::*;
+    #[test]fn dynamic_transfer_converges_to_static_without_free_normal_force(){
+        let h=Hardware{pitch_omega:7.,pitch_damping:0.9,..Hardware::FWD};
+        let(mut value,mut rate)=(0.,0.);
+        let first=pitch_step(h,8.,&mut value,&mut rate,1./480.);
+        assert!(first>0.&&first<0.1);
+        for _ in 0..2400{pitch_step(h,8.,&mut value,&mut rate,1./480.);}
+        assert!((value-8.).abs()<0.001);
+        let mut drive=State::new(h,3500.);
+        for _ in 0..480{drive.step(h,10.,0.95,1.,0.,0.27,220.,260.,0.85,[1.;2],1./480.);}
+        let mut brakes=BrakingState::from_pass(h,drive,drive.speed,[22.;2]);
+        assert_eq!(brakes.pitch_accel,drive.pitch_accel);
+        brakes.step(h,[1.;4],[300.;4],0.1,1./480.);
+        assert!((brakes.wheels.iter().map(|w|w.normal_n).sum::<f32>()-h.mass_kg*G).abs()<0.01);
+    }
+    #[test]fn camber_is_a_contact_penalty_not_power(){
+        let h=Hardware::FWD;
+        let (straight,_)=contact_limits(h,1.,2600.,22.,10.,2.,1./480.);
+        let (tilted,_)=contact_limits(Hardware{camber_deg:3.,..h},1.,2600.,22.,10.,2.,1./480.);
+        assert!(tilted<straight&&tilted>0.);
+    }
 }

@@ -57,7 +57,7 @@ fn purchase_quote(op:u32,arg:u32)->Option<(u32,u32)>{
     match op{
         6 if (arg&255)<5=>Some((arg&255,raw_si(if arg>=256{28}else{22},arg&255))),
         24=>Some((100+(arg&7),raw_si(if arg>=256{97}else{96},arg&7))),
-        28=>Some((200+(arg&63),raw_si(if arg>=256{112}else{111},arg&63))),
+        28=>Some((200+(arg&127),raw_si(if arg>=256{112}else{111},arg&127))),
         22=>Some((100+raw_si(76,arg),raw_si(78,arg))),
         26=>Some((200+raw_si(113,arg),raw_si(114,arg))),
         13 if (1..=5).contains(&raw_si(38,arg))=>Some((raw_si(38,arg)-1,raw_si(39,arg))),
@@ -69,18 +69,18 @@ fn redundant_order(op:u32,arg:u32)->bool{
         let kind=arg&7;
         (0..st(80)).any(|i|si(82,i)==kind&&si(83,i)>=80)||(0..st(86)).any(|i|si(87,i)==kind)
     }else if op==28{
-        let kind=arg&63;
+        let kind=arg&127;
         (0..st(100)).any(|i|si(102,i)==kind&&si(103,i)>=80)||(0..st(107)).any(|i|si(108,i)==kind)
     }else{false}
 }
 fn family_for_kind(kind:u32)->Option<usize>{
-    RunningPartKind::from_id(kind).map(|k|if k.axle_brake(){5}else{[3,5,6,7,8,9,10,11,12,1,13][k.family()]})
+    RunningPartKind::from_id(kind).map(|k|if k.axle_brake(){5}else if k.suspension(){14}else if k.rims(){15}else{[3,5,6,7,8,9,10,11,12,1,13][k.family()]})
 }
 fn part_family(op:u32,arg:u32)->Option<usize>{
     match op{
         6 if (arg&255)<5=>Some((arg&255)as usize),
         24|22=>Some(2),
-        28=>family_for_kind(arg&63),
+        28=>family_for_kind(arg&127),
         26=>family_for_kind(si(113,arg)),
         13 if (1..=5).contains(&si(38,arg))=>Some((si(38,arg)-1)as usize),
         _=>None
@@ -160,7 +160,7 @@ struct Metrics{races:u32,race_ticks:u64,actions:u32,tree:u32,champ:u32,final_pas
     // opportunity cost. No inferred/proxy spend is counted.
     all_spend:u64,all_income:u64,purchase_spend:u32,resale_income:u32,labor_spend:u32,
     paid_fits:u32,diy_fits:u32,fit_denied:u32,service_ticks:u32,service_wait_ticks:u32,
-    fleet_switches:u32,budget_declined:u32,duplicate_declined:u32,buy_family:[u32;14],spend_family:[u32;14],labor_family:[u32;14]
+    fleet_switches:u32,budget_declined:u32,duplicate_declined:u32,buy_family:[u32;16],spend_family:[u32;16],labor_family:[u32;16]
 }
 impl Metrics{
     fn action(&mut self,op:u32,arg:u32)->bool{
@@ -206,7 +206,7 @@ impl Metrics{
         let trace=std::env::var_os("BALANCE_TRACE").is_some();
         let t0=st(19);let car0=st(41);
         let family=part_family(op,arg);
-        let before=st(18);let before_points=st(159);let brake_buy=op==28&&((5..=7).contains(&(arg&63))||(43..=60).contains(&(arg&63)))||op==26&&(5..=7).contains(&si(113,arg));let gearbox_buy=op==28&&(32..=35).contains(&(arg&63))||op==6&&(arg&255)==1||op==13&&si(38,arg)==2;let diff_buy=op==28&&(37..=41).contains(&(arg&63));let flywheel_buy=op==28&&(28..=30).contains(&(arg&63));let clutch_buy=op==24||(op==22&&si(38,arg)==3);let induction_buy=(op==26&&(9..=12).contains(&si(113,arg)))||(op==28&&(9..=12).contains(&(arg&63)));let fuel_buy=op==28&&(13..=18).contains(&(arg&63));let cooling_buy=op==28&&(19..=27).contains(&(arg&63));if !act(op,arg){return false}
+        let before=st(18);let before_points=st(159);let brake_buy=op==28&&((5..=7).contains(&(arg&127))||(43..=60).contains(&(arg&127)))||op==26&&(5..=7).contains(&si(113,arg));let gearbox_buy=op==28&&(32..=35).contains(&(arg&127))||op==6&&(arg&255)==1||op==13&&si(38,arg)==2;let diff_buy=op==28&&(37..=41).contains(&(arg&127));let flywheel_buy=op==28&&(28..=30).contains(&(arg&127));let clutch_buy=op==24||(op==22&&si(38,arg)==3);let induction_buy=(op==26&&(9..=12).contains(&si(113,arg)))||(op==28&&(9..=12).contains(&(arg&127)));let fuel_buy=op==28&&(13..=18).contains(&(arg&127));let cooling_buy=op==28&&(19..=27).contains(&(arg&127));if !act(op,arg){return false}
         self.actions+=1;let after=st(18);
         let spend=before.saturating_sub(after);
         self.all_spend+=u64::from(spend);self.all_income+=u64::from(after.saturating_sub(before));
@@ -294,6 +294,25 @@ fn repair_axles(m:&mut Metrics,threshold:u32){
         let target=43+3*(family-11)+grade;
         if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==target&&si(103,i)>=service_spare_floor(threshold,45)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
         if st(18)>=si(111,target)&&m.action(28,target){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==target&&si(103,i)>=90).map(|i|si(101,i)){m.action(27,id);}}
+    }
+}
+fn prepare_chassis_parts(m:&mut Metrics){
+    if shop_mode()==0{return}
+    let Ok(profile)=std::env::var("BALANCE_CHASSIS_PARTS")else{return};
+    let targets=match profile.as_str(){"sport"=>[62,65],"drag"=>[63,65],"budget"=>[61,66],_=>return};
+    if st(137)<2{return}
+    for (family,target) in (17..=18).zip(targets){
+        if si(105,family)==target{continue}
+        if let Some(id)=(0..st(100)).find(|&i|si(102,i)==target&&si(103,i)>=80).map(|i|si(101,i)){m.action(27,id);continue}
+        if st(18)>=si(111,target)+45&&m.action(28,target){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==target).map(|i|si(101,i)){m.action(27,id);}}
+    }
+    let desired=if profile=="drag"{1}else if profile=="sport"{2}else{0};
+    if desired!=0&&si(105,17)==targets[0]&&st(212)!=desired&&st(18)>30{
+        let diy=shop_mode()==2&&st(197)>=4;
+        if m.action(52,desired+if diy{4}else{0}){
+            m.service_ticks+=if diy{3}else{2};
+            if !diy{m.labor_spend+=3;m.labor_family[14]+=3;}
+        }
     }
 }
 fn repair(m:&mut Metrics,threshold:u32){repair_for(m,threshold,false)}
@@ -639,7 +658,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
         let hot_lap=(50..=52).contains(&policy);
         if policy==51&&(si(177,0)>1000||si(177,1)>1150){m.action(11,0);}
         if st(70)>0&&(!hot_lap&&!matches!(plan,4|13|14|17|20|21|22)||st(18)<35){m.action(20,0);}
-        repair_for(&mut m,if hot_lap{45}else{match plan{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55}},hot_lap);specialist(&mut m,policy);prepare_parts(&mut m,policy);prepare_induction(&mut m,policy);prepare_fuel(&mut m,policy);prepare_cooling(&mut m,policy);prepare_clutch(&mut m,policy);prepare_flywheel(&mut m,policy);prepare_gears(&mut m,policy);spend_progression(&mut m,policy);
+        repair_for(&mut m,if hot_lap{45}else{match plan{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55}},hot_lap);specialist(&mut m,policy);prepare_parts(&mut m,policy);prepare_induction(&mut m,policy);prepare_fuel(&mut m,policy);prepare_cooling(&mut m,policy);prepare_clutch(&mut m,policy);prepare_flywheel(&mut m,policy);prepare_gears(&mut m,policy);prepare_chassis_parts(&mut m);spend_progression(&mut m,policy);
         if shop_mode()==3&&st(199)>0{continue}
         if st(27)==0{
             if st(70)>0&&m.action(20,0){continue}
@@ -730,7 +749,7 @@ fn workshop_matrix(count:u32,start:u32,policies:&[u32]){
     let diffs=std::env::var("BALANCE_DIFFICULTIES").unwrap_or("0,1,2".into()).split(',').map(|x|x.parse::<u32>().unwrap()).collect::<Vec<_>>();
     let assists=std::env::var("BALANCE_ASSISTS").unwrap_or("0,3".into()).split(',').map(|x|x.parse::<u32>().unwrap()).collect::<Vec<_>>();
     let metas=std::env::var("BALANCE_METAS").unwrap_or("0,1".into()).split(',').map(|x|x.parse::<u32>().unwrap()).collect::<Vec<_>>();
-    let families=["engine","gearbox","clutch","tires","fluids","brakes","induction","pump","injectors","radiator","oilcooler","intercooler","flywheel","differential"];
+    let families=["engine","gearbox","clutch","tires","fluids","brakes","induction","pump","injectors","radiator","oilcooler","intercooler","flywheel","differential","suspension","rims"];
     let mut header="mode,seed,difficulty,assists,policy,meta,outcome,rank,medals,races,losses,days,starting_cash,ending_cash,gross_income,gross_spend,purchase_spend,labor_spend,resale_income,package_spend,part_fits,paid_fits,diy_fits,fit_denied,service_ticks,service_wait_ticks,fleet_switches,budget_declined,duplicate_declined,mechanic_xp,mechanical_dnfs,runoffs,reward,job_income,orders,kits,balance_error".to_string();
     for f in families{header+=&format!(",{f}_buys,{f}_purchase,{f}_labor");}
     header+=",rank_passes,route_ranks,champ_failures,highest_unlocked,championship_entries,failed_editions,perk_purchases,perk_spend,part_sales,waits,lower_rank_passes,card_types,card_levels,driver_fouls,final_et,final_rival";

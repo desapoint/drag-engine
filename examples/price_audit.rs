@@ -28,7 +28,7 @@ fn main(){
     }
     init(123);
     println!("key,type,model,compatible,order_initial,standard,express,labor,standard_fitted,express_fitted,pro_ticks,diy_ticks,xp_required,observed_offers,market_min,market_max,positive_resale_offers,nominal_mechanical_effect");
-    for key in (0..=4).chain(101..=105).chain(201..=260){
+    for key in (0..=4).chain(101..=105).chain(201..=267){
         let q=workshop::catalogue_quote(key);let compatible=q.is_some();
         let (ty,name,standard,express,orderable)=if key<5{
             ("generic",["Engine","Gearbox","Clutch","Tires","Fluids"][key as usize].to_owned(),st(22,key),st(28,key),true)
@@ -52,6 +52,8 @@ fn main(){
                 9=>format!("input rating {} Nm; mesh efficiency {:.3}; ratio set {}-{}-{}-{}-{} permille",st(182,id),st(183,id)as f32/1000.,st(186,id),st(187,id),st(188,id),st(189,id),st(190,id)),
                 10=>format!("ring rating {} Nm; ratio {:.3}; torque bias {:.1}",st(182,id),st(184,id)as f32/1000.,st(185,id)as f32/10.),
                 11..=16=>format!("axle {} component {} grade {}",(kind.family()-11)/3,(kind.family()-11)%3,kind.brake_grade()),
+                17=>format!("pitch response {:?} (rad/s damping CG m camber deg)",kind.suspension_profile()).replace(',',"/"),
+                18=>format!("rim mass and inertia {:?}",kind.rim_profile()).replace(',',"/"),
                 _=>unreachable!()
             }
         };

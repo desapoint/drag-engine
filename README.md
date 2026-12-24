@@ -225,3 +225,19 @@ Some seeded trees contain an optional challenge branch (alpha tuning: a one-in-t
 ### Rank selection (alpha v6)
 
 Auto is the default, with a seeded 70% chance of the highest supported unlocked rank after a rival victory. Only previously unlocked lower ranks may be chosen manually; highest and locked ranks are rejected by the core. Selecting Auto again leaves the current tree unchanged until the next rival victory. Each unlocked rank retains its own fixed tree, completed path and reputation; garage and run resources are shared. New alpha saves are required because previous ranked-map replay actions can contradict this rule.
+
+### M46 experimental chassis parts
+The same workshop gate enables suspension kits and separate four-wheel rim sets.
+All currently compatible wheels retain the 15×6 fitment; the incompatible other
+diameter is rejected before ordering. Rim mass and polar inertia enter the existing
+four-contact model; they do not change the engine torque curve. Adjustable suspension
+kits currently expose three guided setups with paid or expertise-gated DIY adjustment;
+the lumped pitch response and CG height affect transient axle load, and camber affects
+longitudinal contact. This is a first chassis slice, not independent corner geometry or
+a validated OEM suspension model. Stock simulation is unchanged. Individual damper/
+ride-height sliders, suspension fatigue and alternate tire/brake fitments are later work.
+
+Reproducible: `cargo run --release --example chassis_probe` and
+`BALANCE_CHASSIS_PARTS=drag BALANCE_WORKSHOP_MODES=1,2 cargo run --release --example balance_campaign -- --workshop 2 33100 14,15,23`.
+These are synthetic alpha profiles and prices; the balance CSV reports actual purchases,
+labor, days, outcomes and ledger checks, not guaranteed wins.
