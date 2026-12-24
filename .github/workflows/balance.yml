@@ -2,9 +2,9 @@ name: Headless gameplay balance
 on:
   push:
     branches: [main, gameplay-dev]
-    paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
+    paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
   pull_request:
-    paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
+    paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
   workflow_dispatch:
     inputs:
       profile:
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration]
+        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -95,6 +95,29 @@ jobs:
       - name: Guard Easy rushed versus prepared pacing
         if: ${{ matrix.group == 'easy-calibration' }}
         run: python3 scripts/easy_balance_guard.py --output balance-results/easy-calibration
+      - name: Audit current part and market prices
+        if: ${{ matrix.group == 'workshop-economy' }}
+        run: |
+          cargo run --locked --release --example price_audit -- 256 > balance-results/price-audit.csv
+          python3 -c 'import csv; r=list(csv.DictReader(open("balance-results/price-audit.csv"))); assert len(r)==52; assert all(int(x["positive_resale_offers"])==0 for x in r)'
+      - name: Compare actual paid and DIY fitting on matched careers
+        if: ${{ matrix.group == 'workshop-economy' }}
+        run: |
+          cargo build --locked --release --example balance_campaign
+          python3 scripts/workshop_balance.py --output balance-results/workshop-economy --profile quick
+      - name: Compare paid specialist builds across actual part families
+        if: ${{ matrix.group == 'workshop-parts' }}
+        run: |
+          cargo build --locked --release --example balance_campaign
+          BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_WORKSHOP_MODES=0,2 BALANCE_RACE_LIMIT=250 BALANCE_DECISION_LIMIT=3000 target/release/examples/balance_campaign --workshop 1 26100 36,37,39,47,55,56,57,61,62,65,67,68,69 > balance-results/workshop-specialists.csv
+          python3 scripts/workshop_balance.py --input balance-results/workshop-specialists.csv --output balance-results/workshop-specialists
+      - name: Compare career retries with real workshop prices and perk persistence
+        if: ${{ matrix.group == 'workshop-retries' }}
+        run: |
+          cargo build --locked --release --example balance_campaign
+          for mode in 1 2; do
+            BALANCE_DIFFICULTIES=0,1 BALANCE_ASSISTS=3 BALANCE_WORKSHOP_MODE=$mode BALANCE_CAREER_SEED_START=26500 BALANCE_RACE_LIMIT=350 BALANCE_DECISION_LIMIT=3500 target/release/examples/balance_campaign --workshop-career 2 3 14,15 > balance-results/workshop-retries-$mode.csv
+          done
       - name: Summarize in Actions
         if: success()
         run: find balance-results -name report.md -print0 | sort -z | xargs -0 -r cat >> "$GITHUB_STEP_SUMMARY"

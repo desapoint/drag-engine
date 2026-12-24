@@ -136,7 +136,7 @@ pub struct Garage {
     gear_temperatures:[[f32;2];2],gear_fatigue:[[f32;2];2],tire_temperature:[[f32;4];2],brake_slip_wear_remainder:[f32;2],
     thermal:[Thermal;2], heat:[crate::powertrain_thermal::State;2], chassis:[u8;2],
     running_spares:Vec<RunningPart>, running_orders:Vec<RunningPartOrder>, next_running_id:u32,
-    reserved_clutches:usize,reserved_running:usize,
+    reserved_clutches:usize,reserved_running:usize,workshop_pricing:bool,
     remembered_kits:Vec<crate::workshop::RunningKit>,reserved_parts:Vec<ReservedPart>,
 
 }
@@ -157,9 +157,11 @@ impl Garage {
             thermal:[Thermal::default();2],heat:[crate::powertrain_thermal::State::COLD;2],chassis:[100;2],
             fitted_running:[RunningPart{id:1,kind:RunningPartKind::Street,health:100},RunningPart{id:2,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65000,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65002,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65003,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65006,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65007,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65008,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65012,kind:RunningPartKind::StockFlywheel,health:100},RunningPart{id:65014,kind:RunningPartKind::StockGearbox,health:100},RunningPart{id:65015,kind:RunningPartKind::StockDifferential,health:100}],
             parked_running:[RunningPart{id:3,kind:RunningPartKind::Street,health:100},RunningPart{id:4,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65001,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65004,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65005,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65009,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65010,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65011,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65013,kind:RunningPartKind::StockFlywheel,health:100},RunningPart{id:65016,kind:RunningPartKind::StockGearbox,health:100},RunningPart{id:65017,kind:RunningPartKind::StockDifferential,health:100}],
-            running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5,reserved_clutches:0,reserved_running:0,remembered_kits:Vec::new(),reserved_parts:Vec::new() })
+            running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5,reserved_clutches:0,reserved_running:0,workshop_pricing:false,remembered_kits:Vec::new(),reserved_parts:Vec::new() })
     }
     pub fn credits(&self) -> u32 { self.credits }
+    pub(crate) fn enable_workshop_pricing(&mut self){self.workshop_pricing=true;}
+    pub(crate) fn part_only(&self,total:u32,labor:u32)->u32{crate::workshop::part_only(total,labor,self.workshop_pricing)}
     pub fn time(&self) -> u64 { self.now }
     pub fn condition(&self, c: Component) -> u8 { self.health[c as usize] }
     pub fn stock(&self, c: Component) -> u16 { self.stock[c as usize] }
@@ -244,10 +246,11 @@ impl Garage {
         self.health[Component::Clutch as usize]=next.health;
     }
     pub fn clutch_resale(&self,id:u16)->Option<u32>{
-        self.clutch_spares.iter().find(|p|p.id==id).map(|p|{
-            let full=p.kind.price(self.policy.prices[Component::Clutch as usize])/2;
-            3+(full.saturating_sub(3))*u32::from(p.health)/100
-        })
+        self.clutch_spares.iter().find(|p|p.id==id).map(|p|self.clutch_resale_amount(p.kind,p.health))
+    }
+    pub(crate) fn clutch_resale_amount(&self,kind:ClutchKind,health:u8)->u32{
+        let full=self.part_only(kind.price(self.policy.prices[Component::Clutch as usize]),if kind.compatible(){crate::workshop::clutch_quote(kind).labor}else{0})/2;
+        3+full.saturating_sub(3)*u32::from(health.min(100))/100
     }
     pub fn sell_clutch(&mut self,id:u16)->Result<(),Error>{
         self.ensure_free()?;
@@ -322,7 +325,7 @@ impl Garage {
     pub fn running_quote(&self,kind:RunningPartKind,express:bool)->(u32,u32){
         let delay=if express{self.policy.express_ticks}else{self.policy.standard_ticks};
         let surcharge=if express{self.policy.express_cost}else{0};
-        (kind.price(self.running_base(kind)).saturating_add(surcharge),delay)
+        (self.part_only(kind.price(self.running_base(kind)),if kind.compatible(){crate::workshop::running_quote(kind).labor}else{0}).saturating_add(surcharge),delay)
     }
     pub fn order_running(&mut self,kind:RunningPartKind,express:bool)->Result<(),Error>{
         self.ensure_free()?;
@@ -453,10 +456,11 @@ impl Garage {
         *self=trial;Ok(())
     }
     pub fn running_resale(&self,id:u16)->Option<u32>{
-        self.running_spares.iter().find(|p|p.id==id).map(|p|{
-            let full=p.kind.price(self.running_base(p.kind))/2;
-            3+full.saturating_sub(3)*u32::from(p.health)/100
-        })
+        self.running_spares.iter().find(|p|p.id==id).map(|p|self.running_resale_amount(p.kind,p.health))
+    }
+    pub(crate) fn running_resale_amount(&self,kind:RunningPartKind,health:u8)->u32{
+        let full=self.part_only(kind.price(self.running_base(kind)),if kind.compatible(){crate::workshop::running_quote(kind).labor}else{0})/2;
+        3+full.saturating_sub(3)*u32::from(health.min(100))/100
     }
     pub fn sell_running(&mut self,id:u16)->Result<(),Error>{
         self.ensure_free()?;
@@ -598,7 +602,7 @@ impl Garage {
     pub fn quote_order(&self, component: Component, express: bool) -> (u32, u32) {
         let surcharge = if express { self.policy.express_cost } else { 0 };
         let delay = if express { self.policy.express_ticks } else { self.policy.standard_ticks };
-        (self.policy.prices[component as usize].saturating_add(surcharge), delay)
+        (self.part_only(self.policy.prices[component as usize],crate::workshop::generic_quote(component).labor).saturating_add(surcharge), delay)
     }
     pub fn place_order(&mut self, component: Component, express: bool) -> Result<Order, Error> {
         self.ensure_free()?;

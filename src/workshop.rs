@@ -22,12 +22,18 @@ impl FitQuote {
     }
     pub fn self_available(self,xp:u32)->bool{xp>=self.expertise_required}
 }
+/// Previous purchase prices represented the complete ready-to-race service,
+/// because fitting was free. Split that budget into material and paid labor.
+/// A tiny floor prevents a part becoming free, even for heavily worn offers.
+pub fn part_only(previous:u32,labor:u32,enabled:bool)->u32{
+    if enabled{previous.saturating_sub(labor).max(3)}else{previous}
+}
 pub fn generic_quote(component:Component)->FitQuote{
     match component{
-        Component::Engine=>FitQuote::new(14,8,8),
-        Component::Gearbox=>FitQuote::new(12,6,6),
-        Component::Clutch=>FitQuote::new(8,4,4),
-        Component::Tires=>FitQuote::new(2,1,0),
+        Component::Engine=>FitQuote::new(8,8,8),
+        Component::Gearbox=>FitQuote::new(7,6,6),
+        Component::Clutch=>FitQuote::new(5,4,4),
+        Component::Tires=>FitQuote::new(1,1,0),
         Component::Fluids=>FitQuote::new(1,1,0),
     }
 }
@@ -35,13 +41,13 @@ pub fn clutch_quote(_kind:ClutchKind)->FitQuote{generic_quote(Component::Clutch)
 pub fn running_quote(kind:RunningPartKind)->FitQuote{
     match kind.family(){
         0=>generic_quote(Component::Tires),
-        1=>FitQuote::new(4,2,1),
-        2=>FitQuote::new(8,4,4),
-        3|4=>FitQuote::new(4,2,2),
-        5..=7=>FitQuote::new(4,2,2),
-        8=>FitQuote::new(8,4,4),
+        1=>FitQuote::new(3,2,1),
+        2=>FitQuote::new(5,4,4),
+        3|4=>FitQuote::new(2,2,2),
+        5..=7=>FitQuote::new(2,2,2),
+        8=>FitQuote::new(5,4,4),
         9=>generic_quote(Component::Gearbox),
-        10=>FitQuote::new(8,4,4),
+        10=>FitQuote::new(5,4,4),
         _=>unreachable!("catalogue family"),
     }
 }

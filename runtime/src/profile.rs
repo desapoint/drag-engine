@@ -44,7 +44,7 @@ impl Save {
         drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
-        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=49&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
+        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=50&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
     }
     pub fn restore_base(&self)->bool{
         if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
@@ -72,7 +72,7 @@ impl Save {
         next
     }
     pub fn action(&mut self,op:u32,arg:u32)->bool{
-        if op>49||arg>65535||de_f_action(op,arg)==0{return false}
+        if op>50||arg>65535||de_f_action(op,arg)==0{return false}
         self.events.push(Event::Action(op,arg));self.finish_if_terminal();true
     }
     pub fn tick(&mut self,cmd:u32,throttle:u32)->bool{
@@ -604,7 +604,7 @@ mod workshop_journal_tests{
         assert!(pending.2>0);
         assert!(s.restore());
         assert_eq!((de_f_status(18,0),de_f_status(19,0),de_f_status(199,0),de_f_status(104,1)),pending);
-        assert!(s.action(11,0));assert_eq!(de_f_status(199,0),0);assert_eq!(de_f_status(104,1),id);
+        assert!(s.action(50,0));assert_eq!(de_f_status(19,0),pending.1+pending.2);assert_eq!(de_f_status(199,0),0);assert_eq!(de_f_status(104,1),id);
         assert!(s.restore());assert_eq!(de_f_status(104,1),id);assert_eq!(de_f_status(199,0),0);
     }
 }

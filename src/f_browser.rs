@@ -111,6 +111,25 @@ impl Session {
         };
         s.rate(); s
     }
+    fn market_price(&self,l:crate::f_market::Listing)->u32{
+        let price=l.part_price();
+        let labor=if let Some(k)=RunningPartKind::from_id(l.running_kind.into()).filter(|k|k.compatible()){
+            workshop::running_quote(k).labor
+        }else if l.running_kind!=0{0}
+        else if l.id==3{ClutchKind::from_id(l.clutch_kind.into()).filter(|k|k.compatible()).map_or(0,|k|workshop::clutch_quote(k).labor)}
+        else if let Some(c)=l.id.checked_sub(1).and_then(|i|PARTS.get(i as usize)){workshop::generic_quote(*c).labor}
+        else{0};
+        let material=self.garage.part_only(price,labor);
+        if !self.workshop_enabled{return material}
+        // A worn low-cost market offer cannot cost less than its immediate
+        // resale quote after splitting off a fixed labor fee.
+        let resale=if let Some(k)=RunningPartKind::from_id(l.running_kind.into()){
+            self.garage.running_resale_amount(k,l.running_health)
+        }else if l.id==3{
+            ClutchKind::from_id(l.clutch_kind.into()).map_or(0,|k|self.garage.clutch_resale_amount(k,l.clutch_health))
+        }else{0};
+        if resale>0{material.max(resale.saturating_add(1))}else{material}
+    }
     fn tuning_points(&self)->u16 { self.cards[usize::from(self.modified)] }
     fn build_for_points(&self,points:u16)->crate::race::CarSpec { Self::build_points_on(&self.garage,self.modified,points,self.packages[usize::from(self.modified)]) }
     fn build_points_on(garage:&Garage,modified:bool,points:u16,package:u32)->crate::race::CarSpec {
@@ -531,10 +550,15 @@ impl Session {
         // are being migrated. The gate and all workshop actions are journaled.
         if self.workshop_enabled&&free&&matches!(op,7|23|27){return false}
         match op {
-            45 if free&&arg==0&&!self.workshop_enabled=>{self.workshop_enabled=true;true},
+            45 if free&&arg==0&&!self.workshop_enabled=>{self.workshop_enabled=true;self.garage.enable_workshop_pricing();true},
             39..=44 if free&&self.workshop_enabled=>self.start_work(op,arg),
             46|47 if free&&self.workshop_enabled=>workshop::kit_definition(arg).is_some_and(|kit|self.garage.purchase_running_kit(kit,op==47).is_ok()),
             48|49 if free&&self.workshop_enabled=>self.garage.complete_running_kit(arg,op==49).is_ok(),
+            50 if free&&self.workshop_enabled&&arg==0=>{
+                let remaining=self.work_due(usize::from(self.modified));
+                if remaining==0{return false}
+                self.garage.workshop_elapsed(remaining);true
+            },
 
 
             38 if free && self.reward_model==3 && (arg as usize)<crate::run_progression::COUNT=>{
@@ -546,7 +570,7 @@ impl Session {
                 let Some(l)=self.market.listing(arg as usize) else{return false;};
                 if l.id!=3{return false;}
                 let Some(kind)=ClutchKind::from_id(l.clutch_kind.into())else{return false;};
-                if self.garage.buy_clutch(kind,l.clutch_health,l.part_price()).is_err(){return false;}
+                if self.garage.buy_clutch(kind,l.clutch_health,self.market_price(l)).is_err(){return false;}
                 self.market.remove(arg as usize);true
             },
             23 if free && arg<=u16::MAX as u32=>{
@@ -563,7 +587,7 @@ impl Session {
             26 if free=>{
                 let Some(listing)=self.market.listing(arg as usize)else{return false;};
                 let Some(kind)=RunningPartKind::from_id(listing.running_kind.into())else{return false;};
-                if self.garage.buy_running(kind,listing.running_health,listing.part_price()).is_err(){return false;}
+                if self.garage.buy_running(kind,listing.running_health,self.market_price(listing)).is_err(){return false;}
                 self.market.remove(arg as usize);true
             },
             27 if free && (1..=u16::MAX as u32).contains(&arg)=>{
@@ -695,9 +719,9 @@ impl Session {
                     if self.second || self.garage.debit(l.price).is_err() {return false;}
                     self.second=true;
                 } else {
-                    if l.running_kind!=0{return false;}
+                    if l.running_kind!=0||self.workshop_enabled&&l.id==3{return false;}
                     let Some(part)=PARTS.get((l.id-1) as usize)else{return false;};
-                    if self.garage.buy_stock(*part,l.price).is_err(){return false;}
+                    if self.garage.buy_stock(*part,if self.workshop_enabled{self.market_price(l)}else{l.price}).is_err(){return false;}
                 }
                 self.market.remove(arg as usize);true
             },
@@ -865,7 +889,7 @@ impl Session {
             36=>self.rating.map_or(0,|r|(r.healthy_et_seconds*1000.).round() as u32),
             37=>self.rating.and_then(|r|r.current_et_seconds).map_or(0,|t|(t*1000.).round() as u32),
             38=>self.market.listing(j).map_or(0,|l|u32::from(l.id)),
-            39=>self.market.listing(j).map_or(0,|l|l.price),
+            39=>self.market.listing(j).map_or(0,|l|if self.workshop_enabled{self.market_price(l)}else{l.price}),
             40=>self.second.into(),41=>self.modified.into(),42=>REFRESH_COST,43=>self.pit_ticks,
             44=>self.tier,45=>self.edition,46=>self.medals,47=>self.run.rival_id().into(),
             48=>self.run.stage_count() as u32,
@@ -899,7 +923,7 @@ impl Session {
             75=>DIAG_TICKS.get(j).copied().unwrap_or(0),
             76=>self.market.listing(j).map_or(0,|l|l.clutch_kind.into()),
             77=>self.market.listing(j).map_or(0,|l|u32::from(l.clutch_health)),
-            78=>self.market.listing(j).map_or(0,|l|l.part_price()),
+            78=>self.market.listing(j).map_or(0,|l|self.market_price(l)),
             80=>self.garage.clutch_spares().len() as u32,
             81=>self.garage.clutch_spares().get(j).map_or(0,|p|p.id.into()),
             82=>self.garage.clutch_spares().get(j).map_or(0,|p|p.kind as u32),
@@ -944,6 +968,17 @@ impl Session {
             }).sum()),
             205=>self.garage.running_kit_plan(i).map_or(0,|plan|plan.iter().filter(|l|matches!(l,workshop::KitItem::Missing{..})).count() as u32),
             206|207=>workshop::kit_definition(i).map_or(0,|kit|kit.parts.iter().map(|&kind|self.garage.running_quote(kind,k==207).0).sum()),
+            // Exact resale quote for a market offer, including condition.
+            // Uses the same pricing function as the actual inventory sale.
+            208=>self.market.listing(j).map_or(0,|l|{
+                if let Some(kind)=RunningPartKind::from_id(l.running_kind.into()){
+                    self.garage.running_resale_amount(kind,l.running_health)
+                }else if l.id==3{
+                    ClutchKind::from_id(l.clutch_kind.into()).map_or(0,|kind|self.garage.clutch_resale_amount(kind,l.clutch_health))
+                }else{0}
+            }),
+            // Current order eligibility, not theoretical catalogue price.
+            209=>RunningPartKind::from_id(i).is_some_and(|kind|kind.compatible()&&(kind.fuel()||kind.cooling()||kind.flywheel()||kind.gearbox()||kind.differential()||self.garage.fitted_family(kind.family()).kind==kind)).into(),
 
 
 
@@ -967,7 +1002,7 @@ impl Session {
             110 if i<=u16::MAX.into()=>self.garage.running_resale(i as u16).unwrap_or(0),
             111|112=>RunningPartKind::from_id(i).map_or(0,|kind|self.garage.running_quote(kind,k==112).0),
             113=>self.market.listing(j).map_or(0,|l|l.running_kind.into()),
-            114=>self.market.listing(j).filter(|l|l.running_kind!=0).map_or(0,|l|l.part_price()),
+            114=>self.market.listing(j).filter(|l|l.running_kind!=0).map_or(0,|l|self.market_price(l)),
             115=>self.market.listing(j).filter(|l|l.running_kind!=0).map_or(0,|l|l.running_health.into()),
             116=>RunningPartKind::from_id(i).is_some_and(|k|k.compatible()).into(),
             117=>((self.inspection().known>>6)&1).into(),
@@ -2069,5 +2104,52 @@ mod workshop_tests{
         assert!(s.action(39,p));assert_eq!(s.status(158,0),0);assert_eq!(s.status(158,1),0);
         assert!(s.action(11,0));assert_eq!(s.garage.fitted_family(3).id as u32,p);
         assert!(s.action(14,0));assert_eq!(s.garage.fitted_clutch().id as u32,c);assert_eq!(s.garage.fitted_family(3).kind,RunningPartKind::StockPump);
+    }
+}
+
+#[cfg(test)]
+mod workshop_economy_tests{
+    use super::*;
+    #[test]fn split_catalogue_quotes_preserve_professional_total_and_delivery_surcharge(){
+        let mut s=Session::configured_route(123,0,3,2);s.reward_model=3;
+        let keys=(0..=4).chain(101..=105).chain(201..=242).filter(|&k|workshop::catalogue_quote(k).is_some()).collect::<Vec<_>>();
+        let quote=|s:&Session,key|match key{
+            0..=4=>(s.status(22,key),s.status(28,key)),
+            101..=105=>(s.status(96,key-100),s.status(97,key-100)),
+            _=>(s.status(111,key-200),s.status(112,key-200)),
+        };
+        let legacy=keys.iter().map(|&k|quote(&s,k)).collect::<Vec<_>>();
+        assert!(s.action(45,0));
+        for (i,&k) in keys.iter().enumerate(){
+            let (base,express)=quote(&s,k);let labor=s.status(193,k);
+            assert_eq!(base+labor,legacy[i].0,"catalogue {k}");
+            assert_eq!(express+labor,legacy[i].1,"express {k}");
+        }
+    }
+    #[test]fn seeded_discounted_market_has_no_instant_resale_profit_and_actual_charge_matches(){
+        for seed in 24100..24356{
+            let mut s=Session::configured_route(seed,0,3,2);
+            s.reward_model=3;s.market=Market::with_induction(seed,true,true);
+            assert!(s.action(45,0));
+            for _ in 0..5{
+                for slot in 0..4{
+                    let Some(l)=s.market.listing(slot)else{continue};
+                    if l.running_kind==0&&l.id!=3{continue}
+                    let price=s.market_price(l);
+                    let resale=s.status(208,slot as u32);
+                    assert!(price>resale,"seed {seed}, slot {slot}");
+                }
+                s.market.rotate(None,false);
+            }
+        }
+        let mut s=Session::configured_route(123,0,3,2);
+        s.reward_model=3;s.market=Market::with_induction(123,true,true);assert!(s.action(45,0));
+        assert!(s.action(20,0));
+        {let slot=(0..4).find(|&j|s.status(113,j)>0&&s.status(114,j)<=s.garage.credits()).expect("seeded affordable detailed listing");
+            let price=s.status(114,slot);let before=s.garage.credits();
+            assert!(s.action(26,slot));assert_eq!(s.garage.credits(),before-price);
+            let id=s.garage.running_spares().last().unwrap().id as u32;
+            let resale=s.status(110,id);assert!(resale<price);assert!(s.action(29,id));assert_eq!(s.garage.credits(),before-price+resale);
+        }
     }
 }
