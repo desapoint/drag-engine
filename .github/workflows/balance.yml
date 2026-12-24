@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy, axle-brakes, chassis-parts, internal-parts, crank-parts, stroker-saving, valvetrain, ecu, ignition, intake, airpath, service-parts, boost-control, shaft-parts, differential-parts, transmission-engineering, chassis-safety, suspension-fitment, wheelie-contact]
+        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy, axle-brakes, chassis-parts, internal-parts, crank-parts, stroker-saving, valvetrain, ecu, ignition, intake, airpath, service-parts, boost-control, shaft-parts, differential-parts, transmission-engineering, chassis-safety, suspension-fitment, wheelie-contact, manual-strengthening]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -286,6 +286,26 @@ jobs:
         run: |
           cargo test --locked --release --lib wheelie
           cargo run --locked --release --example wheelie_probe > balance-results/wheelie-contact.csv
+      - name: Compare paid manual gearbox strengthening on matched careers
+        if: ${{ matrix.group == 'manual-strengthening' }}
+        run: |
+          cargo test --locked --release --lib manual_build
+          cargo build --locked --release --example balance_campaign
+          for manual in 0 1; do
+            BALANCE_MANUAL_BUILD=$manual BALANCE_SHAFTS=drag BALANCE_DIFFERENTIAL=adjustable BALANCE_SAFETY=light BALANCE_FITMENT=big BALANCE_CHASSIS_PARTS=sport BALANCE_WORKSHOP_MODES=1,2 BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_METAS=0,1 BALANCE_RACE_LIMIT=240 BALANCE_DECISION_LIMIT=1800 target/release/examples/balance_campaign --workshop 1 39000 14,23 > "balance-results/manual-build-$manual.csv"
+          done
+          python3 - <<'PY'
+          import csv
+          a,b = [list(csv.DictReader(open(f"balance-results/manual-build-{p}.csv"))) for p in (0,1)]
+          key = lambda r: tuple(r[k] for k in ("seed","difficulty","assists","policy","meta","mode"))
+          assert len(a)==len(b)==24 and len(set(map(key,a)))==24 and set(map(key,a))==set(map(key,b))
+          assert all(int(r["balance_error"])==0 for r in a+b)
+          cols = ("manual_builds","manual_build_spend","manual_build_passes")
+          assert all(int(r[k])==0 for r in a for k in cols)
+          assert all(sum(int(r[k]) for r in b)>0 for k in cols)
+          assert all(int(r["manual_build_spend"])<=int(r["gross_spend"]) and int(r["manual_build_passes"])<=int(r["races"]) for r in b)
+          assert all(any(r["outcome"]!="win" for r in batch) for batch in (a,b))
+          PY
       - name: Audit current part and market prices
         if: ${{ matrix.group == 'workshop-economy' }}
         run: |
