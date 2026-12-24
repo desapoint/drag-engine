@@ -14,7 +14,7 @@ impl Runtime{
             let tone=match rarity{Rarity::Common=>DIM,Rarity::Rare=>Color32::from_rgb(126,190,229),Rarity::Epic=>Color32::from_rgb(182,144,221),Rarity::Legendary=>Color32::from_rgb(237,186,103)};
             ui_layout::divider(p,l,x,x+845.,y,divider);
             txt(p,l,x+5.,y+10.,22.,d.name,WHITE,TextRole::Strong);
-            txt(p,l,x+5.,y+33.,15.,d.description,DIM,TextRole::Body);
+            txt(p,l,x+5.,y+33.,15.,if d.id==10&&de_f_status(231,0)!=0{"Puissance + · Usure moteur + · Limiteur réglé par ECU"}else{d.description},DIM,TextRole::Body);
             p.text(l.pos(x+839.,y+20.),Align2::RIGHT_CENTER,format!("{} · Niv. {}",rarity.name(),de_f_status(151,d.id.into())),l.font(18.,TextRole::Strong),tone);
             if d.requirement!=Requirement::None{
                 let active=de_f_status(153,d.id.into())==1;

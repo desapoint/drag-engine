@@ -366,3 +366,52 @@ individual labor quotes. At very low crank condition it can buy an ordinary
 compatible replacement rather than abandon an otherwise recoverable build.
 The `stroker-saving` CI group compares 96 matched observations and checks
 real pair installation/use and ledger integrity, without requiring a win rate.
+
+### M50 ECU tuning (experimental opt-in)
+Action 58 enables the ECU layer after the workshop, bottom-end and valvetrain
+gates. Original ECU replacement: 24 fitted credits; programmable: 78 fitted
+credits; installation labor 5, three professional ticks or five DIY ticks
+at expertise 5 (the quote is authoritative). Paid presets cost 12 credits
+and 2 ticks, DIY presets require expertise 8 and 3 ticks, configurable ECU
+changes take 1 tick. Expertise 4 reveals mechanical RPM warnings; 8 reveals
+all available warning categories. A paid 5-credit candidate diagnostic exposes
+those categories regardless of expertise. No tune grants mechanical expertise
+or automatically changes the engine's physical capacity. Repair kits retain
+installed calibration, and calibration is independent per vehicle. Replacing
+the ECU restores its default map. The high-RPM card still changes power and
+wear, but no longer overrides the electronic limiter under this opt-in gate.
+
+`cargo run --locked --release --example ecu_probe` is a controlled physical
+witness, not a purchasable vehicle build: identical launch, shift, wheel,
+fuel and gearing inputs. Stock at 6900 RPM: 12.115 s; same hardware at
+9000 RPM: 11.744 s with 6.404 points each of rod/head/cam wear; supported
+high-RPM hardware at 6900/9000: 12.223/11.560 s with no additional internal
+damage. Aggressive advance/lean mixture on the same supported build: 11.730 s
+and 9.870 points of block/rod damage. Limits are fixture values, not advice
+for real engines. The current dyno is a non-persisting measurement fixture.
+
+The ECU CI group runs five strategies (legacy, stock, preset, programmable,
+risky) on matched careers across three difficulties, both workshop/economy
+modes and short/prepared policies. The harness buys and fits an actual ECU
+when affordable, pays for professional tuning, and records tune count, spend,
+and tuned passes. No free upgrades, adaptive opponent change or forced win
+rate. Caps are unfinished observations, not defeats.
+
+First matched local cohort (two seeds 34100–34101, 48 careers per strategy,
+16 per difficulty): 240 careers, zero ledger mismatches.
+| Strategy | Easy wins | Normal wins | Hard wins | Overall wins | Technical caps |
+|---|---:|---:|---:|---:|---:|
+| Legacy limiter behavior | 10/16 | 3/16 | 3/16 | 16/48 | 2 |
+| Stock ECU | 10/16 | 7/16 | 4/16 | 21/48 | 1 |
+| Preset | 6/16 | 5/16 | 1/16 | 12/48 | 2 |
+| Programmable, safe preset + modest timing | 9/16 | 5/16 | 0/16 | 14/48 | 1 |
+| Deliberate maximum-RPM/lean/advance risk | 0/16 | 0/16 | 0/16 | 0/48 | 0 |
+
+The preset strategy performed 117 calibrations total (including DIY operations
+with no fee); programmable made 41 actual ECU purchases and 84 calibrations.
+The deliberately destructive strategy made 42 purchases, with 253 tuned
+passes across its 48 runs. Keep the gate opt-in: always buying/tuning at D
+is not a proven superior strategy. The improvement is physical, not a
+guaranteed career outcome; an economy-aware optional investment policy and
+additional seeds should be evaluated before general activation. No opponent
+pacing or earlier part prices were modified for this milestone.

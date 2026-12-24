@@ -64,6 +64,7 @@ impl State{
             self.damage[i]=(self.damage[i]+(4.*excess+19.*excess*excess)*dt).min(100.);
         }
     }
+    pub fn combustion_stress(&mut self,h:Hardware,stress:f32,dt:f32){if h.enabled&&stress>0.{let d=(stress*stress*1.8)*dt;for i in 0..2{self.damage[i]=(self.damage[i]+d).min(100.);}}}
     pub fn broken(self,h:Hardware)->bool{h.enabled&&(self.damage[0]>=100.*h.block_health||self.damage[1]>=100.*h.rods_health||h.crank_enabled&&self.damage[2]>=100.*h.crank_health||h.valve_enabled&&(self.damage[3]>=100.*h.head_health||self.damage[4]>=100.*h.cam_health))}
 }
 #[cfg(test)]

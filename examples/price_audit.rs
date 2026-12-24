@@ -7,7 +7,7 @@ fn init(seed:u32){
     assert_eq!(de_f_configure_route(seed,0,3,2),1);
     assert_eq!(de_f_reward_model(3),1);
     assert_eq!(de_f_action(45,0),1);
-    assert_eq!(de_f_action(53,0),1);assert_eq!(de_f_action(54,0),1);assert_eq!(de_f_action(57,0),1);
+    assert_eq!(de_f_action(53,0),1);assert_eq!(de_f_action(54,0),1);assert_eq!(de_f_action(57,0),1);assert_eq!(de_f_action(58,0),1);
 }
 #[derive(Default)]struct Observed{count:u32,min:u32,max:u32,arbitrage:u32}
 fn main(){
@@ -29,7 +29,7 @@ fn main(){
     }
     init(123);
     println!("key,type,model,compatible,order_initial,standard,express,labor,standard_fitted,express_fitted,pro_ticks,diy_ticks,xp_required,observed_offers,market_min,market_max,positive_resale_offers,nominal_mechanical_effect");
-    for key in (0..=4).chain(101..=105).chain(201..=290){
+    for key in (0..=4).chain(101..=105).chain(201..=293){
         let q=workshop::catalogue_quote(key);let compatible=q.is_some();
         let (ty,name,standard,express,orderable)=if key<5{
             ("generic",["Engine","Gearbox","Clutch","Tires","Fluids"][key as usize].to_owned(),st(22,key),st(28,key),true)
@@ -59,6 +59,7 @@ fn main(){
                 21=>format!("rating {} Nm; stroke {:.3}; inertia {:.4} kg m2",st(214,id),st(217,id)as f32/1000.,st(218,id)as f32/10000.),
                 22=>format!("head relative flow {:.3}; RPM rating {}",kind.head_profile().0,kind.head_profile().1),
                 23=>format!("cam charge profile {:?}; RPM rating {}",kind.cam_profile().0,kind.cam_profile().1).replace(',',"/"),
+                24=>"ECU hardware and calibration access".to_owned(),
                 _=>unreachable!()
             }
         };

@@ -241,3 +241,17 @@ Reproducible: `cargo run --release --example chassis_probe` and
 `BALANCE_CHASSIS_PARTS=drag BALANCE_WORKSHOP_MODES=1,2 cargo run --release --example balance_campaign -- --workshop 2 33100 14,15,23`.
 These are synthetic alpha profiles and prices; the balance CSV reports actual purchases,
 labor, days, outcomes and ledger checks, not guaranteed wins.
+
+### M50 experimental ECU tuning
+
+With workshop, bottom-end and valvetrain features enabled, activate ECU
+tuning in Inventory. The original controller supports paid garage presets;
+mechanical expertise unlocks the same presets as DIY work. A compatible
+programmable controller exposes a journaled draft for limiter, timing,
+mixture and turbo boost (only with electronically adjustable turbo hardware).
+The workshop shows cost/time, and expertise or a paid diagnostic exposes
+potential RPM, combustion and fuel-delivery risks. A warning does not forbid
+a deliberately risky tune. Race and dyno use the same absolute-RPM torque and
+fuel model; the limiter cannot strengthen the engine or change gear ratios.
+The model uses synthetic gameplay calibration steps rather than actual maps.
+The experimental opt-in keeps prior save replay rules intact.

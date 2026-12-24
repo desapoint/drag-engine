@@ -73,7 +73,7 @@ impl Runtime{
         let day=status(30).max(1);
         self.session_budget(p,l,125.);
         for(i,label)in TABS.iter().enumerate(){
-            if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,100.,52.,3.,i),("garage-tab",i),label,self.garage_tab==i){if self.garage_tab==3&&i!=3{self.leave_dyno();}if i==6{self.parts.reset(parts_ui::View::Inventory);}if i==1{ctx.data_mut(|d|d.remove::<((Option<usize>,u32,usize,u32,u32,u32),[u32;2])>(Id::new(VEHICLE_RANK_CACHE)));}self.garage_tab=i;self.details=false;self.detail_scroll=0.;}
+            if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,100.,52.,3.,i),("garage-tab",i),label,self.garage_tab==i||i==8&&self.garage_tab==11){if self.garage_tab==3&&i!=3{self.leave_dyno();}if i==6{self.parts.reset(parts_ui::View::Inventory);}if i==1{ctx.data_mut(|d|d.remove::<((Option<usize>,u32,usize,u32,u32,u32),[u32;2])>(Id::new(VEHICLE_RANK_CACHE)));}self.garage_tab=i;self.details=false;self.detail_scroll=0.;}
         }
         ui_style::tab_rule(p,l);
         ui_layout::workshop_divider(p,l);
@@ -94,6 +94,7 @@ impl Runtime{
         if self.garage_tab==7{self.driver_screen(p,l);return}
         if self.garage_tab==8{self.preparation_screen(ctx,frame,ui,p,l);return}
         if self.garage_tab==9{self.card_collection(p,l);return}
+        if self.garage_tab==11{self.ecu_screen(ctx,frame,ui,p,l);return}
         if self.garage_tab==10{self.progression_screen(frame,ui,p,l);return}
         let free=status(73)!=0;let kit_usable=free||(status(0)==2&&status(1)==0&&status(23)==0);
         let head=match self.garage_tab{0=>"Civic EK",1=>"Collection",2=>"Peinture",4=>"Diagnostic",5=>"Entretien",_=>"Civic EK"};

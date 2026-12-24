@@ -331,7 +331,7 @@ fn stats(p:&Painter,l:Layout,id:u32,units:display_prefs::Display){
     txt(p,l,1298.,139.,13.,"BONUS DE RUN",GREEN,TextRole::Kicker);txt(p,l,1298.,161.,31.,card_name(id),rarity(id).1,TextRole::Heavy);
     if let Some(d)=card_rewards::definition(id as u16){
         let status=de_f_status(153,id);
-        let label=if status==0{d.description.to_string()}else{format!("{} · {}",d.requirement.label(),if status==1{"Actif"}else{"Inactif"})};
+        let label=if id==10&&de_f_status(231,0)!=0{"Puissance + · Usure moteur + · Limiteur réglé par ECU".into()}else if status==0{d.description.to_string()}else{format!("{} · {}",d.requirement.label(),if status==1{"Actif"}else{"Inactif"})};
         txt(p,l,1298.,206.,15.,label,if status==2{AMBER}else{DIM},TextRole::Body);
     }
     txt(p,l,1298.,232.,12.,"STATISTIQUE",DIM,TextRole::Kicker);p.text(l.pos(1710.,232.),Align2::RIGHT_TOP,"ACTUEL",l.font(12.,TextRole::Mono),DIM);p.text(l.pos(1885.,232.),Align2::RIGHT_TOP,"APERÇU",l.font(12.,TextRole::Mono),DIM);
