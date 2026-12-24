@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy, axle-brakes, chassis-parts, internal-parts, crank-parts, stroker-saving, valvetrain, ecu, ignition, intake, airpath, service-parts, boost-control, shaft-parts, differential-parts, chassis-safety]
+        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy, axle-brakes, chassis-parts, internal-parts, crank-parts, stroker-saving, valvetrain, ecu, ignition, intake, airpath, service-parts, boost-control, shaft-parts, differential-parts, chassis-safety, suspension-fitment]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -259,11 +259,22 @@ jobs:
             BALANCE_SAFETY="$profile" BALANCE_WORKSHOP_MODES=1,2 BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_METAS=0,1 BALANCE_RACE_LIMIT=240 BALANCE_DECISION_LIMIT=1800 target/release/examples/balance_campaign --workshop 2 38600 14,23 > "balance-results/chassis-safety-$profile.csv"
           done
           python3 -c 'import csv; rows=[r for p in ("safety","light") for r in csv.DictReader(open("balance-results/chassis-safety-"+p+".csv"))]; assert len(rows)==96 and all(int(r["balance_error"])==0 for r in rows); assert any(int(r["interior_buys"])>0 for r in rows); assert any(r["outcome"]!="win" for r in rows)'
+      - name: Individual suspension adjustments and dimensioned wheel/brake fit
+        if: ${{ matrix.group == 'suspension-fitment' }}
+        run: |
+          cargo test --locked --release --lib suspension_fitment_tests
+          cargo test --locked --release --lib adjustable_pitch_tests
+          cargo test --locked --release --lib large_rotor
+          cargo build --locked --release --example balance_campaign
+          for profile in stock sport drag big; do
+            BALANCE_FITMENT="$profile" BALANCE_CHASSIS_PARTS=sport BALANCE_WORKSHOP_MODES=1,2 BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_METAS=0,1 BALANCE_RACE_LIMIT=240 BALANCE_DECISION_LIMIT=1800 target/release/examples/balance_campaign --workshop 1 39000 14,23 > "balance-results/fitment-$profile.csv"
+          done
+          python3 -c 'import csv; rows=[r for p in ("stock","sport","drag","big") for r in csv.DictReader(open("balance-results/fitment-"+p+".csv"))]; assert len(rows)==96 and all(int(r["balance_error"])==0 for r in rows); assert any(int(r["rims_buys"])>0 for r in rows); assert any(int(r["brakes_buys"])>0 for r in rows); assert any(r["outcome"]!="win" for r in rows)'
       - name: Audit current part and market prices
         if: ${{ matrix.group == 'workshop-economy' }}
         run: |
           cargo run --locked --release --example price_audit -- 256 > balance-results/price-audit.csv
-          python3 -c 'import csv; r=list(csv.DictReader(open("balance-results/price-audit.csv"))); assert len(r)==184; assert all(int(x["positive_resale_offers"])==0 for x in r)'
+          python3 -c 'import csv; r=list(csv.DictReader(open("balance-results/price-audit.csv"))); assert len(r)==191; assert all(int(x["positive_resale_offers"])==0 for x in r)'
       - name: Compare actual paid and DIY fitting on matched careers
         if: ${{ matrix.group == 'workshop-economy' }}
         run: |

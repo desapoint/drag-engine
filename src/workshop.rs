@@ -60,6 +60,9 @@ pub fn running_quote(kind:RunningPartKind)->FitQuote{
 /// 100+, running model IDs 200+. An incompatible item has no valid quote.
 pub fn differential_quote(weld:bool)->FitQuote{if weld{FitQuote::new(12,6,7)}else{FitQuote::new(4,2,5)}}
 pub const WELD_DIY_MATERIAL:u32=4;
+pub fn suspension_tune_quote()->FitQuote{FitQuote::new(4,3,4)}
+pub fn wheel_pair_quote()->FitQuote{FitQuote::new(4,3,2)}
+pub fn brake_trio_quote()->FitQuote{FitQuote::new(6,4,4)}
 pub fn crank_pair_quote()->FitQuote{FitQuote::new(27,24,14)}
 pub fn catalogue_quote(key:u32)->Option<FitQuote>{
     let component=match key{0=>Some(Component::Engine),1=>Some(Component::Gearbox),2=>Some(Component::Clutch),3=>Some(Component::Tires),4=>Some(Component::Fluids),_=>None};
@@ -72,7 +75,7 @@ mod tests {
     use super::*;
     #[test]fn every_catalogue_item_has_a_quote_or_explicit_incompatibility(){
         for k in 1..=5 {let c=ClutchKind::from_id(k).unwrap();assert_eq!(catalogue_quote(100+k).is_some(),c.compatible());}
-        for k in (1..=155).chain(180..=198) {let c=RunningPartKind::from_id(k).unwrap();assert_eq!(catalogue_quote(200+k).is_some(),c.compatible());}
+        for k in (1..=155).chain(180..=205) {let c=RunningPartKind::from_id(k).unwrap();assert_eq!(catalogue_quote(200+k).is_some(),c.compatible());}
         for k in 0..=4{let q=catalogue_quote(k).unwrap();assert!(q.labor>0&&q.professional_ticks>0&&q.self_ticks>=q.professional_ticks);}
         assert!(catalogue_quote(999).is_none());
     }
@@ -108,7 +111,7 @@ pub fn kit_definition(id:u32)->Option<RunningKit>{
         1=>vec![LargeRadiator,OilCooler],
         2=>vec![HighFlowPump,HighFlowInjectors],
         3..=11=>{let i=id-3;let grade=i%3;let (start,len)=match i/3{0=>(0,3),1=>(3,3),_=>(0,6)};(start..start+len).map(|slot|RunningPartKind::from_id(43+3*slot+grade).unwrap()).collect()},
-        12=>vec![StrokerCrank,StrokerPistonRods],
+        12=>vec![StrokerCrank,StrokerPistonRods],13=>vec![SportTire16,SportRim16],14=>vec![WideDragTire15,WideDragRim15],15=>vec![BigFrontPad,BigFrontRotor,BigFrontCaliper],
         _=>return None
     };
     Some(RunningKit{id,parts})

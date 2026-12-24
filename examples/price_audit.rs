@@ -29,7 +29,7 @@ fn main(){
     }
     init(123);
     println!("key,type,model,compatible,order_initial,standard,express,labor,standard_fitted,express_fitted,pro_ticks,diy_ticks,xp_required,observed_offers,market_min,market_max,positive_resale_offers,nominal_mechanical_effect");
-    for key in (0..=4).chain(101..=105).chain(201..=355).chain(380..=398){
+    for key in (0..=4).chain(101..=105).chain(201..=355).chain(380..=405){
         let q=workshop::catalogue_quote(key);let compatible=q.is_some();
         let (ty,name,standard,express,orderable)=if key<5{
             ("generic",["Engine","Gearbox","Clutch","Tires","Fluids"][key as usize].to_owned(),st(22,key),st(28,key),true)

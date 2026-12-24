@@ -9,18 +9,18 @@ pub struct Hardware{
     pub enabled:bool,pub fuel_l:f32,pub fuel_position:f32,pub parachute_cda:f32,pub mass_kg:f32,pub radius_m:f32,pub inertia_kgm2:f32,
     pub peak_mu:f32,pub peak_slip:f32,pub sliding_ratio:f32,
     pub front_weight:f32,pub wheelbase_m:f32,pub cg_height_m:f32,
-    pub pitch_omega:f32,pub pitch_damping:f32,pub camber_deg:f32,
+    pub pitch_omega:f32,pub pitch_damping:f32,pub rebound_damping:f32,pub camber_deg:f32,
     pub rolling_coeff:f32,pub temperatures:[f32;2],pub wear_energy_j:f32,
 }
 impl Hardware{
-    pub const LEGACY:Self=Self{enabled:false,fuel_l:-1.,fuel_position:0.2,parachute_cda:0.,mass_kg:1040.,radius_m:0.285,inertia_kgm2:0.95,peak_mu:1.45,peak_slip:0.105,sliding_ratio:0.77,front_weight:0.62,wheelbase_m:2.62,cg_height_m:0.48,pitch_omega:0.,pitch_damping:1.,camber_deg:0.,rolling_coeff:0.015,temperatures:[AMBIENT;2],wear_energy_j:100_000.};
+    pub const LEGACY:Self=Self{enabled:false,fuel_l:-1.,fuel_position:0.2,parachute_cda:0.,mass_kg:1040.,radius_m:0.285,inertia_kgm2:0.95,peak_mu:1.45,peak_slip:0.105,sliding_ratio:0.77,front_weight:0.62,wheelbase_m:2.62,cg_height_m:0.48,pitch_omega:0.,pitch_damping:1.,rebound_damping:0.,camber_deg:0.,rolling_coeff:0.015,temperatures:[AMBIENT;2],wear_energy_j:100_000.};
     pub const FWD:Self=Self{enabled:true,..Self::LEGACY};
     pub fn finite(mut self)->Self{
         let f=|x:f32,d:f32,l:f32,h:f32|if x.is_finite(){x.clamp(l,h)}else{d};
         self.fuel_l=f(self.fuel_l,-1.,-1.,100.);self.fuel_position=f(self.fuel_position,0.2,0.,1.);self.parachute_cda=f(self.parachute_cda,0.,0.,12.);self.mass_kg=f(self.mass_kg,1040.,500.,3500.);self.radius_m=f(self.radius_m,0.285,0.15,0.65);self.inertia_kgm2=f(self.inertia_kgm2,0.95,0.2,5.);
         self.peak_mu=f(self.peak_mu,1.45,0.25,3.);self.peak_slip=f(self.peak_slip,0.105,0.035,0.30);self.sliding_ratio=f(self.sliding_ratio,0.77,0.3,1.);
         self.front_weight=f(self.front_weight,0.62,0.35,0.75);self.wheelbase_m=f(self.wheelbase_m,2.62,1.6,4.);self.cg_height_m=f(self.cg_height_m,0.48,0.2,0.9);
-        self.pitch_omega=f(self.pitch_omega,0.,0.,20.);self.pitch_damping=f(self.pitch_damping,1.,0.4,2.);self.camber_deg=f(self.camber_deg,0.,0.,6.);
+        self.pitch_omega=f(self.pitch_omega,0.,0.,20.);self.pitch_damping=f(self.pitch_damping,1.,0.4,2.);self.rebound_damping=f(self.rebound_damping,0.,0.,2.);self.camber_deg=f(self.camber_deg,0.,0.,6.);
         self.rolling_coeff=f(self.rolling_coeff,0.015,0.005,0.05);self.temperatures=self.temperatures.map(|t|f(t,AMBIENT,AMBIENT,260.));self.wear_energy_j=f(self.wear_energy_j,100000.,20000.,500000.);self
     }
 }
@@ -187,7 +187,8 @@ impl BrakingState {
 /// Lumped sprung pitch response; static transfer is unchanged at steady acceleration.
 fn pitch_step(h:Hardware,target:f32,value:&mut f32,rate:&mut f32,dt:f32)->f32{
     if h.pitch_omega==0.{*value=target;*rate=0.;return target}
-    *rate+=(h.pitch_omega.powi(2)*(target-*value)-2.*h.pitch_damping*h.pitch_omega* *rate)*dt;
+    let damping=if h.rebound_damping>0.&&*rate<0.{h.rebound_damping}else{h.pitch_damping};
+    *rate+=(h.pitch_omega.powi(2)*(target-*value)-2.*damping*h.pitch_omega* *rate)*dt;
     *value+=*rate*dt;*value
 }
 pub fn slip_ratio(surface:f32,speed:f32)->f32{(surface-speed)/speed.abs().max(1.5)}
@@ -276,5 +277,21 @@ mod suspension_tests{
   let mut braking=BrakingState::from_pass(h,locked,locked.speed,[22.;2]);
   for _ in 0..120{braking.step(h,[0.25,1.1,1.,1.],[1500.,500.,300.,300.],0.2,1./480.);assert!((braking.wheels[0].omega-braking.wheels[1].omega).abs()<0.001);}
   assert!(braking.speed<locked.speed);
+ }
+}
+
+
+#[cfg(test)]mod adjustable_pitch_tests{
+ use super::*;
+ #[test]fn separate_compression_and_rebound_change_directional_response(){
+   let base=Hardware{pitch_omega:8.,pitch_damping:0.8,rebound_damping:0.8,..Hardware::FWD};
+   let unequal=Hardware{pitch_damping:1.25,rebound_damping:0.45,..base};
+   let(mut a,mut ar,mut b,mut br)=(0.,0.,0.,0.);
+   for _ in 0..80{pitch_step(base,8.,&mut a,&mut ar,1./480.);pitch_step(unequal,8.,&mut b,&mut br,1./480.);}
+   assert!(a>b);
+   // Same initial negative pitch velocity: softer rebound dissipates less.
+   let(mut c,mut cr,mut d,mut dr)=(3.,-5.,3.,-5.);
+   pitch_step(base,0.,&mut c,&mut cr,1./480.);pitch_step(unequal,0.,&mut d,&mut dr,1./480.);
+   assert!(dr<cr);
  }
 }

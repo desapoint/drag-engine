@@ -128,7 +128,7 @@ fn crank_torque(car:CarSpec,torque_factor:f32)->f32{
     let reference_reduction=6900.*std::f32::consts::TAU/60.*0.285/(CAPS[3]*0.82);
     reference_pull(car,3)*torque_factor*1040.*0.285/reference_reduction
 }
-fn gear_limit(car:CarSpec,gear:usize)->f32{CAPS[gear]*car.spread/car.gears.multiplier(gear)*if car.wheels.enabled{car.redline/6900.}else{1.}}
+fn gear_limit(car:CarSpec,gear:usize)->f32{CAPS[gear]*car.spread/car.gears.multiplier(gear)*if car.wheels.enabled{car.redline/6900.*(car.wheels.radius_m/0.285)}else{1.}}
 pub(crate) fn axle_reduction(car:CarSpec,gear:usize)->f32{car.redline*if car.wheels.enabled{1.}else{0.72}*std::f32::consts::TAU/60.*car.wheels.radius_m/gear_limit(car,gear)}
 pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){dyno_third_loaded(car,rpm,1.)}
 pub(crate) fn dyno_third_loaded(car:CarSpec,rpm:f32,load:f32)->(f32,f32){

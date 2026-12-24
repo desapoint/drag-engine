@@ -296,3 +296,23 @@ Lightweight composite panel art uses the existing paint mask and a separate auth
 vector wing follows the sprung body. Detailed wing downforce is deliberately deferred.
 RWD wheelie bars remain gated until rear driven topology and actual wheelie contact
 exist. Old journals without chassis activation retain previous mass/race behavior.
+
+### Individual suspension tune and dimensioned wheel/brake fitment preview
+On adjustable coilovers and chassis activation, each of camber, effective
+spring rate, ride height, compression damping, rebound damping and preload has
+three bounded player-selectable values. The modal shows the complete paid or
+expert DIY job, keeps controls independent and journals the value actually
+applied. Guided presets remain available. Compression/rebound affect the
+directional lumped pitch response separately; preload changes static spring-set
+height, not a fictional spring-rate or grip bonus. The model is longitudinal,
+not a full adjustable four-corner alignment simulator.
+Wheel fitment specifies real bead diameter, section width, aspect, allowed rim
+width, barrel clearance and hub bolt pattern. Existing stock wheels retain
+195/55 R15 and a 0.285-m effective radius; 205/50 R16 sport and 225/50 R15
+drag introduce measured fixture radius/mass/inertia changes. The 300-mm front
+brake conversion requires the matching pad, rotor and caliper profiles and
+adequate 16-inch barrel clearance. A compatible tire/rim pair or brake trio can
+be installed in one paid/DIY reservation while their part IDs and resale remain
+independent. Mismatched individual installation is rejected without a charge;
+kits deliver the separate parts. Rotor torque radius, heat capacity and
+caliper clamp feed the physical shutdown, not acceleration or free engine power.

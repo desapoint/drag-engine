@@ -98,7 +98,7 @@ fn mechanical_uv(index:u32)->Rect{
     Rect::from_min_max(Pos2::new(x as f32/n,y as f32/n),Pos2::new((x+TILE)as f32/n,(y+TILE)as f32/n))
 }
 pub struct CarArt{
-    material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,mechanical:TextureHandle,steel:TextureHandle,light_panels:TextureHandle,light_wing:TextureHandle,
+    material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,mechanical:TextureHandle,steel:TextureHandle,sport16:TextureHandle,drag15:TextureHandle,light_panels:TextureHandle,light_wing:TextureHandle,
     cache:VecDeque<([u32;8],TextureHandle)>,active:[u32;8],active_texture:TextureHandle, shadow:TextureHandle, panel_highlights:[Option<TextureHandle>;8],
 }
 impl CarArt{
@@ -116,6 +116,7 @@ impl CarArt{
             })),
             under:texture(ctx,"underlay",svg(include_bytes!("../../web/civic-sprite/underlay.svg"),W,H)),
             mechanical:texture(ctx,"mechanical-wheel-atlas",mechanical_atlas()),
+            sport16:texture(ctx,"sport16-wheel",svg(include_bytes!("../assets/wheel-sport16.svg"),TILE,TILE)),drag15:texture(ctx,"drag15-wheel",svg(include_bytes!("../assets/wheel-wide-drag15.svg"),TILE,TILE)),
             steel:texture(ctx,"steel-wheel",svg(include_bytes!("../../web/civic-sprite/wheel-steel.svg"),TILE,TILE))}
     }
     pub fn set_paint(&mut self,ctx:&egui::Context,palette:[u32;8]){
@@ -171,14 +172,17 @@ impl CarArt{
         };
         draw_layer(&self.under,rect,rect.center(),0.,true,uv);
         for (i,(x,y,r))in[(156.,270.,75.),(774.,269.,78.)].into_iter().enumerate(){
-            let c=rect.min+Vec2::new(x*s,y*s);let wheel=Rect::from_center_size(c,Vec2::splat(2.*r*s));
+            let c=rect.min+Vec2::new(x*s,y*s);let factor=if active&&super::de_f_status(276,0)!=0{(super::de_f_status(326,0)as f32/285.).clamp(0.95,1.05)}else{1.};
+            let wheel=Rect::from_center_size(c,Vec2::splat(2.*r*s*factor));
+            let brake_factor=if active&&i==1&&super::de_f_status(105,12)==204{300./262.}else{1.};
+            let brake_rect=Rect::from_center_size(c,Vec2::splat(2.*r*s*brake_factor));
             if !wheels[i]{
                 p.circle_filled(c,r*s*0.92,Color32::from_rgb(24,38,45));
                 p.rect_filled(Rect::from_center_size(c-Vec2::new(0.,r*s*0.49),Vec2::new(18.*s,36.*s)),2.*s,Color32::from_rgb(53,70,77));
                 for j in 0..5{p.rect_filled(Rect::from_center_size(c-Vec2::new(0.,(r*0.7-j as f32*6.)*s),Vec2::new(23.*s,3.*s)),s,Color32::from_rgb(108,123,130));}
             }
-            draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(0));draw_layer(&self.mechanical,wheel,c,0.,false,mechanical_uv(1));
-            if wheels[i]{if rim==66{draw_layer(&self.steel,wheel,c,angles[i],false,uv);}else{draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(if rim==65||rim==0&&modified{3}else{2}));}}
+            draw_layer(&self.mechanical,brake_rect,c,angles[i],false,mechanical_uv(0));draw_layer(&self.mechanical,brake_rect,c,0.,false,mechanical_uv(1));
+            if wheels[i]{if rim==201{draw_layer(&self.sport16,wheel,c,angles[i],false,uv);}else if rim==202{draw_layer(&self.drag15,wheel,c,angles[i],false,uv);}else if rim==66{draw_layer(&self.steel,wheel,c,angles[i],false,uv);}else{draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(if rim==65||rim==0&&modified{3}else{2}));}}
         }
         draw_layer(body,rect,rect.center(),0.,true,uv);
         if active&&super::de_f_status(276,0)!=0{

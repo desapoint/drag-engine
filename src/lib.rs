@@ -9,6 +9,7 @@ pub mod workshop;
 pub mod f_shutdown;
 pub mod brake_parts;
 pub mod chassis;
+pub mod chassis_tuning;
 pub mod f_draft;
 pub mod driver_progress;
 pub mod campaign;

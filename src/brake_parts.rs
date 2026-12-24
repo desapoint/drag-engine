@@ -18,13 +18,13 @@ impl Axle {
         let g=|p:RunningPart|p.kind.brake_grade();
         let life=|p:RunningPart|f32::from(p.health)/100.;
         Self{
-            bite:[1.,1.20,0.95][g(pad)]*(0.34+0.66*life(pad))*card_bite,
-            fade:([0.60,0.72,0.30][g(pad)]+card_fade-0.60).clamp(0.,0.96),
-            cooling:[1.,1.05,1.30][g(rotor)]*card_cooling,
-            heat_capacity:[1.,1.08,1.32][g(rotor)]*(0.55+0.45*life(rotor)),
-            clamp:[1.,1.15,1.10][g(caliper)]*(0.35+0.65*life(caliper)),
-            pad_wear:[3.,5.,2.][g(pad)],
-            rotor_wear:[0.85,0.9,0.55][g(rotor)],
+            bite:[1.,1.20,0.95,1.15][g(pad)]*(0.34+0.66*life(pad))*card_bite,
+            fade:([0.60,0.72,0.30,0.35][g(pad)]+card_fade-0.60).clamp(0.,0.96),
+            cooling:[1.,1.05,1.30,1.45][g(rotor)]*card_cooling,
+            heat_capacity:[1.,1.08,1.32,1.65][g(rotor)]*(0.55+0.45*life(rotor)),
+            clamp:[1.,1.15,1.10,1.22][g(caliper)]*(rotor.kind.rotor_diameter()/if rotor.kind.brake_slot().is_some_and(|s|s>=3){240.}else{262.})*(0.35+0.65*life(caliper)),
+            pad_wear:[3.,5.,2.,3.][g(pad)],
+            rotor_wear:[0.85,0.9,0.55,0.65][g(rotor)],
         }
     }
     pub fn capacity(self,rotor:f32,boiling:f32)->f32{
@@ -56,6 +56,13 @@ mod tests{
         let weak=stop(80.,[axle(0,[0;3],[20,100,20]),a[1]],[Thermal::default();2]);
         let good=stop(80.,a,[Thermal::default();2]);
         assert!(weak.samples.last().unwrap().x>good.samples.last().unwrap().x&&weak.entry>good.entry);
+    }
+    #[test]fn large_rotor_heat_and_clamp_change_real_shutdown(){
+        let stock=axle(0,[0;3],[100;3]);let rear=axle(1,[0;3],[100;3]);
+        let big=Axle::new([RunningPart{id:1,kind:RunningPartKind::BigFrontPad,health:100},RunningPart{id:2,kind:RunningPartKind::BigFrontRotor,health:100},RunningPart{id:3,kind:RunningPartKind::BigFrontCaliper,health:100}],1.,0.60,1.);
+        assert!(big.heat_capacity>stock.heat_capacity&&big.capacity(0.,0.)>stock.capacity(0.,0.));
+        let a=stop(80.,[stock,rear],[Thermal::default();2]);let b=stop(80.,[big,rear],[Thermal::default();2]);
+        assert!(b.axle_thermal.unwrap()[0].rotor<a.axle_thermal.unwrap()[0].rotor);
     }
     #[test]fn prices_preserve_package_totals(){
         for (grade,total) in [30,42,38].into_iter().enumerate(){assert_eq!((0..6).map(|slot|fitted_price(slot,grade)).sum::<u32>(),total);}

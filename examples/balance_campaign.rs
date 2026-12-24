@@ -125,7 +125,7 @@ fn initial_xp(a:u32)->[u32;4]{
 fn init_with_progression(seed:u32,d:u32,a:u32,xp:[u32;4],meta:bool,points:u32,levels:u32){
     assert_eq!(de_f_configure_route(seed,d,a,2),1);assert_eq!(de_f_reward_model(3),1);assert_eq!(de_f_launch_model(3),1);
     assert_eq!(de_f_driver_start(xp[0],xp[1],xp[2],xp[3]),1);assert_eq!(de_f_progression_start(meta as u32,points,levels),1);
-    if shop_mode()>0{assert!(act(45,0));if axle_grade().is_some(){assert!(act(51,0));}if std::env::var_os("BALANCE_INTERNALS").is_some_and(|v|v!="legacy"){assert!(act(53,0));}if std::env::var_os("BALANCE_CRANK").is_some(){assert!(act(54,0));}if std::env::var_os("BALANCE_VALVETRAIN").is_some(){assert!(act(57,0));}if std::env::var_os("BALANCE_ECU").is_some(){assert!(act(58,0));}if std::env::var_os("BALANCE_IGNITION").is_some(){assert!(act(63,0));}if std::env::var_os("BALANCE_INTAKE").is_some(){assert!(act(64,0));}if std::env::var_os("BALANCE_AIRPATH").is_some(){assert!(act(65,0));}if std::env::var_os("BALANCE_SERVICE").is_some(){assert!(act(66,0));}if std::env::var_os("BALANCE_BOOST_CONTROL").is_some(){assert!(act(67,0));}if std::env::var_os("BALANCE_SHAFTS").is_some()||std::env::var_os("BALANCE_DIFFERENTIAL").is_some(){assert!(act(70,0));}if std::env::var_os("BALANCE_DIFFERENTIAL").is_some(){assert!(act(71,0));}if std::env::var_os("BALANCE_SAFETY").is_some(){assert!(act(77,0));}}
+    if shop_mode()>0{assert!(act(45,0));if axle_grade().is_some(){assert!(act(51,0));}if std::env::var_os("BALANCE_INTERNALS").is_some_and(|v|v!="legacy"){assert!(act(53,0));}if std::env::var_os("BALANCE_CRANK").is_some(){assert!(act(54,0));}if std::env::var_os("BALANCE_VALVETRAIN").is_some(){assert!(act(57,0));}if std::env::var_os("BALANCE_ECU").is_some(){assert!(act(58,0));}if std::env::var_os("BALANCE_IGNITION").is_some(){assert!(act(63,0));}if std::env::var_os("BALANCE_INTAKE").is_some(){assert!(act(64,0));}if std::env::var_os("BALANCE_AIRPATH").is_some(){assert!(act(65,0));}if std::env::var_os("BALANCE_SERVICE").is_some(){assert!(act(66,0));}if std::env::var_os("BALANCE_BOOST_CONTROL").is_some(){assert!(act(67,0));}if std::env::var_os("BALANCE_SHAFTS").is_some()||std::env::var_os("BALANCE_DIFFERENTIAL").is_some(){assert!(act(70,0));}if std::env::var_os("BALANCE_DIFFERENTIAL").is_some(){assert!(act(71,0));}if std::env::var_os("BALANCE_SAFETY").is_some()||std::env::var_os("BALANCE_FITMENT").is_some(){assert!(act(77,0));}}
 }
 fn init(seed:u32,d:u32,a:u32){init_with_progression(seed,d,a,initial_xp(a),false,0,0)}
 #[derive(Default)]
@@ -307,12 +307,13 @@ fn prepare_chassis_parts(m:&mut Metrics){
     let targets=match profile.as_str(){"sport"=>[62,65],"drag"=>[63,65],"budget"=>[61,66],_=>return};
     if st(137)<2{return}
     for (family,target) in (17..=18).zip(targets){
+        if family==18&&std::env::var("BALANCE_FITMENT").is_ok_and(|v|matches!(v.as_str(),"sport"|"drag"|"big")){continue}
         if si(105,family)==target{continue}
         if let Some(id)=(0..st(100)).find(|&i|si(102,i)==target&&si(103,i)>=80).map(|i|si(101,i)){m.action(27,id);continue}
         if st(18)>=si(111,target)+45&&m.action(28,target){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==target).map(|i|si(101,i)){m.action(27,id);}}
     }
     let desired=if profile=="drag"{1}else if profile=="sport"{2}else{0};
-    if desired!=0&&si(105,17)==targets[0]&&st(212)!=desired&&st(18)>30{
+    if desired!=0&&si(105,17)==targets[0]&&st(212)!=desired&&st(287)==u32::MAX&&st(18)>30{
         let diy=shop_mode()==2&&st(197)>=4;
         if m.action(52,desired+if diy{4}else{0}){
             m.service_ticks+=if diy{3}else{2};
@@ -334,6 +335,44 @@ fn prepare_safety(m:&mut Metrics){
         if si(105,family)==target{continue}
         if let Some(id)=(0..st(100)).find(|&i|si(102,i)==target&&si(103,i)>=80).map(|i|si(101,i)){m.action(27,id);continue}
         if st(18)>=si(111,target)+35&&m.action(28,target){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==target).map(|i|si(101,i)){m.action(27,id);}}
+    }
+}
+fn prepare_fitment(m:&mut Metrics){
+    if st(276)==0||st(199)>0||st(137)<2{return}
+    let mode=std::env::var("BALANCE_FITMENT").unwrap_or_default();
+    let (t,r)=match mode.as_str(){"sport"|"big"=>(199,201),"drag"=>(200,202),_=>return};
+    // Save budget and avoid duplicate orders; all parts are actual delivered
+    // inventory items, not free setup state injected into the scenario.
+    let ready=|m:&mut Metrics,kind|->Option<u32>{
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind&&si(103,i)>=75).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){return Some(id)}
+        if st(18)>=si(111,kind)+40&&m.action(28,kind){for _ in 0..2{m.action(11,0);}}
+        (0..st(100)).find(|&i|si(102,i)==kind&&si(103,i)>=75).map(|i|si(101,i))
+    };
+    let paid_group=|m:&mut Metrics,op,arg,labor,prof,diy_ticks,xp,family|{
+        let diy=shop_mode()==2&&st(197)>=xp;let fee=if diy{0}else{labor};
+        if st(18)>=fee&&m.action(op+u32::from(diy),arg){
+            m.part_fits+=1;m.service_ticks+=if diy{diy_ticks}else{prof};
+            if diy{m.diy_fits+=1;}else{m.paid_fits+=1;m.labor_spend+=fee;m.labor_family[family]+=fee;m.repair+=fee;let before=st(19);assert!(m.raw_action(50,0));m.service_wait_ticks+=st(19)-before;}
+        }
+    };
+    if si(105,0)!=t||si(105,18)!=r{
+        let ti=if si(105,0)!=t{ready(m,t)}else{None};
+        let ri=if si(105,18)!=r{ready(m,r)}else{None};
+        if let Some(id)=ti.filter(|id|si(296,*id)>0).or_else(||ri.filter(|id|si(296,*id)>0)){
+            paid_group(m,90,id,st(298),st(320),st(321),st(322),15);
+        }else if let Some(id)=ti.filter(|_|si(220,t)>0).or_else(||ri.filter(|_|si(220,r)>0)){m.action(27,id);}
+    }else if si(106,0)<45{if let Some(id)=ready(m,t){m.action(27,id);}}
+    if mode=="big"&&si(105,18)==201&&st(137)>=3{
+        let targets=[203,204,205];let mut selected=None;
+        for (family,k) in (11..=13).zip(targets){
+            if si(105,family)!=k||si(106,family)<45{if let Some(id)=ready(m,k){if si(220,k)>0{m.action(27,id);}else{selected=Some(id);}}}
+        }
+        if let Some(id)=selected.filter(|id|si(297,*id)>0){paid_group(m,92,id,st(299),st(323),st(324),st(325),5);}
+    }
+    if mode!="stock"&&st(286)>0&&st(287)==u32::MAX&&st(18)>=st(288)+30{
+        let tune=drag_engine::chassis_tuning::SuspensionTune([0,1,0,1,2,1]).encode();
+        let diy=shop_mode()==2&&st(197)>=st(291);let fee=if diy{0}else{st(288)};
+        if m.action(if diy{80}else{79},tune){m.service_ticks+=st(if diy{290}else{289});m.labor_spend+=fee;m.labor_family[14]+=fee;m.repair+=fee;if !diy{let before=st(19);assert!(m.raw_action(50,0));m.service_wait_ticks+=st(19)-before;}}
     }
 }
 fn prepare_internals(m:&mut Metrics){
@@ -869,7 +908,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
         let hot_lap=(50..=52).contains(&policy);
         if policy==51&&(si(177,0)>1000||si(177,1)>1150){m.action(11,0);}
         if st(70)>0&&(!hot_lap&&!matches!(plan,4|13|14|17|20|21|22)||st(18)<35||stroker_farming()){m.action(20,0);}
-        repair_for(&mut m,if hot_lap{45}else{match plan{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55}},hot_lap);prepare_crank(&mut m);if !stroker_farming(){specialist(&mut m,policy);prepare_parts(&mut m,policy);prepare_induction(&mut m,policy);prepare_fuel(&mut m,policy);prepare_cooling(&mut m,policy);prepare_clutch(&mut m,policy);prepare_flywheel(&mut m,policy);prepare_gears(&mut m,policy);prepare_chassis_parts(&mut m);}prepare_internals(&mut m);prepare_valvetrain(&mut m);prepare_ecu(&mut m);prepare_ignition(&mut m);prepare_intake(&mut m);prepare_airpath(&mut m);prepare_service(&mut m);prepare_boost_control(&mut m);prepare_shafts(&mut m);prepare_differential(&mut m);prepare_safety(&mut m);spend_progression(&mut m,policy);
+        repair_for(&mut m,if hot_lap{45}else{match plan{10|11=>80,16|19|23=>62,12=>45,13|14|17|20|21|22=>30,15|18=>68,_=>55}},hot_lap);prepare_crank(&mut m);if !stroker_farming(){specialist(&mut m,policy);prepare_parts(&mut m,policy);prepare_induction(&mut m,policy);prepare_fuel(&mut m,policy);prepare_cooling(&mut m,policy);prepare_clutch(&mut m,policy);prepare_flywheel(&mut m,policy);prepare_gears(&mut m,policy);prepare_chassis_parts(&mut m);}prepare_internals(&mut m);prepare_valvetrain(&mut m);prepare_ecu(&mut m);prepare_ignition(&mut m);prepare_intake(&mut m);prepare_airpath(&mut m);prepare_service(&mut m);prepare_boost_control(&mut m);prepare_shafts(&mut m);prepare_differential(&mut m);prepare_safety(&mut m);prepare_fitment(&mut m);spend_progression(&mut m,policy);
         if shop_mode()==3&&st(199)>0{continue}
         if st(27)==0{
             if st(70)>0&&m.action(20,0){continue}
