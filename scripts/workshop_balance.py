@@ -16,7 +16,7 @@ import statistics
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
-MODES = {"0":"Legacy (no labor)", "1":"Paid garage", "2":"DIY when qualified", "3":"Paid / second car"}
+MODES = {"0":"Legacy (no labor)", "1":"Paid / wait for active car", "2":"DIY when qualified / wait", "3":"Paid / race with other car"}
 DIFFS = {"0":"Easy", "1":"Normal", "2":"Hard"}
 POLICIES = {"14":"Rush", "15":"Prepared", "22":"Random", "70":"Budget-aware rush"}
 TRUE_LOSSES = {"lost", "route_loss"}
@@ -101,7 +101,7 @@ def render(result):
     lines += ["", "### Review flags (development gate, no automatic win adjustment)"]+([f"- {r}" for r in result["review_required"]] or ["- No broad Easy guard flag in this sample." if result["comparable_easy_pairs"] else "- No comparable Easy rush/prepared pair in this sample."])
     lines+=["", "W = true victory; L = terminal defeat; U = unresolved, including technical caps and non-terminal blocked policies.",
             "Median spend includes runs that end early. Inspect matched seed transitions rather than assuming lower spend is better.",
-            "No outcome is forced. Current catalog only; unimplemented parts require another pass before publication."]
+            "No outcome is forced. Modes 0–2 can still own/switch cars; only mode 3 opportunistically races another car while the active car is serviced. Current catalog only; unimplemented parts require another pass before publication."]
     return "\n".join(lines)+"\n"
 
 

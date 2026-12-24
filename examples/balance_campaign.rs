@@ -8,6 +8,43 @@ thread_local!{
     static ACTIVE_POLICY:std::cell::Cell<u32>=const{std::cell::Cell::new(0)};
 }
 fn shop_mode()->u32{WORKSHOP_MODE.with(|m|m.get())}
+// No hidden game bonus: these are decision rules of the headless driver.
+// Legacy and deliberately reckless profiles keep the original choice.
+fn spare_floor(mode:u32,policy:u32,threshold:u32,min:u32)->u32{
+    if mode>0&&policy!=22{threshold.max(min)}else{1}
+}
+fn service_spare_floor(threshold:u32,min:u32)->u32{
+    spare_floor(shop_mode(),ACTIVE_POLICY.with(|p|p.get()),threshold,min)
+}
+fn picked_spare(health:u32,legacy_order:u32)->u32 {
+    if shop_mode()>0&&ACTIVE_POLICY.with(|p|p.get())!=22{health}else{u32::MAX-legacy_order}
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]fn competent_fitter_does_not_pay_to_install_a_nearly_dead_spare(){
+        assert_eq!(spare_floor(1,14,30,40),40);
+        assert_eq!(spare_floor(2,15,68,40),68);
+        assert_eq!(spare_floor(0,14,30,40),1);
+        assert_eq!(spare_floor(1,22,30,40),1);
+    }
+    #[test]fn stranded_diy_seed_can_sell_spares_and_work_for_recovery(){
+        WORKSHOP_MODE.with(|m|m.set(2));
+        let e=campaign_run(25111,0,3,14);
+        assert!(e.m.resale_income>0&&e.m.job>0);
+        assert!(e.m.races>33,"recoverable car was incorrectly abandoned");
+        assert_eq!(u64::from(e.start_cash)+e.m.all_income,e.m.all_spend+u64::from(e.cash));
+        WORKSHOP_MODE.with(|m|m.set(0));
+    }
+    #[test]fn workshop_regression_seed_17111_uses_paid_replacements(){
+        WORKSHOP_MODE.with(|m|m.set(1));
+        let e=campaign_run(17111,0,3,14);
+        assert_eq!(e.result,"win");
+        assert!(e.m.paid_fits>0&&e.m.labor_spend>0&&e.m.service_wait_ticks>0);
+        assert_eq!(u64::from(e.start_cash)+e.m.all_income,e.m.all_spend+u64::from(e.cash));
+        WORKSHOP_MODE.with(|m|m.set(0));
+    }
+}
 fn fit_key(op:u32,arg:u32)->Option<u32>{
     match op{
         7 if arg<5=>Some(arg),
@@ -166,6 +203,8 @@ impl Metrics{
         true
     }
     fn raw_action(&mut self,op:u32,arg:u32)->bool{
+        let trace=std::env::var_os("BALANCE_TRACE").is_some();
+        let t0=st(19);let car0=st(41);
         let family=part_family(op,arg);
         let before=st(18);let before_points=st(159);let brake_buy=op==28&&(5..=7).contains(&(arg&63))||op==26&&(5..=7).contains(&si(113,arg));let gearbox_buy=op==28&&(32..=35).contains(&(arg&63))||op==6&&(arg&255)==1||op==13&&si(38,arg)==2;let diff_buy=op==28&&(37..=41).contains(&(arg&63));let flywheel_buy=op==28&&(28..=30).contains(&(arg&63));let clutch_buy=op==24||(op==22&&si(38,arg)==3);let induction_buy=(op==26&&(9..=12).contains(&si(113,arg)))||(op==28&&(9..=12).contains(&(arg&63)));let fuel_buy=op==28&&(13..=18).contains(&(arg&63));let cooling_buy=op==28&&(19..=27).contains(&(arg&63));if !act(op,arg){return false}
         self.actions+=1;let after=st(18);
@@ -190,6 +229,7 @@ impl Metrics{
             34=>{self.mystery+=1;self.reward+=after.saturating_sub(before);}
             _=>()
         }
+        if trace { eprintln!("ACTION race={} op={} arg={} cash={}=>{} time={}=>{} car={}=>{} rank={} torque_nm={:?} condition={:?}",self.races,op,arg,before,after,t0,st(19),car0,st(41),st(35),de_f_vehicle_stat(0,28),(0..5).map(|i|si(20,i)).collect::<Vec<_>>()); }
         true
     }
     fn pass(&mut self,seed:u32,assists:u32,kind:u32)->Pass{
@@ -197,7 +237,9 @@ impl Metrics{
         if matches!(si(105,2),10|11){self.induction_passes+=1;if si(105,3)==14&&si(105,4)==17{self.fuel_supported_passes+=1;}if de_f_vehicle_stat(0,24)<99.9{self.fuel_limited_passes+=1;}if si(153,19)==1&&si(151,19)>0||si(153,20)==1&&si(151,20)>0{self.active_boost_passes+=1;}}
         self.rank_at_pass[tier.min(7)as usize]+=1;self.lsd_passes+=u32::from(matches!(si(105,10),38..=40));self.light_flywheel_passes+=u32::from(si(105,8)==29);self.heavy_flywheel_passes+=u32::from(si(105,8)==30);
         match kind{0=>{self.tree+=1;self.route_rank[(st(44).clamp(1,7)-1) as usize]+=1;self.lower_rank_passes+=u32::from(st(44)<st(137));},1=>self.champ+=1,_=>self.final_pass+=1}
-        let p=drive(seed,assists,self.races);self.race_ticks+=u64::from(p.ticks);
+        let p=drive(seed,assists,self.races);
+        if std::env::var_os("BALANCE_TRACE").is_some(){ eprintln!("PASS race={} kind={} win={} et={:.3} rival={:.3} cash={} rank={} car={} condition={:?}", self.races,kind,p.won,p.et,p.rival,st(18),st(35),st(41),(0..5).map(|i|si(20,i)).collect::<Vec<_>>()); }
+        self.race_ticks+=u64::from(p.ticks);
         let peak=de_f_frame(58).max(de_f_frame(59));self.peak_wheel_slip_pct=self.peak_wheel_slip_pct.max((peak*100.).round()as u32);
         self.peak_tire_temp=self.peak_tire_temp.max((de_f_frame(60).max(de_f_frame(61))*10.).round()as u32);
         self.wheel_energy_kj+=((de_f_frame(52)+de_f_frame(53))/1000.).round()as u64;
@@ -218,6 +260,17 @@ impl Metrics{
         self.reward+=st(18).saturating_sub(before);self.all_income+=u64::from(st(18).saturating_sub(before));self.all_spend+=u64::from(before.saturating_sub(st(18)));p
     }
 }
+// A blocked driver can liquidate unusable inventory before giving up.
+// Only actual resale transactions and recovery jobs are used. Never credit
+// a hypothetical part sale or turn a technical stop into a defeat.
+fn recover_budget(m:&mut Metrics,policy:u32)->bool{
+    if shop_mode()==0||policy==22{return false}
+    let clutch=(0..st(80)).filter(|&i|si(83,i)<40).map(|i|(25,si(81,i),si(83,i))).collect::<Vec<_>>();
+    let running=(0..st(100)).filter(|&i|si(103,i)<30).map(|i|(29,si(101,i),si(103,i)));
+    let mut candidates=clutch.into_iter().chain(running).collect::<Vec<_>>();
+    candidates.sort_by_key(|&(_,_,health)|health);
+    candidates.into_iter().any(|(op,id,_)|m.action(op,id))
+}
 fn healthy_min()->u32{(0..5).map(|i|si(20,i)).min().unwrap()}
 fn repair(m:&mut Metrics,threshold:u32){repair_for(m,threshold,false)}
 fn repair_for(m:&mut Metrics,threshold:u32,hot_lap:bool){
@@ -236,22 +289,26 @@ fn repair_for(m:&mut Metrics,threshold:u32,hot_lap:bool){
         // Use the compatible fitted-part inventory first, rather than
         // mistaking an existing spare for a reason to stop the run.
         if i==2{
+            // A worn spare is not a free repair. Reserve the labor and
+            // prefer a part that can survive the next expected set of passes.
+            let min_health=service_spare_floor(threshold,40);
             let installed=st(85);
-            if let Some(id)=(0..st(80)).filter(|&j|si(82,j)==installed&&si(83,j)>si(20,i)).max_by_key(|&j|si(83,j)).map(|j|si(81,j)){
+            if let Some(id)=(0..st(80)).filter(|&j|si(82,j)==installed&&si(83,j)>si(20,i)&&si(83,j)>=min_health).max_by_key(|&j|si(83,j)).map(|j|si(81,j)){
                 if m.action(23,id){continue}
             }
-            if si(20,i)==0{if let Some(id)=(0..st(80)).filter(|&j|matches!(si(82,j),1|2|4|5)&&si(83,j)>0).max_by_key(|&j|si(83,j)).map(|j|si(81,j)){if m.action(23,id){continue}}}
+            if si(20,i)==0{if let Some(id)=(0..st(80)).filter(|&j|matches!(si(82,j),1|2|4|5)&&si(83,j)>=min_health).max_by_key(|&j|si(83,j)).map(|j|si(81,j)){if m.action(23,id){continue}}}
         }
         if i==3{
+            let min_health=service_spare_floor(threshold,30);
             let installed=si(105,0);
-            if let Some(id)=(0..st(100)).filter(|&j|si(102,j)==installed&&si(103,j)>si(20,i)).max_by_key(|&j|si(103,j)).map(|j|si(101,j)){
+            if let Some(id)=(0..st(100)).filter(|&j|si(102,j)==installed&&si(103,j)>si(20,i)&&si(103,j)>=min_health).max_by_key(|&j|si(103,j)).map(|j|si(101,j)){
                 if m.action(27,id){continue}
             }
-            if si(20,i)==0{if let Some(id)=(0..st(100)).filter(|&j|matches!(si(102,j),1..=3)&&si(103,j)>0).max_by_key(|&j|si(103,j)).map(|j|si(101,j)){if m.action(27,id){continue}}}
+            if si(20,i)==0{if let Some(id)=(0..st(100)).filter(|&j|matches!(si(102,j),1..=3)&&si(103,j)>=min_health).max_by_key(|&j|si(103,j)).map(|j|si(101,j)){if m.action(27,id){continue}}}
         }
         if i==1&&si(105,9)!=32{
             let kind=si(105,9);
-            if let Some(id)=(0..st(100)).find(|&j|si(102,j)==kind&&si(103,j)>si(20,i)).map(|j|si(101,j)){m.action(27,id);continue}
+            if let Some(id)=(0..st(100)).find(|&j|si(102,j)==kind&&si(103,j)>si(20,i)&&si(103,j)>=service_spare_floor(threshold,25)).map(|j|si(101,j)){m.action(27,id);continue}
             if st(18)>=si(111,kind)&&m.action(28,kind){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&j|si(102,j)==kind&&si(103,j)>=90).map(|j|si(101,j)){m.action(27,id);}}continue
         }
         if i==2&&st(85)!=1{
@@ -263,7 +320,7 @@ fn repair_for(m:&mut Metrics,threshold:u32,hot_lap:bool){
     }
     if si(106,1)<45{
         let kind=si(105,1);
-        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind&&si(103,i)>si(106,1)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);}
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind&&si(103,i)>si(106,1)&&si(103,i)>=service_spare_floor(45,45)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);}
         else if st(18)>=si(111,kind)&&m.action(28,kind){
             for _ in 0..2{m.action(11,0);}
             if let Some(id)=(0..st(100)).find(|&i|si(102,i)==kind&&si(103,i)>=80).map(|i|si(101,i)){m.action(27,id);}
@@ -272,7 +329,7 @@ fn repair_for(m:&mut Metrics,threshold:u32,hot_lap:bool){
     if si(174,8)==0&&st(27)==0{m.action(31,7);}
     if si(106,8)<30{
         let kind=si(105,8);
-        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind&&si(103,i)>si(106,8)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);}
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind&&si(103,i)>si(106,8)&&si(103,i)>=service_spare_floor(30,30)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);}
         else if st(18)>=si(111,kind)&&m.action(28,kind){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==kind&&si(103,i)>=80).map(|i|si(101,i)){m.action(27,id);}}
     }
     if st(131)<55&&st(18)>=st(132){m.action(32,0);}
@@ -308,10 +365,10 @@ fn specialist(m:&mut Metrics,policy:u32){
     // Use the actual market listing and inventory APIs; never inject parts.
     for slot in 0..4{
         if matches!(policy,7|20)&&si(38,slot)==3&&si(76,slot)==kind{
-            if m.action(22,slot){if let Some(id)=(0..st(80)).find(|&i|si(82,i)==kind).map(|i|si(81,i)){m.action(23,id);}return}
+            if m.action(22,slot){if let Some(id)=(0..st(80)).filter(|&i|si(82,i)==kind).max_by_key(|&i|picked_spare(si(83,i),i)).map(|i|si(81,i)){m.action(23,id);}return}
         }
         if matches!(policy,8|21)&&si(38,slot)==4&&si(113,slot)==kind{
-            if m.action(26,slot){if let Some(id)=(0..st(100)).find(|&i|si(102,i)==kind).map(|i|si(101,i)){m.action(27,id);}return}
+            if m.action(26,slot){if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind).max_by_key(|&i|picked_spare(si(103,i),i)).map(|i|si(101,i)){m.action(27,id);}return}
         }
     }
 }
@@ -322,11 +379,11 @@ fn prepare_parts(m:&mut Metrics,policy:u32){
     for slot in 0..4{
         let model=si(76,slot);let kind=si(113,slot);let price=si(78,slot);
         if !matches!(raw_policy,53..=55)&&si(38,slot)==3&&model==2&&st(85)==1&&balance>=reserve+price {
-            if m.action(22,slot){if let Some(id)=(0..st(80)).find(|&i|si(82,i)==2).map(|i|si(81,i)){m.action(23,id);}return}
+            if m.action(22,slot){if let Some(id)=(0..st(80)).filter(|&i|si(82,i)==2).max_by_key(|&i|picked_spare(si(83,i),i)).map(|i|si(81,i)){m.action(23,id);}return}
         }
         let wanted=if matches!(policy,16|19|23){3}else{2};let wanted_brake=match raw_policy{67=>5,68=>6,69=>7,_=>if matches!(policy,16|19|23){7}else{6}};
         if ((kind==wanted&&si(105,0)!=kind)||(kind==wanted_brake&&si(105,1)!=kind))&&balance>=reserve+si(114,slot){
-            if m.action(26,slot){if let Some(id)=(0..st(100)).find(|&i|si(102,i)==kind).map(|i|si(101,i)){m.action(27,id);}return}
+            if m.action(26,slot){if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind).max_by_key(|&i|picked_spare(si(103,i),i)).map(|i|si(101,i)){m.action(27,id);}return}
         }
     }
     if (67..=69).contains(&raw_policy){
@@ -356,7 +413,7 @@ fn prepare_clutch(m:&mut Metrics,policy:u32){
 fn prepare_flywheel(m:&mut Metrics,policy:u32){
     let want=match policy{56=>29,57=>30,_=>return};
     if si(105,8)==want{return}
-    if let Some(id)=(0..st(100)).find(|&i|si(102,i)==want&&si(103,i)>0).map(|i|si(101,i)){m.action(27,id);return}
+    if let Some(id)=(0..st(100)).find(|&i|si(102,i)==want&&si(103,i)>=service_spare_floor(30,30)).map(|i|si(101,i)){m.action(27,id);return}
     if st(18)>=si(111,want)+50&&m.action(28,want){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==want&&si(103,i)>=80).map(|i|si(101,i)){m.action(27,id);}}
 }
 fn prepare_gears(m:&mut Metrics,policy:u32){
@@ -373,7 +430,7 @@ fn prepare_gears(m:&mut Metrics,policy:u32){
         let desired=if policy==58{current}else if family==10&&(64..=66).contains(&policy){planned}else if planned!=0&&si(182,planned)>=si(182,current)&&si(182,planned)as f32>=target{planned}else if (si(182,current)as f32)<target{needed}else{current};
         if current==desired&&health>=if family==9{1}else{30}{continue}
         let reserve=if health==0{0}else if matches!(policy,14|17|59){15}else{50};
-        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==desired&&si(103,i)>if current==desired{health}else{0}).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==desired&&si(103,i)>(if current==desired{health}else{0})&&si(103,i)>=service_spare_floor(30,30)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
         if st(18)>=si(111,desired)+reserve&&m.action(28,desired){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==desired&&si(103,i)>=90).map(|i|si(101,i)){m.action(27,id);}}
     }
 }
@@ -387,7 +444,7 @@ fn prepare_induction(m:&mut Metrics,policy:u32){
         if (50..=52).contains(&policy)&&m.races%4!=0&&st(27)!=0{return}
         if st(168)==0{m.action(31,1);}
         if si(106,2)>=50{return}
-        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==wanted&&si(103,i)>si(106,2)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);return}
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==wanted&&si(103,i)>si(106,2)&&si(103,i)>=service_spare_floor(50,50)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);return}
         if st(18)>=si(111,wanted)+75&&m.action(28,wanted){
             for _ in 0..2{m.action(11,0);}
             if let Some(id)=(0..st(100)).find(|&i|si(102,i)==wanted&&si(103,i)==100).map(|i|si(101,i)){m.action(27,id);}
@@ -412,7 +469,7 @@ fn prepare_fuel(m:&mut Metrics,policy:u32){
         let wanted=if want_upgrade{if family==3{14}else{17}}else{current};
         if current==wanted&&health>=if want_upgrade{55}else{15}{continue}
         let reserve=if health==0{0}else{65};
-        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==wanted&&si(103,i)>if current==wanted{health}else{0}).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==wanted&&si(103,i)>(if current==wanted{health}else{0})&&si(103,i)>=service_spare_floor(if want_upgrade{55}else{15},30)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
         if st(18)>=si(111,wanted)+reserve&&m.action(28,wanted){
             for _ in 0..2{m.action(11,0);}
             if let Some(id)=(0..st(100)).find(|&i|si(102,i)==wanted&&si(103,i)==100).map(|i|si(101,i)){m.action(27,id);}
@@ -432,7 +489,7 @@ fn prepare_cooling(m:&mut Metrics,policy:u32){
         let health=si(106,family);let wanted=if upgrade{20+2*(family-5)}else{current};
         if current==wanted&&health>=if upgrade{45}else{1}{continue}
         let reserve=if health==0{0}else{75};
-        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==wanted&&si(103,i)>if current==wanted{health}else{0}).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==wanted&&si(103,i)>(if current==wanted{health}else{0})&&si(103,i)>=service_spare_floor(if upgrade{45}else{1},30)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
         if st(18)>=si(111,wanted)+reserve&&m.action(28,wanted){
             for _ in 0..2{m.action(11,0);}
             if let Some(id)=(0..st(100)).find(|&i|si(102,i)==wanted&&si(103,i)==100).map(|i|si(101,i)){m.action(27,id);}
@@ -516,6 +573,8 @@ struct End{result:&'static str,m:Metrics,medals:u32,rank:u32,cash:u32,start_cash
 fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,points:u32,levels:u32)->End{
     init_with_progression(seed,d,a,xp,meta,points,levels);
     let start_cash=st(18);
+    let single_car=std::env::var_os("BALANCE_SINGLE_CAR").is_some();
+    if std::env::var_os("BALANCE_TRACE").is_some(){eprintln!("RUN mode={} seed={} difficulty={} assists={} policy={} meta={} single_car={}",shop_mode(),seed,d,a,policy,meta,single_car);}
     ACTIVE_POLICY.with(|p|p.set(policy));
     let plan=preparation(policy);
     let mut m=Metrics::default();let mut failed=[0u32;8];let mut last_champ=[0u32;8];let mut last=Pass::default();let mut reason="decision_limit";let mut since_unlock=0;
@@ -560,7 +619,8 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
         if st(27)==0{
             if st(70)>0&&m.action(20,0){continue}
             if (0..5).any(|i|si(29,i)>0)||st(86)>0||st(107)>0{if m.action(11,0){continue}}
-            if st(40)>0&&m.action(14,1-st(41))&&st(27)>0{continue}
+            if st(40)>0&&(shop_mode()==0||si(158,1-st(41))>0)&&m.action(14,1-st(41))&&st(27)>0{continue}
+            if recover_budget(&mut m,policy){continue}
             reason="immobilized";break
         }
         let rank=st(35);let highest=st(137);let installed=st(144);
@@ -589,7 +649,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
             if shop_mode()==3&&st(199)>0{continue}
             if st(35)==rank&&m.action(2,rank){m.editions+=1;continue}
         }
-        if rank<3&&highest>=2&&st(40)==0{
+        if !single_car&&rank<3&&highest>=2&&st(40)==0{
             if let Some(slot)=(0..4).find(|&i|si(38,i)==6&&st(18)>=si(39,i)){
                 if m.action(13,slot){assert!(m.action(14,1));continue}
             }
@@ -606,6 +666,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
         }
         if !route(&mut m,seed,a,policy){reason=if st(0)==5{"route_loss"}else{"route_blocked"};break}
     }
+    if std::env::var_os("BALANCE_TRACE").is_some(){eprintln!("END outcome={} races={} cash={}",reason,m.races,st(18));}
     End{result:reason,m,medals:st(46),rank:st(35),cash:st(18),start_cash,days:st(19)as f32/8.,last_et:last.et,last_rival:last.rival}
 }
 fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{

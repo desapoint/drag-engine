@@ -103,8 +103,11 @@ jobs:
       - name: Compare actual paid and DIY fitting on matched careers
         if: ${{ matrix.group == 'workshop-economy' }}
         run: |
+          cargo test --locked --release --example balance_campaign
           cargo build --locked --release --example balance_campaign
           python3 scripts/workshop_balance.py --output balance-results/workshop-economy --profile quick
+          BALANCE_SINGLE_CAR=1 BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_WORKSHOP_MODES=1,2 BALANCE_RACE_LIMIT=350 BALANCE_DECISION_LIMIT=3500 target/release/examples/balance_campaign --workshop 1 25100 14,15 > balance-results/workshop-one-car.csv
+          python3 scripts/workshop_balance.py --input balance-results/workshop-one-car.csv --output balance-results/workshop-one-car
       - name: Compare paid specialist builds across actual part families
         if: ${{ matrix.group == 'workshop-parts' }}
         run: |
