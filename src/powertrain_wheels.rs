@@ -6,18 +6,18 @@ pub const AMBIENT:f32=22.;
 pub const RPM_TO_RAD:f32=std::f32::consts::TAU/60.;
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub struct Hardware{
-    pub enabled:bool,pub mass_kg:f32,pub radius_m:f32,pub inertia_kgm2:f32,
+    pub enabled:bool,pub fuel_l:f32,pub fuel_position:f32,pub parachute_cda:f32,pub mass_kg:f32,pub radius_m:f32,pub inertia_kgm2:f32,
     pub peak_mu:f32,pub peak_slip:f32,pub sliding_ratio:f32,
     pub front_weight:f32,pub wheelbase_m:f32,pub cg_height_m:f32,
     pub pitch_omega:f32,pub pitch_damping:f32,pub camber_deg:f32,
     pub rolling_coeff:f32,pub temperatures:[f32;2],pub wear_energy_j:f32,
 }
 impl Hardware{
-    pub const LEGACY:Self=Self{enabled:false,mass_kg:1040.,radius_m:0.285,inertia_kgm2:0.95,peak_mu:1.45,peak_slip:0.105,sliding_ratio:0.77,front_weight:0.62,wheelbase_m:2.62,cg_height_m:0.48,pitch_omega:0.,pitch_damping:1.,camber_deg:0.,rolling_coeff:0.015,temperatures:[AMBIENT;2],wear_energy_j:100_000.};
+    pub const LEGACY:Self=Self{enabled:false,fuel_l:-1.,fuel_position:0.2,parachute_cda:0.,mass_kg:1040.,radius_m:0.285,inertia_kgm2:0.95,peak_mu:1.45,peak_slip:0.105,sliding_ratio:0.77,front_weight:0.62,wheelbase_m:2.62,cg_height_m:0.48,pitch_omega:0.,pitch_damping:1.,camber_deg:0.,rolling_coeff:0.015,temperatures:[AMBIENT;2],wear_energy_j:100_000.};
     pub const FWD:Self=Self{enabled:true,..Self::LEGACY};
     pub fn finite(mut self)->Self{
         let f=|x:f32,d:f32,l:f32,h:f32|if x.is_finite(){x.clamp(l,h)}else{d};
-        self.mass_kg=f(self.mass_kg,1040.,500.,3500.);self.radius_m=f(self.radius_m,0.285,0.15,0.65);self.inertia_kgm2=f(self.inertia_kgm2,0.95,0.2,5.);
+        self.fuel_l=f(self.fuel_l,-1.,-1.,100.);self.fuel_position=f(self.fuel_position,0.2,0.,1.);self.parachute_cda=f(self.parachute_cda,0.,0.,12.);self.mass_kg=f(self.mass_kg,1040.,500.,3500.);self.radius_m=f(self.radius_m,0.285,0.15,0.65);self.inertia_kgm2=f(self.inertia_kgm2,0.95,0.2,5.);
         self.peak_mu=f(self.peak_mu,1.45,0.25,3.);self.peak_slip=f(self.peak_slip,0.105,0.035,0.30);self.sliding_ratio=f(self.sliding_ratio,0.77,0.3,1.);
         self.front_weight=f(self.front_weight,0.62,0.35,0.75);self.wheelbase_m=f(self.wheelbase_m,2.62,1.6,4.);self.cg_height_m=f(self.cg_height_m,0.48,0.2,0.9);
         self.pitch_omega=f(self.pitch_omega,0.,0.,20.);self.pitch_damping=f(self.pitch_damping,1.,0.4,2.);self.camber_deg=f(self.camber_deg,0.,0.,6.);

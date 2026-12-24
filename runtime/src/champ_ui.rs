@@ -19,13 +19,14 @@ impl Runtime{
         if self.session_header(ctx,ui,p,l,Some(Scene::Garage)){return}
         self.session_budget(p,l,120.);
         let state=status(0);let active=status(1)!=0;let edition=status(45);let medals=status(46);let available=state==0&&!active&&status(27)!=0&&status(23)==0;
+        let safety=|tier|de_f_status(280,tier);
         let count=status(9);
         let player_result=(0..count).find(|i|de_f_status(10,*i)==1).map_or(0,|i|de_f_status(14,i));
         let failed=state==0&&count>0&&player_result==2;
         let final_event=edition==8;
         txt(p,l,92.,150.,57.,"Championnats de rang",WHITE,TextRole::Display);
         txt(p,l,94.,225.,23.,"4 pilotes · 1 point par victoire · 2 places qualificatives",DIM,TextRole::Body);
-        txt(p,l,94.,262.,21.,"Une voiture du rang demandé suffit. Aucun rival d’arbre requis.",DIM,TextRole::Body);
+        txt(p,l,94.,262.,21.,"Une voiture du rang demandé est requise. Aucun rival d’arbre requis.",DIM,TextRole::Body);
         txt(p,l,94.,314.,22.,if medals==0{"Aucun championnat validé.".into()}else{format!("Championnats validés : {}",(1..=7).filter(|&n|medals&(1<<(n-1))!=0).map(rank).collect::<Vec<_>>().join(", "))},GREEN,TextRole::Strong);
         for (n,tier) in [(0,1u32),(1,2u32)]{
             let y=386.+n as f32*142.;let done=medals&(1<<(tier-1))!=0;
@@ -48,7 +49,11 @@ impl Runtime{
             let rect=l.rect(94.+i as f32*133.,344.,126.,32.);
             let done=medals&(1<<(tier-1))!=0;
             if done{ui_style::pill(p,l,rect,&format!("{} · Validé",rank(tier)),GREEN);}
-            else if small(ui,p,l,rect,("rank-champ",tier),rank(tier),available&&status(35)==tier,false){self.run_action(frame,2,tier);}
+            else if small(ui,p,l,rect,("rank-champ",tier),rank(tier),available&&status(35)==tier&&safety(tier)==0,false){self.run_action(frame,2,tier);}
+        }
+        if status(276)!=0{let missing=safety(status(35).clamp(1,7));let labels=[(1,"arceau"),(2,"siège"),(4,"harnais"),(8,"cellule"),(16,"parachute")];
+            let text=labels.iter().filter(|(bit,_)|missing&bit!=0).map(|(_,s)|*s).collect::<Vec<_>>().join(" · ");
+            if missing!=0{txt(p,l,94.,654.,16.,format!("Contrôle technique : {text}"),Color32::from_rgb(235,174,112),TextRole::Strong);}
         }
         let info=match state{0 if failed=>"Championnat non validé",2 if final_event=>"Finale en cours",2=>"Championnat en cours",3=>"Égalité non résolue",4=>"Championnat validé",5=>"Run terminée",6=>"Run réussie",_=>""};
         if !info.is_empty(){txt(p,l,94.,688.,35.,info,if failed{Color32::from_rgb(222,154,115)}else{GREEN},TextRole::Heavy);}
@@ -92,7 +97,7 @@ impl Runtime{
                     }
                     if small(ui,p,l,l.rect(852.,940.,350.,54.),"final-history","Voir le bilan",true,false){self.open_current_record();return;}
                 }
-            }else if small(ui,p,l,l.rect(852.,696.,350.,54.),"final-entry","S’inscrire à la finale",available&&medals&64!=0&&status(35)==7,true){self.run_action(frame,36,0);}
+            }else if small(ui,p,l,l.rect(852.,696.,350.,54.),"final-entry","S’inscrire à la finale",available&&medals&64!=0&&status(35)==7&&safety(7)==0,true){self.run_action(frame,36,0);}
         }else{
             if small(ui,p,l,l.rect(842.,780.,350.,48.),"final-sheet","Fiche du championnat final",true,false){self.details=!self.details;}
             if self.details{
@@ -100,7 +105,7 @@ impl Runtime{
                 txt(p,l,864.,861.,24.,"Championnat final · 1/4 mile · Asphalte sec",WHITE,TextRole::Strong);
                 txt(p,l,864.,901.,21.,"Le champion · Deux victoires sur trois · Puits entre les passes",DIM,TextRole::Body);
                 txt(p,l,864.,940.,21.,format!("Championnat S : {} · Voiture S : {}",if medals&64!=0{"validé"}else{"non validé"},if status(35)==7{"admissible"}else{"non admissible"}),DIM,TextRole::Body);
-                if small(ui,p,l,l.rect(1470.,941.,365.,47.),"final-entry-table","S’inscrire",available&&medals&64!=0&&status(35)==7,true){self.run_action(frame,36,0);}
+                if small(ui,p,l,l.rect(1470.,941.,365.,47.),"final-entry-table","S’inscrire",available&&medals&64!=0&&status(35)==7&&safety(7)==0,true){self.run_action(frame,36,0);}
             }
         }
         if count>0&&!final_event{

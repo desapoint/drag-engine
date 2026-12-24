@@ -57,6 +57,13 @@ impl Material{
             image::Rgba([255,255,255,a])
         })
     }
+    /// Mask-based composite panel finish retains the original cel shadows and outlines.
+    fn light_panels(&self)->RgbaImage{
+        RgbaImage::from_fn(W,H,|x,y|{let j=(y*W+x)as usize;let a=if matches!(self.panel[j],4|5){self.coverage[j].min(self.base.get_pixel(x,y)[3])}else{0};
+            let weave=if ((x/3)+(y/3))%2==0{3.}else{-3.};let value=(self.light[j]*0.39+weave+10.).clamp(12.,120.) as u8;
+            image::Rgba([value,value.saturating_add(3),value.saturating_add(6),a])
+        })
+    }
     fn body(&self,palette:[u32;8],title:bool)->RgbaImage{
         let mut body=self.base.clone();
         for(j,p)in body.pixels_mut().enumerate(){
@@ -91,7 +98,7 @@ fn mechanical_uv(index:u32)->Rect{
     Rect::from_min_max(Pos2::new(x as f32/n,y as f32/n),Pos2::new((x+TILE)as f32/n,(y+TILE)as f32/n))
 }
 pub struct CarArt{
-    material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,mechanical:TextureHandle,steel:TextureHandle,
+    material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,mechanical:TextureHandle,steel:TextureHandle,light_panels:TextureHandle,light_wing:TextureHandle,
     cache:VecDeque<([u32;8],TextureHandle)>,active:[u32;8],active_texture:TextureHandle, shadow:TextureHandle, panel_highlights:[Option<TextureHandle>;8],
 }
 impl CarArt{
@@ -99,7 +106,9 @@ impl CarArt{
         let material=Material::new();
         let body=texture(ctx,"body",material.body([0;8],false));let title=texture(ctx,"title-body",material.body(TITLE_PAINT,true));
         let rival_body=texture(ctx,"race-rival-violet",material.body([3;8],false));
-        Self{material,active_texture:body.clone(),body,title,rival_body,active:[0;8],cache:VecDeque::new(),panel_highlights:std::array::from_fn(|_|None),
+        let light_panels=texture(ctx,"composite-panel-mask",material.light_panels());
+        let light_wing=texture(ctx,"drag-wing-vector",svg(include_bytes!("../assets/drag-wing.svg"),W,H));
+        Self{material,light_panels,light_wing,active_texture:body.clone(),body,title,rival_body,active:[0;8],cache:VecDeque::new(),panel_highlights:std::array::from_fn(|_|None),
             shadow:texture(ctx,"soft-ground-shadow",RgbaImage::from_fn(256,64,|x,y|{
                 let u=(x as f32-127.5)/127.5;let v=(y as f32-31.5)/31.5;
                 let d=(u*u+v*v).sqrt();let k=(1.-d).clamp(0.,1.);
@@ -121,7 +130,7 @@ impl CarArt{
         if self.cache.len()>16{self.cache.pop_front();}t
     }
     pub fn preview_vehicle(&mut self,ctx:&egui::Context,p:&egui::Painter,rect:Rect,palette:[u32;8],modified:bool,tint:Color32){
-        let body=self.cached_body(ctx,palette);self.draw(p,rect,&body,modified,[0.;2],0.,0.,0.,tint,[true;2],0);
+        let body=self.cached_body(ctx,palette);self.draw(p,rect,&body,modified,[0.;2],0.,0.,0.,tint,[true;2],0,false);
     }
     /// Garage-only, transient overlay on the selected real panel. Texture
     /// creation is lazy per mask, and never affects the painted body cache.
@@ -138,20 +147,20 @@ impl CarArt{
         p.image(self.shadow.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::WHITE);
     }
     pub fn paint(&self,p:&egui::Painter,rect:Rect,title:bool,angle:f32,tint:Color32){
-        self.draw(p,rect,if title{&self.title}else{&self.active_texture},title,[angle;2],0.,0.,0.,tint,[true;2],0);
+        self.draw(p,rect,if title{&self.title}else{&self.active_texture},title,[angle;2],0.,0.,0.,tint,[true;2],0,false);
     }
     pub fn vehicle(&self,p:&egui::Painter,rect:Rect,modified:bool,angle:f32,heading:f32,tint:Color32){
-        self.draw(p,rect,&self.active_texture,modified,[angle;2],heading,0.,0.,tint,[true;2],super::de_f_status(105,18));
+        self.draw(p,rect,&self.active_texture,modified,[angle;2],heading,0.,0.,tint,[true;2],super::de_f_status(105,18),true);
     }
     pub fn race_vehicle(&self,p:&egui::Painter,rect:Rect,rival:bool,modified:bool,pose:super::race_fx::Pose,tint:Color32){
-        self.draw(p,rect,if rival{&self.rival_body}else{&self.active_texture},modified,pose.angles,0.,pose.pitch,pose.heave,tint,[true;2],if rival{0}else{super::de_f_status(105,18)});
+        self.draw(p,rect,if rival{&self.rival_body}else{&self.active_texture},modified,pose.angles,0.,pose.pitch,pose.heave,tint,[true;2],if rival{0}else{super::de_f_status(105,18)},!rival);
     }
     /// Dyno only: omit the tire/rim on driven hubs while preserving the
     /// stationary caliper, independent rotor and sprung wheel-arch liner.
     pub fn dyno_vehicle(&self,p:&egui::Painter,rect:Rect,modified:bool,pose:super::race_fx::Pose,wheels:[bool;2]){
-        self.draw(p,rect,&self.active_texture,modified,pose.angles,0.,pose.pitch,pose.heave,Color32::WHITE,wheels,super::de_f_status(105,18));
+        self.draw(p,rect,&self.active_texture,modified,pose.angles,0.,pose.pitch,pose.heave,Color32::WHITE,wheels,super::de_f_status(105,18),true);
     }
-    fn draw(&self,p:&egui::Painter,rect:Rect,body:&TextureHandle,modified:bool,angles:[f32;2],heading:f32,pitch:f32,heave:f32,tint:Color32,wheels:[bool;2],rim:u32){
+    fn draw(&self,p:&egui::Painter,rect:Rect,body:&TextureHandle,modified:bool,angles:[f32;2],heading:f32,pitch:f32,heave:f32,tint:Color32,wheels:[bool;2],rim:u32,active:bool){
         let uv=Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.));let s=rect.width()/W as f32;
         let rotate=|mesh:&mut egui::Mesh,c:Pos2,a:f32|{if a!=0.{let(sin,cos)=a.sin_cos();for v in &mut mesh.vertices{let d=v.pos-c;v.pos=c+Vec2::new(d.x*cos-d.y*sin,d.x*sin+d.y*cos);}}};
         let draw_layer=|tex:&TextureHandle,r:Rect,center:Pos2,a:f32,chassis:bool,uv:Rect|{
@@ -172,6 +181,10 @@ impl CarArt{
             if wheels[i]{if rim==66{draw_layer(&self.steel,wheel,c,angles[i],false,uv);}else{draw_layer(&self.mechanical,wheel,c,angles[i],false,mechanical_uv(if rim==65||rim==0&&modified{3}else{2}));}}
         }
         draw_layer(body,rect,rect.center(),0.,true,uv);
+        if active&&super::de_f_status(276,0)!=0{
+            if super::de_f_status(105,50)==194{draw_layer(&self.light_panels,rect,rect.center(),0.,true,uv);}
+            if super::de_f_status(105,52)==198{draw_layer(&self.light_wing,rect,rect.center(),0.,true,uv);}
+        }
     }
 
 }

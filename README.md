@@ -274,3 +274,25 @@ Use `cargo run --release --example shaft_probe` and
 
 ### Experimental differential preparation
 Enable the advanced differential alpha gate after the CV-axle gate. Existing open, helical, and plated models remain unchanged. Adjustable plated LSD uses three guided torque-bias/preload settings (1.35:1 / 15 Nm; 2.5:1 / 70 Nm; 6:1 / 240 Nm); actual coupling is bounded by the wheel contact solver rather than a horsepower multiplier. A bought drag spool locks both driven angular speeds. An existing healthy open standard or long-pont differential can be welded in the garage for 12 credits and six ticks, or DIY with seven expertise, four credits of consumables and nine ticks. It keeps its ID, condition, ring gear rating (5,000 / 6,500 Nm) and gearing; it is not purchasable as a new product, and it can be removed/sold independently later. A purchased spool is a distinct 12,000 Nm synthetic reference. The solid-lock constraint remains active under braking. Cornering dynamics are not simulated in the current straight-line FWD topology. Equal-speed dyno output retains only the installed gearing, losses, and hardware capacity; a higher locking setting cannot create horsepower. Run the matched `differential_probe` and `BALANCE_DIFFERENTIAL=weld|adjustable|spool|stock` actual workshop cohorts.
+
+### Experimental chassis and competition equipment (chassis preview)
+The optional journaled chassis gate adds independent installed interior, fuel tank, cage,
+seat, harness, lightweight panels, parachute and wing groups. The factory fixture
+includes 30 L of gasoline; mass and front-axle/vertical moments use the current
+fuel quantity, tank location and the signed component masses. Gasoline consumption
+uses a simplified 0.32 kg/kWh BSFC + idle term from actual racing crank output; existing
+injector/pump flow continues to set combustion delivery, so refueling does not create
+a torque bonus. The 45/20/12 L tanks and rear-mounted cell are synthetic gameplay
+fixtures, not real vehicle fit or certification specifications. Refuel 5 L at a time.
+Changing tanks clips the retained fuel to the smaller tank capacity, rather than filling
+a free tank. Fuel and components remain per-car.
+The game's series tech check, not an actual sanctioning organization's rule: B onward
+requires race cage/seat/harness, A onward also the competition cell and S/final also
+a braking parachute. The rules are visible before registration. Only after the timing
+beam does the chute progressively inflate; its aerodynamic force is speed-squared,
+and the layered runoff sprite shows the same deployment fraction. Cage construction
+adds mass and improves resistance to chassis damage on runoff, without adding power.
+Lightweight composite panel art uses the existing paint mask and a separate authored
+vector wing follows the sprung body. Detailed wing downforce is deliberately deferred.
+RWD wheelie bars remain gated until rear driven topology and actual wheelie contact
+exist. Old journals without chassis activation retain previous mass/race behavior.

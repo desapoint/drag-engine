@@ -207,7 +207,7 @@ pub struct Race {
     throttle: f32,
     boost: f32,
     boost_target:f32,
-    nitrous_request:bool,
+    nitrous_request:bool, fuel_used_l:f32,fuel_initial:crate::powertrain_wheels::Hardware,
     revised_launch: bool,
     strict_launch_motion: bool,
     traction_feedback: bool,
@@ -259,7 +259,7 @@ impl Race {
         rng ^= rng << 5;
         Self { car, rival_et: finite(rival_et, 15., 4., 60.), rival_reaction: 0.13,
             grip: finite(grip, 1., 0.4, 1.4), tick: 0, phase: Phase::Ready,
-            stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1., boost:0.,boost_target:0.,nitrous_request:false,
+            stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1., boost:0.,boost_target:0.,nitrous_request:false,fuel_used_l:0.,fuel_initial:car.wheels,
             revised_launch:false, strict_launch_motion:false, traction_feedback:false, engine_rpm:car.redline.mul_add(0.12,0.).clamp(600.,900.), launch_rpm:0.,
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
@@ -498,6 +498,7 @@ impl Race {
         self.frame()
     }
 
+    pub fn fuel_used_l(&self)->f32{self.fuel_used_l}
     fn advance_wheels(&mut self){
         let ratio=axle_reduction(self.car,self.gear);
         // 4 fixed substeps; deterministic coupled impulses, no artificial
@@ -516,7 +517,7 @@ impl Race {
             else if rpm<self.car.redline-110.{self.limiter_cut=false;}
             let shift_engage=self.shift_sync.map_or(1.,|sync|((1.-self.cut as f32/sync.ticks as f32-SHIFT_REENGAGE_START)/(1.-SHIFT_REENGAGE_START)).clamp(0.,1.));
             let load=if self.cut>0{0.0}else if self.penalty>0{self.throttle*0.71}else{self.throttle};
-            let combustible=if self.limiter_cut{0.}else{load};self.engine_load=combustible;
+            let combustible=if self.limiter_cut||self.car.wheels.fuel_l==0.{0.}else{load};self.engine_load=combustible;
             let wanted=boost_at(self.car,rpm)*combustible;self.boost_target=wanted;
             let tau=if self.car.induction_kind==1{if wanted>self.boost{0.38}else{self.car.internals.boost_control.release_tau()}}else{0.055};
             self.boost+=(wanted-self.boost)*(dt/tau).min(1.);
@@ -524,10 +525,20 @@ impl Race {
             self.car.internals.boost_control.wear(&mut self.internals.boost_damage,self.boost,wanted,self.car.induction_kind,nitrous,dt);
             let factor=pressure_factor_nitrous(self.car,self.boost,rpm/self.car.redline,combustible,nitrous);
             let demand=crank_torque(self.car,mapped_torque(self.car,rpm)*factor)*combustible;
+            if self.car.wheels.fuel_l>=0.{
+                // Representative gasoline BSFC: 0.32 kg/kWh plus idle 0.6 L/h.
+                let kw=(demand*rpm*crate::powertrain_clutch::RPM_TO_RAD/1000.).max(0.);
+                let used=((0.32*kw/crate::chassis::FUEL_KG_L+0.6)*dt/3600.).min(self.car.wheels.fuel_l);
+                self.fuel_used_l=(self.fuel_used_l+used).min(self.fuel_initial.fuel_l);self.car.wheels.fuel_l=(self.fuel_initial.fuel_l-self.fuel_used_l).max(0.);
+                let h=&mut self.car.wheels;let removed=self.fuel_used_l*crate::chassis::FUEL_KG_L;let initial=self.fuel_initial;
+                let mass=initial.mass_kg-removed;
+                h.front_weight=(initial.mass_kg*initial.front_weight-removed*h.fuel_position)/mass;
+                h.cg_height_m=(initial.mass_kg*initial.cg_height_m-removed*0.30)/mass;h.mass_kg=mass;
+            }
             let drag=(5.+20.*(rpm/self.car.redline).clamp(0.,1.))*(1.-combustible);
             // Default automatic clutch release avoids the implicit stall of
             // a no-clutch-control game; no free combustion at redline.
-            let idle_support=((self.idle_rpm()-rpm).max(0.)*0.2).min(25.);
+            let idle_support=if self.car.wheels.fuel_l==0.{0.}else{((self.idle_rpm()-rpm).max(0.)*0.2).min(25.)};
             let stall_release=((rpm-self.idle_rpm()*0.70)/(self.idle_rpm()*0.30)).clamp(0.,1.);
             let cap=clutch.capacity(self.clutch.temperature);
             if demand>cap{self.clutch.overload_seconds+=dt;}
@@ -892,6 +903,19 @@ mod tests {
             if let Some(result) = next.result { return (inputs, trace, result); }
         }
         panic!("test pass did not finish");
+    }
+    #[test]
+    fn physical_fuel_consumes_mass_without_direct_power_bonus(){
+        let base=CarSpec{wheels:crate::powertrain_wheels::Hardware{fuel_l:30.,..crate::powertrain_wheels::Hardware::FWD},..CAR};
+        let lighter=CarSpec{wheels:crate::powertrain_wheels::Hardware{mass_kg:970.,front_weight:0.64,..base.wheels},..base};
+        let rpm=base.redline*0.8;
+        assert_eq!(dyno_third(base,rpm),dyno_third(lighter,rpm));
+        let (inputs,_,slip)=play(base,16,0.858);let (_,_,light)=play(lighter,16,0.858);
+        assert!(light.et<slip.et,"{} >= {}",light.et,slip.et);
+        let mut r=Race::new(7,base,15.5,1.);for a in inputs{r.step(a);}
+        let used=r.fuel_used_l();assert!(used>0.02&&used<1.,"fuel used {used}");
+        assert!((base.wheels.mass_kg-r.wheel_hardware().mass_kg-used*crate::chassis::FUEL_KG_L).abs()<0.03);
+        assert!((30.-r.wheel_hardware().fuel_l-used).abs()<0.002);
     }
     #[test]
     fn stock_clean_pass_beats_reference_rival_and_replays_exactly() {
