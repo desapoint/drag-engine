@@ -28,6 +28,13 @@ public final class TouchSmoke extends Instrumentation {
         if(shiftMode) name="shift-"+name;
         Bitmap b = ui.takeScreenshot();
         if (b == null) throw new IllegalStateException("No native framebuffer");
+        measureViewport(b);
+        try(FileOutputStream out=new FileOutputStream(new File(getTargetContext().getFilesDir(),name+".png"))) {
+            if (!b.compress(Bitmap.CompressFormat.PNG,100,out)) throw new IllegalStateException("Screenshot write failed");
+        }
+        b.recycle();
+    }
+    private void measureViewport(Bitmap b){
         width=b.getWidth(); height=b.getHeight();
         // The camera cutout is outside the native drawable surface.
         // Determine actual rendered viewport rather than assuming the
@@ -38,10 +45,6 @@ public final class TouchSmoke extends Instrumentation {
         contentWidth=right-left;
         if(contentWidth<width/2)throw new IllegalStateException("No rendered game viewport");
 
-        try(FileOutputStream out=new FileOutputStream(new File(getTargetContext().getFilesDir(),name+".png"))) {
-            if (!b.compress(Bitmap.CompressFormat.PNG,100,out)) throw new IllegalStateException("Screenshot write failed");
-        }
-        b.recycle();
     }
     private boolean paintedColumn(Bitmap b,int x){
         int hits=0;
@@ -67,6 +70,38 @@ public final class TouchSmoke extends Instrumentation {
         finally {e.recycle();}
     }
     private float[] hud(float x,float y) { float s=Math.min(contentWidth/1920f,height/850f);return new float[]{left+(contentWidth-1920*s)/2+x*s,y*s}; }
+    private boolean[] gearMask(){
+        Bitmap b=ui.takeScreenshot();
+        if(b==null)throw new IllegalStateException("Missing framebuffer while waiting gear");
+        try{
+            measureViewport(b);
+            // Sample the green gear glyph in fixed dashboard design units;
+            // compare masks, not wall-clock delay or guessed FPS.
+            float sn=Math.min(contentWidth/1920f,height/850f);
+            float cx=left+contentWidth/2f,cy=height-1080*sn+956*sn;
+            boolean[] mask=new boolean[56*60];int k=0;
+            for(int dy=-30;dy<30;dy++)for(int dx=-28;dx<28;dx++){
+                int rgb=b.getPixel(Math.round(cx+dx*sn),Math.round(cy+dy*sn));
+                int r=(rgb>>16)&255,g=(rgb>>8)&255,bl=rgb&255;
+                mask[k++]=r>128&&g>155&&bl>80&&g>=r&&r>bl+20&&g>bl+30;
+            }
+            return mask;
+        }finally{b.recycle();}
+    }
+    private int diff(boolean[] a,boolean[] b){int n=0;for(int i=0;i<a.length;i++)if(a[i]!=b[i])n++;return n;}
+    private int count(boolean[] a){int n=0;for(boolean v:a)if(v)n++;return n;}
+    private boolean[] waitGearChange(boolean[] original,long timeout,String description){
+        long deadline=SystemClock.uptimeMillis()+timeout;
+        boolean[] previous=null;
+        while(SystemClock.uptimeMillis()<deadline){
+            waitMs(500);boolean[] now=gearMask();
+            if(count(now)>100&&diff(original,now)>120){
+                if(previous!=null&&diff(previous,now)<50)return now;
+                previous=now;
+            }else previous=null;
+        }
+        throw new IllegalStateException("Timed out waiting for rendered "+description);
+    }
     private void tap(float[] p) {
         down=SystemClock.uptimeMillis();event(MotionEvent.ACTION_DOWN,p);waitMs(80);event(MotionEvent.ACTION_UP,p);waitMs(1000);
     }
@@ -86,12 +121,15 @@ public final class TouchSmoke extends Instrumentation {
             if(shiftMode) {
                 // Actual assisted launch progresses by green light while
                 // pedal held; the player keeps independent manual gears.
+                boolean[] neutral=gearMask();
                 down=SystemClock.uptimeMillis();event(MotionEvent.ACTION_DOWN,gas);
-                waitMs(6500);snap("12-gear1-held");
+                boolean[] first=waitGearChange(neutral,30000,"neutral to first gear");
+                waitMs(1000);snap("12-gear1-held");
                 event(MotionEvent.ACTION_POINTER_DOWN|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),gas,gear);waitMs(100);
                 event(MotionEvent.ACTION_MOVE,gas,shortSwipe);waitMs(100);
                 event(MotionEvent.ACTION_MOVE,gas,shift);waitMs(300);
-                event(MotionEvent.ACTION_MOVE,gas,race(1700,740));waitMs(950);
+                event(MotionEvent.ACTION_MOVE,gas,race(1700,740));waitMs(500);
+                waitGearChange(first,10000,"first to second gear");
                 snap("13-gear2-held");
                 event(MotionEvent.ACTION_POINTER_UP|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),gas,shift);waitMs(150);
                 event(MotionEvent.ACTION_UP,gas);waitMs(500);snap("14-throttle-release");
