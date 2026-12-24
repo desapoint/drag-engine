@@ -1,7 +1,7 @@
 name: Rust runtime build and gated release
 on:
   push:
-    branches: [main, rust-runtime, gameplay-dev]
+    branches: [main, rust-runtime, gameplay-dev, smoke-wisps-preview]
   workflow_dispatch:
 permissions:
   contents: read
