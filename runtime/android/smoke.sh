@@ -5,6 +5,7 @@ pkg=com.desapoint.dragengine
 act="$pkg/.DragActivity"
 mkdir -p android-evidence
 trap 'adb logcat -d > android-evidence/logcat.txt || true' EXIT
+adb install --no-incremental -r "$apk"
 adb shell wm size 720x1560
 adb shell wm density 320
 adb shell settings put system accelerometer_rotation 0
@@ -13,23 +14,31 @@ adb shell settings put system user_rotation 1
 # Real users dismiss it once; pre-confirm only on this disposable test device.
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings get secure immersive_mode_confirmations
-adb install --no-incremental -r "$apk"
+adb shell am force-stop com.google.android.apps.nexuslauncher || true
+adb shell am force-stop com.android.launcher3 || true
 adb shell am start -W -n "$act"
 sleep 18
-# Fallback in case this Android image already opened the educational prompt.
-adb shell uiautomator dump /sdcard/drag-prompt.xml >/dev/null 2>&1 || true
-adb exec-out cat /sdcard/drag-prompt.xml > android-evidence/prompt.xml || true
-read -r px py < <(python3 - <<'PYUI'
+# Clear only OS educational or launcher-specific dialogs; never hide a game ANR.
+dismiss_system_prompts() {
+  adb shell uiautomator dump /sdcard/drag-prompt.xml >/dev/null 2>&1 || return 0
+  adb exec-out cat /sdcard/drag-prompt.xml > android-evidence/prompt.xml || return 0
+  read -r px py < <(python3 - <<'PYUI'
 import re,xml.etree.ElementTree as ET
 try:
     tree=ET.parse("android-evidence/prompt.xml")
-    n=next(n for n in tree.iter("node") if n.attrib.get("text")=="Got it")
+    nodes=list(tree.iter("node"))
+    texts=[n.attrib.get("text","") for n in nodes]
+    target="Got it"
+    if any("Launcher" in t and "responding" in t for t in texts): target="Close app"
+    n=next(n for n in nodes if n.attrib.get("text")==target)
     x1,y1,x2,y2=map(int,re.findall("[0-9]+",n.attrib["bounds"]))
     print((x1+x2)//2,(y1+y2)//2)
 except (OSError,ET.ParseError,StopIteration,ValueError,KeyError): print("0 0")
 PYUI
-)
-if [[ "$px" -gt 0 ]]; then adb shell input tap "$px" "$py"; sleep 4; fi
+  )
+  if [[ "$px" -gt 0 ]]; then adb shell input tap "$px" "$py"; sleep 4; fi
+}
+dismiss_system_prompts
 adb shell dumpsys activity activities > android-evidence/activity.txt
 adb exec-out screencap -p > android-evidence/00-launch.png
 adb shell pidof "$pkg"
@@ -52,8 +61,10 @@ w,h,x,y=map(float,sys.argv[1:]);s=min(w/1920,h/1080)
 print(round((w-1920*s)/2+x*s),round((h-1080*s)/2+y*s))
 PY
 )
+  dismiss_system_prompts
   adb shell input tap "$x" "$y"
-  sleep 2
+  sleep 3
+  dismiss_system_prompts
 }
 tap 350 690
 adb exec-out screencap -p > android-evidence/02-create.png

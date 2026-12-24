@@ -45,8 +45,10 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          target: google_apis
+          target: default
           profile: pixel_7_pro
+          cores: 4
+          ram-size: 3072M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: DRAG_SMOKE_WIDE=true bash runtime/android/smoke.sh android-out/Drag-Engine-Preview-x86_64.apk
