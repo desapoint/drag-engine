@@ -9,10 +9,10 @@ pub struct Hardware {
     pub gearbox_temp:f32,pub axle_temp:f32,
     pub shaft_nm:f32,pub shaft_health:f32,
     pub center:crate::driveline::TransferCase,pub rear:crate::driveline::RearAxle,
-    pub transmission:crate::powertrain_transmission::Hardware,
+    pub transmission:crate::powertrain_transmission::Hardware,pub prop:crate::driveline::PropShaft,
 }
 impl Hardware {
-    pub const REFERENCE:Self=Self{gear_scale:[1.;6],final_scale:1.,gearbox_nm:1e6,axle_nm:1e6,mesh_eff:0.96,axle_eff:0.97,bias:1.,preload_nm:0.,locked:false,gearbox_health:1.,axle_health:1.,gearbox_temp:22.,axle_temp:22.,shaft_nm:1e6,shaft_health:1.,center:crate::driveline::TransferCase::NONE,rear:crate::driveline::RearAxle::REFERENCE,transmission:crate::powertrain_transmission::Hardware::LEGACY_MANUAL};
+    pub const REFERENCE:Self=Self{gear_scale:[1.;6],final_scale:1.,gearbox_nm:1e6,axle_nm:1e6,mesh_eff:0.96,axle_eff:0.97,bias:1.,preload_nm:0.,locked:false,gearbox_health:1.,axle_health:1.,gearbox_temp:22.,axle_temp:22.,shaft_nm:1e6,shaft_health:1.,center:crate::driveline::TransferCase::NONE,rear:crate::driveline::RearAxle::REFERENCE,transmission:crate::powertrain_transmission::Hardware::LEGACY_MANUAL,prop:crate::driveline::PropShaft::NONE};
     pub fn multiplier(self,gear:usize)->f32{self.gear_scale[gear.saturating_sub(1).min(5)]*self.final_scale}
     pub fn gearbox_capacity(self)->f32{self.gearbox_nm*(0.65+0.35*self.gearbox_health.clamp(0.,1.))}
     pub fn axle_capacity(self)->f32{self.axle_nm*(0.65+0.35*self.axle_health.clamp(0.,1.))}
@@ -26,7 +26,7 @@ impl Hardware {
         self.mesh_eff=f(self.mesh_eff,0.96,0.7,1.);self.axle_eff=f(self.axle_eff,0.97,0.7,1.);
         self.bias=f(self.bias,1.,1.,8.);self.preload_nm=f(self.preload_nm,0.,0.,500.);self.gearbox_health=f(self.gearbox_health,1.,0.,1.);self.axle_health=f(self.axle_health,1.,0.,1.);
         self.shaft_nm=f(self.shaft_nm,1e6,50.,1e6);self.shaft_health=f(self.shaft_health,1.,0.,1.);
-        self.gearbox_temp=f(self.gearbox_temp,22.,22.,300.);self.axle_temp=f(self.axle_temp,22.,22.,300.);self.center=self.center.finite();self.rear=self.rear.finite();self.transmission=self.transmission.finite();self
+        self.gearbox_temp=f(self.gearbox_temp,22.,22.,300.);self.axle_temp=f(self.axle_temp,22.,22.,300.);self.center=self.center.finite();self.rear=self.rear.finite();self.transmission=self.transmission.finite();self.prop=self.prop.finite();self
     }
 }
 /// Maximum torque for two contacts, limited by the bias ratio. Equal surfaces
@@ -49,9 +49,9 @@ pub fn axle_contact_locked(demand:f32,left_cap:f32,right_cap:f32)->(f32,f32){
 }
 pub fn cool(t:f32,seconds:f32)->f32{22.+(t-22.).max(0.)*(-seconds.max(0.)/420.).exp()}
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub struct State{pub multi_axle:bool,pub rear_temp:f32,pub center_temp:f32,pub rear_damage:f32,pub center_damage:f32,pub rear_shaft_damage:f32,pub rear_peak_nm:f32,pub center_peak_nm:f32,pub rear_shaft_peak_nm:[f32;2],pub rear_overload_s:f32,pub center_overload_s:f32,pub gearbox_temp:f32,pub axle_temp:f32,pub peak_gearbox:f32,pub peak_axle:f32,pub peak_input_nm:f32,pub peak_axle_nm:f32,pub gear_damage:f32,pub axle_damage:f32,pub gear_overload_s:f32,pub axle_overload_s:f32,pub shaft_damage:f32,pub shaft_peak_nm:[f32;2],pub shaft_overload_s:f32}
+pub struct State{pub prop_active:bool,pub prop_damage:f32,pub prop_peak_nm:f32,pub prop_overload_s:f32,pub multi_axle:bool,pub rear_temp:f32,pub center_temp:f32,pub rear_damage:f32,pub center_damage:f32,pub rear_shaft_damage:f32,pub rear_peak_nm:f32,pub center_peak_nm:f32,pub rear_shaft_peak_nm:[f32;2],pub rear_overload_s:f32,pub center_overload_s:f32,pub gearbox_temp:f32,pub axle_temp:f32,pub peak_gearbox:f32,pub peak_axle:f32,pub peak_input_nm:f32,pub peak_axle_nm:f32,pub gear_damage:f32,pub axle_damage:f32,pub gear_overload_s:f32,pub axle_overload_s:f32,pub shaft_damage:f32,pub shaft_peak_nm:[f32;2],pub shaft_overload_s:f32}
 impl State{
-    pub fn new(h:Hardware)->Self{Self{multi_axle:false,rear_temp:h.rear.temperature,center_temp:h.center.temperature,rear_damage:0.,center_damage:0.,rear_shaft_damage:0.,rear_peak_nm:0.,center_peak_nm:0.,rear_shaft_peak_nm:[0.;2],rear_overload_s:0.,center_overload_s:0.,gearbox_temp:h.gearbox_temp,axle_temp:h.axle_temp,peak_gearbox:h.gearbox_temp,peak_axle:h.axle_temp,peak_input_nm:0.,peak_axle_nm:0.,gear_damage:0.,axle_damage:0.,gear_overload_s:0.,axle_overload_s:0.,shaft_damage:0.,shaft_peak_nm:[0.;2],shaft_overload_s:0.}}
+    pub fn new(h:Hardware)->Self{Self{prop_active:false,prop_damage:0.,prop_peak_nm:0.,prop_overload_s:0.,multi_axle:false,rear_temp:h.rear.temperature,center_temp:h.center.temperature,rear_damage:0.,center_damage:0.,rear_shaft_damage:0.,rear_peak_nm:0.,center_peak_nm:0.,rear_shaft_peak_nm:[0.;2],rear_overload_s:0.,center_overload_s:0.,gearbox_temp:h.gearbox_temp,axle_temp:h.axle_temp,peak_gearbox:h.gearbox_temp,peak_axle:h.axle_temp,peak_input_nm:0.,peak_axle_nm:0.,gear_damage:0.,axle_damage:0.,gear_overload_s:0.,axle_overload_s:0.,shaft_damage:0.,shaft_peak_nm:[0.;2],shaft_overload_s:0.}}
     /// Gearbox sees clutch output; differential ring gear sees multiplied
     /// transfer. Input power loss is split between mesh and differential.
     pub fn step(&mut self,h:Hardware,input_nm:f32,rpm:f32,reduction:f32,dt:f32){
@@ -95,6 +95,15 @@ impl State{
         self.gear_damage+=dt*(1.5*g+3.*g*g+((self.gearbox_temp-125.)/30.).max(0.));
         self.axle_damage+=dt*(0.12*(ring/h.axle_capacity()).powi(2)+1.5*a+3.*a*a+((self.axle_temp-125.)/30.).max(0.));
         self.shaft_step(h,primary,dt);
+        if wheels.layout!=DriveLayout::Front&&h.prop.rating_nm<100_000.{
+            self.prop_active=true;
+            let final_ratio=if all{h.center.final_ratio}else{3.8*h.final_scale};
+            let load=(rear[0]+rear[1]).abs()/final_ratio.max(1.);
+            self.prop_peak_nm=self.prop_peak_nm.max(load);
+            let relative=load/h.prop.capacity();let over=(relative-1.).max(0.);
+            if over>0.{self.prop_overload_s+=dt;}
+            self.prop_damage+=dt*(0.08*relative*relative+3.*over+7.*over*over);
+        }
         if all{
             self.rear_temp=(cool(self.rear_temp,dt)+(loss*other/sum+wheels.rear_work_j)/9500.).min(300.);
             self.rear_peak_nm=self.rear_peak_nm.max(other);
@@ -123,7 +132,7 @@ impl State{
         if overload>0.{self.shaft_overload_s+=dt;}
         self.shaft_damage+=dt*(0.08*load*load+3.*overload+7.*overload*overload);
     }
-    pub fn broken(self,h:Hardware)->bool{ self.gear_damage>=h.gearbox_health*100.||self.axle_damage>=h.axle_health*100.||(h.shaft_nm<100_000.&&self.shaft_damage>=h.shaft_health*100.)||(self.multi_axle&&(self.rear_damage>=h.rear.health*100.||self.center_damage>=h.center.health*100.||(h.rear.shaft_nm<100_000.&&self.rear_shaft_damage>=h.rear.shaft_health*100.))) }
+    pub fn broken(self,h:Hardware)->bool{ (self.prop_active&&self.prop_damage>=h.prop.health*100.)||self.gear_damage>=h.gearbox_health*100.||self.axle_damage>=h.axle_health*100.||(h.shaft_nm<100_000.&&self.shaft_damage>=h.shaft_health*100.)||(self.multi_axle&&(self.rear_damage>=h.rear.health*100.||self.center_damage>=h.center.health*100.||(h.rear.shaft_nm<100_000.&&self.rear_shaft_damage>=h.rear.shaft_health*100.))) }
     pub fn wear(self)->(u8,u8){(self.gear_damage.floor().clamp(0.,100.) as u8,self.axle_damage.floor().clamp(0.,100.) as u8)}
 }
 #[cfg(test)]
