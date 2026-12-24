@@ -7,12 +7,14 @@ pub struct Hardware {
     pub gearbox_nm:f32,pub axle_nm:f32,pub mesh_eff:f32,pub axle_eff:f32,
     pub bias:f32,pub preload_nm:f32,pub gearbox_health:f32,pub axle_health:f32,
     pub gearbox_temp:f32,pub axle_temp:f32,
+    pub shaft_nm:f32,pub shaft_health:f32,
 }
 impl Hardware {
-    pub const REFERENCE:Self=Self{gear_scale:[1.;6],final_scale:1.,gearbox_nm:1e6,axle_nm:1e6,mesh_eff:0.96,axle_eff:0.97,bias:1.,preload_nm:0.,gearbox_health:1.,axle_health:1.,gearbox_temp:22.,axle_temp:22.};
+    pub const REFERENCE:Self=Self{gear_scale:[1.;6],final_scale:1.,gearbox_nm:1e6,axle_nm:1e6,mesh_eff:0.96,axle_eff:0.97,bias:1.,preload_nm:0.,gearbox_health:1.,axle_health:1.,gearbox_temp:22.,axle_temp:22.,shaft_nm:1e6,shaft_health:1.};
     pub fn multiplier(self,gear:usize)->f32{self.gear_scale[gear.saturating_sub(1).min(5)]*self.final_scale}
     pub fn gearbox_capacity(self)->f32{self.gearbox_nm*(0.65+0.35*self.gearbox_health.clamp(0.,1.))}
     pub fn axle_capacity(self)->f32{self.axle_nm*(0.65+0.35*self.axle_health.clamp(0.,1.))}
+    pub fn shaft_capacity(self)->f32{self.shaft_nm*(0.65+0.35*self.shaft_health.clamp(0.,1.))}
     pub fn relative_efficiency(self)->f32{self.mesh_eff*self.axle_eff/(0.96*0.97)}
     pub fn finite(mut self)->Self{
         let f=|x:f32,d:f32,l:f32,h:f32|if x.is_finite(){x.clamp(l,h)}else{d};
@@ -20,6 +22,7 @@ impl Hardware {
         self.gearbox_nm=f(self.gearbox_nm,1e6,50.,1e6);self.axle_nm=f(self.axle_nm,1e6,50.,1e6);
         self.mesh_eff=f(self.mesh_eff,0.96,0.7,1.);self.axle_eff=f(self.axle_eff,0.97,0.7,1.);
         self.bias=f(self.bias,1.,1.,8.);self.preload_nm=f(self.preload_nm,0.,0.,500.);self.gearbox_health=f(self.gearbox_health,1.,0.,1.);self.axle_health=f(self.axle_health,1.,0.,1.);
+        self.shaft_nm=f(self.shaft_nm,1e6,50.,1e6);self.shaft_health=f(self.shaft_health,1.,0.,1.);
         self.gearbox_temp=f(self.gearbox_temp,22.,22.,300.);self.axle_temp=f(self.axle_temp,22.,22.,300.);self
     }
 }
@@ -38,9 +41,9 @@ pub fn axle_contact_with_preload(demand:f32,left_cap:f32,right_cap:f32,bias:f32,
 }
 pub fn cool(t:f32,seconds:f32)->f32{22.+(t-22.).max(0.)*(-seconds.max(0.)/420.).exp()}
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub struct State{pub gearbox_temp:f32,pub axle_temp:f32,pub peak_gearbox:f32,pub peak_axle:f32,pub peak_input_nm:f32,pub peak_axle_nm:f32,pub gear_damage:f32,pub axle_damage:f32,pub gear_overload_s:f32,pub axle_overload_s:f32}
+pub struct State{pub gearbox_temp:f32,pub axle_temp:f32,pub peak_gearbox:f32,pub peak_axle:f32,pub peak_input_nm:f32,pub peak_axle_nm:f32,pub gear_damage:f32,pub axle_damage:f32,pub gear_overload_s:f32,pub axle_overload_s:f32,pub shaft_damage:f32,pub shaft_peak_nm:[f32;2],pub shaft_overload_s:f32}
 impl State{
-    pub fn new(h:Hardware)->Self{Self{gearbox_temp:h.gearbox_temp,axle_temp:h.axle_temp,peak_gearbox:h.gearbox_temp,peak_axle:h.axle_temp,peak_input_nm:0.,peak_axle_nm:0.,gear_damage:0.,axle_damage:0.,gear_overload_s:0.,axle_overload_s:0.}}
+    pub fn new(h:Hardware)->Self{Self{gearbox_temp:h.gearbox_temp,axle_temp:h.axle_temp,peak_gearbox:h.gearbox_temp,peak_axle:h.axle_temp,peak_input_nm:0.,peak_axle_nm:0.,gear_damage:0.,axle_damage:0.,gear_overload_s:0.,axle_overload_s:0.,shaft_damage:0.,shaft_peak_nm:[0.;2],shaft_overload_s:0.}}
     /// Gearbox sees clutch output; differential ring gear sees multiplied
     /// transfer. Input power loss is split between mesh and differential.
     pub fn step(&mut self,h:Hardware,input_nm:f32,rpm:f32,reduction:f32,dt:f32){
@@ -56,7 +59,19 @@ impl State{
         self.gear_damage+=dt*(1.5*g+3.*g*g+((self.gearbox_temp-125.)/30.).max(0.));
         self.axle_damage+=dt*(0.12*(axle/h.axle_capacity()).powi(2)+1.5*a+3.*a*a+((self.axle_temp-125.)/30.).max(0.));
     }
-    pub fn broken(self,h:Hardware)->bool{ self.gear_damage>=h.gearbox_health*100.||self.axle_damage>=h.axle_health*100. }
+    /// CV axles transmit signed wheel torque including the differential's
+    /// coupling impulse; tire force alone omits accelerating wheel inertia.
+    /// The serviceable pair is scored by its more stressed side.
+    pub fn shaft_step(&mut self,h:Hardware,torques:[f32;2],dt:f32){
+        if h.shaft_nm>=100_000.{return}
+        let loads=torques.map(f32::abs);
+        for i in 0..2{self.shaft_peak_nm[i]=self.shaft_peak_nm[i].max(loads[i]);}
+        let load=loads[0].max(loads[1])/h.shaft_capacity();
+        let overload=(load-1.).max(0.);
+        if overload>0.{self.shaft_overload_s+=dt;}
+        self.shaft_damage+=dt*(0.08*load*load+3.*overload+7.*overload*overload);
+    }
+    pub fn broken(self,h:Hardware)->bool{ self.gear_damage>=h.gearbox_health*100.||self.axle_damage>=h.axle_health*100.||(h.shaft_nm<100_000.&&self.shaft_damage>=h.shaft_health*100.) }
     pub fn wear(self)->(u8,u8){(self.gear_damage.floor().clamp(0.,100.) as u8,self.axle_damage.floor().clamp(0.,100.) as u8)}
 }
 #[cfg(test)]
@@ -76,4 +91,33 @@ mod tests{
   assert!(s.gear_overload_s>9.&&s.axle_overload_s>9.);assert!(s.wear().0>0&&s.wear().1>0);assert!(s.gearbox_temp>22.&&s.axle_temp>22.);
   let mut w=State::new(h);for _ in 0..1200{w.step(h,200.,5500.,9.,1./120.);}assert_eq!(w.wear(),(0,0));
  }
+}
+
+#[cfg(test)]
+mod shaft_tests {
+    use super::*;
+    #[test]fn per_side_torque_not_total_traction_decides_shaft_damage(){
+        let h=Hardware{shaft_nm:1600.,..Hardware::REFERENCE};
+        let strong=Hardware{shaft_nm:5200.,..h};
+        let mut equal=State::new(h);let mut asymmetric=State::new(h);let mut drag=State::new(strong);let mut disabled=State::new(Hardware::REFERENCE);
+        for _ in 0..1200 {
+            equal.shaft_step(h,[1400.,1400.],1./120.);
+            asymmetric.shaft_step(h,[2700.,-100.],1./120.);
+            drag.shaft_step(strong,[2700.,-100.],1./120.);
+            disabled.shaft_step(Hardware::REFERENCE,[10000.,0.],1./120.);
+        }
+        assert_eq!(equal.shaft_overload_s,0.);
+        assert!(asymmetric.shaft_overload_s>9.);
+        assert!(asymmetric.shaft_damage>equal.shaft_damage*10.);
+        assert_eq!(asymmetric.shaft_peak_nm,[2700.,100.]);
+        assert!(drag.shaft_damage<1.&&drag.shaft_overload_s==0.);
+        assert_eq!(disabled.shaft_damage,0.);
+        assert_eq!(h.relative_efficiency(),strong.relative_efficiency());
+    }
+    #[test]fn worn_undersized_shaft_breaks_under_torque_without_fake_slip(){
+        let h=Hardware{shaft_nm:800.,shaft_health:0.1,..Hardware::REFERENCE};
+        let mut s=State::new(h);
+        for _ in 0..120{s.shaft_step(h,[-3000.,1000.],1./120.);}
+        assert!(s.broken(h));assert_eq!(s.gear_damage,0.);assert_eq!(s.axle_damage,0.);
+    }
 }

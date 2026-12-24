@@ -549,6 +549,7 @@ impl Race {
             // independent overload or launch estimate.
             self.clutch.add_heat(clutch,1.,self.wheels.clutch_work_j/dt,dt);
             self.gears.step(self.car.gears,self.transmitted_nm.abs(),shaft.abs()/crate::powertrain_clutch::RPM_TO_RAD,ratio,dt);
+            self.gears.shaft_step(self.car.gears,self.wheels.driven.map(|w|w.torque_nm),dt);
             self.gears.axle_temp=(self.gears.axle_temp+self.wheels.differential_work_j/9500.).min(300.);
             self.gears.peak_axle=self.gears.peak_axle.max(self.gears.axle_temp);
             let supply=fuel_delivery_nitrous(self.car,rpm/self.car.redline,self.boost,combustible,nitrous).1;
@@ -615,6 +616,9 @@ impl Race {
         let moment=1040.*0.285;
         let (left,right)=crate::powertrain_gears::axle_contact_with_preload(requested*moment,weak*moment,strong*moment,self.car.gears.bias,self.car.gears.preload_nm);
         self.axle_contact=[left,right];
+        let axle_nm=self.transmitted_nm*axle_reduction(self.car,self.gear)*self.car.gears.mesh_eff*self.car.gears.axle_eff;
+        let split=if left+right>0.{left/(left+right)}else{0.5};
+        self.gears.shaft_step(self.car.gears,[axle_nm*split,axle_nm*(1.-split)],DT);
         let improved_contact=if requested>0.&&self.traction_feedback&&self.car.gears.bias>1.{((left+right)/(requested*moment)).max(contact).min(1.)}else{contact};
         if contact<0.999&&improved_contact>contact{self.slip*=1.-((improved_contact-contact)/(1.-contact)).clamp(0.,1.);}
         let contact=improved_contact;
