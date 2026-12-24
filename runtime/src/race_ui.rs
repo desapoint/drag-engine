@@ -106,7 +106,7 @@ fn rival_shutdown(v:f32,paved:f32)->drag_engine::f_shutdown::Runoff{
         f_shutdown::Hardware{grip:0.81,health:1.,fluid_health:1.,bite:1.,fade:0.6,cooling:1.,wear:3},
         paved,h,pass,[22.;2],0.)
 }
-#[derive(Default)] pub(super) struct RaceView{carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,fixture_edge:Option<usize>,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<drag_engine::f_shutdown::Runoff>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,rear_smoke:Smoke,slip:f32,fixture_instruments:Option<(u32,[f32;3])>}
+#[derive(Default)] pub(super) struct RaceView{touch:touch_race::State,carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,fixture_edge:Option<usize>,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<drag_engine::f_shutdown::Runoff>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,rear_smoke:Smoke,slip:f32,fixture_instruments:Option<(u32,[f32;3])>}
 impl RaceView {
     pub(super) fn restored()->Self{Self{restored:true,..Self::default()}}
     pub(super) fn fixture_result(draft:bool)->Self{Self{restored:true,result_visible:true,draft,receipt_age:2.,reward:reward_ui::Draft::fixture(),..Self::default()}}
@@ -116,7 +116,7 @@ impl RaceView {
     pub(super) fn fixture_block(&mut self){self.reward.block=true;}
     pub(super) fn fixture_instruments(&mut self){self.fixture_instruments=Some((7,[12.5,63.,91.]));}
     pub(super) fn cancel_draft_block(&mut self){self.reward.cancel_block();}
-    fn release(&mut self){self.gas=0;self.command=0;self.carry=0.;}
+    fn release(&mut self){self.touch.clear();self.gas=0;self.command=0;self.carry=0.;}
 }
 fn draw_texture(p:&Painter,t:&TextureHandle,r:Rect,alpha:u8){p.image(t.id(),r,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::from_white_alpha(alpha));}
 // Artwork-only hash; the signed world module index is stable even when
@@ -347,16 +347,17 @@ impl Runtime{
             let digits=[Key::Num0,Key::Num1,Key::Num2,Key::Num3,Key::Num4,Key::Num5,Key::Num6,Key::Num7,Key::Num8,Key::Num9];
             (i.key_down(Key::W)||i.key_down(Key::ArrowUp),i.key_pressed(Key::E)||i.key_pressed(Key::Space),i.focused,digits.iter().position(|k|i.key_pressed(*k)),i.key_down(Key::N))
         });
-        if !focus{self.sound.silence();self.race.gas=0;self.race.command=0;self.race.carry=0.;return}
+        if !focus{self.race.touch.clear();self.sound.silence();self.race.gas=0;self.race.command=0;self.race.carry=0.;return}
         if let Some(n)=number{self.race.gas=n as u32*10;}
-        if shift||stage_click||self.pad_frame.rb||(phase==0&&self.pad_frame.a){
+        let touch_shift=self.race.touch.take_shift();
+        if shift||stage_click||touch_shift||self.pad_frame.rb||(phase==0&&self.pad_frame.a){
             let assists=status(53);
             if phase==0{self.race.command=1;}else if (phase==1&&assists&1==0&&f(9)==0.)||(phase==2&&assists&2==0){self.race.command=2;}
         }
         if phase>0||self.race.command==1{self.race.carry+=dt.min(0.06);}
         while self.race.carry>=STEP{
             self.race.carry-=STEP;
-            let amber_before=f(15);let green_before=f(1)>0.;let cmd=std::mem::take(&mut self.race.command)|if nitrous||self.pad_frame.lb{4}else{0};let gas=input::combined_throttle(up,self.race.gas,self.pad_frame.pedal);
+            let amber_before=f(15);let green_before=f(1)>0.;let cmd=std::mem::take(&mut self.race.command)|if nitrous||self.pad_frame.lb||self.race.touch.nitrous(){4}else{0};let gas=input::combined_throttle(up,self.race.gas,self.pad_frame.pedal.max(self.race.touch.throttle()));
             if !self.current.and_then(|i|self.saves.get_mut(i)).is_some_and(|s|s.tick(cmd,gas)){break}
             let slip=if f(9)>0.&&status(1)!=0{if f(36)>0.{f(17).clamp(0.,1.)}else{(f(17)*(gas as f32/100.*1.5).min(1.)).clamp(0.,1.)}}else{0.};
             self.race.slip=slip;
@@ -376,7 +377,18 @@ impl Runtime{
         if self.race_art.is_none(){self.race_art=Some(RaceArt::new(ctx));}
         let phase=f(0)as u32;
         let active=status(1)!=0;
-        
+        let screen=ui.max_rect();let desktop_l=l;
+        let mobile=self.touch_enabled&&!self.race.result_visible&&screen.width()/screen.height()>=1.6;
+        let mobile_p=ui.painter().with_clip_rect(screen);
+        let (l,hud_l,p)=if mobile{
+            let scale=(screen.width()/1920.).min(screen.height()/850.);
+            let hud=Layout{origin:pos2(screen.center().x-960.*scale,screen.top()),scale};
+            let world=Layout{origin:pos2(hud.origin.x,screen.bottom()-1080.*scale),scale};
+            let g=touch_race::Geometry::new(world);
+            ctx.input(|i|self.race.touch.update(&i.events,g,i.focused,phase,f(9)as u32,status(53),status(255)>0&&status(256)==0,active,dt));
+            if self.touch_art.as_ref().is_none_or(|a|!a.fits(self.units)){self.touch_art=Some(touch_race::Art::new(ctx,self.units));}
+            (world,hud,&mobile_p)
+        }else{self.race.touch.clear();(l,l,p)};
         if active&&phase!=0{self.race_tick(ctx,frame,dt,false);}
         let active=status(1)!=0;
         let foul=f(13)>0.;let mechanical=f(13)==4.;
@@ -598,6 +610,8 @@ impl Runtime{
         let lamps=status(59);
         if lamps>0{let rpm=if finish{self.race.rpm}else{f(2)};let level=if phase==2&&f(9)>0.&&rpm>=f(11)*0.9{if rpm>=f(12){3}else if rpm>=f(11){2}else{1}}else{0};let count=if lamps==1{1}else{3};let light_y=gy-38.;p.rect_filled(l.rect(934.,light_y-10.,52.,20.),3.,Color32::from_rgb(9,15,22));for i in 0..count{let x=960.+(i as f32-(count-1)as f32/2.)*15.;let c=if count==1&&level>=2||count==3&&i<level{if i==2{Color32::from_rgb(220,116,91)}else{Color32::from_rgb(227,179,85)}}else{Color32::from_rgb(45,59,64)};p.circle_filled(l.pos(x,light_y),5.*l.scale,c);}}
         draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);
+        if mobile&&active{if let Some(touch)=&self.touch_art{touch.paint(p,l,touch_race::Geometry::new(l),&self.race.touch,f(9)as u32,phase,status(53),status(255)>0&&status(256)==0);}}
+        let l=hud_l;
         p.rect_filled(l.rect(0.,0.,1920.,88.),0.,Color32::from_rgb(16,27,39));
         if Self::back_at(ui,p,l,l.rect(40.,ui_layout::COMPACT_BACK_Y,44.,44.),!self.race.result_visible){
             if finish{self.race.restored=true;}else{self.leave_race_ui(frame);return}
@@ -610,9 +624,15 @@ impl Runtime{
         if status(255)>0{let remaining=(status(254) as f32/1000.-if active{f(76)}else{0.}).max(0.);let mode=if status(256)>0{"AUTO"}else{"N / LB · MAINTENIR"};p.text(l.pos(1830.,55.),Align2::RIGHT_CENTER,format!("N₂O · {:.2} kg · {mode}",remaining),l.font(15.,TextRole::Mono),if active&&f(77)>0.{GREEN}else{DIM});}
         lane_progress(p,l,69.,rival,Color32::from_rgb(173,145,205));lane_progress(p,l,77.,player,GREEN);
         if active&&phase==0{
+            let l=desktop_l;
             ui_style::modal(ctx,p,l,l.rect(680.,370.,560.,340.),GREEN,151);
             txt(p,l,715.,398.,13.,"ZONE DE DÉPART",DIM,TextRole::Kicker);
             txt(p,l,715.,423.,32.,"PRÊT À TE PLACER ?",WHITE,TextRole::Display);
+            if mobile{
+                txt(p,l,715.,488.,19.,"TACTILE · maintien de la pédale",WHITE,TextRole::Body);
+                txt(p,l,715.,524.,19.,"Glisse vers le bas pour doser les gaz.",DIM,TextRole::Body);
+                txt(p,l,715.,558.,19.,"Passe par le neutre pour changer de rapport.",DIM,TextRole::Body);
+            }else{
             txt(p,l,715.,478.,12.,"CLAVIER",DIM,TextRole::Kicker);
             txt(p,l,980.,478.,12.,"MANETTE",DIM,TextRole::Kicker);
             stage_binding(p,l,715.,504.,&["W","↑"],"Plein gaz");
@@ -621,6 +641,7 @@ impl Runtime{
             stage_binding(p,l,980.,504.,&["RT"],"Accélérer");
             stage_binding(p,l,980.,540.,&["A"],"Se placer");
             stage_binding(p,l,980.,576.,&["RB"],"Départ / rapports");
+            }
             let stage_click=small(ui,p,l,l.rect(715.,638.,490.,46.),"stage","Engager / Lancer",true,true);
             self.race_tick(ctx,frame,dt,stage_click);
         }

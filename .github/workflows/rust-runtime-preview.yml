@@ -149,6 +149,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m3-smoke.cjs bundle/Drag-Engine-Rust-Offline.html race-smoke
       - if: ${{ !cancelled() }}
+        run: node runtime/tests/m58-touch.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke
+      - if: ${{ !cancelled() }}
         run: node runtime/tests/m3-rewards.cjs bundle/Drag-Engine-Rust-Offline.html reward-smoke
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m18-failure-feedback.cjs bundle/Drag-Engine-Rust-Offline.html failure-feedback
@@ -225,6 +227,7 @@ jobs:
           name: Drag-Engine-Race-Smoke
           path: |
             race-smoke
+            touch-smoke
             failure-feedback
             driver-smoke
             reward-smoke

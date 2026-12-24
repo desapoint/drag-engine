@@ -284,3 +284,20 @@ The core now supports all seven ranks, a separately frozen tree per unlocked ran
 Final admission requires the S championship medal and an S-rated car. The duel has a fixed seed, track and rival at each difficulty, two wins or two losses, no third pass when decided in two. Pits retain the existing short service window. Neither ordinary championships nor routes grant the final win. Local history stores every ended or restarted attempt, the initial skill baseline, seed, rules version, settings, elapsed wall time, full accepted action journal and readable chronological trace. Only successful timed attempts qualify for the selected rules version in the local leaderboard. No server or anti-tamper claim. Deleting a save hides the slot and preserves existing completed records provisionally, pending the owner's final policy. Retry requests use the current save's locked rules and acquired progression after the usual reset confirmation. Fresh v11 save required; v10 remains incompatible.
 
 `profile::phase_one_tests::complete_seeded_campaign_through_final` replays the exact known F/E prefix, uses only accepted gameplay actions to finance, buy, install, service and race the five packages, and wins all seven medals and the 2–0 final. The witness contains 83 races (deliberately conservative lower-rank farming), 10 tree rivals, 623 event groups. It demonstrates reachability, not final economic balance or a real player speedrun time. The four additional parity scenes use this actual journal; the record's elapsed time includes a controlled one-hour clock fixture. Balance, additional vehicles, the wider parts economy, and later roguelite content remain separate milestones.
+
+### Mobile touch racing preview (M58)
+
+The Rust/WASM game detects coarse touch-enabled browsers and uses a wide
+landscape cockpit (reference Galaxy S24 Ultra 19.5:9). Hold the accelerator
+for full throttle; drag down to modulate; release or cancellation returns
+to zero. Drag the right lever along the H, through neutral between ratios
+and into the next supported forward gear. The current engine's drag race
+supports launch and sequential forward changes through fifth, not reverse
+or arbitrary downshifts. Automatic assists are independent. Display
+preferences include independent round, barrel and ergonomic knob styles
+and floor-mounted/suspended accelerator styles; they have no effect on
+vehicle performance. The sprites are authored deterministic cel-shaded
+3D poses, with reproducible source in art/mobile-controls. Touch input
+enters the same journal as the desktop controls. This preview is a mobile
+browser build, not an APK; native Android lifecycle and NDK packaging
+remain separate work.
