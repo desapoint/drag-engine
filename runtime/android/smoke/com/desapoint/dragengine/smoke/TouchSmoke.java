@@ -48,6 +48,7 @@ public final class TouchSmoke extends Instrumentation {
         try { if(!ui.injectInputEvent(e,true)) throw new IllegalStateException("Android rejected touch event "+action); }
         finally {e.recycle();}
     }
+    private float[] hud(float x,float y) { float s=Math.min(width/1920f,height/850f);return new float[]{(width-1920*s)/2+x*s,y*s}; }
     private void tap(float[] p) {
         down=SystemClock.uptimeMillis();event(MotionEvent.ACTION_DOWN,p);waitMs(80);event(MotionEvent.ACTION_UP,p);waitMs(1000);
     }
@@ -58,7 +59,7 @@ public final class TouchSmoke extends Instrumentation {
             Intent launch=getTargetContext().getPackageManager().getLaunchIntentForPackage("com.desapoint.dragengine");
             if(launch==null)throw new IllegalStateException("Native launcher unavailable");
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            Activity activity=startActivitySync(launch);
+            startActivitySync(launch);
             waitMs(14000);snap("05-touch-title");
             if(width<=height)throw new IllegalStateException("Unexpected portrait Activity");
             tap(fit(350,690));snap("06-touch-create");
@@ -67,6 +68,7 @@ public final class TouchSmoke extends Instrumentation {
             tap(session(448,572));waitMs(1500);snap("09-touch-race");
             tap(fit(950,660));waitMs(300);snap("10-touch-staged");
             float[] gas=race(175,815),gear=race(1700,880),shortSwipe=race(1700,850),shift=race(1700,792);
+            down=SystemClock.uptimeMillis();event(MotionEvent.ACTION_DOWN,gas);waitMs(180);event(MotionEvent.ACTION_UP,gas);waitMs(150);
             down=SystemClock.uptimeMillis();
             event(MotionEvent.ACTION_DOWN,gas);waitMs(100);
             event(MotionEvent.ACTION_POINTER_DOWN|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),gas,gear);waitMs(150);
@@ -77,7 +79,7 @@ public final class TouchSmoke extends Instrumentation {
             event(MotionEvent.ACTION_POINTER_UP|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),gas,shift);
             waitMs(100);event(MotionEvent.ACTION_UP,gas);waitMs(500);
             snap("11-touch-released");
-            tap(race(62,38));waitMs(1000);
+            tap(hud(62,38));waitMs(1000);
             result.putString("stream","Native Android simultaneous gas/up swipe delivered.\n");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable e){

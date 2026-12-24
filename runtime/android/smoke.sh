@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -euxo pipefail
 apk="${1:?signed APK required}"
 pkg=com.desapoint.dragengine
 act="$pkg/.DragActivity"
@@ -9,11 +9,12 @@ adb shell wm size 720x1560
 adb shell wm density 320
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
-adb install -r "$apk"
+adb install --no-incremental -r "$apk"
 adb shell am start -W -n "$act"
 sleep 18
-adb shell pidof "$pkg"
 adb shell dumpsys activity activities > android-evidence/activity.txt
+adb exec-out screencap -p > android-evidence/00-launch.png
+adb shell pidof "$pkg"
 grep -q "$act" android-evidence/activity.txt
 adb exec-out screencap -p > android-evidence/01-title.png
 # For the initial M58 title/create/garage pages, all coordinates use the same
@@ -63,7 +64,7 @@ echo "Native APK boot, touch create, private save, process restart passed."
 test_apk="$(dirname "$apk")/Drag-Engine-touch-smoke.apk"
 if [[ -f "$test_apk" ]]; then
   adb shell pm clear "$pkg"
-  adb install -r "$test_apk"
+  adb install --no-incremental -r "$test_apk"
   adb shell am instrument -w -e wide "${DRAG_SMOKE_WIDE:-false}" com.desapoint.dragengine.smoke/.TouchSmoke | tee android-evidence/instrumentation.txt
   for name in 05-touch-title 06-touch-create 07-touch-garage 08-touch-map 09-touch-race 10-touch-staged 11-touch-released; do
     adb exec-out run-as "$pkg" cat "files/$name.png" > "android-evidence/$name.png" || true
