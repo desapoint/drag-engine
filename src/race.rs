@@ -85,7 +85,7 @@ pub(crate) fn boost_at(car:CarSpec,rpm:f32)->f32{
 pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f32,f32,f32){
     // Boosted operation also needs richer mixture under load; this fixture
     // models enrichment as an extra flow demand rather than changing AFR.
-    let requested=car.fuel_demand_scale*car.internals.displacement()*(0.20+0.80*rpm_fraction.clamp(0.,1.))*(1.+1.55*boost.max(0.)/14.7)*load.clamp(0.,1.);
+    let requested=car.fuel_demand_scale*car.internals.displacement()*car.internals.breathing(rpm_fraction*car.redline)*(0.20+0.80*rpm_fraction.clamp(0.,1.))*(1.+1.55*boost.max(0.)/14.7)*load.clamp(0.,1.);
     let thermal=car.heat.derate(boost);
     // Fuel-flow ceiling at unrestricted request preserves the v21 pressure
     // coupling. The ECU combines this and temperature protection as limits
@@ -100,7 +100,7 @@ pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f
 }
 fn pressure_factor(car:CarSpec,boost:f32,rpm_fraction:f32,load:f32)->f32{
     let (_,delivery,_)=fuel_delivery(car,rpm_fraction,boost,load);
-    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery*car.heat.derate(boost)*car.internals.sealing()*car.internals.displacement()
+    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery*car.heat.derate(boost)*car.internals.sealing()*car.internals.displacement()*car.internals.breathing(rpm_fraction*car.redline)
 }
 fn torque_envelope(car:CarSpec,fraction:f32)->f32{
     smooth_torque(fraction)*pressure_factor(car,boost_at(car,fraction*car.redline),fraction,1.)
@@ -1074,5 +1074,25 @@ mod stroker_tests{
         assert!(req_b>req_a&&supply_b<supply_a);
         assert!(pressure_factor(full,7.,1.,1.)>pressure_factor(long,7.,1.,1.));
         assert!((pressure_factor(long,0.,0.5,1.)/pressure_factor(stock,0.,0.5,1.)-1.15).abs()<0.001);
+    }
+}
+
+#[cfg(test)]
+mod valvetrain_dyno_tests {
+    use super::*;
+    #[test]
+    fn valvetrain_realized_charge_is_shared_by_dyno_and_fuel(){
+        use crate::powertrain_internals::Hardware;
+        let base=crate::CARS[0];
+        let stock=CarSpec{internals:Hardware{enabled:true,valve_enabled:true,..Hardware::LEGACY},..base};
+        for rpm in [2500.,4000.,base.redline]{assert_eq!(dyno_third(base,rpm),dyno_third(stock,rpm));}
+        let high=CarSpec{internals:Hardware{head_flow:1.25,head_rpm:9600.,cam_charge:[0.88,1.02,1.22],cam_rpm:9500.,..stock.internals},..stock};
+        assert!(dyno_third(high,2500.).0<dyno_third(stock,2500.).0);
+        assert!(dyno_third(high,base.redline).0>dyno_third(stock,base.redline).0);
+        assert_eq!(high.redline,stock.redline);
+        let weak=CarSpec{boost_psi:7.,induction_kind:1,fuel_pump:1.34,fuel_injectors:1.29,..high};
+        let full=CarSpec{fuel_pump:2.5,fuel_injectors:2.5,..weak};
+        assert!(pressure_factor(full,7.,1.,1.)>pressure_factor(weak,7.,1.,1.));
+        assert!(fuel_delivery(weak,1.,7.,1.).0>fuel_delivery(CarSpec{internals:stock.internals,..weak},1.,7.,1.).0);
     }
 }

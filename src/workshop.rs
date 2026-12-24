@@ -50,7 +50,7 @@ pub fn running_quote(kind:RunningPartKind)->FitQuote{
         10=>FitQuote::new(5,4,4),
         17=>FitQuote::new(6,5,4),
         18=>FitQuote::new(3,2,1),
-        19=>FitQuote::new(18,16,12),20=>FitQuote::new(15,12,10),21=>FitQuote::new(20,20,14),
+        19=>FitQuote::new(18,16,12),20=>FitQuote::new(15,12,10),21=>FitQuote::new(20,20,14),22=>FitQuote::new(13,10,9),23=>FitQuote::new(8,6,7),
         11..=16=>match (kind.family()-11)%3{0=>FitQuote::new(1,1,1),1=>FitQuote::new(1,2,2),_=>FitQuote::new(2,2,2)},
         _=>unreachable!("catalogue family"),
     }
@@ -69,7 +69,7 @@ mod tests {
     use super::*;
     #[test]fn every_catalogue_item_has_a_quote_or_explicit_incompatibility(){
         for k in 1..=5 {let c=ClutchKind::from_id(k).unwrap();assert_eq!(catalogue_quote(100+k).is_some(),c.compatible());}
-        for k in 1..=81 {let c=RunningPartKind::from_id(k).unwrap();assert_eq!(catalogue_quote(200+k).is_some(),c.compatible());}
+        for k in 1..=90 {let c=RunningPartKind::from_id(k).unwrap();assert_eq!(catalogue_quote(200+k).is_some(),c.compatible());}
         for k in 0..=4{let q=catalogue_quote(k).unwrap();assert!(q.labor>0&&q.professional_ticks>0&&q.self_ticks>=q.professional_ticks);}
         assert!(catalogue_quote(999).is_none());
     }
