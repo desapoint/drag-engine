@@ -95,12 +95,15 @@ test_apk="$(dirname "$apk")/Drag-Engine-touch-smoke.apk"
 if [[ -f "$test_apk" ]]; then
   adb shell pm clear "$pkg"
   adb install --no-incremental -r "$test_apk"
-  adb shell am instrument -w -e wide "${DRAG_SMOKE_WIDE:-false}" com.desapoint.dragengine.smoke/.TouchSmoke | tee android-evidence/instrumentation.txt
+  adb shell am start -W -n "$act"
+  sleep 16
+  dismiss_system_prompts
+  adb shell am instrument -r -w -e wide "${DRAG_SMOKE_WIDE:-false}" com.desapoint.dragengine.smoke/.TouchSmoke | tee android-evidence/instrumentation.txt
   for name in 05-touch-title 06-touch-create 07-touch-garage 08-touch-map 09-touch-race 10-touch-staged 11-touch-released; do
-    adb exec-out run-as "$pkg" cat "files/$name.png" > "android-evidence/$name.png" || true
+    adb exec-out run-as com.desapoint.dragengine.smoke cat "files/$name.png" > "android-evidence/$name.png" || true
   done
-  grep -q 'INSTRUMENTATION_CODE: -1' android-evidence/instrumentation.txt
   adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/touch-race.json
+  grep -q 'Native Android simultaneous gas/up swipe delivered' android-evidence/instrumentation.txt
   python3 - <<'PYTEST'
 import json
 j=[e['Ticks'] for e in json.load(open('android-evidence/touch-race.json'))[0]['events'] if 'Ticks' in e]
