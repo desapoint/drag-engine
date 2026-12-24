@@ -23,6 +23,9 @@ impl State{
         self.step_with_inlet(h,effort,rpm,load,boost,speed,dt,0.);
     }
     pub fn step_with_inlet(&mut self,h:Hardware,effort:f32,rpm:f32,load:f32,boost:f32,speed:f32,dt:f32,inlet_delta:f32){
+        self.step_with_service(h,effort,rpm,load,boost,speed,dt,inlet_delta,crate::powertrain_service::Hardware::LEGACY);
+    }
+    pub fn step_with_service(&mut self,h:Hardware,effort:f32,rpm:f32,load:f32,boost:f32,speed:f32,dt:f32,inlet_delta:f32,service:crate::powertrain_service::Hardware){
         let dt=dt.clamp(0.,0.10);let effort=effort.clamp(0.5,3.);
         let airflow=0.48+0.92*(speed/40.).clamp(0.,1.);
         let rpm=rpm.clamp(0.,1.);let load=load.clamp(0.,1.);
@@ -31,8 +34,8 @@ impl State{
         let coolant_heat=0.10+0.86*power;
         let oil_heat=0.07+0.60*power+0.16*rpm;
         let exchange=0.012*(self.oil-self.coolant);
-        self.coolant=(self.coolant+dt*(coolant_heat+exchange-0.068*h.radiator*airflow*(self.coolant-86.).max(0.))).clamp(AMBIENT,165.);
-        self.oil=(self.oil+dt*(oil_heat-exchange-0.032*h.oil*airflow*(self.oil-86.).max(0.))).clamp(AMBIENT,180.);
+        self.coolant=(self.coolant+dt*(coolant_heat+exchange-0.068*service.coolant_limit(h.radiator)*airflow*(self.coolant-service.thermostat()).max(0.))).clamp(AMBIENT,165.);
+        self.oil=(self.oil+dt/service.oil_heat_capacity()*(oil_heat-exchange-0.032*service.oil_limit(h.oil)*airflow*(self.oil-86.).max(0.))).clamp(AMBIENT,180.);
         let target=AMBIENT+5.+inlet_delta+(5.0*boost.max(0.)/h.charge.max(0.25))+(self.coolant-88.).max(0.)*0.19;
         let tau=if target>self.intake{0.85}else{3.0};
         self.intake=(self.intake+(target-self.intake)*(dt/tau).min(1.)).clamp(AMBIENT,150.);

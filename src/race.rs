@@ -518,6 +518,7 @@ impl Race {
             let stall_release=((rpm-self.idle_rpm()*0.70)/(self.idle_rpm()*0.30)).clamp(0.,1.);
             let cap=clutch.capacity(self.clutch.temperature);
             if demand>cap{self.clutch.overload_seconds+=dt;}
+            let speed_before=self.speed;
             self.wheels.step(self.car.wheels,ratio,self.car.gears.mesh_eff*self.car.gears.axle_eff,self.car.gears.bias,self.car.gears.preload_nm,
                 clutch.inertia,demand-drag+idle_support,cap*self.launch_engage*shift_engage*stall_release,clutch.kinetic_ratio,grip,dt);
             self.engine_rpm=self.wheels.engine_omega/crate::powertrain_clutch::RPM_TO_RAD;
@@ -525,6 +526,7 @@ impl Race {
             self.crank_demand_nm=demand;self.transmitted_nm=self.wheels.clutch_nm;
             self.internals.step(self.car.internals,demand,rpm,self.car.heat.oil,dt);
             self.internals.ignition_step(self.car.internals,rpm,self.boost,combustible,dt);
+            self.internals.service_step(self.car.internals,rpm,self.boost,combustible,(self.speed-speed_before)/(dt*9.81),self.car.heat.oil,self.car.heat.coolant,dt);
             self.internals.intake_step(self.car.internals,self.boost,combustible,dt);
             self.internals.combustion_stress(self.car.internals,self.car.ecu.stress(self.boost,self.car.heat.intake,combustible),dt);
             let shaft=self.wheels.shaft_omega(ratio);
@@ -537,7 +539,7 @@ impl Race {
             self.gears.axle_temp=(self.gears.axle_temp+self.wheels.differential_work_j/9500.).min(300.);
             self.gears.peak_axle=self.gears.peak_axle.max(self.gears.axle_temp);
             let supply=fuel_delivery(self.car,rpm/self.car.redline,self.boost,combustible).1;
-            self.car.heat.step_with_inlet(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.ecu.fuel_scale()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.ecu.reference(self.car.redline),combustible*supply*self.car.heat.derate(self.boost),self.boost,self.speed,dt,self.car.internals.airpath.inlet_delta());
+            self.car.heat.step_with_service(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.ecu.fuel_scale()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.ecu.reference(self.car.redline),combustible*supply*self.car.heat.derate(self.boost),self.boost,self.speed,dt,self.car.internals.airpath.inlet_delta(),self.car.internals.service);
             self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
         }
         self.slip=self.wheels.smoke(self.car.wheels);
@@ -545,6 +547,7 @@ impl Race {
     }
     fn advance_car(&mut self) {
         if self.car.wheels.enabled{self.advance_wheels();return;}
+        let speed_before=self.speed;
         let limit = gear_limit(self.car,self.gear);
         let ratio = self.speed / limit;
         let base=self.base_rpm();
@@ -557,7 +560,7 @@ impl Race {
         self.boost+=(demand-self.boost)*(DT/tau).min(1.);
         let effective_load=self.throttle*if self.cut>0{0.12}else{1.};
         let supply=fuel_delivery(self.car,rpm/self.car.redline,self.boost,effective_load).1;
-        self.car.heat.step_with_inlet(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.redline,effective_load*supply*self.car.heat.derate(self.boost),self.boost,self.speed,DT,self.car.internals.airpath.inlet_delta());
+        self.car.heat.step_with_service(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.redline,effective_load*supply*self.car.heat.derate(self.boost),self.boost,self.speed,DT,self.car.internals.airpath.inlet_delta(),self.car.internals.service);
         self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
         let factor=pressure_factor(self.car,self.boost,rpm/self.car.redline,effective_load);
         let torque = mapped_torque(self.car,rpm)*factor;
@@ -608,6 +611,7 @@ impl Race {
         let inertia_ratio=(1040.+0.27*slope*slope*coupling)/(1040.+self.car.clutch.inertia*slope*slope*coupling);
         self.speed = (self.speed + (pull * grip * drive_torque * contact - 0.27 - self.speed * 0.011) * DT*inertia_ratio)
             .clamp(0., limit);
+        self.internals.service_step(self.car.internals,rpm,self.boost,effective_load,(self.speed-speed_before)/(DT*9.81),self.car.heat.oil,self.car.heat.coolant,DT);
     }
 
     fn integrate(&mut self) {

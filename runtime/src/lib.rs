@@ -49,7 +49,7 @@ fn live_slot_summary()->String{
     if de_f_status(0,0)==5{format!("Rang {rank} · Run terminée")}else if de_f_status(0,0)==6{format!("Rang {rank} · Run réussie")}
     else{format!("Rang {rank} · Arbre {tier} {done}/{total}")}
 }
-pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath"];
+pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service"];
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
@@ -103,7 +103,7 @@ impl Runtime {
         let paper_variant=name.strip_prefix("receipt-feed-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,reward_ui::fixture_partial_age(i))).or_else(||name.strip_prefix("receipt-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,2.)));
         let reset_confirmation=name=="settings-reset-confirm";let demo_instruments=name=="race-instruments";
         let name=if paper_variant.is_some(){"receipt"}else if reset_confirmation{"settings"}else if demo_instruments{"race-active"}else{name};
-        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"driver"|"bonus"|"progression"|"preparation"|"vehicles"|"paint"|"paint-picker"|"dyno"|"dyno-hub"|"diagnostic"|"maintenance"|"parts"|"induction-turbo"|"induction-blower"|"dyno-turbo"|"fuel-upgrades"|"cooling-upgrades"|"dyno-cooled"|"ecu-stock"|"ecu-programmable"|"intake-manifold"|"airpath"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"|"final-ready"|"final-won"=>Scene::Champ,"history"=>Scene::History,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"race-turbo"|"loss"=>Scene::Race,_=>Scene::Title};
+        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"driver"|"bonus"|"progression"|"preparation"|"vehicles"|"paint"|"paint-picker"|"dyno"|"dyno-hub"|"diagnostic"|"maintenance"|"parts"|"induction-turbo"|"induction-blower"|"dyno-turbo"|"fuel-upgrades"|"cooling-upgrades"|"dyno-cooled"|"ecu-stock"|"ecu-programmable"|"intake-manifold"|"airpath"|"engine-service"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"|"final-ready"|"final-won"=>Scene::Champ,"history"=>Scene::History,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"race-turbo"|"loss"=>Scene::Race,_=>Scene::Title};
         if !matches!(name,"title"|"create"|"slots-empty"|"ui-kit"|"ui-kit-variants"|"ui-kit-dialogs"|"reward-catalog"){
             use profile::Event::{Action,Ticks};
             let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if matches!(name,"vehicles"|"progression"){(3,0,3)}else if matches!(name,"bonus"|"driver"|"champ"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"race-crossing"|"race-finish-approach"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else if matches!(name,"ecu-stock"|"ecu-programmable"|"intake-manifold"){(95,0,3)}else{(450,1,0)};
@@ -166,6 +166,13 @@ impl Runtime {
                 let id=(0..de_f_status(100,0)).find(|&i|de_f_status(102,i)==112).map(|i|de_f_status(101,i)).unwrap();
                 assert!(s.action(39,id));assert!(s.action(50,0));
             }
+            if name=="engine-service"{
+                while de_f_status(18,0)<350{assert!(s.action(5,0));}
+                for op in [45,53,57,58,63,64,65,66]{assert!(s.action(op,0));}
+                assert!(s.action(28,132));assert!(s.action(11,0));assert!(s.action(11,0));
+                let id=(0..de_f_status(100,0)).find(|&i|de_f_status(102,i)==132).map(|i|de_f_status(101,i)).unwrap();
+                assert!(s.action(39,id));assert!(s.action(50,0));
+            }
             if name=="race-turbo"{
                 assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));for _ in 0..1200{assert!(s.tick(0,100));}
             }
@@ -203,7 +210,7 @@ impl Runtime {
                 "progression"=>app.garage_tab=10,
                 "preparation"=>app.garage_tab=8,
                 "ecu-stock"|"ecu-programmable"=>app.garage_tab=11,
-                "intake-manifold"=>{app.garage_tab=6;app.parts.fixture_intake();},"airpath"=>{app.garage_tab=6;app.parts.fixture_airpath();},
+                "intake-manifold"=>{app.garage_tab=6;app.parts.fixture_intake();},"airpath"=>{app.garage_tab=6;app.parts.fixture_airpath();},"engine-service"=>{app.garage_tab=6;app.parts.fixture_service();},
                 "deliveries"=>app.parts.reset(parts_ui::View::Orders),
                 "paint"=>app.garage_tab=2,"paint-picker"=>{app.garage_tab=2;app.paint.open_fixture(0,0,profile::custom_paint([151,77,207]));},"dyno"|"dyno-hub"=>{app.garage_tab=3;app.dyno=Some(if name=="dyno-hub"{dyno_ui::Dyno::fixture_mode(&cc.egui_ctx,true)}else{dyno_ui::Dyno::fixture_completed(&cc.egui_ctx)});},"diagnostic"=>app.garage_tab=4,"maintenance"=>app.garage_tab=5,
                 "cooling-upgrades"=>{app.garage_tab=6;app.parts.open_category(11);},
