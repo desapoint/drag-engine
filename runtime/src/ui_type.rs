@@ -41,10 +41,10 @@ pub(super) fn fonts()->FontDefinitions{
     }
     f
 }
-pub(super) fn font(l:Layout,size:f32,role:Role)->FontId{FontId::new(size*l.scale,role.family())}
+pub(super) fn font(l:Layout,size:f32,role:Role)->FontId{FontId::new(size*l.scale*(l.x_scale/l.scale).clamp(1.,1.18),role.family())}
 pub(super) fn galley(p:&Painter,l:Layout,text:&str,size:f32,role:Role,tracking_em:f32,color:Color32)->std::sync::Arc<eframe::egui::Galley>{
     let mut job=eframe::egui::text::LayoutJob::default();
-    job.append(text,0.,eframe::egui::TextFormat{font_id:font(l,size,role),color,extra_letter_spacing:tracking_em*size*l.scale,..Default::default()});
+    job.append(text,0.,eframe::egui::TextFormat{font_id:font(l,size,role),color,extra_letter_spacing:tracking_em*size*l.scale*(l.x_scale/l.scale).clamp(1.,1.18),..Default::default()});
     p.layout_job(job)
 }
 pub(super) fn draw(p:&Painter,l:Layout,at:Pos2,text:&str,size:f32,role:Role,tracking_em:f32,color:Color32)->Vec2{

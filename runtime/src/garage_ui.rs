@@ -8,9 +8,6 @@ fn label(p:&Painter,l:Layout,x:f32,y:f32,s:&str){txt(p,l,x,y,15.2,s,DIM,TextRole
 pub(super) fn small(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,title:&str,enabled:bool,active:bool)->bool{
     ui_style::button(ui,p,l,r,id,title,ui_style::ControlSpec::new(if active{ui_style::ButtonRole::Primary}else{ui_style::ButtonRole::Secondary}).density(if r.height()/l.scale>=50.{ControlDensity::Standard}else{ControlDensity::Compact}).enabled(enabled))
 }
-fn row(p:&Painter,l:Layout,y:f32,left:&str,right:&str){
-    ui_style::stat_row(p,l,1275.,1828.,y,left,right,14.8,if right==display_prefs::UNMEASURED{DIM}else{WHITE});
-}
 fn fmt(v:f32,n:usize,unit:&str)->String{display_prefs::value_unit(v,n,unit)}
 fn stat(k:u32)->f32{de_f_vehicle_stat(0,k)}
 const VEHICLE_RANK_CACHE:&str="garage-vehicle-ranks";
@@ -113,6 +110,10 @@ impl Runtime{
         if self.garage_tab==9{self.card_collection(p,l);return}
         if self.garage_tab==11{self.ecu_screen(ctx,frame,ui,p,l);return}
         if self.garage_tab==10{self.progression_screen(frame,ui,p,l);return}
+        if self.garage_tab==0{
+            p.rect_filled(l.rect(44.,176.,1176.,880.),0.,Color32::from_rgb(22,38,49));
+            p.rect_filled(l.rect(1258.,176.,620.,880.),0.,Color32::from_rgb(20,34,45));
+        }
         let free=status(73)!=0;let kit_usable=free||(status(0)==2&&status(1)==0&&status(23)==0);
         let head=match self.garage_tab{0=>"Civic EK",1=>"Collection",2=>"Peinture",4=>"Diagnostic",5=>"Entretien",_=>"Civic EK"};
         txt(p,l,68.,207.,12.16,format!("GARAGE / {}",match self.garage_tab{0=>"VÉHICULE ACTIF",1=>"VÉHICULES",2=>"PEINTURE",4=>"DIAGNOSTIC",5=>"ENTRETIEN",_=>"APERÇU"}),GREEN,TextRole::Kicker);

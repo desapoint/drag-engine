@@ -50,7 +50,7 @@ fn live_slot_summary()->String{
     if de_f_status(0,0)==5{format!("Rang {rank} · Run terminée")}else if de_f_status(0,0)==6{format!("Rang {rank} · Run réussie")}
     else{format!("Rang {rank} · Arbre {tier} {done}/{total}")}
 }
-pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control"];
+pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","settings-touch","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control"];
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
@@ -104,7 +104,8 @@ impl Runtime {
         let paper_variant=name.strip_prefix("receipt-feed-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,reward_ui::fixture_partial_age(i))).or_else(||name.strip_prefix("receipt-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,2.)));
         let reset_confirmation=name=="settings-reset-confirm";let demo_instruments=name=="race-instruments";
         let name=if paper_variant.is_some(){"receipt"}else if reset_confirmation{"settings"}else if demo_instruments{"race-active"}else{name};
-        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"driver"|"bonus"|"progression"|"preparation"|"vehicles"|"paint"|"paint-picker"|"dyno"|"dyno-hub"|"dyno-nitrous"|"diagnostic"|"maintenance"|"parts"|"induction-turbo"|"induction-blower"|"dyno-turbo"|"fuel-upgrades"|"cooling-upgrades"|"dyno-cooled"|"ecu-stock"|"ecu-programmable"|"intake-manifold"|"airpath"|"engine-service"|"boost-control"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"|"final-ready"|"final-won"=>Scene::Champ,"history"=>Scene::History,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"race-turbo"|"loss"=>Scene::Race,_=>Scene::Title};
+        if name=="settings-touch"{cc.egui_ctx.data_mut(|d|d.insert_temp(Id::new("mobile-settings-tab"),2usize));}
+        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"driver"|"bonus"|"progression"|"preparation"|"vehicles"|"paint"|"paint-picker"|"dyno"|"dyno-hub"|"dyno-nitrous"|"diagnostic"|"maintenance"|"parts"|"induction-turbo"|"induction-blower"|"dyno-turbo"|"fuel-upgrades"|"cooling-upgrades"|"dyno-cooled"|"ecu-stock"|"ecu-programmable"|"intake-manifold"|"airpath"|"engine-service"|"boost-control"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"|"final-ready"|"final-won"=>Scene::Champ,"history"=>Scene::History,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"|"settings-touch"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"race-turbo"|"loss"=>Scene::Race,_=>Scene::Title};
         if !matches!(name,"title"|"create"|"slots-empty"|"ui-kit"|"ui-kit-variants"|"ui-kit-dialogs"|"reward-catalog"){
             use profile::Event::{Action,Ticks};
             let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if matches!(name,"vehicles"|"progression"){(3,0,3)}else if matches!(name,"bonus"|"driver"|"champ"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"race-crossing"|"race-finish-approach"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else if matches!(name,"ecu-stock"|"ecu-programmable"|"intake-manifold"){(95,0,3)}else{(450,1,0)};
@@ -276,11 +277,50 @@ impl Runtime {
         if replayed{if let Some(s)=active{if !s.restore(){self.current=None;self.message="Sauvegarde incompatible".into();}}}
     }
     fn open_settings(&mut self){self.reset_seed=self.current.and_then(|i|self.saves.get(i)).map_or(String::new(),|s|s.seed.to_string());self.settings_origin=self.scene;self.sound.silence();self.change(Scene::Settings);}
+    fn touch_preferences(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout){
+        let key=Id::new("touch-preference-preview-assets");
+        let textures=ctx.data(|d|d.get_temp::<Vec<TextureHandle>>(key)).unwrap_or_else(||{
+            let files=[include_bytes!("../assets/touch/round.png").as_slice(),include_bytes!("../assets/touch/barrel.png").as_slice(),include_bytes!("../assets/touch/pear.png").as_slice(),include_bytes!("../assets/touch/floor.png").as_slice(),include_bytes!("../assets/touch/suspended.png").as_slice()];
+            let v=files.into_iter().enumerate().map(|(i,bytes)|sprite::texture(ctx,&format!("control preview {i}"),image::load_from_memory(bytes).expect("bundled touch atlas").into_rgba8())).collect::<Vec<_>>();
+            ctx.data_mut(|d|d.insert_temp(key,v.clone()));v
+        });
+        txt(p,l,68.,192.,54.,"Commandes tactiles",WHITE,TextRole::Display);
+        txt(p,l,68.,286.,20.,"POMMEAU · TRANSMISSION MANUELLE",DIM,TextRole::Kicker);
+        txt(p,l,1120.,286.,20.,"PÉDALE D’ACCÉLÉRATEUR",DIM,TextRole::Kicker);
+        ui_layout::divider(p,l,68.,1850.,323.,Color32::from_rgb(55,73,85));
+        for (i,label) in ["Boule","Cylindre","Ergonomique","Plancher","Suspendue"].into_iter().enumerate(){
+            let (x,w,selected,cols,rows,pose)=if i<3{(68.+i as f32*340.,324.,self.units.touch_knob==i as u8,5.,4.,7.)}else{(1120.+(i-3)as f32*369.,350.,self.units.touch_pedal==(i-3)as u8,5.,1.,0.)};
+            let r=l.rect(x,344.,w,568.);
+            let click=nav_ui::interact(ui,r,Id::new(("touch-preview-card",i)),Sense::click());
+            let color=if selected{GREEN}else if click.hovered(){WHITE}else{DIM};
+            p.rect_filled(r,3.*l.scale,if selected{Color32::from_rgb(31,55,51)}else{Color32::from_rgb(21,34,44)});
+            p.rect_stroke(r,3.*l.scale,Stroke::new(l.scale,color),StrokeKind::Inside);
+            let tex=&textures[i];let aspect=(tex.size()[0]as f32/cols)/(tex.size()[1]as f32/rows);
+            let area=l.rect(x+15.,375.,w-30.,438.);
+            let width=area.width().min(area.height()*aspect);
+            let ux=pose%cols;let uy=(pose/cols).floor();
+            p.image(tex.id(),Rect::from_center_size(area.center(),vec2(width,width/aspect)),Rect::from_min_max(pos2(ux/cols,uy/rows),pos2((ux+1.)/cols,(uy+1.)/rows)),WHITE);
+            p.text(l.pos(x+w/2.,870.),Align2::CENTER_CENTER,label,l.font(22.,TextRole::Strong),color);
+            if click.clicked(){if i<3{self.units.touch_knob=i as u8;}else{self.units.touch_pedal=(i-3)as u8;}}
+        }
+        txt(p,l,68.,960.,22.,"Apparence uniquement : les performances et les rapports ne changent pas.",DIM,TextRole::Body);
+    }
     fn sound_settings(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
         if self.session_header(ctx,ui,p,l,Some(self.settings_origin)){return}
-        txt(p,l,125.,135.,54.,"SON",GREEN,TextRole::Display);
+        let wide=l.wide();
+        let tab_key=Id::new("mobile-settings-tab");
+        let mut tab=ctx.data(|d|d.get_temp::<usize>(tab_key)).unwrap_or(0);
+        if wide{
+            for(i,label)in ["Son","Affichage et unités","Commandes tactiles","Session"].into_iter().enumerate(){
+                if ui_style::session_tab(ui,p,l,l.row(68.,99.,310.,52.,6.,i),("settings-tab",i),label,tab==i){tab=i;ctx.data_mut(|d|d.insert_temp(tab_key,tab));}
+            }
+            ui_style::tab_rule(p,l);
+        }
         let mut changed=false;
+        if !wide||tab==0{
+        let l=if wide{Layout{origin:l.origin+vec2(0.,65.*l.scale),..l}}else{l};
+        txt(p,l,125.,135.,54.,"SON",GREEN,TextRole::Display);
         let r=l.rect(125.,224.,565.,56.);
         if ui_style::toggle_sized(ui,p,l,r,Id::new("audio-enable"),"Activer le son",self.sound.prefs.enabled,false,true,ui_style::ControlDensity::Large.toggle()){self.sound.prefs.enabled=!self.sound.prefs.enabled;changed=true;}
         for (n,label,val) in [(0,"Volume général",&mut self.sound.prefs.master),(1,"Moteur et échappement",&mut self.sound.prefs.engine)]{
@@ -295,18 +335,27 @@ impl Runtime {
             let warning=Color32::from_rgb(239,179,124);
             txt(p,l,125.,568.,17.,audio.message(),warning,TextRole::Strong);
         }}
+        }
         let prior=self.units;
+        if !wide||tab==1{
+        let l=if wide{Layout{origin:l.origin+vec2(-825.*l.x_scale,65.*l.scale),..l}}else{l};
         txt(p,l,950.,135.,54.,"AFFICHAGE ET UNITÉS",GREEN,TextRole::Display);
         let choices:[(&str,&[&str],u8);5]=[("Distance de piste",&["Mètres","Milles","Pieds"],self.units.distance),("Vitesse",&["km/h","mph"],self.units.speed),("Couple",&["N·m","lb·pi"],self.units.torque),("Puissance",&["hp","kW","ch"],self.units.power),("Suralimentation",&["psi","bar","kPa"],self.units.boost)];
         for (i,(label,options,selected)) in choices.into_iter().enumerate(){let y=224.+i as f32*96.;txt(p,l,950.,y,22.,label,WHITE,TextRole::Body);for(j,name)in options.iter().enumerate(){if ui_style::button(ui,p,l,l.row(950.,y+31.,204.,45.,17.,j),("unit",i,j),name,ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).density(ui_style::ControlDensity::Large).skin(ui_style::ButtonSkin::FlatSegment).selected(selected==j as u8)){match i{0=>self.units.distance=j as u8,1=>self.units.speed=j as u8,2=>self.units.torque=j as u8,3=>self.units.power=j as u8,4=>self.units.boost=j as u8,_=>{}}}}}
+        }
+        if wide&&tab==2{self.touch_preferences(ctx,ui,p,l);}
+        if !wide{
         txt(p,l,950.,700.,19.,"Pommeau tactile",WHITE,TextRole::Body);txt(p,l,1400.,700.,19.,"Pédale tactile",WHITE,TextRole::Body);
         for (j,label) in ["Boule","Cylindre","Ergonomique"].into_iter().enumerate(){if ui_style::button(ui,p,l,l.row(950.,732.,138.,46.,8.,j),("touch-knob",j),label,ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).density(ui_style::ControlDensity::Large).skin(ui_style::ButtonSkin::FlatSegment).selected(self.units.touch_knob==j as u8)){self.units.touch_knob=j as u8;}}
         for (j,label) in ["Plancher","Suspendue"].into_iter().enumerate(){if ui_style::button(ui,p,l,l.row(1400.,732.,175.,46.,10.,j),("touch-pedal",j),label,ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).density(ui_style::ControlDensity::Large).skin(ui_style::ButtonSkin::FlatSegment).selected(self.units.touch_pedal==j as u8)){self.units.touch_pedal=j as u8;}}
+        }
         if changed{self.sound.prefs_changed();self.sound.unlock(if self.current.is_some(){de_f_status(15,0)}else{0});}
         if changed||prior!=self.units{if let Some(s)=frame.storage_mut(){self.sound.prefs.save(s);self.units.save(s);s.flush();}ctx.request_repaint();}
+        if !wide||tab==3{
         if self.journal.failure()==Some(journal_storage::Failure::Write)&&self.pending_reset.is_none()&&garage_ui::small(ui,p,l,l.rect(950.,948.,425.,46.),"retry-save","Réessayer la sauvegarde",true,false){self.store(frame);ctx.request_repaint();}
         if self.current.is_some()&&de_f_status(1,0)!=0&&garage_ui::small(ui,p,l,l.rect(950.,830.,425.,52.),"resume-race","Reprendre la course",true,true){self.enter_race(ctx);return}
         if let Some(save)=self.current.and_then(|i|self.saves.get(i)){
+            let l=if wide{Layout{origin:l.origin-vec2(0.,355.*l.scale),..l}}else{l};
             let difficulty=["Facile","Moyen","Difficile"][save.difficulty.min(2)as usize];let assist=match save.assists{0=>"Aucune",1=>"Départ automatique",2=>"Vitesses automatiques",_=>"Départ et vitesses automatiques"};
             txt(p,l,125.,600.,29.,"SESSION",GREEN,TextRole::Heavy);txt(p,l,125.,646.,22.,format!("{} · {} · Aides : {}",save.name,difficulty,assist),DIM,TextRole::Body);txt(p,l,125.,677.,18.,if save.meta{"Avec méta-progression · Réglages verrouillés"}else{"Sans méta-progression · Réglages verrouillés"},DIM,TextRole::Body);
             txt(p,l,125.,740.,20.,"Seed de la nouvelle tentative",WHITE,TextRole::Body);
@@ -318,6 +367,7 @@ impl Runtime {
             if garage_ui::small(ui,p,l,l.rect(125.,851.,565.,54.),"new-run","Lancer une nouvelle tentative",seed.is_some()&&de_f_status(1,0)==0,false){
                 if let (Some(i),Some(seed))=(self.current,seed){self.pending_reset=Some((i,seed));ctx.memory_mut(|m|{if let Some(id)=m.focused(){m.surrender_focus(id)}});ctx.request_repaint();}
             }
+        }
         }
         if let Some((i,seed))=self.pending_reset{
             let panel=l.rect(590.,340.,740.,360.);

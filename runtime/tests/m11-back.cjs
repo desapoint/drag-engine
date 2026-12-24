@@ -11,10 +11,17 @@ const [file]=process.argv.slice(2);
  // than whole animated frames. On both paths the prior workshop is restored.
  const crop=async()=>await p.screenshot({clip:{x:52,y:103,width:970,height:46}});
  await click(350,750);await click(350,310);
- await click(1380,51);await click(62,42);const back=await crop();
- await click(1380,51);await p.keyboard.press('Escape');await p.waitForTimeout(800);const esc=await crop();assert.deepEqual(esc,back,'Champion back and Escape should show same tab strip');
- await click(1630,51);await click(62,42);const marketBack=await crop();
- await click(1630,51);await p.keyboard.press('Escape');await p.waitForTimeout(800);const marketEsc=await crop();assert.deepEqual(marketEsc,marketBack,'Market back and Escape should show same tab strip');
+ // Top-level destinations use their common navigation, not arbitrary Back.
+ await click(1380,51);await click(1510,51);const back=await crop();
+ await click(1380,51);await p.keyboard.press('Escape');await p.waitForTimeout(800);const esc=await crop();assert.deepEqual(esc,back,'Championship nav and Escape restore garage');
+ await click(1630,51);await click(1510,51);const marketNav=await crop();
+ await click(1630,51);await p.keyboard.press('Escape');await p.waitForTimeout(800);const marketEsc=await crop();assert.deepEqual(marketEsc,marketNav,'Direct market nav and Escape restore same garage');
+ // Contextual Market must restore the inventory list/category, not reset it.
+ await click(737,124);await click(195,662);const category=await p.screenshot({clip:{x:70,y:630,width:255,height:70}});
+ await click(190,969);await click(62,42);const restored=await p.screenshot({clip:{x:70,y:630,width:255,height:70}});
+ assert.deepEqual(restored,category,'Contextual Back restores the exact selected inventory category');
+ await click(190,969);await p.keyboard.press('Escape');await p.waitForTimeout(800);
+ assert.deepEqual(await p.screenshot({clip:{x:70,y:630,width:255,height:70}}),category,'Escape restores the same contextual inventory');
  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events),[]);
- assert.deepEqual(errors,[]);console.log('Header arrow and Escape restore same garage / inventory layout without gameplay changes.');
+ assert.deepEqual(errors,[]);console.log('Contextual Back and Escape preserve category; direct destinations retain common navigation without gameplay changes.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
