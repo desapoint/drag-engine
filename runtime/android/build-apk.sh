@@ -34,7 +34,7 @@ if "$host/bin/llvm-readelf" -d "$lib" | grep -q 'libc++_shared.so'; then
   cp "$host/sysroot/usr/lib/$target/libc++_shared.so" "$work/stage/lib/$abi/"
 fi
 for so in "$work/stage/lib/$abi/"*.so; do
-  "$host/bin/llvm-readelf" -lW "$so" | awk '/^  LOAD /{n++; if ($NF+0 < 16384) bad=1} END{exit (!n||bad)}'
+  "$host/bin/llvm-readelf" -lW "$so" | python3 -c 'import sys; a=[int(s.split()[-1],16) for s in sys.stdin if s.lstrip().startswith("LOAD ")]; assert a and min(a)>=16384, a'
   "$host/bin/llvm-readelf" -h "$so" | grep 'Machine:'
 done
 javac -source 8 -target 8 -bootclasspath "$boot" -d "$work/classes" runtime/android/src/com/desapoint/dragengine/DragActivity.java
@@ -57,3 +57,15 @@ apk="$out/Drag-Engine-Preview-$abi.apk"
 "$tools/aapt2" dump badging "$apk" | tee "$out/manifest-$abi.txt"
 unzip -l "$apk" | tee "$out/contents-$abi.txt"
 sha256sum "$apk" | tee "$out/checksum-$abi.txt"
+
+# Emulator-only companion, not installed on the user's ARM64 phone.
+if [[ "$abi" == x86_64 ]]; then
+  mkdir -p "$work/test-classes" "$work/test-dex"
+  javac -source 8 -target 8 -bootclasspath "$boot" -d "$work/test-classes" runtime/android/smoke/com/desapoint/dragengine/smoke/TouchSmoke.java
+  "$tools/d8" --min-api 26 --lib "$boot" --output "$work/test-dex" "$work/test-classes/com/desapoint/dragengine/smoke/TouchSmoke.class"
+  "$tools/aapt2" link -I "$boot" --manifest runtime/android/smoke/AndroidManifest.xml -o "$work/test-unsigned.apk"
+  (cd "$work/test-dex" && zip -q -0 "$work/test-unsigned.apk" classes.dex)
+  "$tools/zipalign" -P 16 -f 4 "$work/test-unsigned.apk" "$work/test-aligned.apk"
+  "$tools/apksigner" sign --ks "$work/debug.keystore" --ks-key-alias "${ANDROID_PREVIEW_KEY_ALIAS:-androiddebugkey}" --ks-pass env:ANDROID_PREVIEW_STOREPASS --key-pass env:ANDROID_PREVIEW_KEYPASS --out "$out/Drag-Engine-touch-smoke.apk" "$work/test-aligned.apk"
+  "$tools/apksigner" verify "$out/Drag-Engine-touch-smoke.apk"
+fi

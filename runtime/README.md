@@ -301,3 +301,17 @@ vehicle performance. The sprites are authored deterministic cel-shaded
 enters the same journal as the desktop controls. This preview is a mobile
 browser build, not an APK; native Android lifecycle and NDK packaging
 remain separate work.
+
+### Native Android preview
+The Android application is the same Rust/WGPU runtime, hosted by a minimal
+NativeActivity (not a WebView). In a Linux build environment with JDK 17,
+Android SDK platform 35 / build-tools 35.0.0 and NDK r28c installed, run
+`bash runtime/android/build-apk.sh aarch64-linux-android android-out`.
+The output is a signed arm64-v8a APK; x86_64 is only for emulator tests.
+The package supports Android 8.0+ (API 26) and 16 KiB-aligned libraries.
+It uses native landscape immersive display with the camera cutout excluded,
+and stores journals and preferences in app-private storage.
+The game requires no network permission. A preview key can be supplied through
+ANDROID_PREVIEW_KEYSTORE_B64, ANDROID_PREVIEW_STOREPASS and ANDROID_PREVIEW_KEYPASS;
+the default ephemeral debug signer is not for production or repeat-update
+compatibility. Keep the same signer for subsequent installs if retaining saves.

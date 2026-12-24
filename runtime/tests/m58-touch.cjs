@@ -9,6 +9,7 @@ await p.goto(url);await p.waitForFunction(()=>!document.getElementById('boot'),{
 assert((await p.evaluate(()=>navigator.maxTouchPoints))>0);await p.waitForFunction(()=>{const c=document.getElementById('game'),r=c.getBoundingClientRect();return c.width===Math.round(r.width*devicePixelRatio)&&c.height===Math.round(r.height*devicePixelRatio)},null,{timeout:15000});
 const scale=H/1080,x0=(W-1920*scale)/2;
 const tap=async(x,y,ms=300)=>{await p.touchscreen.tap(x0+x*scale,y*scale);await p.waitForTimeout(ms)};
+const tapWide=async(x,y,ms=300)=>{await p.touchscreen.tap(x*W/1920,y*H/1080);await p.waitForTimeout(ms)};
 const mobileScale=W/1920,y0=H-1080*mobileScale;
 const touch=(id,x,y)=>({id,x:x*mobileScale,y:y0+y*mobileScale,radiusX:4,radiusY:4,force:1});
 const cdp=await p.context().newCDPSession(p);
@@ -16,9 +17,9 @@ const fingers=async(type,points,ms=220)=>{await cdp.send('Input.dispatchTouchEve
 const ss=async(n)=>{await p.screenshot({path:path.join(destination,n+'.png')})};
 const saves=async()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]'));
 await ss('title-s24');await tap(350,690,800);await ss('create-s24');await tap(290,810,350);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(350);await tap(210,884,900);await ss('garage-s24');assert.equal((await saves()).length,1);assert.equal((await saves())[0].seed,450);
-await tap(1845,51,650);await ss('display-settings-s24');await tap(1160,755,300);await tap(1680,755,300);await ss('settings-selected-s24');
+await tapWide(1320,49,650);await tapWide(850,124,400);await ss('display-settings-s24');await tapWide(570,600,300);await tapWide(1660,600,300);await ss('settings-selected-s24');
 const prefs=await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-display-v1')||'{}'));assert.equal(prefs.touch_knob,1);assert.equal(prefs.touch_pedal,1);
-await tap(62,38,700);await tap(1250,51,800);await tap(448,572,1100);
+await tapWide(62,38,700);await tapWide(655,49,800);await tapWide(448,572,1100);
 try{await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.events?.[0]?.Action?.[0]===1,null,{timeout:30000});}catch(e){await ss('race-entry-timeout');throw e;}
 await ss('stage-s24');await tap(950,660,700);await ss('staged-s24');
 await fingers('touchStart',[touch(1,175,815)],300);await fingers('touchEnd',[],300);

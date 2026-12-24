@@ -27,7 +27,7 @@ impl BenchType{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Phase{Idle,Pull,Coast}
 #[derive(Clone,Copy,Debug,PartialEq)]struct Sample{rpm:f64,nm:f64,hp:f64}
 #[derive(Clone,Copy,Debug)]struct Car{service:drag_engine::powertrain_service::Hardware,boost_control:drag_engine::powertrain_boost::Hardware,inlet_delta:f32,redline:f64,physical_rpm:f64,idle:f64,gear:f64,first:f64,operable:bool,engine:bool,cooling:Cooling,effort:f32,heat:Heat,clutch:drag_engine::powertrain_clutch::Hardware,gear_eff:f64,gears:drag_engine::powertrain_gears::Hardware}
-impl Car{fn read()->Self{let (service,boost_control,inlet_delta)=dyno_live_hardware();let redline=(de_f_dyno(0,0.)as f64).clamp(1500.,16000.);let idle=(redline*0.12).clamp(600.,900.);let gear=(de_f_dyno(1,0.)as f64).clamp(1.,30.);Self{service,boost_control,inlet_delta,redline,physical_rpm:(de_f_dyno(33,0.)as f64).max(1200.),idle,gear,gear_eff:(de_f_dyno(22,0.)as f64).clamp(0.1,1.1),gears:drag_engine::powertrain_gears::Hardware{gearbox_nm:de_f_dyno(31,0.),axle_nm:de_f_dyno(32,0.),gearbox_health:de_f_dyno(29,0.),axle_health:de_f_dyno(30,0.),mesh_eff:de_f_dyno(27,0.),axle_eff:de_f_dyno(28,0.),gearbox_temp:de_f_dyno(23,0.),axle_temp:de_f_dyno(24,0.),..drag_engine::powertrain_gears::Hardware::REFERENCE}.finite(),first:(redline-50.).min((idle+180.).max(1500.)),operable:status(0)==0&&status(1)==0&&status(23)==0&&status(27)!=0&&torque(redline*0.6)>0.,engine:status(1)==0&&status(23)==0&&status(175)>0,cooling:Cooling{radiator:de_f_dyno(9,0.),oil:de_f_dyno(10,0.),charge:de_f_dyno(11,0.)}.finite(),effort:de_f_dyno(12,0.).max(0.5),clutch:drag_engine::powertrain_clutch::Hardware{nominal_nm:de_f_dyno(15,0.).max(0.),health:de_f_dyno(16,0.).max(0.),temperature:de_f_dyno(14,0.).max(22.),inertia:de_f_dyno(17,0.),kinetic_ratio:de_f_dyno(18,0.),fade_start:de_f_dyno(19,0.),fade_end:de_f_dyno(20,0.),heat_capacity:de_f_dyno(21,0.),wear_energy_j:90_000.}.finite(),heat:Heat{coolant:de_f_dyno(6,0.),oil:de_f_dyno(7,0.),intake:de_f_dyno(8,0.)}.finite().prepared()}}}
+impl Car{fn read()->Self{let (service,boost_control,inlet_delta)=dyno_live_hardware();let redline=(de_f_dyno(0,0.)as f64).clamp(1500.,16000.);let idle=(redline*0.12).clamp(600.,900.);let gear=(de_f_dyno(1,0.)as f64).clamp(1.,30.);Self{service,boost_control,inlet_delta,redline,physical_rpm:(de_f_dyno(33,0.)as f64).max(1200.),idle,gear,gear_eff:(de_f_dyno(22,0.)as f64).clamp(0.1,1.1),gears:drag_engine::powertrain_gears::Hardware{gearbox_nm:de_f_dyno(31,0.),axle_nm:de_f_dyno(32,0.),gearbox_health:de_f_dyno(29,0.),axle_health:de_f_dyno(30,0.),mesh_eff:de_f_dyno(27,0.),axle_eff:de_f_dyno(28,0.),gearbox_temp:de_f_dyno(23,0.),axle_temp:de_f_dyno(24,0.),shaft_nm:de_f_dyno(34,0.),shaft_health:de_f_dyno(35,0.),..drag_engine::powertrain_gears::Hardware::REFERENCE}.finite(),first:(redline-50.).min((idle+180.).max(1500.)),operable:status(0)==0&&status(1)==0&&status(23)==0&&status(27)!=0&&torque(redline*0.6)>0.,engine:status(1)==0&&status(23)==0&&status(175)>0,cooling:Cooling{radiator:de_f_dyno(9,0.),oil:de_f_dyno(10,0.),charge:de_f_dyno(11,0.)}.finite(),effort:de_f_dyno(12,0.).max(0.5),clutch:drag_engine::powertrain_clutch::Hardware{nominal_nm:de_f_dyno(15,0.).max(0.),health:de_f_dyno(16,0.).max(0.),temperature:de_f_dyno(14,0.).max(22.),inertia:de_f_dyno(17,0.),kinetic_ratio:de_f_dyno(18,0.),fade_start:de_f_dyno(19,0.),fade_end:de_f_dyno(20,0.),heat_capacity:de_f_dyno(21,0.),wear_energy_j:90_000.}.finite(),heat:Heat{coolant:de_f_dyno(6,0.),oil:de_f_dyno(7,0.),intake:de_f_dyno(8,0.)}.finite().prepared()}}}
 #[derive(Clone,Debug)]struct Bench{nitrous:bool,nitrous_used:f32,nitrous_fraction:f32,kind:BenchType,phase:Phase,rpm:f64,rollers:f64,load:f64,travel:f64,pitch:f64,pitch_v:f64,heave:f64,heave_v:f64,wheel_nm:f64,nm:f64,hp:f64,time:f64,outcome:&'static str,samples:Vec<Sample>,heat:Heat,peak:Heat,min_fuel:f32,min_pressure:f32,clutch_temp:f64,gears:drag_engine::powertrain_gears::State}
 impl Bench{
     fn new(car:Car)->Self{Self::with_kind(car,BenchType::Roller)}
@@ -57,6 +57,7 @@ impl Bench{
             self.rollers=(free_roller+impulse*car.gear_eff*q/ir).max(0.);
             self.rpm=((free_engine-impulse/ie)/RPM).clamp(car.idle,car.redline);
             self.gears.step(car.gears,coupling.abs()as f32,(self.rollers*q/RPM)as f32,gear as f32,STEP as f32);
+            self.gears.shaft_step(car.gears,[(coupling*gear*car.gear_eff*0.5) as f32;2],STEP as f32);
             let work=(impulse*(slip+self.rpm*RPM-self.rollers*q)*0.5).max(0.);
             self.clutch_temp=(self.clutch_temp+work/car.clutch.heat_capacity as f64).min(450.);
             self.wheel_nm=coupling*gear*car.gear_eff;self.hp=self.wheel_nm*self.rollers/ratio/WATTS;
@@ -205,7 +206,7 @@ impl BenchSprite{
 /// and vertically near its lower half. Both bench modes share the same
 /// transform. Future longer vehicles reduce zoom rather than clip hardware.
 fn scene_camera(bounds:Rect,rig:Rig)->Rect{
-    let base=Rect::from_center_size(bounds.center(),vec2(bounds.width(),bounds.width()*1080./1920.));
+    let w=bounds.width().min(bounds.height()*1920./1080.);let base=Rect::from_center_size(bounds.center(),vec2(w,w*1080./1920.));
     let anchors=[project3(-(rig.w/(2.*near_scale())+0.755).min(3.45),-1.57,0.035),
         project3((rig.w/(2.*near_scale())+0.755).min(3.45),-1.57,0.035)];
     let min_x=(rig.x-60.).min(anchors[0].0-35.);
@@ -299,7 +300,7 @@ impl Dyno{
         let scene=scene_camera(bounds,self.rig);
         let clip=p.with_clip_rect(bounds);
         clip.image(self.art.background.id(),scene,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);
-        let sl=Layout{origin:scene.min,scale:scene.width()/1920.};
+        let sl=Layout::uniform(scene.min,scene.width()/1920.);
         let rig=self.rig;
         let hub=self.bench.kind==BenchType::Hub;
         art.shadow(&clip,sl.rect(960.-rig.w as f32*0.5,rig.y as f32+rig.h as f32-55.,rig.w as f32,75.));
@@ -342,7 +343,7 @@ impl Dyno{
         p.text(l.pos(1562.,829.),Align2::CENTER_CENTER,"tr/min",l.font(12.,TextRole::Mono),DIM);
         if self.bench.samples.len()>1{let points=|hp:bool|self.bench.samples.iter().map(|s|pos2(xr(s.rpm),if hp{yr(s.hp,self.max_hp)}else{yr(s.nm,self.max_nm)})).collect::<Vec<_>>();p.add(Shape::line(points(false),Stroke::new(3.*l.scale,blue)));p.add(Shape::line(points(true),Stroke::new(3.*l.scale,green)));}
         let hit=nav_ui::adjust(ui,plot,Id::new("dyno-chart"),Sense::click());
-        if self.bench.phase!=Phase::Pull&&self.bench.samples.len()>=2{if let Some(mouse)=hit.hover_pos(){self.hover=Some(self.start+(mouse.x-plot.left())as f64/plot.width()as f64*(self.end-self.start));}else if !hit.has_focus(){self.hover=None;}
+        if self.bench.phase!=Phase::Pull&&self.bench.samples.len()>=2{if let Some(mouse)=if hit.clicked(){hit.interact_pointer_pos()}else{hit.hover_pos()}{self.hover=Some(self.start+(mouse.x-plot.left())as f64/plot.width()as f64*(self.end-self.start));}else if !l.wide()&&!hit.has_focus(){self.hover=None;}
             if hit.has_focus(){let first=self.bench.samples.first().unwrap().rpm;let last=self.bench.samples.last().unwrap().rpm;let delta=match nav_ui::direction(ctx){input::Direction::Left=>-100.,input::Direction::Right=>100.,_=>0.};if delta!=0.{self.hover=Some((self.hover.unwrap_or(first)+delta).clamp(first,last));}}
             if let Some(sample)=self.hover.and_then(|r|interpolate(&self.bench.samples,r)){let x=xr(sample.rpm);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,DIM));p.circle_filled(pos2(x,yr(sample.nm,self.max_nm)),5.*l.scale,blue);p.circle_filled(pos2(x,yr(sample.hp,self.max_hp)),5.*l.scale,green);let tx=if x+200.*l.scale>plot.right(){x-204.*l.scale}else{x+8.*l.scale};let r=Rect::from_min_size(pos2(tx,plot.top()+12.*l.scale),vec2(196.,94.)*l.scale);p.rect_filled(r,3.,DARK);p.rect_stroke(r,3.,Stroke::new(l.scale,DIM),StrokeKind::Inside);for(i,(label,color))in [(measurement(sample.rpm,"tr/min"),WHITE),(measurement(sample.hp*power_scale,power_unit),green),(measurement(sample.nm*torque_scale,torque_unit),blue)].iter().enumerate(){p.text(r.min+vec2(12.,12.+i as f32*26.)*l.scale,Align2::LEFT_TOP,label,l.font(19.,TextRole::Body),*color);}}
         }else if let Some(s)=self.bench.samples.last(){let x=xr(s.rpm);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,DIM));}

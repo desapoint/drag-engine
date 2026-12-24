@@ -26,11 +26,39 @@ const action=async(op,arg,x,y)=>{
  }
  index++;await verify();fs.writeFileSync(path.join(out,'verified-save.json'),JSON.stringify(await save()));console.log('Action',op,arg,'event',index)
 };
+// A non-journaled Back click can be lost during the receipt-to-map fade.
+// Verify the actual painted map title and garage kicker before retrying.
+// This detects a wrong scene rather than blindly clicking the job button.
+const headerClip={x:68,y:113,width:240,height:43};
+const garageClip={x:65,y:200,width:265,height:38};
+const capture=(clip)=>p.screenshot({clip});
+const isGarage=async()=>p.evaluate(async b64=>{
+ const a=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const bm=await createImageBitmap(new Blob([a],{type:'image/png'}));
+ const cn=document.createElement('canvas');cn.width=bm.width;cn.height=bm.height;const c=cn.getContext('2d');c.drawImage(bm,0,0);
+ const v=c.getImageData(0,0,cn.width,cn.height).data;let pixels=0;
+ for(let i=0;i<v.length;i+=4){if(v[i]>110&&v[i+1]>145&&v[i+2]>65&&v[i+2]<175&&v[i+1]>v[i]+8&&v[i]>v[i+2]+15)pixels++}
+ return pixels>45;
+},(await capture(garageClip)).toString('base64'));
+const mapTitleMatches=async(reference)=>p.evaluate(async ({a,b})=>{
+ const decode=async b64=>{const bm=await createImageBitmap(new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],{type:'image/png'}));const cn=document.createElement('canvas');cn.width=bm.width;cn.height=bm.height;const c=cn.getContext('2d');c.drawImage(bm,0,0);return c.getImageData(0,0,cn.width,cn.height).data};
+ const aa=await decode(a),bb=await decode(b);let white=0,match=0;
+ for(let i=0;i<aa.length;i+=4){if(aa[i]>170&&aa[i+1]>170&&aa[i+2]>170){white++;if(bb[i]>150&&bb[i+1]>150&&bb[i+2]>150)match++;}}
+ return white>50&&match/white>0.85;
+},{a:reference.toString('base64'),b:(await capture(headerClip)).toString('base64')});
+const backToGarage=async(mapTitle)=>{
+ for(let attempt=0;attempt<12;attempt++){
+  await verify();
+  if(await isGarage()){await verify();return;}
+  if(await mapTitleMatches(mapTitle)){await click(1510,51,1000);}
+  else await p.waitForTimeout(700);
+ }
+ await shot('back-to-garage-unconfirmed');throw Error('Painted Garage did not appear after verified map Back');
+};
 const waitReceipt=async()=>{for(let i=0;i<100;i++){const b=await p.screenshot({clip:{x:1740,y:615,width:4,height:4}});const lit=await p.evaluate(async b64=>{const a=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const bm=await createImageBitmap(new Blob([a],{type:'image/png'}));const cn=document.createElement('canvas');cn.width=4;cn.height=4;const c=cn.getContext('2d');c.drawImage(bm,0,0);let v=c.getImageData(0,0,4,4).data;return v[0]>165&&v[1]>180&&v[2]>100&&v[2]<180},b.toString('base64'));if(lit)return;await p.waitForTimeout(1500);}throw Error('Receipt continuation never appeared')};
 const race=async(name)=>{await p.waitForTimeout(1200);await p.keyboard.down('w');await p.keyboard.press('e');await p.waitForTimeout(1200);await p.keyboard.press('e');let count=index+2,target=expected[count-1].Ticks[0];await p.waitForFunction(({count,target})=>{const e=JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events;return e.length>count||(e.length===count&&(e.at(-1).Ticks?.[0]||0)>=target)},{count,target},{timeout:240000});await p.keyboard.up('w');index=count;await verify();fs.writeFileSync(path.join(out,'verified-save.json'),JSON.stringify(await save()));console.log('Actual pass',name,'matches legacy at event',index);await waitReceipt();await shot(name);await click(1777,610,800)};
 if(!resume){await click(350,690,900);await click(142,462);await click(142,665);await click(142,711);await click(290,810);await p.keyboard.press('Control+a');await p.waitForTimeout(250);await p.keyboard.insertText('3');await p.waitForTimeout(600);await shot('create-seed');await click(210,884,1000);let s=await save();assert.equal(s.seed,3);assert.equal(s.assists,3);assert.equal(s.difficulty,0);assert.deepEqual(s.events,[]);
 await action(20,0,170,1018);await click(1380,51);await action(2,1,625,444);for(let i=1;i<=3;i++){await action(3,0,250,770);await race('F-'+i)}await action(16,0,250,770);
-await click(1250,51);await action(33,1,1582,30);await action(1,1,448,572);await race('route-F');await click(62,32,800);}else{await click(350,750);await click(350,310);await verify();await shot('resumed-route-F');console.log('Resumed verified prefix at event',index);}await action(20,0,170,1018);
+await click(1250,51);await action(33,1,1582,142);const mapTitle=await capture(headerClip);assert(await mapTitleMatches(mapTitle),'Painted map title before route');await action(1,1,448,572);await race('route-F');await backToGarage(mapTitle);}else{await click(350,750);await click(350,310);await verify();await shot('resumed-route-F');console.log('Resumed verified prefix at event',index);}await action(20,0,170,1018);
 await click(1630,51,1500);
 // Check the actual painted selected rail indicator before touching a listing.
 // A missed category click during a scene transition must not buy a different

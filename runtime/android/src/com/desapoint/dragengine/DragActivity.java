@@ -28,6 +28,7 @@ public final class DragActivity extends NativeActivity {
             View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
+    @Override public void onBackPressed() { moveTaskToBack(true); }
     @Override public void onResume() { super.onResume(); resumed = true; immersive(); reportFocus(); }
     @Override public void onPause() { resumed = false; reportFocus(); super.onPause(); }
     @Override public void onWindowFocusChanged(boolean focus) {

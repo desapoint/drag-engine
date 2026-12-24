@@ -57,3 +57,26 @@ adb exec-out screencap -p > android-evidence/04-reopened.png
 adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/run-after.json
 cmp android-evidence/run-before.json android-evidence/run-after.json
 echo "Native APK boot, touch create, private save, process restart passed."
+
+# The first launch above validates ordinary APK entry and persistence. Then
+# use a clean disposable emulator save for genuine two-finger Android input.
+test_apk="$(dirname "$apk")/Drag-Engine-touch-smoke.apk"
+if [[ -f "$test_apk" ]]; then
+  adb shell pm clear "$pkg"
+  adb install -r "$test_apk"
+  adb shell am instrument -w -e wide "${DRAG_SMOKE_WIDE:-false}" com.desapoint.dragengine.smoke/.TouchSmoke | tee android-evidence/instrumentation.txt
+  for name in 05-touch-title 06-touch-create 07-touch-garage 08-touch-map 09-touch-race 10-touch-staged 11-touch-released; do
+    adb exec-out run-as "$pkg" cat "files/$name.png" > "android-evidence/$name.png" || true
+  done
+  grep -q 'INSTRUMENTATION_CODE: -1' android-evidence/instrumentation.txt
+  adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/touch-race.json
+  python3 - <<'PYTEST'
+import json
+j=[e['Ticks'] for e in json.load(open('android-evidence/touch-race.json'))[0]['events'] if 'Ticks' in e]
+assert any(cmd&3==1 for n,cmd,gas in j), 'stage command missing'
+assert sum((cmd&3)==2 and gas==100 for n,cmd,gas in j)==1, 'one simultaneous upshift missing'
+hot=next(i for i,(n,cmd,gas) in enumerate(j) if gas==100)
+assert any(gas==0 for n,cmd,gas in j[hot+1:]), 'pedal release missing'
+print('Native Android multitouch race journal:',j[:20])
+PYTEST
+fi

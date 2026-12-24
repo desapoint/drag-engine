@@ -4,7 +4,7 @@ const [file,out]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});const 
  const A=(a,b)=>({Action:[a,b]}),T=(n,c,g)=>({Ticks:[n,c,g]});
  const failed={name:'Non qualifié',seed:450,difficulty:0,assists:3,events:[A(2,1),A(3,0),T(1,1,0),T(646,0,0),A(3,0),T(1,1,0),T(632,0,0),A(3,0),T(1,1,0),T(650,0,0)]};
  const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});let errors=[];p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(save=>{if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([save]));},failed);
- const click=async(x,y,ms=650)=>{let v=p.viewportSize(),s=Math.min(v.width/1920,v.height/1080),ox=(v.width-s*1920)/2,oy=(v.height-s*1080)/2;await p.mouse.click(ox+x*s,oy+y*s,{delay:90});await p.waitForTimeout(ms)};
+ const click=async(x,y,ms=650)=>{let v=p.viewportSize(),s=Math.min(v.width/1920,v.height/1080),sx=v.width/v.height>=1.90?Math.min(v.width/1920,s*1.5):s,ox=(v.width-sx*1920)/2,oy=(v.height-s*1080)/2;await p.mouse.click(ox+x*sx,oy+y*s,{delay:90});await p.waitForTimeout(ms)};
  const shot=n=>p.screenshot({path:path.join(out,n+'.png')});
  const events=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
  try{
@@ -16,8 +16,8 @@ const [file,out]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});const 
  for(const [width,height] of [[1366,768],[1280,1024],[2560,1080]]){
   await p.setViewportSize({width,height});await p.waitForTimeout(900);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight),false,'no DOM overflow');
-  await click(62,44);await shot('garage-'+width+'x'+height);
-  await click(1380,51);await shot('champ-'+width+'x'+height);
+  await click(width/height>=1.90?973:1510,51);await shot('garage-'+width+'x'+height);
+  await click(width/height>=1.90?810:1380,51);await shot('champ-'+width+'x'+height);
   assert.deepEqual(await events(),[...failed.events,A(2,1)],'resizing/viewing does not mutate journal');
  }
  assert.equal(errors.length,0,errors.join(';'));console.log('Failed qualifying, disabled higher tier, F reentry, 1366x768 / 1280x1024 / 2560x1080 transformed input and no scrollbar passed.');

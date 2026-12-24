@@ -94,7 +94,7 @@ jobs:
           profile: pixel_7_pro
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: bash runtime/android/smoke.sh android-out/Drag-Engine-Preview-x86_64.apk
+          script: DRAG_SMOKE_WIDE=true bash runtime/android/smoke.sh android-out/Drag-Engine-Preview-x86_64.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:

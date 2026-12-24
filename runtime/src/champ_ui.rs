@@ -16,7 +16,7 @@ impl Runtime{
     pub(super) fn championship(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
         gradient(p,l.rect(0.,95.,1920.,985.),Color32::from_rgb(30,44,55),DARK,true);
-        if self.session_header(ctx,ui,p,l,Some(Scene::Garage)){return}
+        if self.session_header(ctx,ui,p,l,None){return}
         self.session_budget(p,l,120.);
         let state=status(0);let active=status(1)!=0;let edition=status(45);let medals=status(46);let available=state==0&&!active&&status(27)!=0&&status(23)==0;
         let count=status(9);

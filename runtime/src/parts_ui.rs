@@ -33,7 +33,7 @@ fn day_text(t:u32)->String{display_prefs::day_text(t,status(30))}
 impl Part{
     fn generic(key:String,cat:u32,at:Where)->Self{Self{key,cat,kind:0,id:0,slot:0,at,health:Some(100),price:0,express:0,due:0,legacy:false,spec:"Remplacement neuf".into(),name:if cat==5{"Civic EK bricolée".into()}else{BASE.get(cat as usize).copied().unwrap_or("Freins").into()}}}
     fn clutch(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,2,at);p.kind=kind;p.name=CLUTCH.get(kind as usize).copied().unwrap_or("Embrayage").into();p.spec=format!("{} · {} · {:.1} kN",CLUTCH_SPEC.get(kind as usize).copied().unwrap_or(""),CLUTCH_ENG.get(kind as usize).copied().unwrap_or(""),st(179,kind)as f32/1000.);p}
-    fn rolling(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,if kind>=68{0}else if (61..=63).contains(&kind){13}else if kind>=64{3}else if kind>=43{6}else if kind<5{3}else if kind<9{6}else if kind<13{8}else if kind<19{10}else if kind<28{11}else if kind<32{2}else if kind<37{1}else{12},at);p.kind=kind;p.name=ROLL.get(kind as usize).copied().unwrap_or("Pièce").into();p.spec=ROLL_SPEC.get(kind as usize).copied().unwrap_or("").into();if (43..=60).contains(&kind){let slot=(kind-43)/3;let group=["Plaquettes","Disques","Étriers"][(slot%3)as usize];let axle=if slot<3{"avant"}else{"arrière"};let level=["Origine","Sprint","Endurance"][((kind-43)%3)as usize];p.name=format!("{group} {axle} · {level}");p.spec=format!("Paire {axle} · {level}");}if (61..=67).contains(&kind){let (name,spec)=match kind{
+    fn rolling(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,if kind>=147{12}else if kind>=68{0}else if (61..=63).contains(&kind){13}else if kind>=64{3}else if kind>=43{6}else if kind<5{3}else if kind<9{6}else if kind<13{8}else if kind<19{10}else if kind<28{11}else if kind<32{2}else if kind<37{1}else{12},at);p.kind=kind;p.name=ROLL.get(kind as usize).copied().unwrap_or("Pièce").into();p.spec=ROLL_SPEC.get(kind as usize).copied().unwrap_or("").into();if (43..=60).contains(&kind){let slot=(kind-43)/3;let group=["Plaquettes","Disques","Étriers"][(slot%3)as usize];let axle=if slot<3{"avant"}else{"arrière"};let level=["Origine","Sprint","Endurance"][((kind-43)%3)as usize];p.name=format!("{group} {axle} · {level}");p.spec=format!("Paire {axle} · {level}");}if (61..=67).contains(&kind){let (name,spec)=match kind{
         61=>("Suspension origine","Ressorts / amortisseurs fixes"),62=>("Combinés filetés sport","Réglages guidés · sport"),63=>("Combinés filetés drag","Réglages guidés · départ"),64=>("Jantes origine","15 × 6 · 7,5 kg / roue"),65=>("Jantes forgées","15 × 6 · 5,4 kg / roue"),66=>("Jantes acier","15 × 6 · 9,5 kg / roue"),_=>("Jantes incompatibles","17 po · autre monte")};p.name=name.into();p.spec=spec.into();if at==Where::Installed&&(62..=63).contains(&kind){p.spec=format!("{} · {}",spec,["Origine","Départ","Sport"][status(212).min(2) as usize]);}}if kind>=68{let (name,spec)=match kind{
         68=>("Bloc moteur origine","Bloc compatible · fonte/alu origine"),69=>("Bloc moteur renforcé","Chemises et renforts adaptés"),70=>("Bloc moteur drag","Préparation haute pression"),71=>("Bloc incompatible","Autre famille moteur"),72=>("Pistons et bielles origine","Ensemble 4 cylindres"),73=>("Pistons et bielles forgés","Ensemble forgé · 4 cylindres"),74=>("Pistons et bielles drag","Ensemble haute charge · 4 cylindres"),76=>("Vilebrequin origine","Course origine · coussinets inclus"),77=>("Vilebrequin forgé","Course origine · renforcé"),78=>("Vilebrequin drag allégé","Course origine · faible inertie"),79=>("Vilebrequin stroker","Course +15 % · kit apparié"),80=>("Pistons et bielles stroker","Géométrie longue course appariée"),81=>("Vilebrequin incompatible","Autre famille moteur"),82=>("Culasse origine","Soupapes, ressorts et guides inclus"),83=>("Culasse sport","Conduits et ressorts préparés"),84=>("Culasse drag","Haut débit et ressorts renforcés"),85=>("Culasse incompatible","Autre famille moteur"),86=>("Arbre à cames origine","Profil constructeur"),87=>("Arbre à cames couple","Bas régime"),88=>("Arbre à cames polyvalent","Mi et haut régime"),89=>("Arbre à cames haut régime","Débit haut régime · couple réduit en bas"),90=>("Arbre à cames incompatible","Autre famille moteur"),_=>("Ensemble incompatible","Autre famille moteur")};p.name=name.into();p.spec=spec.into();}if (91..=93).contains(&kind){let (name,spec)=match kind{91=>("ECU origine","Cartographie fixe / reprogrammable"),92=>("ECU programmable","Réglage libre · limites mécaniques inchangées"),_=>("ECU incompatible","Autre faisceau / moteur")};p.name=name.into();p.spec=spec.into();}if (94..=97).contains(&kind){let (name,spec)=match kind{94=>("Allumage origine","Bougies, bobines et câblage"),95=>("Allumage sport","Kit renforcé · forte charge"),96=>("Allumage drag","Kit haute charge et haut régime"),_=>("Allumage incompatible","Autre moteur / faisceau")};p.name=name.into();p.spec=spec.into();}if (98..=102).contains(&kind){let (name,spec)=match kind{98=>("Collecteur admission origine","Conduits et plénum · origine"),99=>("Collecteur admission couple","Conduits longs · bas régime"),100=>("Collecteur admission polyvalent","Mi-régime et haut régime"),101=>("Collecteur admission drag","Conduits courts · haut régime"),_=>("Collecteur incompatible","Autre famille moteur")};p.name=name.into();p.spec=spec.into();}if kind==23&&at==Where::Installed&&status(172)==0{p.name="Admission sans échangeur".into();p.spec="Inactif sans boost".into();}if (103..=114).contains(&kind){let (name,spec)=match kind{
 103=>("Admission externe origine","Boîtier et filtre origine"),104=>("Admission air frais","Filtre et conduit isolés"),105=>("Admission drag","Filtre et conduit grand débit"),107=>("Collecteur échappement origine","Collecteur standard"),108=>("Collecteur échappement couple","Accord bas régime"),109=>("Collecteur échappement drag","Accord haut régime"),111=>("Ligne échappement origine","Ligne complète"),112=>("Ligne échappement sport","Débit intermédiaire"),113=>("Ligne échappement drag","Grand débit"),_=>("Pièce incompatible","Autre famille moteur")};p.name=name.into();p.spec=spec.into();}if (115..=134).contains(&kind){let (name,spec)=match kind{
@@ -41,12 +41,12 @@ impl Part{
 119=>("Carter huile origine","4 L · standard"),120=>("Carter huile cloisonné","4,3 L · anti-déjaugeage"),121=>("Carter huile drag","5,6 L · cloisonné"),
 123=>("Pompe eau origine","Débit normal"),124=>("Pompe eau haut débit","Mécanique renforcée"),125=>("Pompe eau électrique","Haut débit"),
 127=>("Circuit liquide origine","Thermostat 86 °C"),128=>("Circuit liquide sport","Thermostat 82 °C"),129=>("Circuit liquide drag","Thermostat 78 °C"),
-131=>("Distribution origine","Kit · 7 800 tr/min"),132=>("Distribution sport","Kit · 9 200 tr/min"),133=>("Distribution drag","Kit · 11 000 tr/min"),_=>("Pièce incompatible","Autre famille moteur")};p.name=name.into();p.spec=spec.into();}if kind>=135{let (name,spec)=match kind{
+131=>("Distribution origine","Kit · 7 800 tr/min"),132=>("Distribution sport","Kit · 9 200 tr/min"),133=>("Distribution drag","Kit · 11 000 tr/min"),_=>("Pièce incompatible","Autre famille moteur")};p.name=name.into();p.spec=spec.into();}if (135..=146).contains(&kind){let (name,spec)=match kind{
 135=>("Wastegate origine","9 psi · recirculée"),136=>("Wastegate sport","16 psi · externe"),137=>("Wastegate drag","24 psi · externe"),
 139=>("Soupape recirculée","Relâchement standard"),140=>("Soupape atmosphérique","Décharge rapide"),141=>("Soupape flutter","Décharge retardée · risque de pompage"),
-143=>("Sans nitrous","Aucun kit"),144=>("Kit nitrous street","1,8 kg · activation mode choisi"),145=>("Kit nitrous drag","3,6 kg · activation mode choisi"),_=>("Pièce incompatible","Autre famille moteur")};p.name=name.into();p.spec=spec.into();}p}
+143=>("Sans nitrous","Aucun kit"),144=>("Kit nitrous street","1,8 kg · activation mode choisi"),145=>("Kit nitrous drag","3,6 kg · activation mode choisi"),_=>("Pièce incompatible","Autre famille moteur")};p.name=name.into();p.spec=spec.into();}if kind>=147{let name=match kind{147=>"Cardans origine",148=>"Cardans street",149=>"Cardans sport",150=>"Cardans drag",_=>"Cardans incompatibles"};p.name=name.into();p.spec=if kind==151{"Autres cannelures / montage".into()}else{format!("Paire CV · {} Nm / côté",st(259,kind))};}p}
     fn rolling_kind(&self)->bool{self.kind>0&&(self.kind>=28||matches!(self.cat,3|6|8|10|11))}
-    fn family(&self)->u32{if self.kind>=135{35+(self.kind-135)/4}else if self.kind>=115{30+(self.kind-115)/4}else if self.kind>=103{27+(self.kind-103)/4}else if self.kind>=98{26}else if self.kind>=94{25}else if self.kind>=91{24}else if self.kind>=82{if self.kind<=85{22}else{23}}else if (76..=79).contains(&self.kind)||self.kind==81{21}else if self.kind>=68{if self.kind<72{19}else{20}}else if self.kind>=64{18}else if self.kind>=61{17}else if self.kind>=43{11+(self.kind-43)/3}else if self.kind>=37{10}else if self.kind>=32{9}else if self.kind>=28{8}else if self.cat==11{match self.kind{19|20|25=>5,21|22|26=>6,_=>7}}else if self.cat==10{if self.kind<16{3}else{4}}else if self.cat==8{2}else{u32::from(self.cat==6)}}
+    fn family(&self)->u32{if self.kind>=147{38}else if self.kind>=135{35+(self.kind-135)/4}else if self.kind>=115{30+(self.kind-115)/4}else if self.kind>=103{27+(self.kind-103)/4}else if self.kind>=98{26}else if self.kind>=94{25}else if self.kind>=91{24}else if self.kind>=82{if self.kind<=85{22}else{23}}else if (76..=79).contains(&self.kind)||self.kind==81{21}else if self.kind>=68{if self.kind<72{19}else{20}}else if self.kind>=64{18}else if self.kind>=61{17}else if self.kind>=43{11+(self.kind-43)/3}else if self.kind>=37{10}else if self.kind>=32{9}else if self.kind>=28{8}else if self.cat==11{match self.kind{19|20|25=>5,21|22|26=>6,_=>7}}else if self.cat==10{if self.kind<16{3}else{4}}else if self.cat==8{2}else{u32::from(self.cat==6)}}
     fn compatible(&self)->bool{if self.rolling_kind(){st(116,self.kind)!=0&&!(self.cat==6&&(5..=8).contains(&self.kind)&&status(210)!=0)}else{self.cat!=2||self.kind!=3}}
     fn health_text(&self)->String{display_prefs::condition_percent(self.health)}
     // Comparison is meaningful only for a different nominal reference. An
@@ -72,7 +72,7 @@ fn inventory()->Vec<Part>{
     if status(210)!=0{for family in 11..=16{out.push(installed_family(family));}}else{out.insert(2,installed_rolling(6));}
     for i in 0..status(100){let id=st(101,i);let mut p=Part::rolling(format!("rolling-{id}"),st(102,i),Where::Spare);p.id=id;p.health=Some(st(103,i));out.push(p);}
     for i in 0..status(80){let id=st(81,i);let mut p=Part::clutch(format!("clutch-{id}"),st(82,i),Where::Spare);p.id=id;p.health=Some(st(83,i));out.push(p);}
-    out.push(installed_family(8));out.push(installed_family(9));out.push(installed_family(10));if status(200)!=0{out.push(installed_family(17));out.push(installed_family(18));}if status(213)!=0{out.push(installed_family(19));out.push(installed_family(20));}if status(216)!=0{out.push(installed_family(21));}if status(225)!=0{out.push(installed_family(22));out.push(installed_family(23));}if status(231)!=0{out.push(installed_family(24));}if status(241)!=0{out.push(installed_family(25));}if status(244)!=0{out.push(installed_family(26));}if status(250)!=0{for family in 27..30{out.push(installed_family(family));}}if status(252)!=0{for family in 30..35{out.push(installed_family(family));}}if status(253)!=0{for family in 35..38{out.push(installed_family(family));}}
+    out.push(installed_family(8));out.push(installed_family(9));out.push(installed_family(10));if status(200)!=0{out.push(installed_family(17));out.push(installed_family(18));}if status(213)!=0{out.push(installed_family(19));out.push(installed_family(20));}if status(216)!=0{out.push(installed_family(21));}if status(225)!=0{out.push(installed_family(22));out.push(installed_family(23));}if status(231)!=0{out.push(installed_family(24));}if status(241)!=0{out.push(installed_family(25));}if status(244)!=0{out.push(installed_family(26));}if status(250)!=0{for family in 27..30{out.push(installed_family(family));}}if status(252)!=0{for family in 30..35{out.push(installed_family(family));}}if status(253)!=0{for family in 35..38{out.push(installed_family(family));}}if status(258)!=0{out.push(installed_family(38));}
     for i in 0..5{if !matches!(i,1|2|3){let mut p=Part::generic(format!("installed-{i}"),i,Where::Installed);p.spec="Montage actuel".into();p.health=(st(74,i)!=0).then(||st(20,i));out.push(p);}
         let count=st(21,i);if count>0{let key=format!("legacy-{i}");let mut p=match i{2=>Part::clutch(key,1,Where::Spare),3=>Part::rolling(key,1,Where::Spare),_=>Part::generic(key,i,Where::Spare)};p.legacy=true;p.spec=format!("{count} × Remplacement neuf");out.push(p);}
     }out
@@ -87,6 +87,7 @@ fn market()->Vec<Part>{
     for kind in [19,20,21,22,23,24]{let family=5+(kind-19)/2;if st(105,family)!=kind{let mut p=Part::rolling(format!("cooling-upgrade-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     for kind in [1,2,4,5]{let mut p=Part::clutch(format!("clutch-catalogue-{kind}"),kind,Where::Order);p.price=st(96,kind);p.express=st(97,kind);out.push(p);}
     if status(200)!=0{for kind in 43..=66{let mut p=Part::rolling(format!("axle-brake-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
+    if status(258)!=0{for kind in 147..=150{let mut p=Part::rolling(format!("shaft-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     if status(253)!=0{for kind in (135..=146).filter(|k|(k-135)%4!=3){let mut p=Part::rolling(format!("boost-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     if status(252)!=0{for kind in (115..=134).filter(|k|(k-115)%4!=3){let mut p=Part::rolling(format!("service-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     if status(250)!=0{for kind in [103,104,105,107,108,109,111,112,113]{let mut p=Part::rolling(format!("airpath-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
@@ -222,8 +223,9 @@ fn rail_button(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,tit
     p.text(r.left_center()+vec2(50.*l.scale,0.),Align2::LEFT_CENTER,title,ui_type::font(l,15.2,TextRole::Medium),fg);c.clicked()
 }
 #[derive(Clone)]struct Pending{part:Part,action:Action,view:View}
-pub(super) struct PartsUi{pub view:View,category:u32,filter:u8,selected:Option<String>,list_scroll:f32,info_scroll:f32,art:Option<Art>,pending:Option<Pending>}
-impl Default for PartsUi{fn default()->Self{Self{view:View::Inventory,category:99,filter:0,selected:None,list_scroll:0.,info_scroll:0.,art:None,pending:None}}}
+#[derive(Clone)] struct MarketReturn{category:u32,filter:u8,selected:Option<String>,list_scroll:f32,info_scroll:f32}
+pub(super) struct PartsUi{pub view:View,category:u32,filter:u8,selected:Option<String>,list_scroll:f32,info_scroll:f32,art:Option<Art>,pending:Option<Pending>,market_return:Option<MarketReturn>}
+impl Default for PartsUi{fn default()->Self{Self{view:View::Inventory,category:99,filter:0,selected:None,list_scroll:0.,info_scroll:0.,art:None,pending:None,market_return:None}}}
 impl PartsUi{
     /// Exactly the same normalized category texture is painted on maintenance,
     /// diagnostic and inventory/market surfaces, never a substitute glyph.
@@ -231,11 +233,26 @@ impl PartsUi{
         if self.art.is_none(){self.art=Some(Art::new(ctx));}
         self.art.as_ref().unwrap().icon(p,r,category,tint);
     }
-    pub fn open_category(&mut self,category:u32){self.reset(View::Inventory);self.category=category;}pub fn fixture_intake(&mut self){self.open_category(0);self.selected=Some("installed-running-26".into());}pub fn fixture_boost_control(&mut self){self.open_category(0);self.selected=Some("installed-running-37".into());}pub fn fixture_service(&mut self){self.open_category(0);self.selected=Some("installed-running-34".into());}pub fn fixture_airpath(&mut self){self.open_category(0);self.selected=Some("installed-running-29".into());}pub fn fixture_market(&mut self){self.reset(View::Market);self.category=6;}pub fn fixture_confirmation(&mut self){self.fixture_market();if let Some(part)=market().into_iter().find(|p|p.cat==6&&p.at==Where::Stock){self.selected=Some(part.key.clone());if let Some(action)=actions(&part,View::Market).into_iter().find(|a|a.enabled){self.pending=Some(Pending{part,action,view:View::Market});}}}pub fn has_modal(&self)->bool{self.pending.is_some()}pub fn close_modal(&mut self)->bool{self.pending.take().is_some()}pub fn reset(&mut self,view:View){self.view=view;self.category=99;self.filter=0;self.selected=None;self.list_scroll=0.;self.info_scroll=0.;self.pending=None;}}
+    pub fn contextual_market(&self)->bool{self.market_return.is_some()}
+    pub fn begin_market(&mut self,view:View){
+        let previous=MarketReturn{category:self.category,filter:self.filter,selected:self.selected.clone(),list_scroll:self.list_scroll,info_scroll:self.info_scroll};
+        self.reset(view);
+        self.market_return=Some(previous);
+    }
+    pub fn return_to_inventory(&mut self)->bool{
+        let Some(previous)=self.market_return.take()else{return false};
+        self.reset(View::Inventory);self.category=previous.category;self.filter=previous.filter;self.selected=previous.selected;
+        self.list_scroll=previous.list_scroll;self.info_scroll=previous.info_scroll;true
+    }
+    pub fn clear_context(&mut self){self.market_return=None;}
+    pub fn open_category(&mut self,category:u32){self.reset(View::Inventory);self.category=category;}pub fn fixture_intake(&mut self){self.open_category(0);self.selected=Some("installed-running-26".into());}pub fn fixture_boost_control(&mut self){self.open_category(0);self.selected=Some("installed-running-37".into());}pub fn fixture_service(&mut self){self.open_category(0);self.selected=Some("installed-running-34".into());}pub fn fixture_airpath(&mut self){self.open_category(0);self.selected=Some("installed-running-29".into());}pub fn fixture_market(&mut self){self.reset(View::Market);self.category=6;}pub fn fixture_confirmation(&mut self){self.fixture_market();if let Some(part)=market().into_iter().find(|p|p.cat==6&&p.at==Where::Stock){self.selected=Some(part.key.clone());if let Some(action)=actions(&part,View::Market).into_iter().find(|a|a.enabled){self.pending=Some(Pending{part,action,view:View::Market});}}}pub fn has_modal(&self)->bool{self.pending.is_some()}pub fn close_modal(&mut self)->bool{self.pending.take().is_some()}pub fn reset(&mut self,view:View){if view==View::Inventory{self.market_return=None;}self.view=view;self.category=99;self.filter=0;self.selected=None;self.list_scroll=0.;self.info_scroll=0.;self.pending=None;}}
 fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
     let row=|a:&str,b:String,c:String|(a.into(),b,c);
     if p.rolling_kind(){let current=installed_family(p.family());let val=|k,id|if st(116,id)==0{"—".into()}else{display_prefs::value_unit(st(k,id)as f32/10.,1,"%")};
-        if (30..38).contains(&p.family()){
+        if p.family()==38{
+            let key=200+p.kind;let (scale,u)=units.torque();let rating=|id|display_prefs::value_unit64(st(259,id)as f64*scale,0,u);
+            vec![row("Couple admissible / côté",rating(current.kind),rating(p.kind)),row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
+        }else if (30..38).contains(&p.family()){
             let key=200+p.kind;
             let mut rows=vec![row("Configuration",current.spec.clone(),p.spec.clone()),row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))];if p.family()==37{rows.push(row("Réserve",format!("{:.2} / {:.2} kg",status(254)as f32/1000.,status(255)as f32/1000.),"Recharge séparée".into()));}if (35..37).contains(&p.family()){rows.push(row("Montage","Turbo seulement".into(),"Inactive sans turbo".into()));}rows
         }else if (27..30).contains(&p.family()){
@@ -298,7 +315,8 @@ fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
 impl Runtime{
     pub(super) fn market_screen(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         ui_layout::workshop_background(p,l);
-        if self.session_header(ctx,ui,p,l,Some(Scene::Garage)){return}
+        let back=self.parts.contextual_market().then_some(Scene::Garage);
+        if self.session_header(ctx,ui,p,l,back){return}
         self.session_budget(p,l,125.);
         for (i,(v,name))in [(View::Market,"Offres"),(View::Orders,"Livraisons")].into_iter().enumerate(){if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,150.,52.,0.,i),("market-tab",i),name,self.parts.view==v){self.parts.reset(v);}}
         ui_style::tab_rule(p,l);ui_layout::workshop_divider(p,l);self.parts_screen(ctx,frame,ui,p,l);
@@ -309,14 +327,21 @@ impl Runtime{
         let data=parts(v).into_iter().filter(|item|(self.parts.category==99||item.cat==self.parts.category)&&match (v,self.parts.filter){(View::Inventory,1)=>item.at==Where::Installed,(View::Inventory,2)=>item.at==Where::Spare,(View::Market,1)=>item.compatible(),(View::Market,2)=>item.health==Some(100),(View::Market,3)=>item.health.is_some_and(|h|h<100),_=>true}).collect::<Vec<_>>();
         if !self.parts.selected.as_ref().is_some_and(|key|data.iter().any(|i|&i.key==key)){self.parts.selected=data.first().map(|i|i.key.clone());self.parts.info_scroll=0.;}
         let selected=data.iter().find(|p|Some(&p.key)==self.parts.selected.as_ref()).cloned();
-        p.rect_filled(ui_layout::PARTS_RAIL.screen(l),0.,Color32::from_rgb(19,31,41));p.rect_filled(ui_layout::PARTS_DETAIL.screen(l),0.,Color32::from_rgb(19,31,41));
+        let wide=l.wide();
+        p.rect_filled(ui_layout::PARTS_DETAIL.screen(l),0.,Color32::from_rgb(19,31,41));
+        if !wide{
+        p.rect_filled(ui_layout::PARTS_RAIL.screen(l),0.,Color32::from_rgb(19,31,41));
         txt(p,l,70.,190.,12.16,"VÉHICULE ACTIF",GREEN,TextRole::Kicker);txt(p,l,70.,220.,32.,format!("{} · EK {}",rank(status(35)),if status(41)==1{"Bricolée"}else{"Origine"}),WHITE,TextRole::Heavy);txt(p,l,70.,263.,20.,"1,6 L · Traction · 5 MT",DIM,TextRole::Body);
         txt(p,l,70.,312.,14.,"CATÉGORIES",DIM,TextRole::TableHead);
-        for(i,(cat,name))in CATEGORIES.iter().enumerate(){if v==View::Inventory&&*cat==5||*cat==13&&status(200)==0{continue}if rail_button(ui,p,l,l.rect(70.,348.+i as f32*49.,254.,39.),("part-category",cat),if *cat==3&&status(200)!=0{"Pneus / jantes"}else{name},!modal,self.parts.category==*cat,*cat,self.parts.art.as_ref().unwrap()){self.parts.category=*cat;self.parts.selected=None;self.parts.list_scroll=0.;self.parts.info_scroll=0.;}}
+        for(i,(cat,name))in CATEGORIES.iter().enumerate(){if v==View::Inventory&&*cat==5||*cat==13&&status(200)==0{continue}if rail_button(ui,p,l,l.rect(70.,if i<=9{348.+i as f32*49.}else{789.+(i-9)as f32*39.},254.,39.),("part-category",cat),if *cat==3&&status(200)!=0{"Pneus / jantes"}else{name},!modal,self.parts.category==*cat,*cat,self.parts.art.as_ref().unwrap()){self.parts.category=*cat;self.parts.selected=None;self.parts.list_scroll=0.;self.parts.info_scroll=0.;}}
         let shortcuts:&[(View,&str,u32)]=if v==View::Inventory{&[(View::Market,"Marché",9),(View::Orders,"Livraisons",7)]}else{&[(View::Inventory,"Pièces possédées",99)]};
-        for(i,&(view,name,icon))in shortcuts.iter().enumerate(){if rail_button(ui,p,l,l.rect(70.,949.+i as f32*49.,254.,39.),("part-nav",i),name,!modal,false,icon,self.parts.art.as_ref().unwrap()){self.parts.reset(view);if view==View::Inventory{self.garage_tab=6;self.change(Scene::Garage);}else{self.change(Scene::Market);}return}}
-        let title=match v{View::Inventory=>"Pièces",View::Market=>"Marché",View::Orders=>"Livraisons"};txt(p,l,365.,186.,12.16,if v==View::Inventory{"GARAGE / ATELIER"}else{"MARCHÉ / PIÈCES"},GREEN,TextRole::Kicker);txt(p,l,365.,213.,68.,title,WHITE,TextRole::Display);
-        txt(p,l,365.,294.,15.2,match v{View::Inventory=>"Montage actuel et pièces de rechange",View::Market=>"Stock neuf et usagé · compatibilité",View::Orders=>"Pièces en attente de réception"},DIM,TextRole::Body);
+        for(i,&(view,name,icon))in shortcuts.iter().enumerate(){if rail_button(ui,p,l,l.rect(70.,949.+i as f32*49.,254.,39.),("part-nav",i),name,!modal,false,icon,self.parts.art.as_ref().unwrap()){if view==View::Inventory{self.parts.clear_context();self.parts.reset(view);self.garage_tab=6;self.change(Scene::Garage);}else{self.parts.begin_market(view);self.change(Scene::Market);}return}}
+        }
+        let list_layout=if wide{l.remap_x(365.,1235.,68.,1200.)}else{l};
+        {
+        let l=list_layout;
+        let title=match v{View::Inventory=>"Pièces",View::Market=>"Marché",View::Orders=>"Livraisons"};txt(p,l,365.,186.,12.16,if v==View::Inventory{"GARAGE / ATELIER"}else{"MARCHÉ / PIÈCES"},GREEN,TextRole::Kicker);txt(p,l,365.,213.,if wide{49.}else{68.},title,WHITE,TextRole::Display);
+        if !wide{txt(p,l,365.,294.,15.2,match v{View::Inventory=>"Montage actuel et pièces de rechange",View::Market=>"Stock neuf et usagé · compatibilité",View::Orders=>"Pièces en attente de réception"},DIM,TextRole::Body);}
         let filters:&[&str]=match v{View::Inventory=>&["Toutes","Installées","En réserve"],View::Market=>&["Toutes","Compatibles","Neuves","Usagées"],View::Orders=>&["En cours"]};
         for(i,name)in filters.iter().enumerate(){if ui_style::nav_button(ui,p,l,l.row(365.,335.,155.,40.,15.,i),("part-filter",i),name,!modal,self.parts.filter==i as u8,None){self.parts.filter=i as u8;self.parts.selected=None;self.parts.list_scroll=0.;}}
         let list=ui_layout::PARTS_LIST.screen(l);let max=(data.len()as f32*ROW_STEP-list.height()/l.scale).max(0.);
@@ -332,13 +357,14 @@ impl Runtime{
         for (i,item) in data.iter().enumerate(){let y=415.+i as f32*67.-self.parts.list_scroll;let row=ui_layout::PARTS_LIST.row(i,63.,4.);let r=ui_layout::Box2::new(row.x,row.y-self.parts.list_scroll,row.w-14.,row.h).screen(l);if !r.intersects(list_content){continue}let hit=nav_ui::interact(ui,r.intersect(list_content),Id::new(("part-row",&item.key)),if modal{Sense::hover()}else{Sense::click()});let chosen=Some(&item.key)==self.parts.selected.as_ref();if chosen||hit.hovered(){listp.rect_filled(r,0.,if chosen{Color32::from_rgb(43,64,55)}else{Color32::from_rgb(42,57,70)});}
             if chosen{listp.rect_filled(Rect::from_min_size(r.min,vec2(3.*l.scale,r.height())),0.,STATUS_GOOD);}
             ui_layout::divider(&listp,l,365.,1221.,y+ROW_STEP-1.,TABLE_LINE);
-            self.parts.art.as_ref().unwrap().icon(&listp,l.rect(380.,y+10.,CATEGORY_SLOT,CATEGORY_SLOT),item.cat,if chosen{GREEN}else{DIM});let namep=listp.with_clip_rect(l.rect(LIST_NAME_X,y,LIST_NAME_WIDTH,63.));ui_type::draw(&namep,l,l.pos(LIST_NAME_X,y+8.),&item.name,16.,ui_type::Role::Strong,0.,WHITE);let subtitle=if v==View::Market&&item.kind>0{format!("{} · {}",item.spec,if item.compatible(){"Montage direct"}else{"Incompatible"})}else{item.spec.clone()};txt(&namep,l,LIST_NAME_X,y+37.,13.,subtitle,DIM,TextRole::Body);
+            self.parts.art.as_ref().unwrap().icon(&listp,l.art_rect(380.,y+10.,CATEGORY_SLOT,CATEGORY_SLOT),item.cat,if chosen{GREEN}else{DIM});let namep=listp.with_clip_rect(l.rect(LIST_NAME_X,y,LIST_NAME_WIDTH,63.));ui_type::draw(&namep,l,l.pos(LIST_NAME_X,y+8.),&item.name,if wide{20.}else{16.},ui_type::Role::Strong,0.,WHITE);let subtitle=if v==View::Market&&item.kind>0{format!("{} · {}",item.spec,if item.compatible(){"Montage direct"}else{"Incompatible"})}else{item.spec.clone()};txt(&namep,l,LIST_NAME_X,y+37.,if wide{16.}else{13.},subtitle,DIM,TextRole::Body);
             txt(&listp,l,LIST_STATUS_X,y+23.,13.,match item.at{Where::Installed=>"Installée",Where::Spare=>"En réserve",Where::Stock=>"En stock",Where::Order=>"Sur commande",Where::Delivery=>"En livraison"},DIM,TextRole::Body);
             right_text(&listp,l,LIST_HEALTH_RIGHT,y+23.,13.,&item.health_text(),condition_color(item.health),TextRole::Body);
             let last=if v==View::Market{format!("{} cr",item.price)}else if v==View::Orders{day_text(item.due)}else{item.loc().into()};right_text(&listp,l,LIST_TRAILING_RIGHT,y+23.,13.,&last,WHITE,TextRole::Body);
             if hit.clicked(){self.parts.selected=Some(item.key.clone());self.parts.info_scroll=0.;ctx.request_repaint();}
         }
         if v==View::Inventory&&status(225)!=0&&status(231)==0&&status(199)==0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"ecu-enable","Activer ECU (alpha)",!modal&&status(73)!=0,false){self.run_action(frame,58,0);}
+        if v==View::Inventory&&status(253)!=0&&status(258)==0&&status(199)==0&&small(ui,p,l,l.rect(607.,994.,308.,43.),"shaft-enable","Activer cardans (alpha)",!modal&&status(73)!=0,false){self.run_action(frame,70,0);}
         if v==View::Inventory&&status(252)!=0&&status(253)==0&&status(199)==0&&small(ui,p,l,l.rect(607.,994.,308.,43.),"boost-enable","Activer suralimentation / nitrous",!modal&&status(73)!=0,false){self.run_action(frame,67,0);}
         if v==View::Inventory&&status(250)!=0&&status(252)==0&&status(199)==0&&small(ui,p,l,l.rect(607.,994.,308.,43.),"service-enable","Activer périphériques moteur",!modal&&status(73)!=0,false){self.run_action(frame,66,0);}
         if v==View::Inventory&&status(244)!=0&&status(250)==0&&status(199)==0&&small(ui,p,l,l.rect(607.,994.,308.,43.),"airpath-enable","Activer admission / échappement",!modal&&status(73)!=0,false){self.run_action(frame,65,0);}
@@ -350,22 +376,40 @@ impl Runtime{
         if v==View::Inventory&&status(200)!=0&&status(213)==0&&status(199)==0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"internals-enable","Activer bas moteur (alpha)",!modal&&status(73)!=0,false){self.run_action(frame,53,0);}
         if v==View::Inventory&&status(199)>0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"workshop-wait",&format!("Attendre · {}",day_text(status(199))),!modal&&status(73)!=0,false){self.run_action(frame,50,0);}
         if v==View::Market&&small(ui,p,l,l.rect(925.,994.,308.,43.),"market-refresh",&format!("Changer une annonce · {} cr",status(42)),!modal&&status(73)!=0&&status(18)>=status(42),false){self.run_action(frame,12,0);}
+        txt(p,l,365.,999.,17.,&self.message,DIM,TextRole::Body);
+        }
         if let Some(item)=selected{
             txt(p,l,1283.,192.,12.16,format!("FICHE / {}",CATEGORIES.iter().find(|(id,_)|*id==item.cat).map_or("Pièce",|(_,n)|*n).to_uppercase()),GREEN,TextRole::Kicker);
-            ui_type::subhead(p,l,l.pos(1283.,218.),&item.name,39.,WHITE);txt(p,l,1283.,277.,18.,&item.spec,DIM,TextRole::Body);let mut chip_x=1283.;
+            let title_size=39.;
+            let title_w=p.layout_no_wrap(item.name.clone(),l.font(title_size,TextRole::Strong),WHITE).size().x;
+            let max_title=l.rect(1283.,218.,565.,56.).width();
+            ui_type::subhead(p,l,l.pos(1283.,218.),&item.name,(title_size*max_title/title_w.max(max_title)).max(19.),WHITE);txt(p,l,1283.,277.,18.,&item.spec,DIM,TextRole::Body);let mut chip_x=1283.;
             for (label,color) in item.chips(){chip_x=stat_pill(p,l,chip_x,308.,&label,color);}
             let comparison=item.has_comparison();
-            let area=ui_layout::PARTS_ART.screen(l);
-            if let Some(t)=self.parts.art.as_ref().and_then(|a|if item.rolling_kind()&&item.family()==8{Some(&a.5)}else if item.family()==18{a.0[3].as_ref()}else if item.family()==17||item.family()==24{None}else if item.cat==12{Some(&a.6)}else if item.cat==11{Some(&a.4[(item.family()-5)as usize])}else if item.cat==10{Some(&a.3[(item.family()-3)as usize])}else if item.cat==8{match item.kind{9=>a.0[0].as_ref(),10|12=>Some(&a.2[0]),11=>Some(&a.2[1]),_=>None}}else{a.0[item.cat.min(6)as usize].as_ref()}){p.image(t.id(),detail_art_rect(area,t.size_vec2(),l.scale),Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);}else if item.cat==5{let car=Rect::from_center_size(area.center(),vec2(area.width(),area.width()*357./963.));let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[1],|s|s.paint[1]);self.art.preview_vehicle(ctx,p,car,palette,true,WHITE);}
-            let info=ui_layout::PARTS_INFO.screen(l);let info_content=Rect::from_min_max(info.min,info.max-vec2(14.*l.scale,0.));let ip=p.with_clip_rect(info_content);let specs=spec(&item,self.units);let acts=actions(&item,v);
+            let area=if wide{l.rect(1283.,350.,578.,175.)}else{ui_layout::PARTS_ART.screen(l)};
+            if let Some(t)=self.parts.art.as_ref().and_then(|a|if item.rolling_kind()&&item.family()==8{Some(&a.5)}else if item.family()==18{a.0[3].as_ref()}else if item.family()==17||item.family()==24{None}else if item.cat==12{Some(&a.6)}else if item.cat==11{Some(&a.4[(item.family()-5)as usize])}else if item.cat==10{Some(&a.3[(item.family()-3)as usize])}else if item.cat==8{match item.kind{9=>a.0[0].as_ref(),10|12=>Some(&a.2[0]),11=>Some(&a.2[1]),_=>None}}else{a.0[item.cat.min(6)as usize].as_ref()}){p.image(t.id(),detail_art_rect(area,t.size_vec2(),l.scale),Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);}else if item.cat==5{let w=area.width().min(area.height()*963./357.);let car=Rect::from_center_size(area.center(),vec2(w,w*357./963.));let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[1],|s|s.paint[1]);self.art.preview_vehicle(ctx,p,car,palette,true,WHITE);}
+            let mut specs=spec(&item,self.units);let acts=actions(&item,v);
+            // Quote only actual workshop metadata; buying a part is still
+            // separate from installation if the gameplay engine requires it.
+            if wide&&v==View::Market&&item.compatible()&&item.cat!=5&&status(200)!=0{
+                let key=if item.rolling_kind(){if item.legacy{3}else{200+item.kind}}else if item.cat==2{if item.legacy{2}else{100+item.kind}}else{item.cat};
+                let labor=st(193,key);let req=st(196,key);
+                specs.push(("Main-d’œuvre".into(),"".into(),format!("{labor} cr")));
+                specs.push(("Temps atelier".into(),"".into(),day_text(st(194,key))));
+                specs.push(("Installation personnelle".into(),"".into(),if status(197)>=req{"Expertise acquise".into()}else{"Expertise insuffisante".into()}));
+            }
             let header_h=36.;
             let note_h=if item.at==Where::Delivery{0.}else{41.};
             let actions_y=9.+header_h+specs.len()as f32*41.+note_h;
-            let total=(actions_y+acts.len()as f32*52.+43.+12.).max(info.height()/l.scale);
-            if !modal{if let Some(r)=nav_ui::focused_rect(ctx).filter(|r|r.intersects(info)){let d=nav_ui::direction(ctx);if d==input::Direction::Down&&r.bottom()>info.bottom()-80.*l.scale{self.parts.info_scroll=(self.parts.info_scroll+52.).min((total-436.).max(0.));}else if d==input::Direction::Up&&r.top()<info.top()+80.*l.scale{self.parts.info_scroll=(self.parts.info_scroll-52.).max(0.);}}}
+            let pinned_rows=acts.len()+1;
+            let pinned_top=1042.-pinned_rows as f32*52.-5.;
+            let info=if wide{l.rect(1283.,538.,578.,(pinned_top-538.-12.).max(115.))}else{ui_layout::PARTS_INFO.screen(l)};
+            let info_content=Rect::from_min_max(info.min,info.max-vec2(14.*l.scale,0.));let ip=p.with_clip_rect(info_content);
+            let total=if wide{actions_y.max(info.height()/l.scale)}else{(actions_y+acts.len()as f32*52.+43.+12.).max(info.height()/l.scale)};
+            if !modal{if let Some(r)=nav_ui::focused_rect(ctx).filter(|r|r.intersects(info)){let d=nav_ui::direction(ctx);if d==input::Direction::Down&&r.bottom()>info.bottom()-80.*l.scale{self.parts.info_scroll=(self.parts.info_scroll+52.).min((total-info.height()/l.scale).max(0.));}else if d==input::Direction::Up&&r.top()<info.top()+80.*l.scale{self.parts.info_scroll=(self.parts.info_scroll-52.).max(0.);}}}
             ui_layout::scrollbar(ctx,ui,p,l,info,&mut self.parts.info_scroll,total,!modal,Id::new("parts-info-scroll"));
             // Single comparable header row, directly over the columns.
-            let mut y=615.-self.parts.info_scroll;
+            let mut y=if wide{547.}else{615.}-self.parts.info_scroll;
             txt(&ip,l,1283.,y,12.,"CARACTÉRISTIQUES",DIM,TextRole::TableHead);
             if comparison{right_text(&ip,l,1667.,y,12.,"INSTALLÉE",DIM,TextRole::TableHead);right_text(&ip,l,1847.,y,12.,"SÉLECTION",DIM,TextRole::TableHead);}
             ui_layout::divider(&ip,l,1283.,1847.,y+27.,TABLE_LINE);y+=header_h;
@@ -374,15 +418,34 @@ impl Runtime{
             // Keep actions at the foot of the detail viewport when all content fits.
             // A long table scrolls with its actions, never with the artwork.
             let acts_empty=acts.is_empty();let market_first=v==View::Inventory&&item.rolling_kind()&&item.at==Where::Installed;
-            y=y.max(606.+total-acts.len()as f32*52.-55.-self.parts.info_scroll);
+            let action_painter=if wide{p}else{&ip};
+            let action_clip=if wide{l.rect(1270.,pinned_top,600.,1047.-pinned_top)}else{info_content};
+            y=if wide{pinned_top}else{y.max(606.+total-acts.len()as f32*52.-55.-self.parts.info_scroll)};
             let nav_y=y;
             if market_first{y+=52.;}
-            for (i,a) in acts.into_iter().enumerate(){let r=l.rect(1283.,y,555.,43.);if r.intersects(info_content)&&small(ui,&ip,l,r,("part-action",a.op,a.arg),&a.label,!modal&&a.enabled,i==0&&!market_first){self.parts.pending=Some(Pending{part:item.clone(),action:a.clone(),view:v});}y+=52.;}
+            for (i,a) in acts.into_iter().enumerate(){let r=l.rect(1283.,y,555.,43.);if r.intersects(action_clip)&&small(ui,action_painter,l,r,("part-action",a.op,a.arg),&a.label,!modal&&a.enabled,i==0&&!market_first){self.parts.pending=Some(Pending{part:item.clone(),action:a.clone(),view:v});}y+=52.;}
             let nav=if v==View::Inventory {if item.kind>0{Some((View::Market,if item.rolling_kind()&&item.at==Where::Installed{"Voir les pièces compatibles"}else{"Pièces compatibles"}))}else{None}}else if v==View::Orders{Some((View::Inventory,"Aller à l’atelier"))}else{Some((View::Inventory,"Voir l’inventaire"))};
-            if let Some((to,label))=nav{let r=l.rect(1283.,if market_first{nav_y}else{y},555.,43.);if r.intersects(info_content)&&small(ui,&ip,l,r,"part-detail-nav",label,!modal,market_first||acts_empty&&v==View::Inventory){self.parts.reset(to);if to==View::Market{self.parts.category=item.cat;self.parts.filter=1;self.change(Scene::Market);}else{self.garage_tab=if v==View::Orders{0}else{6};self.change(Scene::Garage);}return}}
-            else if v==View::Inventory&&item.kind==0{let r=l.rect(1283.,y,555.,43.);if r.intersects(info_content)&&small(ui,&ip,l,r,"part-maint-nav","Ouvrir l’entretien",!modal,true){self.garage_tab=5;self.details=false;return}}
+            if let Some((to,label))=nav{let r=l.rect(1283.,if market_first{nav_y}else{y},555.,43.);if r.intersects(action_clip)&&small(ui,action_painter,l,r,"part-detail-nav",label,!modal,market_first||acts_empty&&v==View::Inventory){if to==View::Market{self.parts.begin_market(to);self.parts.category=item.cat;self.parts.filter=1;self.change(Scene::Market);}else{self.parts.clear_context();self.parts.reset(to);self.garage_tab=if v==View::Orders{0}else{6};self.change(Scene::Garage);}return}}
+            else if v==View::Inventory&&item.kind==0{let r=l.rect(1283.,y,555.,43.);if r.intersects(action_clip)&&small(ui,action_painter,l,r,"part-maint-nav","Ouvrir l’entretien",!modal,true){self.garage_tab=5;self.details=false;return}}
         }else{txt(p,l,1283.,219.,31.,"Aucune pièce",WHITE,TextRole::Heavy);}
-        txt(p,l,365.,999.,17.,&self.message,DIM,TextRole::Body);
+        if wide {
+            // The same categories remain selectable; a dropdown replaces only
+            // the desktop rail. Draw last so overlay rows are not occluded.
+            let categories=CATEGORIES.iter().filter(|(id,_)|!(v==View::Inventory&&*id==5||*id==13&&status(200)==0)).collect::<Vec<_>>();
+            let names=categories.iter().map(|(_,name)|*name).collect::<Vec<_>>();
+            let selected_index=categories.iter().position(|(id,_)|*id==self.parts.category).unwrap_or(0);
+            if let Some(i)=ui_style::dropdown(ui,p,l,l.rect(68.,278.,400.,46.),Id::new("mobile-part-category"),&names,selected_index,!modal){
+                self.parts.category=categories[i].0;self.parts.selected=None;self.parts.list_scroll=0.;self.parts.info_scroll=0.;ctx.request_repaint();
+            }
+            let shortcut=if v==View::Inventory{(View::Market,"Marché")}else{(View::Inventory,"Pièces possédées")};
+            if v==View::Inventory&&small(ui,p,l,l.rect(915.,278.,285.,46.),"part-mobile-delivery","Livraisons",!modal,false){self.parts.begin_market(View::Orders);self.change(Scene::Market);return;}
+            let shortcut_rect=if v==View::Inventory{l.rect(645.,278.,258.,46.)}else{l.rect(820.,278.,380.,46.)};
+            if small(ui,p,l,shortcut_rect,"part-mobile-shortcut",shortcut.1,!modal,false){
+                if shortcut.0==View::Market{self.parts.begin_market(View::Market);self.change(Scene::Market);}
+                else{self.parts.clear_context();self.parts.reset(View::Inventory);self.garage_tab=6;self.change(Scene::Garage);}
+                return;
+            }
+        }
         if let Some(tx)=self.parts.pending.clone(){let panel=l.rect(570.,300.,780.,465.);ui_style::modal(ctx,p,l,panel,GREEN,165);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30|39..=44|55|56);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28|46..=49);
             txt(p,l,615.,340.,20.,"ATELIER / CONFIRMATION",GREEN,TextRole::Kicker);txt(p,l,615.,380.,47.,if matches!(a.op,55|56){"Monter le kit apparié"}else if install{"Remplacer la pièce"}else if sell{"Revendre la pièce"}else if order{"Commander la pièce"}else if a.op==31{match a.arg{1=>"Contrôler le boost",2|3=>"Contrôler le débit",4..=7=>"Contrôler",_=>"Contrôler les freins"}}else{"Acheter la pièce"},WHITE,TextRole::Display);
             txt(p,l,615.,453.,28.,&tx.part.name,WHITE,TextRole::Strong);txt(p,l,615.,492.,20.,tx.part.health_text(),DIM,TextRole::Body);
