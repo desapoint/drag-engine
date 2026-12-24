@@ -57,6 +57,8 @@ pub fn running_quote(kind:RunningPartKind)->FitQuote{
 }
 /// Compact journal/query key space: base generic components, clutch model IDs
 /// 100+, running model IDs 200+. An incompatible item has no valid quote.
+pub const MANUAL_BUILD_MATERIAL:u32=42;
+pub fn manual_build_quote()->FitQuote{FitQuote::new(12,10,10)}
 pub fn differential_quote(weld:bool)->FitQuote{if weld{FitQuote::new(12,6,7)}else{FitQuote::new(4,2,5)}}
 pub const WELD_DIY_MATERIAL:u32=4;
 pub fn crank_pair_quote()->FitQuote{FitQuote::new(27,24,14)}
