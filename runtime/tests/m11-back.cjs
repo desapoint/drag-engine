@@ -19,26 +19,32 @@ const [file]=process.argv.slice(2);
    p.screenshot({clip:categoryClip}), p.screenshot({clip:{x:365,y:335,width:870,height:656}}),
    p.screenshot({clip:{x:1283,y:186,width:555,height:110}})
  ]);};
+ const expectContext=async(reference,message)=>{let observed;for(let i=0;i<5;i++){observed=await context();if(observed.every((v,j)=>v.equals(reference[j])))return;await p.waitForTimeout(500)}assert.deepEqual(observed,reference,message);};
+ const marketTitle=()=>p.screenshot({clip:{x:365,y:185,width:340,height:115}});
+ const expectMarket=async(reference)=>{await neutral();let observed;for(let i=0;i<5;i++){observed=await marketTitle();if(observed.equals(reference))return;await p.waitForTimeout(700)}assert.deepEqual(observed,reference,'Contextual Market actually opened');};
  // Compare deterministic regions that identify the active header/tab rather
  // than whole animated frames. On both paths the prior workshop is restored.
- const crop=async()=>await p.screenshot({clip:{x:52,y:103,width:970,height:46}});
+ const crop=async()=>{await neutral();return p.screenshot({clip:{x:65,y:203,width:420,height:125}})};
+ const garageReference=async()=>{for(let i=0;i<5;i++){const observed=await crop();if(await selectedMarker({x:68,y:207,width:250,height:14}))return observed;}throw Error('Painted Garage vehicle kicker did not appear');};
+ const expectCrop=async(reference,message)=>{let observed;for(let i=0;i<5;i++){observed=await crop();if(observed.equals(reference))return;await p.waitForTimeout(500)}assert.deepEqual(observed,reference,message);};
  await click(350,750);await click(350,310);
  // Top-level destinations use their common navigation, not arbitrary Back.
- await click(1380,51);await click(1510,51);const back=await crop();
- await click(1380,51);await p.keyboard.press('Escape');await p.waitForTimeout(800);const esc=await crop();assert.deepEqual(esc,back,'Championship nav and Escape restore garage');
- await click(1630,51);await click(1510,51);const marketNav=await crop();
- await click(1630,51);await p.keyboard.press('Escape');await p.waitForTimeout(800);const marketEsc=await crop();assert.deepEqual(marketEsc,marketNav,'Direct market nav and Escape restore same garage');
+ await click(1380,51);await click(1510,51);const back=await garageReference();
+ await click(1380,51);await p.keyboard.press('Escape');await p.waitForTimeout(800);await expectCrop(back,'Championship nav and Escape restore garage');
+ await click(1630,51);await neutral();const directMarketTitle=await marketTitle();assert(await selectedMarker({x:365,y:186,width:170,height:14}),'Painted Market kicker');await click(1510,51);const marketNav=await garageReference();
+ await click(1630,51);await p.keyboard.press('Escape');await p.waitForTimeout(800);await expectCrop(marketNav,'Direct market nav and Escape restore same garage');
  // Contextual Market must restore the inventory list/category, not reset it.
- await click(737,124);
+ for(let attempt=0;attempt<5;attempt++){await click(737,124);await neutral();if(await selectedMarker({x:365,y:186,width:170,height:14}))break;}
+ assert(await selectedMarker({x:365,y:186,width:170,height:14}),'Painted inventory workshop kicker');
  for(let attempt=0;attempt<5;attempt++){await click(195,662);await neutral();if(await selectedMarker({x:70,y:650,width:4,height:12}))break;}
  assert(await selectedMarker({x:70,y:650,width:4,height:12}),'Brake category visibly selected');
- await click(612,355);await click(650,445);await neutral();
+ await click(612,355);await neutral();assert(await selectedMarker({x:565,y:343,width:96,height:27}),'Installed filter visibly selected');await click(650,445);await neutral();
  assert(await selectedMarker({x:365,y:430,width:3,height:12}),'Installed brake row visibly selected');
  const category=await context();
- await click(190,969);await click(62,42);const restored=await context();
- assert.deepEqual(restored,category,'Contextual Back restores selected category, filtered list and part detail');
- await click(190,969);await p.keyboard.press('Escape');await p.waitForTimeout(800);
- assert.deepEqual(await context(),category,'Escape restores the exact same category, filtered list and detail');
+ await click(190,969);await expectMarket(directMarketTitle);await click(62,42);
+ await expectContext(category,'Contextual Back restores selected category, filtered list and part detail');
+ await click(190,969);await expectMarket(directMarketTitle);await p.keyboard.press('Escape');await p.waitForTimeout(800);
+ await expectContext(category,'Escape restores the exact same category, filtered list and detail');
  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events),[]);
  assert.deepEqual(errors,[]);console.log('Contextual Back and Escape preserve category; direct destinations retain common navigation without gameplay changes.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
