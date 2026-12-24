@@ -23,6 +23,7 @@ pub mod powertrain_clutch;
 pub mod powertrain_gears;
 pub mod driveline;
 pub mod powertrain_wheels;
+pub mod wheelie;
 pub mod powertrain_internals;
 pub mod powertrain_airpath;
 pub mod powertrain_service;

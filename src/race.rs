@@ -636,6 +636,9 @@ impl Race {
 
     fn integrate(&mut self) {
         self.advance_car();
+        // Rear lift past the planar solver's domain is a failed pass,
+        // not a fictitious valid ET while the body is tipping.
+        if self.wheels.wheelie.beyond_model{self.mechanical_abort();return;}
         if self.gears.broken(self.car.gears)||self.internals.broken(self.car.internals)||self.car.internals.boost_control.broken(self.internals.boost_damage,self.car.induction_kind==1){self.mechanical_abort();return;}
         let step_distance = self.speed * DT;
         if step_distance>0. {

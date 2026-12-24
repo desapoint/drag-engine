@@ -277,3 +277,16 @@ Enable the advanced differential alpha gate after the CV-axle gate. Existing ope
 
 ### RWD/AWD engineering foundation
 The existing career still offers only the Civic FWD five-speed manual. No additional car is falsely labelled with the Civic sprite. `driveline::{CIVIC,RWD_REFERENCE,AWD_REFERENCE}` defines explicit platform and transmission-family compatibility; RWD and AWD are reproducible non-market engineering fixtures. The calibrated FWD path is unchanged. RWD/AWD use four individually integrated rotational tire contacts, front and rear load transfer, independent driven-axle torque limits and actual wheel angular positions. A transfer case has its own input-side torque/health/thermal capacity, mechanical/open/solid-lock or electronically controlled coupling, and a bounded adjustable base torque share only on compatible hardware. Solid center/axle constraints persist into runoff braking. Center torque is measured before the final drives, not erroneously at the multiplied wheel torque. AWD dyno losses include the fitted transfer case, never an invented horsepower bonus. This foundation is not yet a market vehicle, part catalogue, or completed automatic/DCT/CVT simulation. Run `cargo test --lib driveline` and `cargo run --release --example driveline_probe`.
+
+### Rear-launch wheelie-bar engineering fixture
+Optional rear-contact-pivot model, off by default in legacy/production cars.
+Actual forward acceleration and gravitational restoring moment determine pitch;
+normal load goes to zero at the lifted front axle. Adjustable bar clearance and
+installed length determine first ground contact geometrically. A constrained
+bar reaction removes rear-tire normal support (thus can reduce launch grip)
+rather than adding traction. The model integrates inelastic angular contact,
+including front-wheel landing during four-contact runoff, without simulating
+vertical heave or rollover. A pass beyond its 90-degree planar domain fails
+instead of continuing with an invalid time. Synthetic probe only until RWD/AWD
+career chassis, fitment and renderable parts are available. Existing FWD and
+disabled fixture behavior remain exact.

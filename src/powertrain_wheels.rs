@@ -6,18 +6,18 @@ pub const AMBIENT:f32=22.;
 pub const RPM_TO_RAD:f32=std::f32::consts::TAU/60.;
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub struct Hardware{
-    pub enabled:bool,pub layout:crate::driveline::DriveLayout,pub rear_temperatures:[f32;2],pub mass_kg:f32,pub radius_m:f32,pub inertia_kgm2:f32,
+    pub enabled:bool,pub wheelie:crate::wheelie::Hardware,pub layout:crate::driveline::DriveLayout,pub rear_temperatures:[f32;2],pub mass_kg:f32,pub radius_m:f32,pub inertia_kgm2:f32,
     pub peak_mu:f32,pub peak_slip:f32,pub sliding_ratio:f32,
     pub front_weight:f32,pub wheelbase_m:f32,pub cg_height_m:f32,
     pub pitch_omega:f32,pub pitch_damping:f32,pub camber_deg:f32,
     pub rolling_coeff:f32,pub temperatures:[f32;2],pub wear_energy_j:f32,
 }
 impl Hardware{
-    pub const LEGACY:Self=Self{enabled:false,layout:crate::driveline::DriveLayout::Front,rear_temperatures:[AMBIENT;2],mass_kg:1040.,radius_m:0.285,inertia_kgm2:0.95,peak_mu:1.45,peak_slip:0.105,sliding_ratio:0.77,front_weight:0.62,wheelbase_m:2.62,cg_height_m:0.48,pitch_omega:0.,pitch_damping:1.,camber_deg:0.,rolling_coeff:0.015,temperatures:[AMBIENT;2],wear_energy_j:100_000.};
+    pub const LEGACY:Self=Self{enabled:false,wheelie:crate::wheelie::Hardware::DISABLED,layout:crate::driveline::DriveLayout::Front,rear_temperatures:[AMBIENT;2],mass_kg:1040.,radius_m:0.285,inertia_kgm2:0.95,peak_mu:1.45,peak_slip:0.105,sliding_ratio:0.77,front_weight:0.62,wheelbase_m:2.62,cg_height_m:0.48,pitch_omega:0.,pitch_damping:1.,camber_deg:0.,rolling_coeff:0.015,temperatures:[AMBIENT;2],wear_energy_j:100_000.};
     pub const FWD:Self=Self{enabled:true,..Self::LEGACY};
     pub fn finite(mut self)->Self{
         let f=|x:f32,d:f32,l:f32,h:f32|if x.is_finite(){x.clamp(l,h)}else{d};
-        self.mass_kg=f(self.mass_kg,1040.,500.,3500.);self.radius_m=f(self.radius_m,0.285,0.15,0.65);self.inertia_kgm2=f(self.inertia_kgm2,0.95,0.2,5.);
+        self.wheelie=self.wheelie.finite();self.mass_kg=f(self.mass_kg,1040.,500.,3500.);self.radius_m=f(self.radius_m,0.285,0.15,0.65);self.inertia_kgm2=f(self.inertia_kgm2,0.95,0.2,5.);
         self.peak_mu=f(self.peak_mu,1.45,0.25,3.);self.peak_slip=f(self.peak_slip,0.105,0.035,0.30);self.sliding_ratio=f(self.sliding_ratio,0.77,0.3,1.);
         self.front_weight=f(self.front_weight,0.62,0.35,0.75);self.wheelbase_m=f(self.wheelbase_m,2.62,1.6,4.);self.cg_height_m=f(self.cg_height_m,0.48,0.2,0.9);
         self.pitch_omega=f(self.pitch_omega,0.,0.,20.);self.pitch_damping=f(self.pitch_damping,1.,0.4,2.);self.camber_deg=f(self.camber_deg,0.,0.,6.);
@@ -28,9 +28,9 @@ impl Hardware{
 pub struct Wheel{pub omega:f32,pub angle:f32,pub slip:f32,pub force_n:f32,pub torque_nm:f32,pub normal_n:f32,pub temperature:f32,pub peak_temperature:f32,pub energy_j:f32,pub peak_slip:f32}
 impl Wheel{fn new(t:f32)->Self{Self{omega:0.,angle:0.,slip:0.,force_n:0.,torque_nm:0.,normal_n:0.,temperature:t,peak_temperature:t,energy_j:0.,peak_slip:0.}}}
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub struct State{pub driven:[Wheel;2],pub rear:[Wheel;2],pub layout:crate::driveline::DriveLayout,pub front_share:f32,pub rear_locked:bool,pub center_locked:bool,pub rear_transfer_nm:f32,pub rear_work_j:f32,pub center_transfer_nm:f32,pub center_work_j:f32,pub rear_angle:f32,pub speed:f32,pub accel:f32,pub engine_omega:f32,pub clutch_nm:f32,pub clutch_work_j:f32,pub differential_transfer_nm:f32,pub differential_work_j:f32,pub peak_transfer_nm:f32,pub pitch_accel:f32,pub pitch_rate:f32,pub locked:bool}
+pub struct State{pub wheelie:crate::wheelie::State,pub driven:[Wheel;2],pub rear:[Wheel;2],pub layout:crate::driveline::DriveLayout,pub front_share:f32,pub rear_locked:bool,pub center_locked:bool,pub rear_transfer_nm:f32,pub rear_work_j:f32,pub center_transfer_nm:f32,pub center_work_j:f32,pub rear_angle:f32,pub speed:f32,pub accel:f32,pub engine_omega:f32,pub clutch_nm:f32,pub clutch_work_j:f32,pub differential_transfer_nm:f32,pub differential_work_j:f32,pub peak_transfer_nm:f32,pub pitch_accel:f32,pub pitch_rate:f32,pub locked:bool}
 impl State{
-    pub fn new(h:Hardware,idle_rpm:f32)->Self{Self{driven:h.temperatures.map(Wheel::new),rear:h.rear_temperatures.map(Wheel::new),layout:h.layout,front_share:match h.layout{crate::driveline::DriveLayout::Front=>1.,crate::driveline::DriveLayout::Rear=>0.,_=>0.5},rear_locked:false,center_locked:false,rear_transfer_nm:0.,rear_work_j:0.,center_transfer_nm:0.,center_work_j:0.,rear_angle:0.,speed:0.,accel:0.,engine_omega:idle_rpm*RPM_TO_RAD,clutch_nm:0.,clutch_work_j:0.,differential_transfer_nm:0.,differential_work_j:0.,peak_transfer_nm:0.,pitch_accel:0.,pitch_rate:0.,locked:false}}
+    pub fn new(h:Hardware,idle_rpm:f32)->Self{Self{wheelie:crate::wheelie::State::default(),driven:h.temperatures.map(Wheel::new),rear:h.rear_temperatures.map(Wheel::new),layout:h.layout,front_share:match h.layout{crate::driveline::DriveLayout::Front=>1.,crate::driveline::DriveLayout::Rear=>0.,_=>0.5},rear_locked:false,center_locked:false,rear_transfer_nm:0.,rear_work_j:0.,center_transfer_nm:0.,center_work_j:0.,rear_angle:0.,speed:0.,accel:0.,engine_omega:idle_rpm*RPM_TO_RAD,clutch_nm:0.,clutch_work_j:0.,differential_transfer_nm:0.,differential_work_j:0.,peak_transfer_nm:0.,pitch_accel:0.,pitch_rate:0.,locked:false}}
     pub fn shaft_omega(self,ratio:f32)->f32{
         if self.layout==crate::driveline::DriveLayout::Front{return 0.5*(self.driven[0].omega+self.driven[1].omega)*ratio}
         0.5*(self.front_share*(self.driven[0].omega+self.driven[1].omega)+(1.-self.front_share)*(self.rear[0].omega+self.rear[1].omega))*ratio
@@ -74,8 +74,10 @@ impl State{
         let before_engine=self.engine_omega;
         let slip_before=before_engine-shaft(old);
         let acceleration=pitch_step(h,self.accel,&mut self.pitch_accel,&mut self.pitch_rate,dt);
-        let load_front=(h.mass_kg*(G*h.front_weight-acceleration*h.cg_height_m/h.wheelbase_m)).clamp(h.mass_kg*G*0.08,h.mass_kg*G*0.95);
-        let load_rear=h.mass_kg*G-load_front;
+        let (load_front,load_rear)=if h.wheelie.enabled&&h.layout!=DriveLayout::Front{
+            let loads=self.wheelie.step(h.wheelie,h.mass_kg,h.front_weight,h.wheelbase_m,h.cg_height_m,acceleration,dt);
+            (loads.front_n,loads.rear_n)
+        }else{let normal=(h.mass_kg*(G*h.front_weight-acceleration*h.cg_height_m/h.wheelbase_m)).clamp(h.mass_kg*G*0.08,h.mass_kg*G*0.95);(normal,h.mass_kg*G-normal)};
         let normals=[load_front*0.5,load_front*0.5,load_rear*0.5,load_rear*0.5];
         self.speed=(old_v-(h.rolling_coeff*G+0.12+0.00032*old_v*old_v)*dt).max(0.);
         self.engine_omega=(before_engine+engine_torque*dt/ie).max(0.);
@@ -235,6 +237,7 @@ fn contact_limits(h:Hardware,grip:f32,normal:f32,temperature:f32,omega:f32,speed
 /// an already committed timing slip. Wheel order FL, FR, RL, RR.
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub struct BrakingState {
+    pub wheelie:crate::wheelie::State,
     pub wheels:[Wheel;4],pub speed:f32,pub accel:f32,
     pub pitch_accel:f32,pub pitch_rate:f32,pub locked_front:bool,pub locked_rear:bool,pub locked_center:bool,pub rotor_work:[f32;4],pub lock_seconds:[f32;4],pub max_brake_slip:[f32;4],
 }
@@ -247,7 +250,7 @@ impl BrakingState {
             if i>=2&&pass.layout==crate::driveline::DriveLayout::Front{wheels[i].omega=speed/h.radius_m;wheels[i].angle=pass.rear_angle;}
             wheels[i].energy_j=0.;wheels[i].peak_slip=0.;wheels[i].torque_nm=0.;
         }
-        Self{wheels,speed,accel:pass.accel,pitch_accel:pass.pitch_accel,pitch_rate:pass.pitch_rate,locked_front:pass.locked,locked_rear:pass.rear_locked,locked_center:pass.center_locked,rotor_work:[0.;4],lock_seconds:[0.;4],max_brake_slip:[0.;4]}
+        Self{wheelie:pass.wheelie,wheels,speed,accel:pass.accel,pitch_accel:pass.pitch_accel,pitch_rate:pass.pitch_rate,locked_front:pass.locked,locked_rear:pass.rear_locked,locked_center:pass.center_locked,rotor_work:[0.;4],lock_seconds:[0.;4],max_brake_slip:[0.;4]}
     }
     pub fn wheel_smoke(&self,h:Hardware,i:usize)->f32{
         let w=self.wheels[i];if self.speed<0.6{return 0.}
@@ -260,8 +263,10 @@ impl BrakingState {
         let h=h.finite();let old_v=self.speed;let r=h.radius_m;let mass=h.mass_kg;let iw=h.inertia_kgm2;
         let old=self.wheels.map(|w|w.omega);
         let transfer_accel=pitch_step(h,self.accel,&mut self.pitch_accel,&mut self.pitch_rate,dt);
-        let front=(mass*(G*h.front_weight-transfer_accel*h.cg_height_m/h.wheelbase_m)).clamp(mass*G*0.08,mass*G*0.95);
-        let rear=mass*G-front;let normals=[front*0.5,front*0.5,rear*0.5,rear*0.5];
+        let (front,rear)=if h.wheelie.enabled&&h.layout!=crate::driveline::DriveLayout::Front{
+            let loads=self.wheelie.step(h.wheelie,mass,h.front_weight,h.wheelbase_m,h.cg_height_m,transfer_accel,dt);(loads.front_n,loads.rear_n)
+        }else{let front=(mass*(G*h.front_weight-transfer_accel*h.cg_height_m/h.wheelbase_m)).clamp(mass*G*0.08,mass*G*0.95);(front,mass*G-front)};
+        let normals=[front*0.5,front*0.5,rear*0.5,rear*0.5];
         self.speed=(self.speed-resistance.max(0.)*dt).max(0.);
         let mut omega=old;let mut brake=[0.;4];let mut tire=[0.;4];let mut limits=[0.;4];let mut soft=[0.;4];
         for i in 0..4{(limits[i],soft[i])=contact_limits(h,grip[i],normals[i],self.wheels[i].temperature,omega[i],old_v,dt);}
@@ -385,5 +390,34 @@ mod suspension_tests{
   let mut braking=BrakingState::from_pass(h,locked,locked.speed,[22.;2]);
   for _ in 0..120{braking.step(h,[0.25,1.1,1.,1.],[1500.,500.,300.,300.],0.2,1./480.);assert!((braking.wheels[0].omega-braking.wheels[1].omega).abs()<0.001);}
   assert!(braking.speed<locked.speed);
+ }
+}
+
+
+#[cfg(test)]mod wheelie_contact_tests{
+ use super::*;
+ #[test]fn bar_changes_four_contact_normals_and_not_fwd(){
+  use crate::{driveline::DriveLayout,powertrain_gears::Hardware as Gear,wheelie::Hardware as Bar};
+  let h=Hardware{layout:DriveLayout::Rear,front_weight:0.35,cg_height_m:0.78,wheelbase_m:2.4,peak_mu:2.5,wheelie:Bar::FREE,..Hardware::FWD};
+  let mut free=State::new(h,6500.);let mut bar=free;let mut contacted=false;
+  let gear=Gear{bias:5.,preload_nm:40.,..Gear::REFERENCE};
+  for _ in 0..240{
+   free.accel=17.;bar.accel=17.;
+   free.step_four(h,12.,gear,0.27,410.,520.,0.9,[1.5;4],1./480.);
+   bar.step_four(Hardware{wheelie:Bar::DRAG_BAR,..h},12.,gear,0.27,410.,520.,0.9,[1.5;4],1./480.);
+   if bar.wheelie.bar_normal_n>0.{
+    contacted=true;
+    assert_eq!(bar.driven[0].normal_n,0.);
+    assert!((bar.rear.iter().map(|w|w.normal_n).sum::<f32>()+bar.wheelie.bar_normal_n-h.mass_kg*G).abs()<0.01);
+    assert!(bar.rear[0].normal_n<free.rear[0].normal_n);
+   }
+  }
+  assert!(contacted);assert!(free.wheelie.peak_rad>bar.wheelie.peak_rad);
+  let mut legacy=State::new(Hardware::FWD,4000.);let mut equipped=legacy;
+  for _ in 0..50{
+   legacy.step(Hardware::FWD,12.,0.92,1.,0.,0.27,250.,350.,0.9,[1.;2],1./480.);
+   equipped.step(Hardware{wheelie:Bar::DRAG_BAR,..Hardware::FWD},12.,0.92,1.,0.,0.27,250.,350.,0.9,[1.;2],1./480.);
+  }
+  assert_eq!(legacy,equipped);
  }
 }
