@@ -9,9 +9,27 @@ adb shell wm size 720x1560
 adb shell wm density 320
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
+# The first-time Android immersive education modal is OS-owned and takes focus.
+# Real users dismiss it once; pre-confirm only on this disposable test device.
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings get secure immersive_mode_confirmations
 adb install --no-incremental -r "$apk"
 adb shell am start -W -n "$act"
 sleep 18
+# Fallback in case this Android image already opened the educational prompt.
+adb shell uiautomator dump /sdcard/drag-prompt.xml >/dev/null 2>&1 || true
+adb exec-out cat /sdcard/drag-prompt.xml > android-evidence/prompt.xml || true
+read -r px py < <(python3 - <<'PYUI'
+import re,xml.etree.ElementTree as ET
+try:
+    tree=ET.parse("android-evidence/prompt.xml")
+    n=next(n for n in tree.iter("node") if n.attrib.get("text")=="Got it")
+    x1,y1,x2,y2=map(int,re.findall(r"\\d+",n.attrib["bounds"]))
+    print((x1+x2)//2,(y1+y2)//2)
+except (OSError,ET.ParseError,StopIteration,ValueError,KeyError): print("0 0")
+PYUI
+)
+if [[ "$px" -gt 0 ]]; then adb shell input tap "$px" "$py"; sleep 4; fi
 adb shell dumpsys activity activities > android-evidence/activity.txt
 adb exec-out screencap -p > android-evidence/00-launch.png
 adb shell pidof "$pkg"
@@ -43,6 +61,7 @@ tap 210 884
 sleep 4
 adb exec-out screencap -p > android-evidence/03-garage.png
 adb shell run-as "$pkg" ls files
+adb shell run-as "$pkg" test -f files/runs.json
 adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/run-before.json
 python3 - <<'PY'
 import json
