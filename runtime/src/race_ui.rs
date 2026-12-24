@@ -343,9 +343,9 @@ impl Runtime{
     pub(super) fn race_tick(&mut self,ctx:&Context,frame:&mut eframe::Frame,dt:f32,stage_click:bool){
         let phase=f(0)as u32;
         if self.fixture||status(1)==0{return}
-        let (up,shift,focus,number)=ctx.input(|i|{
+        let (up,shift,focus,number,nitrous)=ctx.input(|i|{
             let digits=[Key::Num0,Key::Num1,Key::Num2,Key::Num3,Key::Num4,Key::Num5,Key::Num6,Key::Num7,Key::Num8,Key::Num9];
-            (i.key_down(Key::W)||i.key_down(Key::ArrowUp),i.key_pressed(Key::E)||i.key_pressed(Key::Space),i.focused,digits.iter().position(|k|i.key_pressed(*k)))
+            (i.key_down(Key::W)||i.key_down(Key::ArrowUp),i.key_pressed(Key::E)||i.key_pressed(Key::Space),i.focused,digits.iter().position(|k|i.key_pressed(*k)),i.key_down(Key::N))
         });
         if !focus{self.sound.silence();self.race.gas=0;self.race.command=0;self.race.carry=0.;return}
         if let Some(n)=number{self.race.gas=n as u32*10;}
@@ -356,7 +356,7 @@ impl Runtime{
         if phase>0||self.race.command==1{self.race.carry+=dt.min(0.06);}
         while self.race.carry>=STEP{
             self.race.carry-=STEP;
-            let amber_before=f(15);let green_before=f(1)>0.;let cmd=std::mem::take(&mut self.race.command);let gas=input::combined_throttle(up,self.race.gas,self.pad_frame.pedal);
+            let amber_before=f(15);let green_before=f(1)>0.;let cmd=std::mem::take(&mut self.race.command)|if nitrous||self.pad_frame.lb{4}else{0};let gas=input::combined_throttle(up,self.race.gas,self.pad_frame.pedal);
             if !self.current.and_then(|i|self.saves.get_mut(i)).is_some_and(|s|s.tick(cmd,gas)){break}
             let slip=if f(9)>0.&&status(1)!=0{if f(36)>0.{f(17).clamp(0.,1.)}else{(f(17)*(gas as f32/100.*1.5).min(1.)).clamp(0.,1.)}}else{0.};
             self.race.slip=slip;
@@ -607,6 +607,7 @@ impl Runtime{
         let delta=if foul{None}else if !active&&[1,2,4].contains(&status(8)){let a=de_f_slip(8,0);let b=de_f_slip(8,1);(a>=0.&&b>=0.).then_some((a-b)as f64)}else{self.race.gap.delta()};
         p.text(l.pos(960.,56.),Align2::CENTER_CENTER,Gap::format(delta),l.font(15.,TextRole::Mono),DIM);
         if active&&f(9)==0.&&status(57)>0{p.text(l.pos(1868.,30.),Align2::RIGHT_CENTER,format!("2-STEP · {} tr/min",status(57)),l.font(17.,TextRole::Mono),GREEN);}
+        if status(255)>0{let remaining=(status(254) as f32/1000.-if active{f(76)}else{0.}).max(0.);let mode=if status(256)>0{"AUTO"}else{"N / LB · MAINTENIR"};p.text(l.pos(1830.,55.),Align2::RIGHT_CENTER,format!("N₂O · {:.2} kg · {mode}",remaining),l.font(15.,TextRole::Mono),if active&&f(77)>0.{GREEN}else{DIM});}
         lane_progress(p,l,69.,rival,Color32::from_rgb(173,145,205));lane_progress(p,l,77.,player,GREEN);
         if active&&phase==0{
             ui_style::modal(ctx,p,l,l.rect(680.,370.,560.,340.),GREEN,151);

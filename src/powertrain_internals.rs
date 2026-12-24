@@ -3,7 +3,7 @@
 //! squared speed for reciprocating inertia. The ECU limiter is independent.
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub struct Hardware {
-    pub airpath:crate::powertrain_airpath::Hardware,pub service:crate::powertrain_service::Hardware,
+    pub airpath:crate::powertrain_airpath::Hardware,pub service:crate::powertrain_service::Hardware,pub boost_control:crate::powertrain_boost::Hardware,
     pub enabled:bool,
     pub block_nm:f32,pub rods_nm:f32,pub rods_rpm:f32,
     pub block_health:f32,pub rods_health:f32,
@@ -13,7 +13,7 @@ pub struct Hardware {
     pub valve_enabled:bool,pub head_flow:f32,pub head_rpm:f32,pub cam_charge:[f32;3],pub cam_rpm:f32,pub head_health:f32,pub cam_health:f32,
 }
 impl Hardware{
-    pub const LEGACY:Self=Self{service:crate::powertrain_service::Hardware::LEGACY,airpath:crate::powertrain_airpath::Hardware::LEGACY,enabled:false,block_nm:340.,rods_nm:300.,rods_rpm:7400.,block_health:1.,rods_health:1.,crank_enabled:false,crank_nm:420.,crank_health:1.,stroke_ratio:1.,crank_inertia:0.10,intake_enabled:false,intake_charge:[1.;3],intake_flow:1.06,intake_pressure:1.60,intake_health:1.,ignition_enabled:false,ignition_pressure:1.27,ignition_rpm:7400.,ignition_health:1.,valve_enabled:false,head_flow:1.03,head_rpm:7400.,cam_charge:[1.;3],cam_rpm:7400.,head_health:1.,cam_health:1.};
+    pub const LEGACY:Self=Self{boost_control:crate::powertrain_boost::Hardware::LEGACY,service:crate::powertrain_service::Hardware::LEGACY,airpath:crate::powertrain_airpath::Hardware::LEGACY,enabled:false,block_nm:340.,rods_nm:300.,rods_rpm:7400.,block_health:1.,rods_health:1.,crank_enabled:false,crank_nm:420.,crank_health:1.,stroke_ratio:1.,crank_inertia:0.10,intake_enabled:false,intake_charge:[1.;3],intake_flow:1.06,intake_pressure:1.60,intake_health:1.,ignition_enabled:false,ignition_pressure:1.27,ignition_rpm:7400.,ignition_health:1.,valve_enabled:false,head_flow:1.03,head_rpm:7400.,cam_charge:[1.;3],cam_rpm:7400.,head_health:1.,cam_health:1.};
     pub fn from_parts(block:crate::f_garage::RunningPart,rods:crate::f_garage::RunningPart,crank:crate::f_garage::RunningPart,enabled:bool,crank_enabled:bool,healthy:bool)->Self{
         let (block_nm,_,_)=block.kind.internal_profile();
         let (_,rods_nm,rods_rpm)=rods.kind.internal_profile();
@@ -23,6 +23,7 @@ impl Hardware{
     pub fn with_valvetrain(mut self,head:crate::f_garage::RunningPart,cam:crate::f_garage::RunningPart,enabled:bool,healthy:bool)->Self{
         self.valve_enabled=enabled; (self.head_flow,self.head_rpm)=head.kind.head_profile();(self.cam_charge,self.cam_rpm)=cam.kind.cam_profile();self.head_health=if healthy{1.}else{head.health as f32/100.};self.cam_health=if healthy{1.}else{cam.health as f32/100.};self
     }
+    pub fn with_boost_control(mut self,p:[crate::f_garage::RunningPart;3],enabled:bool,healthy:bool,remaining:f32,automatic:bool)->Self{self.boost_control=crate::powertrain_boost::Hardware::from_parts(p,enabled,healthy,remaining,automatic);self}
     pub fn with_service(mut self,p:[crate::f_garage::RunningPart;5],enabled:bool,healthy:bool)->Self{self.service=crate::powertrain_service::Hardware::from_parts(p,enabled,healthy);self}
     pub fn with_airpath(mut self,parts:[crate::f_garage::RunningPart;3],enabled:bool,healthy:bool)->Self{self.airpath=crate::powertrain_airpath::Hardware::from_parts(parts,enabled,healthy);self}
     pub fn with_intake(mut self,part:crate::f_garage::RunningPart,enabled:bool,healthy:bool)->Self{
@@ -71,7 +72,7 @@ impl Hardware{
     }
     pub fn finite(self)->Self{
         let f=|v:f32,default:f32,lo:f32,hi:f32|if v.is_finite(){v.clamp(lo,hi)}else{default};
-        Self{service:self.service.finite(),airpath:self.airpath.finite(),enabled:self.enabled,block_nm:f(self.block_nm,340.,1.,5000.),rods_nm:f(self.rods_nm,300.,1.,5000.),rods_rpm:f(self.rods_rpm,7400.,1200.,20000.),block_health:f(self.block_health,1.,0.,1.),rods_health:f(self.rods_health,1.,0.,1.),crank_enabled:self.crank_enabled&&self.enabled,crank_nm:f(self.crank_nm,420.,1.,5000.),crank_health:f(self.crank_health,1.,0.,1.),stroke_ratio:f(self.stroke_ratio,1.,0.8,1.5),crank_inertia:f(self.crank_inertia,0.10,0.04,0.25),intake_enabled:self.intake_enabled&&self.valve_enabled&&self.enabled,intake_charge:self.intake_charge.map(|x|f(x,1.,0.5,2.)),intake_flow:f(self.intake_flow,1.06,0.5,2.),intake_pressure:f(self.intake_pressure,1.60,1.,4.),intake_health:f(self.intake_health,1.,0.,1.),ignition_enabled:self.ignition_enabled&&self.enabled,ignition_pressure:f(self.ignition_pressure,1.27,0.1,4.),ignition_rpm:f(self.ignition_rpm,7400.,1200.,20000.),ignition_health:f(self.ignition_health,1.,0.,1.),valve_enabled:self.valve_enabled&&self.enabled,head_flow:f(self.head_flow,1.03,0.5,2.),head_rpm:f(self.head_rpm,7400.,1200.,20000.),cam_charge:self.cam_charge.map(|x|f(x,1.,0.5,2.)),cam_rpm:f(self.cam_rpm,7400.,1200.,20000.),head_health:f(self.head_health,1.,0.,1.),cam_health:f(self.cam_health,1.,0.,1.)}
+        Self{boost_control:self.boost_control.finite(),service:self.service.finite(),airpath:self.airpath.finite(),enabled:self.enabled,block_nm:f(self.block_nm,340.,1.,5000.),rods_nm:f(self.rods_nm,300.,1.,5000.),rods_rpm:f(self.rods_rpm,7400.,1200.,20000.),block_health:f(self.block_health,1.,0.,1.),rods_health:f(self.rods_health,1.,0.,1.),crank_enabled:self.crank_enabled&&self.enabled,crank_nm:f(self.crank_nm,420.,1.,5000.),crank_health:f(self.crank_health,1.,0.,1.),stroke_ratio:f(self.stroke_ratio,1.,0.8,1.5),crank_inertia:f(self.crank_inertia,0.10,0.04,0.25),intake_enabled:self.intake_enabled&&self.valve_enabled&&self.enabled,intake_charge:self.intake_charge.map(|x|f(x,1.,0.5,2.)),intake_flow:f(self.intake_flow,1.06,0.5,2.),intake_pressure:f(self.intake_pressure,1.60,1.,4.),intake_health:f(self.intake_health,1.,0.,1.),ignition_enabled:self.ignition_enabled&&self.enabled,ignition_pressure:f(self.ignition_pressure,1.27,0.1,4.),ignition_rpm:f(self.ignition_rpm,7400.,1200.,20000.),ignition_health:f(self.ignition_health,1.,0.,1.),valve_enabled:self.valve_enabled&&self.enabled,head_flow:f(self.head_flow,1.03,0.5,2.),head_rpm:f(self.head_rpm,7400.,1200.,20000.),cam_charge:self.cam_charge.map(|x|f(x,1.,0.5,2.)),cam_rpm:f(self.cam_rpm,7400.,1200.,20000.),head_health:f(self.head_health,1.,0.,1.),cam_health:f(self.cam_health,1.,0.,1.)}
     }
     pub fn displacement(self)->f32{if self.crank_enabled{self.stroke_ratio}else{1.}}
     pub fn inertia_delta(self)->f32{if self.crank_enabled{self.crank_inertia-0.10}else{0.}}
@@ -80,7 +81,7 @@ impl Hardware{
     pub fn sealing(self)->f32{if !self.enabled{1.}else{1.-0.16*(1.-self.rods_health)-0.06*(1.-self.block_health)}}
 }
 #[derive(Clone,Copy,Debug,Default,PartialEq)]
-pub struct State{pub damage:[f32;5],pub peak_load:[f32;5],pub overload_seconds:[f32;5],pub ignition_damage:f32,pub ignition_peak:f32,pub intake_damage:f32,pub intake_peak:f32,pub airpath_damage:[f32;3],pub service_damage:[f32;5],pub oil_deficit:f32}
+pub struct State{pub damage:[f32;5],pub peak_load:[f32;5],pub overload_seconds:[f32;5],pub ignition_damage:f32,pub ignition_peak:f32,pub intake_damage:f32,pub intake_peak:f32,pub airpath_damage:[f32;3],pub service_damage:[f32;5],pub oil_deficit:f32,pub boost_damage:[f32;4],pub nitrous_used:f32,pub nitrous_fraction:f32}
 impl State{
     pub fn step(&mut self,h:Hardware,torque:f32,rpm:f32,oil:f32,dt:f32){
         if !h.enabled{return}

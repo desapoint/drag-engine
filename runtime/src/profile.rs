@@ -44,7 +44,7 @@ impl Save {
         drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
-        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=66&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=2&&throttle<=100})
+        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=69&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=6&&cmd&3<=2&&throttle<=100})
     }
     pub fn restore_base(&self)->bool{
         if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
@@ -72,11 +72,11 @@ impl Save {
         next
     }
     pub fn action(&mut self,op:u32,arg:u32)->bool{
-        if op>66||arg>65535||de_f_action(op,arg)==0{return false}
+        if op>69||arg>65535||de_f_action(op,arg)==0{return false}
         self.events.push(Event::Action(op,arg));self.finish_if_terminal();true
     }
     pub fn tick(&mut self,cmd:u32,throttle:u32)->bool{
-        if de_f_status(1,0)==0||cmd>2||throttle>100{return false}
+        if de_f_status(1,0)==0||cmd>6||cmd&3>2||throttle>100{return false}
         de_f_tick(cmd,throttle as f32/100.);
         if let Some(Event::Ticks(n,c,t))=self.events.last_mut(){
             if *n<12000&&*c==cmd&&*t==throttle{*n+=1;self.finish_if_terminal();return true}
@@ -710,6 +710,16 @@ mod workshop_journal_tests{
         assert!(s.action(50,0));assert_eq!(de_f_status(105,34),132);
         assert!((0..de_f_status(100,0)).any(|i|de_f_status(102,i)==131));
         let cash=de_f_status(18,0);assert!(s.restore());assert_eq!((de_f_status(18,0),de_f_status(105,34)),(cash,132));
+    }
+    #[test]
+    fn nitrous_replays_cost_reserve_and_mode(){
+        let mut s=Save::new("Nitrous".into(),100,0,3);assert!(s.restore());
+        while de_f_status(18,0)<350{assert!(s.action(5,0));}
+        for op in [45,53,57,58,63,64,65,66,67]{assert!(s.action(op,0));}
+        assert!(s.action(28,144));assert!(s.action(11,0));assert!(s.action(11,0));
+        let id=(0..de_f_status(100,0)).find(|&i|de_f_status(102,i)==144).map(|i|de_f_status(101,i)).unwrap();
+        assert!(s.action(39,id));assert!(s.action(50,0));assert!(s.action(69,0));assert!(s.action(68,0));
+        let cash=de_f_status(18,0);assert!(s.restore());assert_eq!((de_f_status(18,0),de_f_status(254,0),de_f_status(256,0)),(cash,1800,0));
     }
     #[test]
     fn airpath_replays_pending_install_and_retains_removed_part(){

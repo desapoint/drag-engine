@@ -79,15 +79,18 @@ fn smooth_torque(rpm_fraction:f32)->f32{
 pub(crate) fn boost_at(car:CarSpec,rpm:f32)->f32{
     let u=(rpm/car.ecu.reference(car.redline)).clamp(0.,1.);
     let ramp=|a:f32,b:f32|{let t=((u-a)/(b-a)).clamp(0.,1.);t*t*(3.-2.*t)};
-    car.boost_psi * match car.induction_kind{1=>ramp(0.30+car.internals.airpath.spool_offset(),0.68+car.internals.airpath.spool_offset())*(1.-0.12*ramp(0.85,1.)),2=>ramp(0.08,0.30),_=>0.}
+    car.internals.boost_control.pressure_cap(car.boost_psi,car.induction_kind) * match car.induction_kind{1=>ramp(0.30+car.internals.airpath.spool_offset(),0.68+car.internals.airpath.spool_offset())*(1.-0.12*ramp(0.85,1.)),2=>ramp(0.08,0.30),_=>0.}
 }
 /// Realistic direction of a fuel-flow bottleneck, simplified as safe torque
 /// derating; no invented rail pressure, AFR or hardware damage.
 pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f32,f32,f32){
+    fuel_delivery_nitrous(car,rpm_fraction,boost,load,0.)
+}
+fn fuel_delivery_nitrous(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32,nitrous:f32)->(f32,f32,f32){
     // Boosted operation also needs richer mixture under load; this fixture
     // models enrichment as an extra flow demand rather than changing AFR.
     let physical_fraction=if car.ecu.enabled{rpm_fraction*car.redline/car.ecu.reference(car.redline)}else{rpm_fraction};
-    let requested=car.ecu.fuel_scale()*car.fuel_demand_scale*car.internals.displacement()*car.internals.breathing(rpm_fraction*car.redline)*(0.20+0.80*physical_fraction.clamp(0.,if car.ecu.enabled{1.5}else{1.}))*(1.+1.55*boost.max(0.)/14.7)*load.clamp(0.,1.);
+    let requested=car.ecu.fuel_scale()*car.fuel_demand_scale*car.internals.displacement()*car.internals.breathing(rpm_fraction*car.redline)*(0.20+0.80*physical_fraction.clamp(0.,if car.ecu.enabled{1.5}else{1.}))*(1.+1.55*boost.max(0.)/14.7)*(1.+nitrous)*load.clamp(0.,1.);
     let thermal=car.heat.derate(boost);
     // Fuel-flow ceiling at unrestricted request preserves the v21 pressure
     // coupling. The ECU combines this and temperature protection as limits
@@ -101,8 +104,11 @@ pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f
     let ratio=(fuel_limit/thermal.max(0.01)).clamp(0.,1.);(demand,ratio,pressure)
 }
 fn pressure_factor(car:CarSpec,boost:f32,rpm_fraction:f32,load:f32)->f32{
-    let (_,delivery,_)=fuel_delivery(car,rpm_fraction,boost,load);
-    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery*car.ecu.efficiency(boost)*car.heat.derate(boost)*car.internals.sealing()*car.internals.displacement()*car.internals.breathing(rpm_fraction*car.redline)*car.internals.ignition_efficiency(rpm_fraction*car.redline,boost,load)
+    pressure_factor_nitrous(car,boost,rpm_fraction,load,0.)
+}
+fn pressure_factor_nitrous(car:CarSpec,boost:f32,rpm_fraction:f32,load:f32,nitrous:f32)->f32{
+    let (_,delivery,_)=fuel_delivery_nitrous(car,rpm_fraction,boost,load,nitrous);
+    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*(1.+nitrous)*delivery*car.ecu.efficiency(boost)*car.heat.derate(boost)*car.internals.sealing()*car.internals.displacement()*car.internals.breathing(rpm_fraction*car.redline)*car.internals.ignition_efficiency(rpm_fraction*car.redline,boost+nitrous*14.7,load)
 }
 fn mapped_torque(car:CarSpec,rpm:f32)->f32{
     let physical=rpm/car.ecu.reference(car.redline);
@@ -199,6 +205,7 @@ pub struct Race {
     rollout: f32,
     throttle: f32,
     boost: f32,
+    nitrous_request:bool,
     revised_launch: bool,
     strict_launch_motion: bool,
     traction_feedback: bool,
@@ -250,7 +257,7 @@ impl Race {
         rng ^= rng << 5;
         Self { car, rival_et: finite(rival_et, 15., 4., 60.), rival_reaction: 0.13,
             grip: finite(grip, 1., 0.4, 1.4), tick: 0, phase: Phase::Ready,
-            stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1., boost:0.,
+            stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1., boost:0.,nitrous_request:false,
             revised_launch:false, strict_launch_motion:false, traction_feedback:false, engine_rpm:car.redline.mul_add(0.12,0.).clamp(600.,900.), launch_rpm:0.,
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
@@ -271,6 +278,8 @@ impl Race {
         if self.phase==Phase::Ready{self.strict_launch_motion=strict;}
     }
 
+    pub fn set_nitrous_request(&mut self,requested:bool){self.nitrous_request=requested;}
+    fn nitrous_step(&mut self,rpm:f32,load:f32,dt:f32)->f32{if self.internals.boost_damage[2]>=100.*self.car.internals.boost_control.health[2]{self.internals.nitrous_fraction=0.;return 0.}let (fraction,used)=self.car.internals.boost_control.shot_fraction(self.internals.nitrous_used,rpm,self.gear,load,self.nitrous_request,dt);self.internals.nitrous_used+=used;self.internals.nitrous_fraction=fraction;fraction}
     pub fn configure_traction_feedback(&mut self) { self.traction_feedback=true; }
 
     pub fn rollout_metres(&self) -> f32 {
@@ -507,9 +516,11 @@ impl Race {
             let load=if self.cut>0{0.0}else if self.penalty>0{self.throttle*0.71}else{self.throttle};
             let combustible=if self.limiter_cut{0.}else{load};self.engine_load=combustible;
             let wanted=boost_at(self.car,rpm)*combustible;
-            let tau=if self.car.induction_kind==1{if wanted>self.boost{0.38}else{0.16}}else{0.055};
+            let tau=if self.car.induction_kind==1{if wanted>self.boost{0.38}else{self.car.internals.boost_control.release_tau()}}else{0.055};
             self.boost+=(wanted-self.boost)*(dt/tau).min(1.);
-            let factor=pressure_factor(self.car,self.boost,rpm/self.car.redline,combustible);
+            let nitrous=self.nitrous_step(rpm,combustible,dt);
+            self.car.internals.boost_control.wear(&mut self.internals.boost_damage,self.boost,wanted,self.car.induction_kind,nitrous,dt);
+            let factor=pressure_factor_nitrous(self.car,self.boost,rpm/self.car.redline,combustible,nitrous);
             let demand=crank_torque(self.car,mapped_torque(self.car,rpm)*factor)*combustible;
             let drag=(5.+20.*(rpm/self.car.redline).clamp(0.,1.))*(1.-combustible);
             // Default automatic clutch release avoids the implicit stall of
@@ -525,10 +536,10 @@ impl Race {
             self.speed=self.wheels.speed;
             self.crank_demand_nm=demand;self.transmitted_nm=self.wheels.clutch_nm;
             self.internals.step(self.car.internals,demand,rpm,self.car.heat.oil,dt);
-            self.internals.ignition_step(self.car.internals,rpm,self.boost,combustible,dt);
+            self.internals.ignition_step(self.car.internals,rpm,self.boost+nitrous*14.7,combustible,dt);
             self.internals.service_step(self.car.internals,rpm,self.boost,combustible,(self.speed-speed_before)/(dt*9.81),self.car.heat.oil,self.car.heat.coolant,dt);
             self.internals.intake_step(self.car.internals,self.boost,combustible,dt);
-            self.internals.combustion_stress(self.car.internals,self.car.ecu.stress(self.boost,self.car.heat.intake,combustible),dt);
+            self.internals.combustion_stress(self.car.internals,self.car.ecu.stress(self.boost+nitrous*14.7,self.car.heat.intake,combustible),dt);
             let shaft=self.wheels.shaft_omega(ratio);
             self.clutch.excess_rpm=(self.engine_rpm-shaft/crate::powertrain_clutch::RPM_TO_RAD).max(0.);
             self.clutch.peak_rpm=self.clutch.peak_rpm.max(self.clutch.excess_rpm);
@@ -538,8 +549,8 @@ impl Race {
             self.gears.step(self.car.gears,self.transmitted_nm.abs(),shaft.abs()/crate::powertrain_clutch::RPM_TO_RAD,ratio,dt);
             self.gears.axle_temp=(self.gears.axle_temp+self.wheels.differential_work_j/9500.).min(300.);
             self.gears.peak_axle=self.gears.peak_axle.max(self.gears.axle_temp);
-            let supply=fuel_delivery(self.car,rpm/self.car.redline,self.boost,combustible).1;
-            self.car.heat.step_with_service(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.ecu.fuel_scale()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.ecu.reference(self.car.redline),combustible*supply*self.car.heat.derate(self.boost),self.boost,self.speed,dt,self.car.internals.airpath.inlet_delta(),self.car.internals.service);
+            let supply=fuel_delivery_nitrous(self.car,rpm/self.car.redline,self.boost,combustible,nitrous).1;
+            self.car.heat.step_with_service(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.ecu.fuel_scale()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.ecu.reference(self.car.redline),combustible*supply*self.car.heat.derate(self.boost),self.boost+nitrous*14.7/1.25,self.speed,dt,self.car.internals.airpath.inlet_delta(),self.car.internals.service);
             self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
         }
         self.slip=self.wheels.smoke(self.car.wheels);
@@ -556,13 +567,15 @@ impl Race {
         let rpm=self.rpm();
         // Inertia in the race only: the dyno curve measures settled output.
         let demand=boost_at(self.car,rpm)*self.throttle*if self.cut>0{0.12}else{1.};
-        let tau=if self.car.induction_kind==1{if demand>self.boost{0.38}else{0.16}}else{0.055};
+        let tau=if self.car.induction_kind==1{if demand>self.boost{0.38}else{self.car.internals.boost_control.release_tau()}}else{0.055};
         self.boost+=(demand-self.boost)*(DT/tau).min(1.);
         let effective_load=self.throttle*if self.cut>0{0.12}else{1.};
-        let supply=fuel_delivery(self.car,rpm/self.car.redline,self.boost,effective_load).1;
-        self.car.heat.step_with_service(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.redline,effective_load*supply*self.car.heat.derate(self.boost),self.boost,self.speed,DT,self.car.internals.airpath.inlet_delta(),self.car.internals.service);
+        let nitrous=self.nitrous_step(rpm,if self.cut>0{0.}else{effective_load},DT);
+        self.car.internals.boost_control.wear(&mut self.internals.boost_damage,self.boost,demand,self.car.induction_kind,nitrous,DT);
+        let supply=fuel_delivery_nitrous(self.car,rpm/self.car.redline,self.boost,effective_load,nitrous).1;
+        self.car.heat.step_with_service(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.redline,effective_load*supply*self.car.heat.derate(self.boost),self.boost+nitrous*14.7/1.25,self.speed,DT,self.car.internals.airpath.inlet_delta(),self.car.internals.service);
         self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
-        let factor=pressure_factor(self.car,self.boost,rpm/self.car.redline,effective_load);
+        let factor=pressure_factor_nitrous(self.car,self.boost,rpm/self.car.redline,effective_load,nitrous);
         let torque = mapped_torque(self.car,rpm)*factor;
         let engagement=self.shift_sync.map_or(1.,|sync|((1.-self.cut as f32/sync.ticks as f32-SHIFT_REENGAGE_START)/(1.-SHIFT_REENGAGE_START)).clamp(0.,1.));
         let load = if self.cut > 0 { 0.12*if self.car.clutch.nominal_nm<100_000.{engagement}else{1.} } else if self.penalty > 0 { 0.71 } else { 1. };
@@ -616,7 +629,7 @@ impl Race {
 
     fn integrate(&mut self) {
         self.advance_car();
-        if self.gears.broken(self.car.gears)||self.internals.broken(self.car.internals){self.mechanical_abort();return;}
+        if self.gears.broken(self.car.gears)||self.internals.broken(self.car.internals)||self.car.internals.boost_control.broken(self.internals.boost_damage,self.car.induction_kind==1){self.mechanical_abort();return;}
         let step_distance = self.speed * DT;
         if step_distance>0. {
             let tick_start=self.tick.saturating_sub(self.launch_tick).saturating_sub(1) as f32;
