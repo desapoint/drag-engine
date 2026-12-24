@@ -24,7 +24,7 @@ import re,xml.etree.ElementTree as ET
 try:
     tree=ET.parse("android-evidence/prompt.xml")
     n=next(n for n in tree.iter("node") if n.attrib.get("text")=="Got it")
-    x1,y1,x2,y2=map(int,re.findall(r"\\d+",n.attrib["bounds"]))
+    x1,y1,x2,y2=map(int,re.findall("[0-9]+",n.attrib["bounds"]))
     print((x1+x2)//2,(y1+y2)//2)
 except (OSError,ET.ParseError,StopIteration,ValueError,KeyError): print("0 0")
 PYUI
