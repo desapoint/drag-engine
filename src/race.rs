@@ -85,7 +85,7 @@ pub(crate) fn boost_at(car:CarSpec,rpm:f32)->f32{
 pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f32,f32,f32){
     // Boosted operation also needs richer mixture under load; this fixture
     // models enrichment as an extra flow demand rather than changing AFR.
-    let requested=car.fuel_demand_scale*(0.20+0.80*rpm_fraction.clamp(0.,1.))*(1.+1.55*boost.max(0.)/14.7)*load.clamp(0.,1.);
+    let requested=car.fuel_demand_scale*car.internals.displacement()*(0.20+0.80*rpm_fraction.clamp(0.,1.))*(1.+1.55*boost.max(0.)/14.7)*load.clamp(0.,1.);
     let thermal=car.heat.derate(boost);
     // Fuel-flow ceiling at unrestricted request preserves the v21 pressure
     // coupling. The ECU combines this and temperature protection as limits
@@ -100,7 +100,7 @@ pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f
 }
 fn pressure_factor(car:CarSpec,boost:f32,rpm_fraction:f32,load:f32)->f32{
     let (_,delivery,_)=fuel_delivery(car,rpm_fraction,boost,load);
-    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery*car.heat.derate(boost)*car.internals.sealing()
+    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery*car.heat.derate(boost)*car.internals.sealing()*car.internals.displacement()
 }
 fn torque_envelope(car:CarSpec,fraction:f32)->f32{
     smooth_torque(fraction)*pressure_factor(car,boost_at(car,fraction*car.redline),fraction,1.)
@@ -528,7 +528,7 @@ impl Race {
             self.gears.axle_temp=(self.gears.axle_temp+self.wheels.differential_work_j/9500.).min(300.);
             self.gears.peak_axle=self.gears.peak_axle.max(self.gears.axle_temp);
             let supply=fuel_delivery(self.car,rpm/self.car.redline,self.boost,combustible).1;
-            self.car.heat.step(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale,rpm/self.car.redline,combustible*supply*self.car.heat.derate(self.boost),self.boost,self.speed,dt);
+            self.car.heat.step(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.redline,combustible*supply*self.car.heat.derate(self.boost),self.boost,self.speed,dt);
             self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
         }
         self.slip=self.wheels.smoke(self.car.wheels);
@@ -548,7 +548,7 @@ impl Race {
         self.boost+=(demand-self.boost)*(DT/tau).min(1.);
         let effective_load=self.throttle*if self.cut>0{0.12}else{1.};
         let supply=fuel_delivery(self.car,rpm/self.car.redline,self.boost,effective_load).1;
-        self.car.heat.step(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale,rpm/self.car.redline,effective_load*supply*self.car.heat.derate(self.boost),self.boost,self.speed,DT);
+        self.car.heat.step(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.redline,effective_load*supply*self.car.heat.derate(self.boost),self.boost,self.speed,DT);
         self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
         let factor=pressure_factor(self.car,self.boost,rpm/self.car.redline,effective_load);
         let torque = smooth_torque(rpm/self.car.redline)*factor;
@@ -1058,5 +1058,21 @@ mod torque_envelope_tests{
         let a=dyno_third(crate::civic::STOCK,rpm*0.69).0;
         let b=dyno_third(crate::civic::STOCK,rpm*0.70).0;
         assert!((a-b).abs()<a*0.01);
+    }
+}
+
+#[cfg(test)]
+mod stroker_tests{
+    use super::*;
+    #[test]fn stroker_demand_is_limited_by_fuel_hardware(){
+        let base=crate::CARS[0];
+        let stock=CarSpec{internals:crate::powertrain_internals::Hardware{enabled:true,crank_enabled:true,..crate::powertrain_internals::Hardware::LEGACY},fuel_pump:1.34,fuel_injectors:1.29,boost_psi:7.,induction_kind:1,..base};
+        let long=CarSpec{internals:crate::powertrain_internals::Hardware{stroke_ratio:1.15,..stock.internals},..stock};
+        let full=CarSpec{fuel_pump:2.5,fuel_injectors:2.5,..long};
+        let (req_a,supply_a,_)=fuel_delivery(stock,1.,7.,1.);
+        let (req_b,supply_b,_)=fuel_delivery(long,1.,7.,1.);
+        assert!(req_b>req_a&&supply_b<supply_a);
+        assert!(pressure_factor(full,7.,1.,1.)>pressure_factor(long,7.,1.,1.));
+        assert!((pressure_factor(long,0.,0.5,1.)/pressure_factor(stock,0.,0.5,1.)-1.15).abs()<0.001);
     }
 }

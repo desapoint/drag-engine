@@ -35,9 +35,9 @@ impl Part{
     fn clutch(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,2,at);p.kind=kind;p.name=CLUTCH.get(kind as usize).copied().unwrap_or("Embrayage").into();p.spec=format!("{} · {} · {:.1} kN",CLUTCH_SPEC.get(kind as usize).copied().unwrap_or(""),CLUTCH_ENG.get(kind as usize).copied().unwrap_or(""),st(179,kind)as f32/1000.);p}
     fn rolling(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,if kind>=68{0}else if (61..=63).contains(&kind){13}else if kind>=64{3}else if kind>=43{6}else if kind<5{3}else if kind<9{6}else if kind<13{8}else if kind<19{10}else if kind<28{11}else if kind<32{2}else if kind<37{1}else{12},at);p.kind=kind;p.name=ROLL.get(kind as usize).copied().unwrap_or("Pièce").into();p.spec=ROLL_SPEC.get(kind as usize).copied().unwrap_or("").into();if (43..=60).contains(&kind){let slot=(kind-43)/3;let group=["Plaquettes","Disques","Étriers"][(slot%3)as usize];let axle=if slot<3{"avant"}else{"arrière"};let level=["Origine","Sprint","Endurance"][((kind-43)%3)as usize];p.name=format!("{group} {axle} · {level}");p.spec=format!("Paire {axle} · {level}");}if (61..=67).contains(&kind){let (name,spec)=match kind{
         61=>("Suspension origine","Ressorts / amortisseurs fixes"),62=>("Combinés filetés sport","Réglages guidés · sport"),63=>("Combinés filetés drag","Réglages guidés · départ"),64=>("Jantes origine","15 × 6 · 7,5 kg / roue"),65=>("Jantes forgées","15 × 6 · 5,4 kg / roue"),66=>("Jantes acier","15 × 6 · 9,5 kg / roue"),_=>("Jantes incompatibles","17 po · autre monte")};p.name=name.into();p.spec=spec.into();if at==Where::Installed&&(62..=63).contains(&kind){p.spec=format!("{} · {}",spec,["Origine","Départ","Sport"][status(212).min(2) as usize]);}}if kind>=68{let (name,spec)=match kind{
-        68=>("Bloc moteur origine","Bloc compatible · fonte/alu origine"),69=>("Bloc moteur renforcé","Chemises et renforts adaptés"),70=>("Bloc moteur drag","Préparation haute pression"),71=>("Bloc incompatible","Autre famille moteur"),72=>("Pistons et bielles origine","Ensemble 4 cylindres"),73=>("Pistons et bielles forgés","Ensemble forgé · 4 cylindres"),74=>("Pistons et bielles drag","Ensemble haute charge · 4 cylindres"),_=>("Ensemble incompatible","Autre famille moteur")};p.name=name.into();p.spec=spec.into();}if kind==23&&at==Where::Installed&&status(172)==0{p.name="Admission sans échangeur".into();p.spec="Inactif sans boost".into();}p}
+        68=>("Bloc moteur origine","Bloc compatible · fonte/alu origine"),69=>("Bloc moteur renforcé","Chemises et renforts adaptés"),70=>("Bloc moteur drag","Préparation haute pression"),71=>("Bloc incompatible","Autre famille moteur"),72=>("Pistons et bielles origine","Ensemble 4 cylindres"),73=>("Pistons et bielles forgés","Ensemble forgé · 4 cylindres"),74=>("Pistons et bielles drag","Ensemble haute charge · 4 cylindres"),76=>("Vilebrequin origine","Course origine · coussinets inclus"),77=>("Vilebrequin forgé","Course origine · renforcé"),78=>("Vilebrequin drag allégé","Course origine · faible inertie"),79=>("Vilebrequin stroker","Course +15 % · kit apparié"),80=>("Pistons et bielles stroker","Géométrie longue course appariée"),81=>("Vilebrequin incompatible","Autre famille moteur"),_=>("Ensemble incompatible","Autre famille moteur")};p.name=name.into();p.spec=spec.into();}if kind==23&&at==Where::Installed&&status(172)==0{p.name="Admission sans échangeur".into();p.spec="Inactif sans boost".into();}p}
     fn rolling_kind(&self)->bool{self.kind>0&&(self.kind>=28||matches!(self.cat,3|6|8|10|11))}
-    fn family(&self)->u32{if self.kind>=68{if self.kind<72{19}else{20}}else if self.kind>=64{18}else if self.kind>=61{17}else if self.kind>=43{11+(self.kind-43)/3}else if self.kind>=37{10}else if self.kind>=32{9}else if self.kind>=28{8}else if self.cat==11{match self.kind{19|20|25=>5,21|22|26=>6,_=>7}}else if self.cat==10{if self.kind<16{3}else{4}}else if self.cat==8{2}else{u32::from(self.cat==6)}}
+    fn family(&self)->u32{if (76..=79).contains(&self.kind)||self.kind==81{21}else if self.kind>=68{if self.kind<72{19}else{20}}else if self.kind>=64{18}else if self.kind>=61{17}else if self.kind>=43{11+(self.kind-43)/3}else if self.kind>=37{10}else if self.kind>=32{9}else if self.kind>=28{8}else if self.cat==11{match self.kind{19|20|25=>5,21|22|26=>6,_=>7}}else if self.cat==10{if self.kind<16{3}else{4}}else if self.cat==8{2}else{u32::from(self.cat==6)}}
     fn compatible(&self)->bool{if self.rolling_kind(){st(116,self.kind)!=0&&!(self.cat==6&&(5..=8).contains(&self.kind)&&status(210)!=0)}else{self.cat!=2||self.kind!=3}}
     fn health_text(&self)->String{display_prefs::condition_percent(self.health)}
     // Comparison is meaningful only for a different nominal reference. An
@@ -63,7 +63,7 @@ fn inventory()->Vec<Part>{
     if status(210)!=0{for family in 11..=16{out.push(installed_family(family));}}else{out.insert(2,installed_rolling(6));}
     for i in 0..status(100){let id=st(101,i);let mut p=Part::rolling(format!("rolling-{id}"),st(102,i),Where::Spare);p.id=id;p.health=Some(st(103,i));out.push(p);}
     for i in 0..status(80){let id=st(81,i);let mut p=Part::clutch(format!("clutch-{id}"),st(82,i),Where::Spare);p.id=id;p.health=Some(st(83,i));out.push(p);}
-    out.push(installed_family(8));out.push(installed_family(9));out.push(installed_family(10));if status(200)!=0{out.push(installed_family(17));out.push(installed_family(18));}if status(213)!=0{out.push(installed_family(19));out.push(installed_family(20));}
+    out.push(installed_family(8));out.push(installed_family(9));out.push(installed_family(10));if status(200)!=0{out.push(installed_family(17));out.push(installed_family(18));}if status(213)!=0{out.push(installed_family(19));out.push(installed_family(20));}if status(216)!=0{out.push(installed_family(21));}
     for i in 0..5{if !matches!(i,1|2|3){let mut p=Part::generic(format!("installed-{i}"),i,Where::Installed);p.spec="Montage actuel".into();p.health=(st(74,i)!=0).then(||st(20,i));out.push(p);}
         let count=st(21,i);if count>0{let key=format!("legacy-{i}");let mut p=match i{2=>Part::clutch(key,1,Where::Spare),3=>Part::rolling(key,1,Where::Spare),_=>Part::generic(key,i,Where::Spare)};p.legacy=true;p.spec=format!("{count} × Remplacement neuf");out.push(p);}
     }out
@@ -78,6 +78,7 @@ fn market()->Vec<Part>{
     for kind in [19,20,21,22,23,24]{let family=5+(kind-19)/2;if st(105,family)!=kind{let mut p=Part::rolling(format!("cooling-upgrade-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     for kind in [1,2,4,5]{let mut p=Part::clutch(format!("clutch-catalogue-{kind}"),kind,Where::Order);p.price=st(96,kind);p.express=st(97,kind);out.push(p);}
     if status(200)!=0{for kind in 43..=66{let mut p=Part::rolling(format!("axle-brake-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
+    if status(216)!=0{for kind in [76,77,78,79,80]{let mut p=Part::rolling(format!("crank-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     if status(213)!=0{for kind in [68,69,70,72,73,74]{let mut p=Part::rolling(format!("engine-internal-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     for kind in [28,29,30,32,33,34,35,37,38,39,40,41]{let mut p=Part::rolling(format!("flywheel-catalogue-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}out
 }
@@ -104,8 +105,15 @@ fn actions(p:&Part,v:View)->Vec<Action>{
             let labor=st(193,key);
             let arg=if p.rolling_kind()||p.cat==2{p.id}else{p.cat};
             let allowed=free&&usable&&status(199)==0&&!(status(210)!=0&&(5..=8).contains(&p.kind)&&p.cat==6);
-            out.push(action(format!("Garage · {labor} cr"),op,arg,allowed&&credits>=labor,labor));
-            out.push(action("Installer soi-même",op+1,arg,allowed&&status(197)>=st(196,key),0));
+            let geometry=p.family()<20||st(220,p.kind)!=0;
+            if p.family()==21&&!geometry {
+                let pair=st(219,p.id)!=0;let labor=status(221);
+                out.push(action(format!("Monter ensemble apparié · {labor} cr"),55,arg,allowed&&pair&&credits>=labor,labor));
+                out.push(action("Monter ensemble soi-même",56,arg,allowed&&pair&&status(197)>=status(224),0));
+            }else{
+                out.push(action(format!("Garage · {labor} cr"),op,arg,allowed&&geometry&&credits>=labor,labor));
+                out.push(action("Installer soi-même",op+1,arg,allowed&&geometry&&status(197)>=st(196,key),0));
+            }
         }else{out.push(action("Installer la pièce",op,arg,free&&usable,0));}
         if p.id!=0{let (op,resale)=if p.rolling_kind(){(29,st(110,p.id))}else{(25,st(89,p.id))};out.push(action(format!("Revendre · {resale} cr"),op,p.id,free,resale));}
         if (p.cat==3||p.cat==4)&&p.family()==0&&status(43)>0&&status(1)==0{let(op,arg)=if p.rolling_kind()&&!p.legacy{(30,p.id)}else{(15,p.cat)};out.push(action("Installer aux puits",op,arg,usable,0));}
@@ -118,7 +126,14 @@ fn actions(p:&Part,v:View)->Vec<Action>{
     else if v==View::Inventory&&p.at==Where::Installed&&p.rolling_kind()&&p.family()==8&&st(174,8)==0{out.push(action("Contrôler le volant",31,7,free,0));}
     else if v==View::Inventory&&p.at==Where::Installed&&p.rolling_kind()&&p.family()>=9&&st(174,p.family())==0{out.push(action("Contrôler",31,p.family()-1,free,0));}
     else if v==View::Inventory&&p.at==Where::Installed&&p.cat==11&&st(174,p.family())==0{out.push(action("Contrôler",31,p.family()-1,free,0));}
-    else if v==View::Market{if p.at==Where::Order{let op=if p.rolling_kind(){28}else{24};out.push(action(format!("Commander · {} cr",p.price),op,p.kind,free&&credits>=p.price,p.price));out.push(action(format!("Express · {} cr",p.express),op,256+p.kind,free&&credits>=p.express,p.express));}
+    else if v==View::Market{if p.at==Where::Order{
+        if p.kind==79 {
+            let known=(0..status(201)).any(|j|st(202,j)==12);
+            for (op,k,label) in if known{[(48,203,"Compléter kit"),(49,204,"Kit express")]}else{[(46,206,"Commander kit stroker"),(47,207,"Kit stroker express")]}{
+                let price=st(k,12);out.push(action(format!("{label} · {price} cr"),op,12,free&&price>0&&credits>=price,price));
+            }
+        }
+        let op=if p.rolling_kind(){28}else{24};out.push(action(format!("Commander · {} cr",p.price),op,p.kind,free&&credits>=p.price,p.price));out.push(action(format!("Express · {} cr",p.express),op,256+p.kind,free&&credits>=p.express,p.express));}
         else{let op=if p.rolling_kind(){26}else if p.cat==2{22}else{13};out.push(action(format!("Acheter {} · {} cr",p.name,p.price),op,p.slot,free&&credits>=p.price&&!(p.cat==5&&status(40)!=0),p.price));}}
     out
 }
@@ -202,11 +217,13 @@ fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
         if p.family()>=19{
             let key=200+p.kind;let (scale,u)=units.torque();let rating=|id|display_prefs::value_unit64(st(214,id)as f64*scale,0,u);
             let rpm=|id|if st(215,id)==0{"—".into()}else{format!("{} tr/min",st(215,id))};
-            vec![row("Couple nominal",rating(current.kind),rating(p.kind)),
-                 row("Régime mécanique",rpm(current.kind),rpm(p.kind)),
+            let mut rows=vec![row("Couple nominal",rating(current.kind),rating(p.kind))];
+            if p.family()==21{rows.push(row("Course relative",format!("{:.0} %",st(217,current.kind)as f32/10.),format!("{:.0} %",st(217,p.kind)as f32/10.)));rows.push(row("Inertie vilebrequin",format!("{:.3} kg·m²",st(218,current.kind)as f32/10000.),format!("{:.3} kg·m²",st(218,p.kind)as f32/10000.)));}else{rows.push(row("Régime mécanique",rpm(current.kind),rpm(p.kind)));}
+            if p.family()>=20&&st(220,p.kind)==0{rows.push(row("Montage","".into(),"Ensemble apparié requis".into()));}
+            rows.extend([
                  row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),
                  row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),
-                 row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
+                 row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]);rows
         }else if p.family()>=17{
             let key=200+p.kind;
             vec![row("Montage","".into(),p.spec.clone()),
@@ -277,6 +294,7 @@ impl Runtime{
             let last=if v==View::Market{format!("{} cr",item.price)}else if v==View::Orders{day_text(item.due)}else{item.loc().into()};right_text(&listp,l,LIST_TRAILING_RIGHT,y+23.,13.,&last,WHITE,TextRole::Body);
             if hit.clicked(){self.parts.selected=Some(item.key.clone());self.parts.info_scroll=0.;ctx.request_repaint();}
         }
+        if v==View::Inventory&&status(213)!=0&&status(216)==0&&status(199)==0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"crank-enable","Activer vilebrequin (alpha)",!modal&&status(73)!=0,false){self.run_action(frame,54,0);}
         if v==View::Inventory&&status(200)!=0&&status(213)==0&&status(199)==0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"internals-enable","Activer bas moteur (alpha)",!modal&&status(73)!=0,false){self.run_action(frame,53,0);}
         if v==View::Inventory&&status(199)>0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"workshop-wait",&format!("Attendre · {}",day_text(status(199))),!modal&&status(73)!=0,false){self.run_action(frame,50,0);}
         if v==View::Market&&small(ui,p,l,l.rect(925.,994.,308.,43.),"market-refresh",&format!("Changer une annonce · {} cr",status(42)),!modal&&status(73)!=0&&status(18)>=status(42),false){self.run_action(frame,12,0);}
@@ -313,14 +331,14 @@ impl Runtime{
             else if v==View::Inventory&&item.kind==0{let r=l.rect(1283.,y,555.,43.);if r.intersects(info_content)&&small(ui,&ip,l,r,"part-maint-nav","Ouvrir l’entretien",!modal,true){self.garage_tab=5;self.details=false;return}}
         }else{txt(p,l,1283.,219.,31.,"Aucune pièce",WHITE,TextRole::Heavy);}
         txt(p,l,365.,999.,17.,&self.message,DIM,TextRole::Body);
-        if let Some(tx)=self.parts.pending.clone(){let panel=l.rect(570.,300.,780.,465.);ui_style::modal(ctx,p,l,panel,GREEN,165);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30|39..=44);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28);
-            txt(p,l,615.,340.,20.,"ATELIER / CONFIRMATION",GREEN,TextRole::Kicker);txt(p,l,615.,380.,47.,if install{"Remplacer la pièce"}else if sell{"Revendre la pièce"}else if order{"Commander la pièce"}else if a.op==31{match a.arg{1=>"Contrôler le boost",2|3=>"Contrôler le débit",4..=7=>"Contrôler",_=>"Contrôler les freins"}}else{"Acheter la pièce"},WHITE,TextRole::Display);
+        if let Some(tx)=self.parts.pending.clone(){let panel=l.rect(570.,300.,780.,465.);ui_style::modal(ctx,p,l,panel,GREEN,165);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30|39..=44|55|56);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28|46..=49);
+            txt(p,l,615.,340.,20.,"ATELIER / CONFIRMATION",GREEN,TextRole::Kicker);txt(p,l,615.,380.,47.,if matches!(a.op,55|56){"Monter le kit apparié"}else if install{"Remplacer la pièce"}else if sell{"Revendre la pièce"}else if order{"Commander la pièce"}else if a.op==31{match a.arg{1=>"Contrôler le boost",2|3=>"Contrôler le débit",4..=7=>"Contrôler",_=>"Contrôler les freins"}}else{"Acheter la pièce"},WHITE,TextRole::Display);
             txt(p,l,615.,453.,28.,&tx.part.name,WHITE,TextRole::Strong);txt(p,l,615.,492.,20.,tx.part.health_text(),DIM,TextRole::Body);
-            let note=if (39..=44).contains(&a.op){
+            let note=if matches!(a.op,55|56){format!("Coût : {} cr · Temps : {} · Deux pièces.",a.price,day_text(status(if a.op==56{223}else{222})))}else if (39..=44).contains(&a.op){
                 let key=if tx.part.rolling_kind(){if tx.part.legacy{3}else{200+tx.part.kind}}else if tx.part.cat==2{if tx.part.legacy{2}else{100+tx.part.kind}}else{tx.part.cat};
                 format!("Coût : {} cr · Temps : {}.",a.price,day_text(st(if a.op%2==0{195}else{194},key)))
             }else if install{format!("Coût : 0 cr · Temps : {} / {} j · Pièce déposée conservée.",status(93),status(30))}else if sell{format!("Revente : {} cr · Solde : {} cr.",a.price,status(18)+a.price)}else if a.op==31{format!("Temps de contrôle : {} / {} j.",status(124),status(30))}else{format!("Prix : {} cr · Solde après achat : {} cr.",a.price,status(18).saturating_sub(a.price))};txt(p,l,615.,535.,20.,note,DIM,TextRole::Body);
-            if order{txt(p,l,615.,570.,20.,format!("Arrivée dans {}.",day_text(status(if a.arg>=256{34}else{33}))),DIM,TextRole::Body);}
+            if order{txt(p,l,615.,570.,20.,format!("Arrivée dans {}.",day_text(status(if a.arg>=256||matches!(a.op,47|49){34}else{33}))),DIM,TextRole::Body);}
             if !tx.part.compatible(){txt(p,l,615.,if order{605.}else{571.},20.,"Incompatible avec le véhicule actif.",Color32::from_rgb(235,174,112),TextRole::Body);}
             // All confirmation dialogs use the primary action on the left.
             // Vector close is the identical cancel path; it never executes an opcode.

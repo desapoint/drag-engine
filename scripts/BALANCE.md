@@ -337,3 +337,32 @@ Initial local matrix (one shared seed 33100, twelve observations per difficulty 
 - Drag upgrade from B: Easy 6/12, Normal 6/12, Hard 4/12; median Easy bottom-end spending 333 credits.
 - Easy rushed policy: legacy 4/4, forged 0/4, drag 2/4; prepared/long policy results differ. The stock-only and mandatory early spending outcomes indicate a need for further calibration; this single seed is not a final win-rate estimate. Keep this change opt-in and do not alter race pacing from it. Larger independent multi-seed cohorts and a condition-aware shopping policy should precede default activation.
 Local tests: 139 core passed, 3 existing ignored; 97 runtime tests passed (including paid bottom-end save replay); 85 price references, 4127 offers, zero immediate resale arbitrage.
+
+### M48 crankshaft and matched stroker (opt-in alpha)
+Activate workshop, engine internals (53), then crankshaft hardware (54).
+Stock-stroke crank models vary in strength and polar inertia; do not add
+steady-state output. The stroker fixture increases swept volume by 15%,
+and fuel demand, heat loading and piston-speed stress scale with stroke.
+Models are synthetic for the current compatible engine family, not OEM ratings.
+Stroker purchase recipe 12 delivers the independent crank and piston/rod set.
+Actions 55/56 reserve compatible geometry together, charge one overlapping
+labor quote, and complete atomically. Standard stroke can be restored by
+the same paired operation; already matched components are changed separately.
+Compare actual campaign purchases and costs with `BALANCE_INTERNALS=drag`
+and `BALANCE_CRANK=stock|forged|light|stroker` (unset for M47 baseline).
+The crank-parts CI group uses identical seeds and reports the actual ledger;
+a decision or race cap is not a defeat. `cargo run --release --example internal_probe -- crank`
+isolates hardware behavior with common driver/traction. Scope: no new engine
+families, ECU tuning, bore machining, or final economy calibration.
+
+The stroker-saving benchmark compares the same exposed choices with an opt-in
+budget-first driver: after C unlock, cap the next seeded route at E, choose
+lower-risk cash nodes, work available jobs, defer optional hardware and
+championships until the matched kit is affordable, then resume the normal
+policy. Existing maintenance, wear, job availability, race losses, and
+progression are unchanged. The benchmark reserves raw material prices plus
+the actual combined installation quote and 35-credit buffer, not both
+individual labor quotes. At very low crank condition it can buy an ordinary
+compatible replacement rather than abandon an otherwise recoverable build.
+The `stroker-saving` CI group compares 96 matched observations and checks
+real pair installation/use and ledger integrity, without requiring a win rate.
