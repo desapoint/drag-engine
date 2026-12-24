@@ -14,17 +14,27 @@ const [file]=process.argv.slice(2);
    const v=ctx.getImageData(0,0,cn.width,cn.height).data;let count=0;
    for(let i=0;i<v.length;i+=4)if(v[i]>165&&v[i+1]>180&&v[i+2]>100&&v[i+2]<180)count++;
    return count>=12;
- },(await p.screenshot({clip})).toString('base64'));
- const context=async()=>{await neutral();return Promise.all([
-   p.screenshot({clip:categoryClip}), p.screenshot({clip:{x:365,y:335,width:870,height:656}}),
-   p.screenshot({clip:{x:1283,y:186,width:555,height:110}})
- ]);};
- const expectContext=async(reference,message)=>{let observed;for(let i=0;i<5;i++){observed=await context();if(observed.every((v,j)=>v.equals(reference[j])))return;await p.waitForTimeout(500)}assert.deepEqual(observed,reference,message);};
- const marketTitle=()=>p.screenshot({clip:{x:365,y:185,width:340,height:115}});
+ },(await p.screenshot({clip,timeout:120000})).toString('base64'));
+ const context=async()=>{
+   await neutral();
+   // One rendered frame, then extract the three static regions from that
+   // very frame; concurrent screenshots congest software WebGL readback.
+   const bounds={x:70,y:186,width:1768,height:805};
+   const png=await p.screenshot({clip:bounds,timeout:120000});
+   return p.evaluate(async ({png,bounds,regions})=>{
+     const bm=await createImageBitmap(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:'image/png'}));
+     return regions.map(r=>{const c=document.createElement('canvas');c.width=r.width;c.height=r.height;
+       c.getContext('2d').drawImage(bm,r.x-bounds.x,r.y-bounds.y,r.width,r.height,0,0,r.width,r.height);
+       return c.toDataURL('image/png');
+     });
+   },{png:png.toString('base64'),bounds,regions:[categoryClip,{x:365,y:335,width:870,height:656},{x:1283,y:186,width:555,height:110}]});
+ };
+ const expectContext=async(reference,message)=>{let observed;for(let i=0;i<5;i++){observed=await context();if(observed.every((v,j)=>v===reference[j]))return;await p.waitForTimeout(500)}assert.deepEqual(observed,reference,message);};
+ const marketTitle=()=>p.screenshot({clip:{x:365,y:185,width:340,height:115},timeout:120000});
  const expectMarket=async(reference)=>{await neutral();let observed;for(let i=0;i<5;i++){observed=await marketTitle();if(observed.equals(reference))return;await p.waitForTimeout(700)}assert.deepEqual(observed,reference,'Contextual Market actually opened');};
  // Compare deterministic regions that identify the active header/tab rather
  // than whole animated frames. On both paths the prior workshop is restored.
- const crop=async()=>{await neutral();return p.screenshot({clip:{x:65,y:203,width:420,height:125}})};
+ const crop=async()=>{await neutral();return p.screenshot({clip:{x:65,y:203,width:420,height:125},timeout:120000})};
  const garageReference=async()=>{for(let i=0;i<5;i++){const observed=await crop();if(await selectedMarker({x:68,y:207,width:250,height:14}))return observed;}throw Error('Painted Garage vehicle kicker did not appear');};
  const expectCrop=async(reference,message)=>{let observed;for(let i=0;i<5;i++){observed=await crop();if(observed.equals(reference))return;await p.waitForTimeout(500)}assert.deepEqual(observed,reference,message);};
  await click(350,750);await click(350,310);
