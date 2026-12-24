@@ -590,10 +590,12 @@ impl Runtime{
         self.art.shadow(p,Rect::from_center_size(near.center_bottom(),vec2(near.width(),46.*l.scale)));let braking=finish&&de_f_runoff(self.race.runoff,35)>0.;
         let front_smoke=if braking{de_f_runoff(self.race.runoff,17).max(de_f_runoff(self.race.runoff,18))}else{self.race.slip};
         let rear_smoke=if braking{de_f_runoff(self.race.runoff,19).max(de_f_runoff(self.race.runoff,20))}else{0.};
+        let mut pose=self.race.springs[0].pose(player as f64);if f(36)>0.{let quant=|angle:f32|((angle/std::f32::consts::TAU*96.).round().rem_euclid(96.))*std::f32::consts::TAU/96.;
+            pose.angles=if braking{[quant(de_f_runoff(self.race.runoff,4)),quant(de_f_runoff(self.race.runoff,2))]}else{[quant(f(43)),quant(f(41))]};}self.art.race_vehicle(p,near,false,trim,pose,WHITE);
+        // The near-side tire haze can pass in front of the lower body as it rises.
         self.race.smoke.render(p,l,active||braking&&velocity>0.01,front_smoke,dt,camera,near);
         self.race.rear_smoke.render_axle(p,l,braking&&velocity>0.01,rear_smoke,dt,camera,near,true);
-        let mut pose=self.race.springs[0].pose(player as f64);if f(36)>0.{let quant=|angle:f32|((angle/std::f32::consts::TAU*96.).round().rem_euclid(96.))*std::f32::consts::TAU/96.;
-            pose.angles=if braking{[quant(de_f_runoff(self.race.runoff,4)),quant(de_f_runoff(self.race.runoff,2))]}else{[quant(f(43)),quant(f(41))]};}self.art.race_vehicle(p,near,false,trim,pose,WHITE);// Visual built from the actual runoff deployment sample.
+        // Visual built from the actual runoff deployment sample.
         if braking{let open=de_f_runoff(self.race.runoff,38).clamp(0.,1.);if open>0.001{
             let rear=near.left_center()+vec2(near.width()*0.08,near.height()*0.08);
             let c=rear-vec2(near.width()*(0.14+0.38*open),near.height()*0.25*open);

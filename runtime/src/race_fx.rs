@@ -58,14 +58,18 @@ impl Puff{
     fn mesh(&self,l:Layout)->Mesh{
         let t=(self.age/self.life).clamp(0.,1.);
         let size=self.size*(0.66+1.85*t.sqrt());
-        let height=size*(0.73+0.30*t);
-        let center=l.pos(self.x+(self.phase+t*3.).sin()*size*0.12,self.y-height*0.75);
+        let height=size*(0.80+0.42*t);
+        let center=l.pos(self.x+(self.phase+t*3.).sin()*size*0.12,self.y-height*0.80+(self.phase*2.+t*4.).sin()*size*0.18);
         let alpha=self.envelope();
         let color=|strength:f32,shade:f32|{
             // Explicit unmultiplied colour (not an additive white tint).
             // The grey-blue palette belongs to the road/art lighting.
-            let value=(155.+shade).clamp(140.,183.) as u8;
-            Color32::from_rgba_unmultiplied(value,value.saturating_add(5),value.saturating_add(8),(255.*alpha*strength).round() as u8)
+            let value=(158.+shade).clamp(144.,177.);
+            let a=(alpha*strength).clamp(0.,1.);
+            // The egui colour path blends gamma-space premultiplied
+            // vertices. Premultiply in that space to avoid luminous haze.
+            let coverage=0.70*a+0.30*a.sqrt();
+            Color32::from_rgba_premultiplied((value*coverage).round() as u8,((value+5.)*coverage).round() as u8,((value+8.)*coverage).round() as u8,(255.*a).round() as u8)
         };
         const N:u32=16;
         let mut m=Mesh::default();
@@ -114,7 +118,7 @@ impl Smoke{
         // at the contact increases the density, never the underlying grip.
         let strength=if active{((slip.abs()-0.12)/0.78).clamp(0.,1.)}else{0.};
         if strength<=0.||dt<=0.{if strength<=0.{self.clock=0.;}return}
-        let rate=28.+100.*strength;
+        let rate=24.+76.*strength;
         let before=self.clock;
         let total=before+dt*rate;
         let births=total.floor() as usize;
@@ -126,13 +130,13 @@ impl Smoke{
             // render ticks arrived together. The camera follows the car;
             // emitted smoke stays attached to the asphalt, not the sprite.
             let jitter=self.random()-0.5;
-            let life=0.47+self.random()*0.34;
-            let size=width*(0.015+self.random()*0.011);
-            let dx=-13.-self.random()*38.;
-            let dy=-24.-self.random()*44.;
+            let life=0.64+self.random()*0.35;
+            let size=width*(0.019+self.random()*0.017);
+            let dx=-20.-self.random()*44.;
+            let dy=-37.-self.random()*87.;
             let phase=self.random()*std::f32::consts::TAU;
-            let stretch=1.10+self.random()*0.55;
-            let density=(0.06+strength*0.22)*(0.72+self.random()*0.28);
+            let stretch=1.0+self.random()*0.48;
+            let density=(0.05+strength*0.15)*(0.72+self.random()*0.28);
             let mut q=Puff{x:contact.x-moved*remaining/dt+jitter*size*0.8,y:contact.y-1.,age:0.,life,size,dx,dy,density,phase,stretch};
             q.advance(remaining);self.puffs.push(q);
         }
