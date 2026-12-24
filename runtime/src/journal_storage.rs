@@ -17,8 +17,10 @@ pub(super) struct JournalStore{
 }
 impl JournalStore{
     pub fn load(legacy:Option<&dyn eframe::Storage>)->(Self,Vec<Save>){
-        #[cfg(not(target_arch="wasm32"))]
+        #[cfg(not(any(target_arch="wasm32",target_os="android")))]
         let path=eframe::storage_dir("drag-engine-rust-preview").map(|p|p.join("runs.json"));
+        #[cfg(target_os="android")]
+        let path=crate::android::data_dir().map(|p|p.join("runs.json"));
         #[cfg(not(target_arch="wasm32"))]
         let raw=match &path{
             Some(p)=>load_native(p).map(|v|v.or_else(||legacy.and_then(|s|s.get_string(KEY)))),

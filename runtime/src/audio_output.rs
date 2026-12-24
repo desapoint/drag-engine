@@ -8,9 +8,9 @@ impl Default for Prefs{fn default()->Self{Self{enabled:true,master:100,engine:10
 impl Prefs{
     pub fn load(storage:Option<&dyn eframe::Storage>)->Self{storage.and_then(|s|s.get_string(PREF_KEY)).and_then(|s|serde_json::from_str::<Self>(&s).ok()).filter(|p|p.master<=100&&p.engine<=100).unwrap_or_default()}
     pub fn save(self,storage:&mut dyn eframe::Storage){storage.set_string(PREF_KEY,serde_json::to_string(&self).unwrap());}
-    #[cfg(any(target_os="windows",target_arch="wasm32",test))]
+    #[cfg(any(target_os="windows",target_os="android",target_arch="wasm32",test))]
     fn master_gain(self)->f32{if self.enabled{self.master as f32/100.}else{0.}}
-    #[cfg(any(target_os="windows",target_arch="wasm32",test))]
+    #[cfg(any(target_os="windows",target_os="android",target_arch="wasm32",test))]
     fn mix(self)->[f32;2]{[0.84*self.engine as f32/100.,0.83]}
 }
 /// Device availability only. No status ever changes the DSP, vehicle
@@ -52,7 +52,7 @@ fn browser_status(context:Option<bool>,context_failed:bool,resume_failed:bool,wo
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub(super) struct Frame{pub rpm:f32,pub load:f32,pub slip:f32,pub on:bool,pub speed:f32,pub induction:u32,pub boost:f32,pub induction_mix:f32}
 impl Frame{pub const SILENT:Self=Self{rpm:0.,load:0.,slip:0.,on:false,speed:0.,induction:0,boost:0.,induction_mix:1.};}
-#[cfg(any(target_os="windows",test))]
+#[cfg(any(target_os="windows",target_os="android",test))]
 mod native_dsp {
     use super::*;
     use drag_engine::audio::Audio;
@@ -100,7 +100,7 @@ mod native_dsp {
     }
 }
 
-#[cfg(target_os="windows")]
+#[cfg(any(target_os="windows",target_os="android"))]
 mod platform{
     use super::*;
     use cpal::traits::{DeviceTrait,HostTrait,StreamTrait};
@@ -114,7 +114,8 @@ mod platform{
     fn stream<T>(dev:&cpal::Device,cfg:&cpal::StreamConfig,rx:Receiver<Cmd>,prefs:Prefs,exhaust:u32,failed:Arc<AtomicBool>)->Result<cpal::Stream,cpal::BuildStreamError>
     where T:SizedSample+FromSample<f32>{
         let channels=usize::from(cfg.channels);let mut output=Output::new(cfg.sample_rate.0,prefs,exhaust);
-        dev.build_output_stream(cfg,move |data:&mut[T],_|{for cmd in rx.try_iter(){output.cmd(cmd)}for frame in data.chunks_mut(channels){let sample=T::from_sample(output.sample());for channel in frame{*channel=sample;}}},move |err|{eprintln!("Audio device: {err}");failed.store(true,Ordering::Relaxed);},None)
+        dev.build_output_stream(cfg,move |data:&mut[T],_|{for cmd in rx.try_iter(){output.cmd(cmd)}for frame in data.chunks_mut(channels){let sample=T::from_sample(output.sample());
+            #[cfg(target_os="android")] let sample=if crate::android::active(){sample}else{T::from_sample(0.)};for channel in frame{*channel=sample;}}},move |err|{eprintln!("Audio device: {err}");failed.store(true,Ordering::Relaxed);},None)
     }
     impl Device{
         pub fn status(&self)->AudioStatus{if self.failed.load(Ordering::Relaxed){AudioStatus::StreamFailed}else{self.state}}
@@ -234,7 +235,7 @@ mod platform{
     fn post_frame(s:&State,f:Frame){let o=Object::new();if f==Frame::SILENT{let _=set(&o,"silence",true);}else{let _=set(&o,"frame",arr(&[f.rpm,f.load,f.slip,if f.on{1.}else{0.},0.,f.speed,f.induction as f32,f.boost,f.induction_mix]));}post(s,&o);}
 }
 
-#[cfg(not(any(target_os="windows",target_arch="wasm32")))]
+#[cfg(not(any(target_os="windows",target_os="android",target_arch="wasm32")))]
 mod platform{
     use super::*;
     // The alpha targets Windows and WASM. Linux cloud builds run the

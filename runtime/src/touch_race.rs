@@ -9,7 +9,8 @@ pub(super) fn capable()->bool {
 pub(super) fn active_document()->bool{
     #[cfg(target_arch="wasm32")]
     {web_sys::window().and_then(|w|w.document()).is_some_and(|d|!d.hidden()&&d.has_focus().unwrap_or(false))}
-    #[cfg(not(target_arch="wasm32"))]{true}
+    #[cfg(target_os="android")]{crate::android::active()}
+    #[cfg(not(any(target_arch="wasm32",target_os="android")))]{true}
 }
 #[derive(Clone,Copy)]pub(super) struct Geometry{pub pedal:Rect,pub gear:Rect,pub gas_hit:Rect,pub gear_hit:Rect,pub nitrous:Rect,pub scale:f32}
 impl Geometry{pub fn new(l:Layout)->Self{Self{pedal:l.rect(92.,705.,164.,345.),gear:l.rect(1523.,666.,361.,382.),gas_hit:l.rect(52.,689.,350.,368.),gear_hit:l.rect(1480.,621.,400.,443.),nitrous:l.rect(1368.,970.,116.,70.),scale:l.scale}}}
@@ -19,7 +20,7 @@ fn pose_index(v:Vec2)->usize{
     ((v.x.round()+1.).clamp(0.,2.)as usize)*5+((1.-v.y.clamp(-1.,1.))*2.).round()as usize
 }
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]struct Finger(TouchDeviceId,TouchId);
-struct Drag{finger:Finger,start:Pos2,origin:Vec2,point:Vec2,neutral:bool,committed:bool}
+struct Drag{finger:Finger,start:Pos2,committed:bool}
 pub(super) struct State{gas:Option<(Finger,Pos2)>,gear:Option<Drag>,nitrous:Option<Finger>,throttle:u32,pedal_visual:f32,pending:bool,visual:Vec2,actual:u32,initialized:bool}
 impl Default for State{fn default()->Self{Self{gas:None,gear:None,nitrous:None,throttle:0,pedal_visual:0.,pending:false,visual:Vec2::ZERO,actual:0,initialized:false}}}
 impl State{
@@ -29,7 +30,7 @@ impl State{
  pub fn take_shift(&mut self)->bool{std::mem::take(&mut self.pending)}
  pub fn update(&mut self,events:&[Event],geo:Geometry,focused:bool,phase:u32,actual:u32,assists:u32,nitrous_ready:bool,active:bool,dt:f32){
    if !self.initialized{self.initialized=true;self.visual=gear_point(actual);}
-   if self.actual!=actual{self.actual=actual;self.gear=None;}
+   if self.actual!=actual{self.actual=actual;}
    if !active||!focused{self.clear();self.visual=gear_point(actual);return}
    let can_shift=(phase==1&&actual==0&&assists&1==0)||(phase==2&&actual<5&&assists&2==0);
    if !can_shift{self.gear=None;self.pending=false;}
@@ -39,17 +40,17 @@ impl State{
        TouchPhase::Start=>{
          if self.gas.is_none()&&geo.gas_hit.contains(pos){self.gas=Some((finger,pos));self.throttle=100;}
          else if nitrous_ready&&self.nitrous.is_none()&&geo.nitrous.contains(pos){self.nitrous=Some(finger);}
-         else if can_shift&&self.gear.is_none()&&geo.gear_hit.contains(pos){let origin=gear_point(actual);self.gear=Some(Drag{finger,start:pos,origin,point:origin,neutral:actual==0,committed:false});}
+         else if can_shift&&self.gear.is_none()&&geo.gear_hit.contains(pos){self.gear=Some(Drag{finger,start:pos,committed:false});}
        },
        TouchPhase::Move=>{
          if let Some((f,start))=self.gas{if f==finger{self.throttle=((1.-(pos.y-start.y)/(geo.gas_hit.height()*0.60))*100.).round().clamp(0.,100.)as u32;}}
          if let Some(d)=self.gear.as_mut().filter(|d|d.finger==finger&&!d.committed){
-           let delta=pos-d.start;let wished=d.origin+vec2(delta.x/(64.*geo.scale),delta.y/(88.*geo.scale));let old=d.point;
-           // Leave the active leg before moving across the center gate.
-           if old.y.abs()>0.24{d.point.y=wished.y.clamp(-1.,1.);if old.y.signum()!=d.point.y.signum()||d.point.y.abs()<0.24{d.point.y=0.;d.neutral=true;}}
-           else{d.neutral=true;d.point.x=wished.x.clamp(-1.,1.);d.point.y=0.;if(d.point.x-d.point.x.round()).abs()<0.24&&wished.y.abs()>0.26{d.point.x=d.point.x.round();d.point.y=wished.y.clamp(-1.,1.);}}
-           // The existing drag engine supports next forward ratio only.
-           if d.neutral&&(d.point-gear_point(actual+1)).length()<0.32&&can_shift{d.committed=true;self.pending=true;}
+           // One upward swipe means one forward ratio, independent of
+           // the H's physical direction. The cap still follows its true gate.
+           let delta=pos-d.start;
+           if -delta.y>=70.*geo.scale&&-delta.y>=delta.x.abs()*1.2&&can_shift{
+               d.committed=true;self.pending=true;
+           }
          }
        },
        TouchPhase::End|TouchPhase::Cancel=>{
@@ -59,7 +60,7 @@ impl State{
        }
      }
    }
-   let target=self.gear.as_ref().map(|d|d.point).unwrap_or_else(||gear_point(actual));let step=(dt*8.).clamp(0.,1.);
+   let target=gear_point(actual);let step=(dt*8.).clamp(0.,1.);
    self.pedal_visual+=(self.throttle as f32/100.-self.pedal_visual).clamp(-step,step);
    self.visual=approach(self.visual,target,step);
  }
@@ -82,7 +83,7 @@ impl Art{
   self.pedal.draw(p,g.pedal,(s.pedal_visual*4.).round()as usize);self.knob.draw(p,g.gear,pose_index(s.visual));
   p.text(l.pos(340.,825.),Align2::CENTER_CENTER,"GAZ",l.font(19.,TextRole::Mono),DIM);p.text(l.pos(340.,858.),Align2::CENTER_CENTER,format!("{} %",s.throttle()),l.font(29.,TextRole::Mono),GREEN);
   for i in 0..8{p.rect_filled(l.rect(307.,884.+i as f32*11.,66.,7.),1.*l.scale,if i<(s.throttle()*8+50)/100{GREEN}else{Color32::from_rgb(61,81,92)});}
-  let label=if phase==1&&assists&1!=0||phase==2&&assists&2!=0{"AUTO".into()}else if actual<5{format!("GLISSER · {}",actual+1)}else{"5 · MAX".into()};
+  let label=if phase==1&&assists&1!=0||phase==2&&assists&2!=0{"AUTO".into()}else if actual<5{format!("↑ GLISSER · {}",actual+1)}else{"5 · MAX".into()};
   p.text(l.pos(1704.,1054.),Align2::CENTER_CENTER,label,l.font(16.,TextRole::Mono),GREEN);
   if nitrous{p.rect_filled(g.nitrous,4.*l.scale,if s.nitrous(){Color32::from_rgb(60,89,82)}else{Color32::from_rgb(23,38,48)});p.rect_stroke(g.nitrous,4.*l.scale,Stroke::new(2.*l.scale,GREEN),StrokeKind::Inside);p.text(g.nitrous.center(),Align2::CENTER_CENTER,"N₂O",l.font(25.,TextRole::Strong),GREEN);}
  }
@@ -99,7 +100,21 @@ impl Art{
   s.update(&[touch(1,TouchPhase::Move,175.,910.)],g,true,2,1,0,false,true,0.016);assert!((40..60).contains(&s.throttle()));
   s.update(&[touch(1,TouchPhase::Cancel,175.,910.)],g,true,2,1,0,false,true,0.016);assert_eq!(s.throttle(),0);
  }
- #[test]fn wrong_gate_and_assistance_do_not_send_commands(){let mut s=State::default();let g=geo();s.update(&[touch(1,TouchPhase::Start,1700.,880.),touch(1,TouchPhase::Move,1764.,880.)],g,true,2,1,0,false,true,0.016);assert!(!s.take_shift());s.update(&[touch(1,TouchPhase::Move,1700.,968.),touch(1,TouchPhase::Move,1700.,1056.)],g,true,2,1,0,false,true,0.016);assert!(s.take_shift());s.update(&[touch(2,TouchPhase::Start,1700.,880.),touch(2,TouchPhase::Move,1700.,792.),touch(2,TouchPhase::Move,1764.,792.)],g,true,2,2,2,false,true,0.016);assert!(!s.take_shift());}
+ #[test]fn upward_swipe_each_forward_ratio_and_not_held_repeat(){let mut s=State::default();let g=geo();
+  for gear in [1,2]{s.update(&[touch(1,TouchPhase::Start,1700.,880.),touch(1,TouchPhase::Move,1700.,790.)],g,true,2,gear,0,false,true,0.016);assert!(s.take_shift());
+  s.update(&[touch(1,TouchPhase::Move,1700.,680.)],g,true,2,gear+1,0,false,true,0.016);assert!(!s.take_shift());
+  s.update(&[touch(1,TouchPhase::End,1700.,680.)],g,true,2,gear+1,0,false,true,0.016);assert!(!s.take_shift());}
+ }
+ #[test]fn short_down_side_cancel_or_assistance_do_not_shift(){let mut s=State::default();let g=geo();
+  for (x,y) in [(1700.,850.),(1700.,980.),(1810.,790.)]{s.update(&[touch(1,TouchPhase::Start,1700.,880.),touch(1,TouchPhase::Move,x,y),touch(1,TouchPhase::End,x,y)],g,true,2,1,0,false,true,0.016);assert!(!s.take_shift());}
+  s.update(&[touch(1,TouchPhase::Start,1700.,880.),touch(1,TouchPhase::Move,1700.,790.),touch(1,TouchPhase::Cancel,1700.,790.)],g,true,2,1,0,false,true,0.016);assert!(!s.take_shift());
+  s.update(&[touch(1,TouchPhase::Start,1700.,880.),touch(1,TouchPhase::Move,1700.,790.)],g,true,2,2,2,false,true,0.016);assert!(!s.take_shift());
+ }
+ #[test]fn physical_h_animation_uses_neutral_between_columns(){let mut p=gear_point(2);let target=gear_point(3);
+  for _ in 0..4{p=approach(p,target,0.25);assert_eq!(p.x,-1.);}
+  assert_eq!(p.y,0.);for _ in 0..4{p=approach(p,target,0.25);assert_eq!(p.y,0.);}
+  for _ in 0..4{p=approach(p,target,0.25);}assert_eq!(p,target);
+ }
  #[test]fn focus_loss_and_scene_exit_clear_all(){let mut s=State::default();let g=geo();s.update(&[touch(1,TouchPhase::Start,175.,800.),touch(2,TouchPhase::Start,1420.,1000.)],g,true,2,1,0,true,true,0.016);assert!(s.nitrous());assert_eq!(s.throttle(),100);s.update(&[],g,false,2,1,0,true,true,0.016);assert!(!s.nitrous());assert_eq!(s.throttle(),0);assert!(!s.take_shift());s.update(&[],g,true,2,1,0,true,true,0.016);assert_eq!(s.throttle(),0);}
  #[test]fn actual_gears_match_atlas_rows(){assert_eq!(pose_index(gear_point(1)),4);assert_eq!(pose_index(gear_point(2)),0);assert_eq!(pose_index(gear_point(3)),9);assert_eq!(pose_index(gear_point(4)),5);assert_eq!(pose_index(gear_point(5)),14);assert_eq!(pose_index(gear_point(0)),7);}
 }

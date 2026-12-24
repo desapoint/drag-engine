@@ -21,6 +21,8 @@ mod display_prefs;
 mod parts_ui;
 mod input;
 mod touch_race;
+#[cfg(target_os="android")]
+mod android;
 mod nav_ui;
 mod ui_style;
 mod ui_layout;
@@ -556,6 +558,17 @@ impl Runtime {
 }
 impl eframe::App for Runtime {
     fn update(&mut self,ctx:&Context,frame:&mut eframe::Frame){
+        #[cfg(target_os="android")]
+        if android::reset_required(ctx) {
+            self.race.release();
+            self.sound.silence();
+            self.last_time=None;
+        }
+        #[cfg(target_os="android")]
+        if !android::active() {
+            self.sound.silence();
+            return;
+        }
         if !self.fixture&&ctx.input(|i|i.events.iter().any(|e|matches!(e,Event::Touch{..}))){self.touch_enabled=true;}
         #[cfg(target_arch="wasm32")]
         if self.touch_enabled{

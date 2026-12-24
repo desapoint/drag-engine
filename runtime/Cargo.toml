@@ -28,5 +28,10 @@ cpal = "=0.15.3"
 # WGPU backend useful for headless CI and systems without a Vulkan driver.
 wgpu = { version = "24", default-features = false, features = ["dx12"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "=0.31.1", default-features = false, features = ["android-native-activity"] }
+winit = { version = "=0.30.13", default-features = false, features = ["android-native-activity"] }
+cpal = "=0.15.3"
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 pollster = "0.4"

@@ -23,12 +23,12 @@ try{await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-pr
 await ss('stage-s24');await tap(950,660,700);await ss('staged-s24');
 await fingers('touchStart',[touch(1,175,815)],300);await fingers('touchEnd',[],300);
 const gas=touch(1,175,815),start=touch(2,1700,880);
-await fingers('touchStart',[gas,start],450);await fingers('touchMove',[gas,touch(2,1636,880)],250);await fingers('touchMove',[gas,touch(2,1636,792)],400);await ss('launch-s24');await fingers('touchEnd',[],500);await ss('released-s24');
+await fingers('touchStart',[gas,start],450);await fingers('touchMove',[gas,touch(2,1700,850)],250);await fingers('touchMove',[gas,touch(2,1700,792)],400);await ss('launch-s24');await fingers('touchEnd',[],500);await ss('released-s24');
 await p.touchscreen.tap(62*mobileScale,38*mobileScale);await p.waitForTimeout(800);
 const j=(await saves())[0].events.filter(e=>e.Ticks).map(e=>e.Ticks);
 console.log('Touch race journal',JSON.stringify(j).slice(0,900));
 assert(j.some(([n,cmd,throttle])=>(cmd&3)===1),'stage command missing');
-assert(j.some(([n,cmd,throttle])=>(cmd&3)===2&&throttle===100),'simultaneous H launch with throttle missing');
+assert(j.some(([n,cmd,throttle])=>(cmd&3)===2&&throttle===100),'simultaneous upward-swipe launch with throttle missing');
 const hot=j.findIndex(([n,cmd,throttle])=>throttle===100);assert(hot>=0&&j.slice(hot+1).some(([n,cmd,throttle])=>throttle===0),'pedal release did not produce zero after held throttle');
 assert.equal(errors.length,0,errors.join('\n'));console.log('M58 S24-size multi-touch smoke passed');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})
