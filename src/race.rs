@@ -525,6 +525,7 @@ impl Race {
             self.crank_demand_nm=demand;self.transmitted_nm=self.wheels.clutch_nm;
             self.internals.step(self.car.internals,demand,rpm,self.car.heat.oil,dt);
             self.internals.ignition_step(self.car.internals,rpm,self.boost,combustible,dt);
+            self.internals.intake_step(self.car.internals,self.boost,combustible,dt);
             self.internals.combustion_stress(self.car.internals,self.car.ecu.stress(self.boost,self.car.heat.intake,combustible),dt);
             let shaft=self.wheels.shaft_omega(ratio);
             self.clutch.excess_rpm=(self.engine_rpm-shaft/crate::powertrain_clutch::RPM_TO_RAD).max(0.);
@@ -1102,5 +1103,23 @@ mod valvetrain_dyno_tests {
         let full=CarSpec{fuel_pump:2.5,fuel_injectors:2.5,..weak};
         assert!(pressure_factor(full,7.,1.,1.)>pressure_factor(weak,7.,1.,1.));
         assert!(fuel_delivery(weak,1.,7.,1.).0>fuel_delivery(CarSpec{internals:stock.internals,..weak},1.,7.,1.).0);
+    }
+}
+
+#[cfg(test)]
+mod intake_dyno_tests {
+    use super::*;
+    use crate::powertrain_internals::Hardware;
+    #[test]
+    fn intake_flow_changes_dyno_and_fuel_together() {
+        let h=Hardware{enabled:true,valve_enabled:true,intake_enabled:true,head_flow:1.25,head_rpm:9600.,cam_charge:[0.88,1.02,1.22],cam_rpm:9500.,..Hardware::LEGACY};
+        let base=CarSpec{internals:h,fuel_pump:2.5,fuel_injectors:2.5,boost_psi:7.,induction_kind:1,..crate::CARS[0]};
+        let better=CarSpec{internals:Hardware{intake_charge:[0.91,1.015,1.10],intake_flow:1.30,intake_pressure:2.50,..h},..base};
+        let rpm=base.redline;
+        assert!(dyno_third(better,rpm).0>dyno_third(base,rpm).0);
+        assert!(fuel_delivery(better,1.,7.,1.).0>fuel_delivery(base,1.,7.,1.).0);
+        let limited=CarSpec{fuel_pump:1.34,fuel_injectors:1.29,..better};
+        assert!(pressure_factor(limited,7.,1.,1.)<pressure_factor(better,7.,1.,1.));
+        assert!(dyno_third(better,2500.).0<dyno_third(base,2500.).0);
     }
 }

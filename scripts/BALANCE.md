@@ -443,3 +443,33 @@ ignition, purchase when boost is present, and a rank-based drag upgrade. It
 uses actual order/installation fees and independent seeds across difficulties,
 standard/meta and paid/DIY, with unchanged pacing. A technical cap is unfinished,
 not a gameplay loss. No guaranteed successful strategy is assumed.
+
+### M52 intake manifold (opt-in alpha)
+Action 64, after ignition activation, adds an independently fitted runner/plenum
+assembly, distinct from the external filter and inlet duct. The head and
+manifold are serial flow bottlenecks; runner profiles move cylinder filling
+between low, mid and high RPM. Healthy stock on a stock engine retains the
+previous curve. The same breathing calculation affects race, dyno and fuel
+requirement, with pressure-load seal degradation and condition-dependent charge.
+No increase in airflow can bypass another installed component's capacity.
+Stock/torque/street/drag fitted prices are 26/39/53/72 credits (5 labor,
+4 professional ticks, 6 DIY ticks, expertise 5). Physical incompatibility
+blocks purchase; overload warnings depend on expertise or diagnosis. All
+installed parts, degradation, and orders are per vehicle. Full repair retains
+installed hardware. No external inlet kit or acoustic renderer change is included.
+
+`intake_probe` is a matched synthetic physical witness (not a purchasable
+build). NA stock/torque: 12.115/11.973 s. Boosted high-flow stock/drag:
+11.963/12.142 s at stock RPM limit; 11.812/12.142 s at higher RPM limit.
+The drag part increases high-RPM filling in the matched dyno test and reduces
+relative pressure loading (0.922 to 0.590 in the boosted passes), but its
+low-RPM tradeoff does not improve ET in this particular setup. Higher price
+is not automatically faster. Dedicated tests cover head bottleneck, fuel demand,
+pressure wear, compatible purchase, atomic incompatible refusal and repair.
+The automated intake matrix compares legacy, stock, torque, street and drag
+profiles on 360 matched careers across all difficulties, regular/persistent
+progression and paid/DIY fitting. It makes actual purchases, tracks each
+family's spending and validates the cash ledger; time caps are unfinished,
+not losses. Existing opponent pacing and previous part prices are unchanged.
+The catalogue audit covers 112 references and 4,127 observed market offers
+with zero immediate resale arbitrage. New manifold references are order-only.
