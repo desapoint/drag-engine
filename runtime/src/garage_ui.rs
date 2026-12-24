@@ -224,7 +224,7 @@ impl Runtime{
                     ui_layout::divider(&right,l,1270.,1830.,566.,Color32::from_rgb(55,73,85));
                     txt(&right,l,1270.,590.,17.,"Échappement",WHITE,TextRole::Strong);
                     label(&right,l,1270.,697.,"Modifie le son, pas les performances.");
-                    if let Some(i)=ui_style::dropdown(ui,&right,l,l.rect(1270.,640.,260.,36.),Id::new("exhaust-dropdown"),&["A · Type origine","B · Moins étouffé"],status(15)as usize,tuning){self.run_action(frame,4,i as u32);}
+                    if let Some(i)=ui_style::dropdown(ui,&right,l,l.rect(1270.,640.,260.,36.),Id::new("exhaust-dropdown"),&["A · Type origine","B · Moins étouffé"],status(15)as usize,tuning&&status(250)==0){self.run_action(frame,4,i as u32);}
 
                 }
                 let boosted=status(172)>0;let mut footer=if boosted{862.}else{800.};

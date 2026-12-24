@@ -23,6 +23,7 @@ pub mod powertrain_clutch;
 pub mod powertrain_gears;
 pub mod powertrain_wheels;
 pub mod powertrain_internals;
+pub mod powertrain_airpath;
 pub mod powertrain_ecu;
 mod bridge;
 

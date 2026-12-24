@@ -79,7 +79,7 @@ fn smooth_torque(rpm_fraction:f32)->f32{
 pub(crate) fn boost_at(car:CarSpec,rpm:f32)->f32{
     let u=(rpm/car.ecu.reference(car.redline)).clamp(0.,1.);
     let ramp=|a:f32,b:f32|{let t=((u-a)/(b-a)).clamp(0.,1.);t*t*(3.-2.*t)};
-    car.boost_psi * match car.induction_kind{1=>ramp(0.30,0.68)*(1.-0.12*ramp(0.85,1.)),2=>ramp(0.08,0.30),_=>0.}
+    car.boost_psi * match car.induction_kind{1=>ramp(0.30+car.internals.airpath.spool_offset(),0.68+car.internals.airpath.spool_offset())*(1.-0.12*ramp(0.85,1.)),2=>ramp(0.08,0.30),_=>0.}
 }
 /// Realistic direction of a fuel-flow bottleneck, simplified as safe torque
 /// derating; no invented rail pressure, AFR or hardware damage.
@@ -537,7 +537,7 @@ impl Race {
             self.gears.axle_temp=(self.gears.axle_temp+self.wheels.differential_work_j/9500.).min(300.);
             self.gears.peak_axle=self.gears.peak_axle.max(self.gears.axle_temp);
             let supply=fuel_delivery(self.car,rpm/self.car.redline,self.boost,combustible).1;
-            self.car.heat.step(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.ecu.fuel_scale()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.ecu.reference(self.car.redline),combustible*supply*self.car.heat.derate(self.boost),self.boost,self.speed,dt);
+            self.car.heat.step_with_inlet(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.ecu.fuel_scale()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.ecu.reference(self.car.redline),combustible*supply*self.car.heat.derate(self.boost),self.boost,self.speed,dt,self.car.internals.airpath.inlet_delta());
             self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
         }
         self.slip=self.wheels.smoke(self.car.wheels);
@@ -557,7 +557,7 @@ impl Race {
         self.boost+=(demand-self.boost)*(DT/tau).min(1.);
         let effective_load=self.throttle*if self.cut>0{0.12}else{1.};
         let supply=fuel_delivery(self.car,rpm/self.car.redline,self.boost,effective_load).1;
-        self.car.heat.step(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.redline,effective_load*supply*self.car.heat.derate(self.boost),self.boost,self.speed,DT);
+        self.car.heat.step_with_inlet(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.redline,effective_load*supply*self.car.heat.derate(self.boost),self.boost,self.speed,DT,self.car.internals.airpath.inlet_delta());
         self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
         let factor=pressure_factor(self.car,self.boost,rpm/self.car.redline,effective_load);
         let torque = mapped_torque(self.car,rpm)*factor;
