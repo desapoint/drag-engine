@@ -89,7 +89,7 @@ impl Motion{
 }
 pub struct Runtime {
     art:CarArt, paint:paint_ui::PaintUi, sound:audio_output::Sound, units:display_prefs::Display, parts:parts_ui::PartsUi, dyno:Option<dyno_ui::Dyno>, scene:Scene, front_from:Scene, settings_origin:Scene, race_origin:Scene, resume_scene:Scene, reset_seed:String, pending_reset:Option<(usize,u32)>, slot_summary_page:Option<usize>, slot_summaries:Vec<Option<String>>, saves:Vec<Save>, archives:Vec<Save>, history_view:history_ui::HistoryView, journal:journal_storage::JournalStore, pending_legacy_deletions:Vec<Save>, current:Option<usize>, name:String,seed:String,difficulty:u32,assists:u32,meta:bool,
-    touch_enabled:bool,touch_art:Option<touch_race::Art>,pad:input::Pad, pad_frame:input::PadFrame, nav:Option<usize>, motion:std::collections::HashMap<Id,Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize, last_time:Option<f64>, fixture:bool, fixture_route_hover:Option<u32>, garage_tab:usize, details:bool, detail_scroll:f32, route:Option<std::sync::Arc<route_ui::Route>>, drive:Option<route_ui::Drive>, mystery_reveal:bool, race_art:Option<race_ui::RaceArt>,race:race_ui::RaceView, #[cfg(not(target_arch="wasm32"))] capture:Option<(std::path::PathBuf,u8)>,
+    touch_enabled:bool,touch_art:Option<touch_race::Art>,#[cfg(target_arch="wasm32")] touch_canvas:Option<web_sys::HtmlCanvasElement>,pad:input::Pad, pad_frame:input::PadFrame, nav:Option<usize>, motion:std::collections::HashMap<Id,Motion>, time:f32,scene_time:f32,message:String,delete:Option<usize>, copied:f32,last_mouse:Option<Pos2>,slot_page:usize, last_time:Option<f64>, fixture:bool, fixture_route_hover:Option<u32>, garage_tab:usize, details:bool, detail_scroll:f32, route:Option<std::sync::Arc<route_ui::Route>>, drive:Option<route_ui::Drive>, mystery_reveal:bool, race_art:Option<race_ui::RaceArt>,race:race_ui::RaceView, #[cfg(not(target_arch="wasm32"))] capture:Option<(std::path::PathBuf,u8)>,
 }
 impl Runtime {
     pub fn new(cc:&eframe::CreationContext<'_>)->Self {
@@ -97,7 +97,7 @@ impl Runtime {
         let (journal,all)=journal_storage::JournalStore::load(cc.storage);
         let (archives,mut saves):(Vec<_>,Vec<_>)=all.into_iter().partition(|s|s.archive_only);
         profile::append_legacy_slots(&mut saves);
-        Self {art:CarArt::new(&cc.egui_ctx),paint:paint_ui::PaintUi::load(cc.storage),sound:audio_output::Sound::load(cc.storage),units:display_prefs::Display::load(cc.storage),parts:parts_ui::PartsUi::default(),dyno:None,scene:Scene::Title,front_from:Scene::Title,settings_origin:Scene::Garage,race_origin:Scene::Map,resume_scene:Scene::Garage,reset_seed:String::new(),pending_reset:None,slot_summary_page:None,slot_summaries:Vec::new(),saves,archives,history_view:Default::default(),journal,pending_legacy_deletions:Vec::new(),current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,meta:false,touch_enabled:touch_race::capable(),touch_art:None,pad:input::Pad::default(),pad_frame:input::PadFrame::default(),nav:None,motion:Default::default(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,fixture_route_hover:None,garage_tab:0,details:false,detail_scroll:0.,route:None,drive:None,mystery_reveal:false,race_art:None,race:race_ui::RaceView::default(),#[cfg(not(target_arch="wasm32"))] capture:None}
+        Self {art:CarArt::new(&cc.egui_ctx),paint:paint_ui::PaintUi::load(cc.storage),sound:audio_output::Sound::load(cc.storage),units:display_prefs::Display::load(cc.storage),parts:parts_ui::PartsUi::default(),dyno:None,scene:Scene::Title,front_from:Scene::Title,settings_origin:Scene::Garage,race_origin:Scene::Map,resume_scene:Scene::Garage,reset_seed:String::new(),pending_reset:None,slot_summary_page:None,slot_summaries:Vec::new(),saves,archives,history_view:Default::default(),journal,pending_legacy_deletions:Vec::new(),current:None,name:String::new(),seed:String::new(),difficulty:1,assists:0,meta:false,touch_enabled:touch_race::capable(),touch_art:None,#[cfg(target_arch="wasm32")] touch_canvas:None,pad:input::Pad::default(),pad_frame:input::PadFrame::default(),nav:None,motion:Default::default(),time:0.,scene_time:0.,message:String::new(),delete:None,copied:0.,last_mouse:None,slot_page:0,last_time:None,fixture:false,fixture_route_hover:None,garage_tab:0,details:false,detail_scroll:0.,route:None,drive:None,mystery_reveal:false,race_art:None,race:race_ui::RaceView::default(),#[cfg(not(target_arch="wasm32"))] capture:None}
     }
     pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
         let mut app=Self::new(cc);app.fixture=true;app.saves.clear();app.archives.clear();app.current=None;app.nav=None;
@@ -557,6 +557,24 @@ impl Runtime {
 impl eframe::App for Runtime {
     fn update(&mut self,ctx:&Context,frame:&mut eframe::Frame){
         if !self.fixture&&ctx.input(|i|i.events.iter().any(|e|matches!(e,Event::Touch{..}))){self.touch_enabled=true;}
+        #[cfg(target_arch="wasm32")]
+        if self.touch_enabled{
+            // Some mobile/browser-emulated ResizeObserver implementations
+            // report CSS pixels for devicePixelContentBoxSize. Eframe then
+            // divides the backing extent by DPR, while pointer positions
+            // are still CSS coordinates. Correct the actual backing extent
+            // so rendered hitboxes and touches share exactly one space.
+            if let (Some(canvas),Some(window))=(&self.touch_canvas,web_sys::window()){
+                let dpr=window.device_pixel_ratio();
+                if dpr.is_finite()&&dpr>0.{
+                    let w=(canvas.client_width()as f64*dpr).round()as u32;let h=(canvas.client_height()as f64*dpr).round()as u32;
+                    if w>0&&h>0&&(canvas.width()!=w||canvas.height()!=h){
+                        canvas.set_width(w);canvas.set_height(h);self.race.touch_reset();
+                        ctx.request_repaint();
+                    }
+                }
+            }
+        }
         self.pad_frame=if self.fixture{input::PadFrame::default()}else{self.pad.poll(self.scene==Scene::Race,ctx.input(|i|i.focused))};
         if !self.fixture{ctx.request_repaint_after(std::time::Duration::from_millis(16));}
         if !self.fixture&&(self.pad_frame.used()||ctx.input(|i|i.pointer.any_pressed()||i.events.iter().any(|e|matches!(e,Event::Key{pressed:true,..}|Event::Touch{phase:TouchPhase::Start,..})))){self.sound.unlock(if self.current.is_some(){de_f_status(15,0)}else{0});}
@@ -584,6 +602,14 @@ impl eframe::App for Runtime {
 #[cfg(target_arch="wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub async fn start(canvas:web_sys::HtmlCanvasElement, fixture:Option<String>,audio_module:Option<js_sys::WebAssembly::Module>)->Result<(),wasm_bindgen::JsValue>{
+    // Eframe focuses on mouse-down, but its prevented touchstart default
+    // does not focus the canvas. Acquire focus on an actual phone touch
+    // before the normal Rust event bridge, not by simulating a mouse.
+    use wasm_bindgen::{closure::Closure,JsCast};
+    let touch_canvas=canvas.clone();
+    let touch_focus=Closure::<dyn FnMut(web_sys::Event)>::new(move |_|{let _=touch_canvas.focus();});
+    canvas.add_event_listener_with_callback_and_bool("touchstart",touch_focus.as_ref().unchecked_ref(),true)?;
+    touch_focus.forget();
     let runner=eframe::WebRunner::new();
     let mut options=eframe::WebOptions::default();
     // Request only the limits supported by the selected adapter. WebGL2
@@ -596,7 +622,8 @@ pub async fn start(canvas:web_sys::HtmlCanvasElement, fixture:Option<String>,aud
             memory_hints:eframe::wgpu::MemoryHints::default(),
         });
     }
-    runner.start(canvas,options,Box::new(move |cc|{let mut runtime=match fixture.as_deref(){Some(name) if PARITY_SCENES.contains(&name)=>Runtime::fixture(cc,name),_=>Runtime::new(cc)};runtime.sound.module(audio_module);Ok(Box::new(runtime))})).await?;
+    let runtime_canvas=canvas.clone();
+    runner.start(canvas,options,Box::new(move |cc|{let mut runtime=match fixture.as_deref(){Some(name) if PARITY_SCENES.contains(&name)=>Runtime::fixture(cc,name),_=>Runtime::new(cc)};runtime.touch_canvas=Some(runtime_canvas);runtime.sound.module(audio_module);Ok(Box::new(runtime))})).await?;
     // The browser owns the long-lived event loop for this single game canvas.
     std::mem::forget(runner);Ok(())
 }

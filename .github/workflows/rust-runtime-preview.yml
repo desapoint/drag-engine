@@ -133,6 +133,23 @@ jobs:
         with:
           name: Drag-Engine-Web-Parity
           path: web-parity
+  mobile-touch-smoke:
+    needs: web
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drag-Engine-Rust-Web
+          path: bundle
+      - run: npm install --no-save playwright@1.52.0
+      - run: npx playwright install --with-deps chromium
+      - run: node runtime/tests/m58-touch.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Drag-Engine-Mobile-Touch-Smoke
+          path: touch-smoke
   web-smoke:
     needs: web
     runs-on: ubuntu-24.04
@@ -148,8 +165,6 @@ jobs:
         run: node runtime/tests/m2-smoke.cjs bundle/Drag-Engine-Rust-Offline.html garage-map-smoke
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m3-smoke.cjs bundle/Drag-Engine-Rust-Offline.html race-smoke
-      - if: ${{ !cancelled() }}
-        run: node runtime/tests/m58-touch.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m3-rewards.cjs bundle/Drag-Engine-Rust-Offline.html reward-smoke
       - if: ${{ !cancelled() }}
@@ -227,7 +242,6 @@ jobs:
           name: Drag-Engine-Race-Smoke
           path: |
             race-smoke
-            touch-smoke
             failure-feedback
             driver-smoke
             reward-smoke
@@ -297,7 +311,7 @@ jobs:
 
   publish-pages:
     if: github.ref == 'refs/heads/main'
-    needs: [web, windows, compare-parity, web-smoke, web-full-play]
+    needs: [web, windows, compare-parity, web-smoke, web-full-play, mobile-touch-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -327,7 +341,7 @@ jobs:
         uses: actions/deploy-pages@v4
   publish-release:
     if: github.ref == 'refs/heads/main'
-    needs: [web, windows, compare-parity, web-smoke, web-full-play]
+    needs: [web, windows, compare-parity, web-smoke, web-full-play, mobile-touch-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write

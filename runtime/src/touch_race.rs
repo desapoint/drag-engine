@@ -6,6 +6,11 @@ pub(super) fn capable()->bool {
     #[cfg(target_os="android")] {true}
     #[cfg(not(any(target_arch="wasm32",target_os="android")))] {false}
 }
+pub(super) fn active_document()->bool{
+    #[cfg(target_arch="wasm32")]
+    {web_sys::window().and_then(|w|w.document()).is_some_and(|d|!d.hidden()&&d.has_focus().unwrap_or(false))}
+    #[cfg(not(target_arch="wasm32"))]{true}
+}
 #[derive(Clone,Copy)]pub(super) struct Geometry{pub pedal:Rect,pub gear:Rect,pub gas_hit:Rect,pub gear_hit:Rect,pub nitrous:Rect,pub scale:f32}
 impl Geometry{pub fn new(l:Layout)->Self{Self{pedal:l.rect(92.,705.,164.,345.),gear:l.rect(1523.,666.,361.,382.),gas_hit:l.rect(52.,689.,350.,368.),gear_hit:l.rect(1480.,621.,400.,443.),nitrous:l.rect(1368.,970.,116.,70.),scale:l.scale}}}
 fn gear_point(g:u32)->Vec2{match g{1=>vec2(-1.,-1.),2=>vec2(-1.,1.),3=>vec2(0.,-1.),4=>vec2(0.,1.),5=>vec2(1.,-1.),_=>Vec2::ZERO}}

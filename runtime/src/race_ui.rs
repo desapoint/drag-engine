@@ -116,6 +116,7 @@ impl RaceView {
     pub(super) fn fixture_block(&mut self){self.reward.block=true;}
     pub(super) fn fixture_instruments(&mut self){self.fixture_instruments=Some((7,[12.5,63.,91.]));}
     pub(super) fn cancel_draft_block(&mut self){self.reward.cancel_block();}
+    #[cfg(target_arch="wasm32")] pub(super) fn touch_reset(&mut self){self.touch.clear();}
     fn release(&mut self){self.touch.clear();self.gas=0;self.command=0;self.carry=0.;}
 }
 fn draw_texture(p:&Painter,t:&TextureHandle,r:Rect,alpha:u8){p.image(t.id(),r,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::from_white_alpha(alpha));}
@@ -347,7 +348,7 @@ impl Runtime{
             let digits=[Key::Num0,Key::Num1,Key::Num2,Key::Num3,Key::Num4,Key::Num5,Key::Num6,Key::Num7,Key::Num8,Key::Num9];
             (i.key_down(Key::W)||i.key_down(Key::ArrowUp),i.key_pressed(Key::E)||i.key_pressed(Key::Space),i.focused,digits.iter().position(|k|i.key_pressed(*k)),i.key_down(Key::N))
         });
-        if !focus{self.race.touch.clear();self.sound.silence();self.race.gas=0;self.race.command=0;self.race.carry=0.;return}
+        if !focus||self.touch_enabled&&!touch_race::active_document(){self.race.touch.clear();self.sound.silence();self.race.gas=0;self.race.command=0;self.race.carry=0.;return}
         if let Some(n)=number{self.race.gas=n as u32*10;}
         let touch_shift=self.race.touch.take_shift();
         if shift||stage_click||touch_shift||self.pad_frame.rb||(phase==0&&self.pad_frame.a){
@@ -385,7 +386,7 @@ impl Runtime{
             let hud=Layout{origin:pos2(screen.center().x-960.*scale,screen.top()),scale};
             let world=Layout{origin:pos2(hud.origin.x,screen.bottom()-1080.*scale),scale};
             let g=touch_race::Geometry::new(world);
-            ctx.input(|i|self.race.touch.update(&i.events,g,i.focused,phase,f(9)as u32,status(53),status(255)>0&&status(256)==0,active,dt));
+            ctx.input(|i|self.race.touch.update(&i.events,g,i.focused&&touch_race::active_document(),phase,f(9)as u32,status(53),status(255)>0&&status(256)==0,active,dt));
             if self.touch_art.as_ref().is_none_or(|a|!a.fits(self.units)){self.touch_art=Some(touch_race::Art::new(ctx,self.units));}
             (world,hud,&mobile_p)
         }else{self.race.touch.clear();(l,l,p)};

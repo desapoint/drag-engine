@@ -5,8 +5,12 @@ use super::*;
 use input::Direction;
 #[derive(Clone,Copy,Debug,PartialEq)]
 struct Target {id:Id, rect:Rect, editor:bool, adjust:bool,preferred:bool}
+// A browser touch can emit PointerGone alongside the release before egui
+// resolves its mouse click. Keep a real touch identity and registered hitbox
+// instead of relying on synthesized mouse semantics.
+#[derive(Clone,Copy)]struct TouchTap{device:TouchDeviceId,finger:TouchId,target:Id,start:Pos2}
 #[derive(Clone,Default)]
-struct Nav {scope:u64, previous:Vec<Target>, next:Vec<Target>,selected:Option<Id>,confirm:bool,pointer:bool,blocked:bool,overlay:bool,dir:Direction,wrap:bool}
+struct Nav {scope:u64, previous:Vec<Target>, next:Vec<Target>,selected:Option<Id>,confirm:bool,pointer:bool,blocked:bool,overlay:bool,dir:Direction,wrap:bool,touch:Option<TouchTap>,tapped:Option<Id>,touch_frame:bool}
 const NAV:&str="drag-runtime:nav-v1";
 fn key()->Id{Id::new(NAV)}
 fn choose(targets:&[Target],selected:Option<Id>,dir:Direction,wrap:bool)->Option<Id>{
@@ -22,7 +26,22 @@ fn choose(targets:&[Target],selected:Option<Id>,dir:Direction,wrap:bool)->Option
 pub(super) fn begin(ctx:&Context,scope:u64,blocking:bool,dir:Direction,confirm:bool,pointer:bool,wrap:bool){
     let mut n=ctx.data(|d|d.get_temp::<Nav>(key()).unwrap_or_default());
     let changed=n.scope!=scope;
-    if changed{n.previous.clear();n.selected=None;n.scope=scope;}
+    if changed{n.previous.clear();n.selected=None;n.touch=None;n.scope=scope;}
+    n.tapped=None;
+    n.touch_frame=n.touch.is_some();
+    ctx.input(|i|{
+        if !i.focused{n.touch=None;return}
+        for event in &i.events{
+            let Event::Touch{device_id,id,phase,pos,..}=*event else{continue};
+            n.touch_frame=true;
+            match phase{
+                TouchPhase::Start=>{if n.touch.is_none(){if let Some(t)=n.previous.iter().rev().find(|t|t.rect.contains(pos)){n.touch=Some(TouchTap{device:device_id,finger:id,target:t.id,start:pos});n.pointer=true;n.selected=None;}}}
+                TouchPhase::Move=>{if n.touch.is_some_and(|t|t.device==device_id&&t.finger==id&&(pos-t.start).length()>12.){n.touch=None;}}
+                TouchPhase::End=>{if let Some(t)=n.touch.filter(|t|t.device==device_id&&t.finger==id){n.touch=None;if (pos-t.start).length()<=12.&&n.previous.iter().any(|r|r.id==t.target&&r.rect.contains(pos)){n.tapped=Some(t.target);}}}
+                TouchPhase::Cancel=>{if n.touch.is_some_and(|t|t.device==device_id&&t.finger==id){n.touch=None;}}
+            }
+        }
+    });
     n.next.clear();n.blocked=blocking;n.overlay=false;n.dir=dir;n.wrap=wrap;
     if pointer{n.selected=None;n.pointer=true;}
     if dir!=Direction::None{n.pointer=false;let adjust=matches!(dir,Direction::Left|Direction::Right)&&n.previous.iter().any(|t|Some(t.id)==n.selected&&t.adjust);if !adjust{n.selected=choose(&n.previous,n.selected,dir,wrap);}}
@@ -45,12 +64,12 @@ pub(super) fn editing(ctx:&Context)->bool{let focused=ctx.memory(|m|m.focused())
 fn register(ctx:&Context,id:Id,rect:Rect,editor:bool,adjust:bool,preferred:bool)->(bool,bool){
     ctx.data_mut(|d|{let mut n=d.get_temp::<Nav>(key()).unwrap_or_default();if !n.blocked&&!n.next.iter().any(|t|t.id==id){n.next.push(Target{id,rect,editor,adjust,preferred});}
         let selected=!n.pointer&&!n.blocked&&n.selected==Some(id);
-        let activated=selected&&n.confirm;if activated{n.confirm=false;}d.insert_temp(key(),n);(selected,activated)})
+        let touch=!n.blocked&&n.tapped==Some(id);if touch{n.tapped=None;}let activated=(selected&&n.confirm)||touch;if selected&&n.confirm{n.confirm=false;}d.insert_temp(key(),n);(selected,activated)})
 }
-pub(super) struct Hit{inner:Response,selected:bool,activated:bool,blocked:bool,pointer:bool}
+pub(super) struct Hit{inner:Response,selected:bool,activated:bool,blocked:bool,pointer:bool,touch_frame:bool}
 impl std::ops::Deref for Hit {type Target=Response;fn deref(&self)->&Response{&self.inner}}
 impl Hit{
-    pub fn clicked(&self)->bool{!self.blocked&&(self.activated||self.inner.clicked_by(PointerButton::Primary)||self.pointer&&self.inner.clicked())}
+    pub fn clicked(&self)->bool{!self.blocked&&(self.activated||!self.touch_frame&&(self.inner.clicked_by(PointerButton::Primary)||self.pointer&&self.inner.clicked()))}
     pub fn hovered(&self)->bool{!self.blocked&&(self.selected||self.pointer&&self.inner.hovered())}
     pub fn has_focus(&self)->bool{!self.blocked&&(self.selected||self.pointer&&self.inner.has_focus())}
     pub fn navigated(&self)->bool{self.selected}
@@ -59,14 +78,26 @@ pub(super) fn interact(ui:&mut Ui,r:Rect,id:Id,sense:Sense)->Hit{interact_kind(u
 pub(super) fn adjust(ui:&mut Ui,r:Rect,id:Id,sense:Sense)->Hit{interact_kind(ui,r,id,sense,true,false)}
 pub(super) fn preferred(ui:&mut Ui,r:Rect,id:Id,sense:Sense)->Hit{interact_kind(ui,r,id,sense,false,true)}
 fn interact_kind(ui:&mut Ui,r:Rect,id:Id,sense:Sense,adjust:bool,preferred:bool)->Hit{
-    let (blocked,pointer)=ui.ctx().data(|d|d.get_temp::<Nav>(key()).map_or((false,true),|n|(n.blocked,n.pointer)));
+    let (blocked,pointer,touch_frame)=ui.ctx().data(|d|d.get_temp::<Nav>(key()).map_or((false,true,false),|n|(n.blocked,n.pointer,n.touch_frame)));
     let (selected,activated)=if sense.senses_click()&&!blocked{register(ui.ctx(),id,r,false,adjust,preferred)}else{(false,false)};
     let inner=ui.interact(r,id,if blocked{Sense::hover()}else{sense});
-    Hit{inner,selected,activated,blocked,pointer}
+    Hit{inner,selected,activated,blocked,pointer,touch_frame}
 }
-pub(super) fn editor(response:&Response){let (selected,activate)=register(&response.ctx,response.id,response.rect,true,false,false);if selected&&activate{response.request_focus();}}
+pub(super) fn editor(response:&Response){let (_selected,activate)=register(&response.ctx,response.id,response.rect,true,false,false);if activate{response.request_focus();}}
 pub(super) fn focused_rect(ctx:&Context)->Option<Rect>{ctx.data(|d|{let n=d.get_temp::<Nav>(key())?;n.previous.iter().find(|t|Some(t.id)==n.selected).map(|t|t.rect)})}
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn raw_touch_tap_and_cancel_use_registered_target(){
+        let ctx=Context::default();let id=Id::new("tap-target");let r=Rect::from_min_size(pos2(10.,10.),vec2(100.,60.));
+        let touch=|phase,pos|Event::Touch{device_id:TouchDeviceId(0),id:TouchId(1),phase,pos,force:None};
+        let frame=|events:Vec<Event>,scope,expected|{let _=ctx.run(RawInput{events,focused:true,..Default::default()},|ctx|{
+            begin(ctx,scope,false,Direction::None,false,false,true);let (_,activated)=register(ctx,id,r,false,false,false);assert_eq!(activated,expected);finish(ctx);
+        });};
+        frame(vec![],1,false);
+        frame(vec![touch(TouchPhase::Start,pos2(20.,20.)),touch(TouchPhase::End,pos2(20.,20.))],1,true);
+        frame(vec![touch(TouchPhase::Start,pos2(20.,20.)),touch(TouchPhase::Move,pos2(80.,40.)),touch(TouchPhase::End,pos2(80.,40.))],1,false);
+        frame(vec![touch(TouchPhase::Start,pos2(20.,20.))],1,false);
+        frame(vec![touch(TouchPhase::End,pos2(20.,20.))],2,false);
+    }
     #[test]fn directional_geometry_and_disabled_controls(){let ids:[Id;3]=std::array::from_fn(Id::new);let t=[Target{id:ids[0],rect:Rect::from_min_size(pos2(0.,0.),vec2(10.,10.)),editor:false,adjust:false,preferred:false},Target{id:ids[1],rect:Rect::from_min_size(pos2(80.,0.),vec2(10.,10.)),editor:false,adjust:false,preferred:false},Target{id:ids[2],rect:Rect::from_min_size(pos2(0.,80.),vec2(10.,10.)),editor:false,adjust:false,preferred:false}];assert_eq!(choose(&t,Some(ids[0]),Direction::Right,true),Some(ids[1]));assert_eq!(choose(&t,Some(ids[0]),Direction::Down,true),Some(ids[2]));assert_eq!(choose(&t,Some(ids[2]),Direction::Next,true),Some(ids[0]));}
 }
