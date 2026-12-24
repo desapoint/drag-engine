@@ -594,6 +594,12 @@ fn repair_for(m:&mut Metrics,threshold:u32,hot_lap:bool){
             if let Some(id)=(0..st(100)).filter(|&j|si(102,j)==installed&&si(103,j)>si(20,i)&&si(103,j)>=min_health).max_by_key(|&j|si(103,j)).map(|j|si(101,j)){
                 if m.action(27,id){continue}
             }
+            if st(276)>0&&matches!(installed,199|200){
+                // Dimensioned wheels cannot accept unrelated legacy stock tires.
+                // Service the installed size directly, without a preparation reserve.
+                if st(18)>=si(111,installed)&&m.action(28,installed){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).filter(|&j|si(102,j)==installed&&si(103,j)>=min_health).max_by_key(|&j|si(103,j)).map(|j|si(101,j)){m.action(27,id);}}
+                continue
+            }
             if si(20,i)==0{if let Some(id)=(0..st(100)).filter(|&j|matches!(si(102,j),1..=3)&&si(103,j)>=min_health).max_by_key(|&j|si(103,j)).map(|j|si(101,j)){if m.action(27,id){continue}}}
         }
         if i==1&&si(105,9)!=32{
@@ -672,7 +678,7 @@ fn prepare_parts(m:&mut Metrics,policy:u32){
             if m.action(22,slot){if let Some(id)=(0..st(80)).filter(|&i|si(82,i)==2).max_by_key(|&i|picked_spare(si(83,i),i)).map(|i|si(81,i)){m.action(23,id);}return}
         }
         let wanted=if matches!(policy,16|19|23){3}else{2};let wanted_brake=match raw_policy{67=>5,68=>6,69=>7,_=>if matches!(policy,16|19|23){7}else{6}};
-        if ((kind==wanted&&si(105,0)!=kind)||(axle_grade().is_none()&&kind==wanted_brake&&si(105,1)!=kind))&&balance>=reserve+si(114,slot){
+        if ((kind==wanted&&si(105,0)!=kind&&!matches!(si(105,0),199|200))||(axle_grade().is_none()&&kind==wanted_brake&&si(105,1)!=kind))&&balance>=reserve+si(114,slot){
             if m.action(26,slot){if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind).max_by_key(|&i|picked_spare(si(103,i),i)).map(|i|si(101,i)){m.action(27,id);}return}
         }
     }
