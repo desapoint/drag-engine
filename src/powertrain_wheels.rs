@@ -28,9 +28,9 @@ impl Hardware{
 pub struct Wheel{pub omega:f32,pub angle:f32,pub slip:f32,pub force_n:f32,pub torque_nm:f32,pub normal_n:f32,pub temperature:f32,pub peak_temperature:f32,pub energy_j:f32,pub peak_slip:f32}
 impl Wheel{fn new(t:f32)->Self{Self{omega:0.,angle:0.,slip:0.,force_n:0.,torque_nm:0.,normal_n:0.,temperature:t,peak_temperature:t,energy_j:0.,peak_slip:0.}}}
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub struct State{pub driven:[Wheel;2],pub rear_angle:f32,pub speed:f32,pub accel:f32,pub engine_omega:f32,pub clutch_nm:f32,pub clutch_work_j:f32,pub differential_transfer_nm:f32,pub differential_work_j:f32,pub peak_transfer_nm:f32,pub pitch_accel:f32,pub pitch_rate:f32}
+pub struct State{pub driven:[Wheel;2],pub rear_angle:f32,pub speed:f32,pub accel:f32,pub engine_omega:f32,pub clutch_nm:f32,pub clutch_work_j:f32,pub differential_transfer_nm:f32,pub differential_work_j:f32,pub peak_transfer_nm:f32,pub pitch_accel:f32,pub pitch_rate:f32,pub locked:bool}
 impl State{
-    pub fn new(h:Hardware,idle_rpm:f32)->Self{Self{driven:h.temperatures.map(Wheel::new),rear_angle:0.,speed:0.,accel:0.,engine_omega:idle_rpm*RPM_TO_RAD,clutch_nm:0.,clutch_work_j:0.,differential_transfer_nm:0.,differential_work_j:0.,peak_transfer_nm:0.,pitch_accel:0.,pitch_rate:0.}}
+    pub fn new(h:Hardware,idle_rpm:f32)->Self{Self{driven:h.temperatures.map(Wheel::new),rear_angle:0.,speed:0.,accel:0.,engine_omega:idle_rpm*RPM_TO_RAD,clutch_nm:0.,clutch_work_j:0.,differential_transfer_nm:0.,differential_work_j:0.,peak_transfer_nm:0.,pitch_accel:0.,pitch_rate:0.,locked:false}}
     pub fn shaft_omega(self,ratio:f32)->f32{0.5*(self.driven[0].omega+self.driven[1].omega)*ratio}
     pub fn smoke(self,h:Hardware)->f32{self.driven.iter().map(|w|(((w.omega*h.radius_m-self.speed).abs()-0.8)/7.0).clamp(0.,1.)*((w.slip.abs()-h.peak_slip*0.85)/0.30).clamp(0.,1.)).fold(0.,f32::max)}
     pub fn wear(self,h:Hardware)->u8{(self.driven.iter().map(|w|w.energy_j).sum::<f32>()/(2.*h.wear_energy_j)).floor().clamp(0.,15.)as u8}
@@ -40,7 +40,11 @@ impl State{
     pub fn step(&mut self,h:Hardware,ratio:f32,efficiency:f32,bias:f32,preload:f32,
         engine_inertia:f32,engine_torque:f32,clutch_cap:f32,kinetic_ratio:f32,
         grip:[f32;2],dt:f32){
-        let old_v=self.speed;let h=h.finite();let r=h.radius_m;
+        self.step_with_lock(h,ratio,efficiency,bias,preload,false,engine_inertia,engine_torque,clutch_cap,kinetic_ratio,grip,dt)
+    }
+    pub fn step_with_lock(&mut self,h:Hardware,ratio:f32,efficiency:f32,bias:f32,preload:f32,locked:bool,
+        engine_inertia:f32,engine_torque:f32,clutch_cap:f32,kinetic_ratio:f32,grip:[f32;2],dt:f32){
+        self.locked=locked;let old_v=self.speed;let h=h.finite();let r=h.radius_m;
         let mass=h.mass_kg+2.*h.inertia_kgm2/(r*r); // passive rear wheels reflected into chassis
         let iw=h.inertia_kgm2;let ie=engine_inertia.max(0.08);
         let g=ratio.max(0.01);let eta=efficiency.clamp(0.5,1.);
@@ -72,7 +76,7 @@ impl State{
             // created and differential friction dissipates relative motion.
             let drive=(clutch_impulse*eta*g).abs();
             let bound=drive*0.5*(bias-1.).max(0.)/(bias+1.).max(2.)+preload.max(0.)*dt*0.5;
-            let diff=(diff_impulse+(omega[0]-omega[1])/(2./iw+0.03)).clamp(-bound,bound);
+            let diff=if locked{diff_impulse+(omega[0]-omega[1])/(2./iw)}else{(diff_impulse+(omega[0]-omega[1])/(2./iw+0.03)).clamp(-bound,bound)};
             let dj=diff-diff_impulse;diff_impulse=diff;
             omega[0]-=dj/iw;omega[1]+=dj/iw;
             for i in 0..2{
@@ -82,13 +86,16 @@ impl State{
                 omega[i]-=dj*r/iw;self.speed+=dj/mass;
             }
         }
+        // The final tire solve can leave the solid axle with a tiny relative
+        // velocity. Project it onto the exact gear constraint, conserving angular momentum.
+        if locked{let dj=(omega[0]-omega[1])*(iw*0.5);diff_impulse+=dj;omega[0]-=dj/iw;omega[1]+=dj/iw;}
         // Guards at standstill only; straight-line forward-only player model.
         self.speed=self.speed.max(0.);self.engine_omega=self.engine_omega.max(0.);
         self.accel=0.72*self.accel+0.28*(self.speed-old_v)/dt;
         let shaft_after=g*(omega[0]+omega[1])*0.5;
         self.clutch_nm=clutch_impulse/dt;self.differential_transfer_nm=diff_impulse/dt;
         self.clutch_work_j=(clutch_impulse*((slip_before+(self.engine_omega-shaft_after))*0.5)).max(0.);
-        self.differential_work_j=(diff_impulse*((omega_before[0]-omega_before[1]+omega[0]-omega[1])*0.5)).max(0.);
+        self.differential_work_j=if locked{0.}else{(diff_impulse*((omega_before[0]-omega_before[1]+omega[0]-omega[1])*0.5)).max(0.)};
         self.peak_transfer_nm=self.peak_transfer_nm.max(self.differential_transfer_nm.abs());
         for i in 0..2{
             let wheel=&mut self.driven[i];wheel.omega=omega[i];
@@ -122,7 +129,7 @@ fn contact_limits(h:Hardware,grip:f32,normal:f32,temperature:f32,omega:f32,speed
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub struct BrakingState {
     pub wheels:[Wheel;4],pub speed:f32,pub accel:f32,
-    pub pitch_accel:f32,pub pitch_rate:f32,pub rotor_work:[f32;4],pub lock_seconds:[f32;4],pub max_brake_slip:[f32;4],
+    pub pitch_accel:f32,pub pitch_rate:f32,pub locked_front:bool,pub rotor_work:[f32;4],pub lock_seconds:[f32;4],pub max_brake_slip:[f32;4],
 }
 impl BrakingState {
     pub fn from_pass(h:Hardware,pass:State,speed:f32,rear_temperatures:[f32;2])->Self {
@@ -133,7 +140,7 @@ impl BrakingState {
             if i>=2{wheels[i].omega=speed/h.radius_m;wheels[i].angle=pass.rear_angle;}
             wheels[i].energy_j=0.;wheels[i].peak_slip=0.;wheels[i].torque_nm=0.;
         }
-        Self{wheels,speed,accel:pass.accel,pitch_accel:pass.pitch_accel,pitch_rate:pass.pitch_rate,rotor_work:[0.;4],lock_seconds:[0.;4],max_brake_slip:[0.;4]}
+        Self{wheels,speed,accel:pass.accel,pitch_accel:pass.pitch_accel,pitch_rate:pass.pitch_rate,locked_front:pass.locked,rotor_work:[0.;4],lock_seconds:[0.;4],max_brake_slip:[0.;4]}
     }
     pub fn wheel_smoke(&self,h:Hardware,i:usize)->f32{
         let w=self.wheels[i];if self.speed<0.6{return 0.}
@@ -159,6 +166,7 @@ impl BrakingState {
                 let j=(tire[i]+(relative-soft[i]*tire[i])/(r*r/iw+1./mass+soft[i])).clamp(-limits[i],limits[i]);
                 let dj=j-tire[i];tire[i]=j;omega[i]-=dj*r/iw;self.speed+=dj/mass;
             }
+            if self.locked_front{let mean=(omega[0]+omega[1])*0.5;omega[0]=mean;omega[1]=mean;}
         }
         self.speed=self.speed.max(0.);
         // No reversal at the stationary contact, no artificial distance snap.
@@ -245,4 +253,28 @@ mod suspension_tests{
         let (tilted,_)=contact_limits(Hardware{camber_deg:3.,..h},1.,2600.,22.,10.,2.,1./480.);
         assert!(tilted<straight&&tilted>0.);
     }
+}
+
+#[cfg(test)]mod locked_axle_tests{
+ use super::*;
+ #[test]fn adjusted_coupling_changes_split_grip_not_engine_torque(){
+  let h=Hardware::FWD;
+  let run=|preset|{let (bias,preload)=crate::f_garage::RunningPartKind::AdjustableDifferential.differential_coupling(preset);let mut state=State::new(h,4000.);for _ in 0..2400{state.step(h,10.,0.95,bias,preload,0.27,220.,250.,0.86,[0.25,1.1],1./480.);}state};
+  let road=run(0);let sport=run(1);let drag=run(2);
+  assert!(sport.speed>road.speed&&drag.speed>sport.speed);
+  assert!(drag.peak_transfer_nm>sport.peak_transfer_nm&&sport.peak_transfer_nm>road.peak_transfer_nm);
+ }
+ #[test]fn solid_axle_enforces_equal_omega_and_transfers_not_creates_torque(){
+  let h=Hardware::FWD;let mut locked=State::new(h,4000.);let mut open=locked;
+  for _ in 0..2400{
+   locked.step_with_lock(h,10.,0.95,8.,0.,true,0.27,220.,250.,0.86,[0.25,1.1],1./480.);
+   open.step(h,10.,0.95,1.,0.,0.27,220.,250.,0.86,[0.25,1.1],1./480.);
+   assert!((locked.driven[0].omega-locked.driven[1].omega).abs()<0.001);
+   assert!((locked.driven[0].torque_nm+locked.driven[1].torque_nm-locked.clutch_nm*9.5).abs()<0.1);
+  }
+  assert_eq!(locked.differential_work_j,0.);assert!(locked.speed>open.speed);assert!(locked.peak_transfer_nm>0.);
+  let mut braking=BrakingState::from_pass(h,locked,locked.speed,[22.;2]);
+  for _ in 0..120{braking.step(h,[0.25,1.1,1.,1.],[1500.,500.,300.,300.],0.2,1./480.);assert!((braking.wheels[0].omega-braking.wheels[1].omega).abs()<0.001);}
+  assert!(braking.speed<locked.speed);
+ }
 }

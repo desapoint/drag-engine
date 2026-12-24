@@ -5,12 +5,12 @@
 pub struct Hardware {
     pub gear_scale:[f32;6],pub final_scale:f32,
     pub gearbox_nm:f32,pub axle_nm:f32,pub mesh_eff:f32,pub axle_eff:f32,
-    pub bias:f32,pub preload_nm:f32,pub gearbox_health:f32,pub axle_health:f32,
+    pub bias:f32,pub preload_nm:f32,pub locked:bool,pub gearbox_health:f32,pub axle_health:f32,
     pub gearbox_temp:f32,pub axle_temp:f32,
     pub shaft_nm:f32,pub shaft_health:f32,
 }
 impl Hardware {
-    pub const REFERENCE:Self=Self{gear_scale:[1.;6],final_scale:1.,gearbox_nm:1e6,axle_nm:1e6,mesh_eff:0.96,axle_eff:0.97,bias:1.,preload_nm:0.,gearbox_health:1.,axle_health:1.,gearbox_temp:22.,axle_temp:22.,shaft_nm:1e6,shaft_health:1.};
+    pub const REFERENCE:Self=Self{gear_scale:[1.;6],final_scale:1.,gearbox_nm:1e6,axle_nm:1e6,mesh_eff:0.96,axle_eff:0.97,bias:1.,preload_nm:0.,locked:false,gearbox_health:1.,axle_health:1.,gearbox_temp:22.,axle_temp:22.,shaft_nm:1e6,shaft_health:1.};
     pub fn multiplier(self,gear:usize)->f32{self.gear_scale[gear.saturating_sub(1).min(5)]*self.final_scale}
     pub fn gearbox_capacity(self)->f32{self.gearbox_nm*(0.65+0.35*self.gearbox_health.clamp(0.,1.))}
     pub fn axle_capacity(self)->f32{self.axle_nm*(0.65+0.35*self.axle_health.clamp(0.,1.))}
@@ -27,7 +27,7 @@ impl Hardware {
     }
 }
 /// Maximum torque for two contacts, limited by the bias ratio. Equal surfaces
-/// are equal regardless of differential; no preload/locking model yet.
+/// are equal regardless of differential.
 pub fn axle_contact(demand:f32,left_cap:f32,right_cap:f32,bias:f32)->(f32,f32){axle_contact_with_preload(demand,left_cap,right_cap,bias,0.)}
 pub fn axle_contact_with_preload(demand:f32,left_cap:f32,right_cap:f32,bias:f32,preload:f32)->(f32,f32){
     let lo=left_cap.min(right_cap).max(0.);let hi=left_cap.max(right_cap).max(0.);
@@ -38,6 +38,11 @@ pub fn axle_contact_with_preload(demand:f32,left_cap:f32,right_cap:f32,bias:f32,
     let low=(total*0.5).min(lo).max(low);
     let high=(total-low).min(hi);
     if left_cap<=right_cap{(low,high)}else{(high,low)}
+}
+/// A solid spool has no torque-bias ratio: each tire can use its own contact capacity.
+pub fn axle_contact_locked(demand:f32,left_cap:f32,right_cap:f32)->(f32,f32){
+    let left=left_cap.max(0.);let right=right_cap.max(0.);let total=demand.max(0.).min(left+right);
+    let l=(total*0.5).min(left).max(total-right);(l,total-l)
 }
 pub fn cool(t:f32,seconds:f32)->f32{22.+(t-22.).max(0.)*(-seconds.max(0.)/420.).exp()}
 #[derive(Clone,Copy,Debug,PartialEq)]

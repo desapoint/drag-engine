@@ -57,6 +57,8 @@ pub fn running_quote(kind:RunningPartKind)->FitQuote{
 }
 /// Compact journal/query key space: base generic components, clutch model IDs
 /// 100+, running model IDs 200+. An incompatible item has no valid quote.
+pub fn differential_quote(weld:bool)->FitQuote{if weld{FitQuote::new(12,6,7)}else{FitQuote::new(4,2,5)}}
+pub const WELD_DIY_MATERIAL:u32=4;
 pub fn crank_pair_quote()->FitQuote{FitQuote::new(27,24,14)}
 pub fn catalogue_quote(key:u32)->Option<FitQuote>{
     let component=match key{0=>Some(Component::Engine),1=>Some(Component::Gearbox),2=>Some(Component::Clutch),3=>Some(Component::Tires),4=>Some(Component::Fluids),_=>None};
@@ -69,7 +71,7 @@ mod tests {
     use super::*;
     #[test]fn every_catalogue_item_has_a_quote_or_explicit_incompatibility(){
         for k in 1..=5 {let c=ClutchKind::from_id(k).unwrap();assert_eq!(catalogue_quote(100+k).is_some(),c.compatible());}
-        for k in 1..=151 {let c=RunningPartKind::from_id(k).unwrap();assert_eq!(catalogue_quote(200+k).is_some(),c.compatible());}
+        for k in 1..=155 {let c=RunningPartKind::from_id(k).unwrap();assert_eq!(catalogue_quote(200+k).is_some(),c.compatible());}
         for k in 0..=4{let q=catalogue_quote(k).unwrap();assert!(q.labor>0&&q.professional_ticks>0&&q.self_ticks>=q.professional_ticks);}
         assert!(catalogue_quote(999).is_none());
     }

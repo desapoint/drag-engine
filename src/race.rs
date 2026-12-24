@@ -532,7 +532,7 @@ impl Race {
             let cap=clutch.capacity(self.clutch.temperature);
             if demand>cap{self.clutch.overload_seconds+=dt;}
             let speed_before=self.speed;
-            self.wheels.step(self.car.wheels,ratio,self.car.gears.mesh_eff*self.car.gears.axle_eff,self.car.gears.bias,self.car.gears.preload_nm,
+            self.wheels.step_with_lock(self.car.wheels,ratio,self.car.gears.mesh_eff*self.car.gears.axle_eff,self.car.gears.bias,self.car.gears.preload_nm,self.car.gears.locked,
                 clutch.inertia,demand-drag+idle_support,cap*self.launch_engage*shift_engage*stall_release,clutch.kinetic_ratio,grip,dt);
             self.engine_rpm=self.wheels.engine_omega/crate::powertrain_clutch::RPM_TO_RAD;
             self.speed=self.wheels.speed;
@@ -614,7 +614,7 @@ impl Race {
         let weak=requested*contact*0.5;
         let strong=weak*(1.+self.contact_asymmetry*2.);
         let moment=1040.*0.285;
-        let (left,right)=crate::powertrain_gears::axle_contact_with_preload(requested*moment,weak*moment,strong*moment,self.car.gears.bias,self.car.gears.preload_nm);
+        let (left,right)=if self.car.gears.locked{crate::powertrain_gears::axle_contact_locked(requested*moment,weak*moment,strong*moment)}else{crate::powertrain_gears::axle_contact_with_preload(requested*moment,weak*moment,strong*moment,self.car.gears.bias,self.car.gears.preload_nm)};
         self.axle_contact=[left,right];
         let axle_nm=self.transmitted_nm*axle_reduction(self.car,self.gear)*self.car.gears.mesh_eff*self.car.gears.axle_eff;
         let split=if left+right>0.{left/(left+right)}else{0.5};

@@ -7,7 +7,7 @@ fn init(seed:u32){
     assert_eq!(de_f_configure_route(seed,0,3,2),1);
     assert_eq!(de_f_reward_model(3),1);
     assert_eq!(de_f_action(45,0),1);
-    assert_eq!(de_f_action(53,0),1);assert_eq!(de_f_action(54,0),1);assert_eq!(de_f_action(57,0),1);assert_eq!(de_f_action(58,0),1);assert_eq!(de_f_action(63,0),1);assert_eq!(de_f_action(64,0),1);assert_eq!(de_f_action(65,0),1);assert_eq!(de_f_action(66,0),1);assert_eq!(de_f_action(67,0),1);assert_eq!(de_f_action(70,0),1);
+    assert_eq!(de_f_action(53,0),1);assert_eq!(de_f_action(54,0),1);assert_eq!(de_f_action(57,0),1);assert_eq!(de_f_action(58,0),1);assert_eq!(de_f_action(63,0),1);assert_eq!(de_f_action(64,0),1);assert_eq!(de_f_action(65,0),1);assert_eq!(de_f_action(66,0),1);assert_eq!(de_f_action(67,0),1);assert_eq!(de_f_action(70,0),1);assert_eq!(de_f_action(71,0),1);
 }
 #[derive(Default)]struct Observed{count:u32,min:u32,max:u32,arbitrage:u32}
 fn main(){
@@ -29,7 +29,7 @@ fn main(){
     }
     init(123);
     println!("key,type,model,compatible,order_initial,standard,express,labor,standard_fitted,express_fitted,pro_ticks,diy_ticks,xp_required,observed_offers,market_min,market_max,positive_resale_offers,nominal_mechanical_effect");
-    for key in (0..=4).chain(101..=105).chain(201..=351){
+    for key in (0..=4).chain(101..=105).chain(201..=355){
         let q=workshop::catalogue_quote(key);let compatible=q.is_some();
         let (ty,name,standard,express,orderable)=if key<5{
             ("generic",["Engine","Gearbox","Clutch","Tires","Fluids"][key as usize].to_owned(),st(22,key),st(28,key),true)
@@ -51,7 +51,7 @@ fn main(){
                 5..=7=>format!("cooling capacity {} percent reference",st(176,id)),
                 8=>format!("mass {:.1} kg; inertia {:.4} kg m2",st(180,id)as f32/10.,st(181,id)as f32/10000.),
                 9=>format!("input rating {} Nm; mesh efficiency {:.3}; ratio set {}-{}-{}-{}-{} permille",st(182,id),st(183,id)as f32/1000.,st(186,id),st(187,id),st(188,id),st(189,id),st(190,id)),
-                10=>format!("ring rating {} Nm; ratio {:.3}; torque bias {:.1}",st(182,id),st(184,id)as f32/1000.,st(185,id)as f32/10.),
+                10=>format!("ring rating {} Nm; ratio {:.3}; coupling {}",st(182,id),st(184,id)as f32/1000.,if kind.locked(){"solid lock".into()}else{format!("TBR {:.1}",st(185,id)as f32/10.)}),
                 11..=16=>format!("axle {} component {} grade {}",(kind.family()-11)/3,(kind.family()-11)%3,kind.brake_grade()),
                 17=>format!("pitch response {:?} (rad/s damping CG m camber deg)",kind.suspension_profile()).replace(',',"/"),
                 18=>format!("rim mass and inertia {:?}",kind.rim_profile()).replace(',',"/"),
