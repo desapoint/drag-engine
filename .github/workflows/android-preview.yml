@@ -92,9 +92,13 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_7_pro
+          cores: 4
+          ram-size: 3072M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: DRAG_SMOKE_WIDE=true bash runtime/android/smoke.sh android-out/Drag-Engine-Preview-x86_64.apk
+      - name: Replay actual native shift journal through canonical Rust rules
+        run: DRAG_ANDROID_SHIFT_WITNESS="$PWD/android-evidence/touch-shift.json" cargo test --manifest-path runtime/Cargo.toml --locked --release --lib actual_native_one_to_two -- --nocapture
       - uses: actions/upload-artifact@v4
         if: always()
         with:

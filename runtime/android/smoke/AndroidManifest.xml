@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.desapoint.dragengine.smoke">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
-    <application android:label="Drag Engine test"/>
-    <instrumentation android:name=".TouchSmoke" android:targetPackage="com.desapoint.dragengine"
+    <application android:label="Drag Engine emulator test" android:debuggable="true"/>
+    <instrumentation android:name=".TouchSmoke" android:targetPackage="com.desapoint.dragengine.smoke"
         android:functionalTest="true" android:handleProfiling="false"/>
 </manifest>

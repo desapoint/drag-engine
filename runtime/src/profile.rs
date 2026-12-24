@@ -797,3 +797,33 @@ mod halfshaft_journal_tests {
         assert!(decoded.restore());assert_eq!((de_f_status(18,0),de_f_status(19,0),de_f_status(104,38),de_f_status(106,38)),completed);
     }
 }
+
+#[cfg(test)]
+mod native_android_shift_replay {
+    use super::*;
+    #[test]
+    fn actual_native_one_to_two() {
+        let Ok(path)=std::env::var("DRAG_ANDROID_SHIFT_WITNESS") else {return};
+        let raw=std::fs::read_to_string(path).expect("actual Android gesture journal");
+        let slots=decode_slots(&raw);
+        assert_eq!(slots.len(),1);
+        let s=&slots[0];
+        assert_eq!(s.assists,1,"automatic launch only, manual gearbox");
+        let shifts:Vec<_>=s.events.iter().enumerate().filter_map(|(i,event)|match *event{
+            Event::Ticks(n,cmd,gas) if cmd&3==2=>Some((i,n,gas)),_=>None
+        }).collect();
+        assert_eq!(shifts.len(),1,"a held gesture must never repeat");
+        let (index,n,gas)=shifts[0];assert_eq!((n,gas),(1,100));
+        let mut before=s.clone();before.events.truncate(index);
+        assert!(before.restore(),"replay native before-shift prefix");
+        assert_eq!(de_f_frame(0),2.,"actual racing phase, not a launch command");
+        assert_eq!(de_f_frame(9),1.,"first gear engaged by assisted launch");
+        let speed=de_f_frame(4);let rpm=de_f_frame(2);
+        assert!(speed>0.,"vehicle must be moving during swipe");
+        let mut after=s.clone();after.events.truncate(index+1);
+        assert!(after.restore(),"replay native shift command");
+        assert_eq!(de_f_frame(9),2.,"upward swipe must really engage second gear");
+        assert!(s.events[index+1..].iter().any(|e|matches!(e,Event::Ticks(_,_,0))),"pedal release after shift");
+        println!("ACTUAL ANDROID JOURNAL: gear 1 -> 2, speed {:.1} km/h, rpm {:.0}, one held-throttle command, subsequent release verified",speed*3.6,rpm);
+    }
+}
