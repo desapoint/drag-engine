@@ -288,15 +288,17 @@ fn axle_grade()->Option<u32>{
     std::env::var("BALANCE_AXLE_BRAKES").ok().and_then(|s|s.parse::<u32>().ok()).filter(|&v|v<3)
 }
 fn repair_axles(m:&mut Metrics,threshold:u32){
-    let Some(grade)=axle_grade()else{return};
+    let grade=axle_grade();
     let split=st(210)!=0;
+    if grade.is_none()&&!split{return}
     if !split&&si(106,1)>=45{return}
     for family in 11..=16{
         if !split&&family!=11{break}
 
         let health=if split{si(106,family)}else{si(106,1)};
         if health>=threshold.max(40){continue}
-        let target=43+3*(family-11)+grade;
+        let installed=si(105,family);
+        let target=if matches!(installed,203..=205)||grade.is_none(){installed}else{43+3*(family-11)+grade.unwrap()};
         if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==target&&si(103,i)>=service_spare_floor(threshold,45)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
         if st(18)>=si(111,target)&&m.action(28,target){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==target&&si(103,i)>=90).map(|i|si(101,i)){m.action(27,id);}}
     }
@@ -614,7 +616,7 @@ fn repair_for(m:&mut Metrics,threshold:u32,hot_lap:bool){
         if si(29,i)>0&&si(20,i)<threshold{for _ in 0..2{if si(29,i)==0{break}m.action(11,0);}}
         if si(21,i)>0{m.action(7,i);}
     }
-    if axle_grade().is_some(){repair_axles(m,threshold);}else if si(106,1)<45{
+    if axle_grade().is_some()||st(210)>0{repair_axles(m,threshold);}else if si(106,1)<45{
         let kind=si(105,1);
         if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind&&si(103,i)>si(106,1)&&si(103,i)>=service_spare_floor(45,45)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);}
         else if st(18)>=si(111,kind)&&m.action(28,kind){
@@ -678,11 +680,11 @@ fn prepare_parts(m:&mut Metrics,policy:u32){
             if m.action(22,slot){if let Some(id)=(0..st(80)).filter(|&i|si(82,i)==2).max_by_key(|&i|picked_spare(si(83,i),i)).map(|i|si(81,i)){m.action(23,id);}return}
         }
         let wanted=if matches!(policy,16|19|23){3}else{2};let wanted_brake=match raw_policy{67=>5,68=>6,69=>7,_=>if matches!(policy,16|19|23){7}else{6}};
-        if ((kind==wanted&&si(105,0)!=kind&&!matches!(si(105,0),199|200))||(axle_grade().is_none()&&kind==wanted_brake&&si(105,1)!=kind))&&balance>=reserve+si(114,slot){
+        if ((kind==wanted&&si(105,0)!=kind&&!matches!(si(105,0),199|200))||(axle_grade().is_none()&&st(210)==0&&kind==wanted_brake&&si(105,1)!=kind))&&balance>=reserve+si(114,slot){
             if m.action(26,slot){if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind).max_by_key(|&i|picked_spare(si(103,i),i)).map(|i|si(101,i)){m.action(27,id);}return}
         }
     }
-    if (67..=69).contains(&raw_policy){
+    if (67..=69).contains(&raw_policy)&&st(210)==0{
         let kind=raw_policy-62;
         if si(105,1)!=kind&&st(18)>=reserve+si(111,kind)&&m.action(28,kind){
             for _ in 0..2{m.action(11,0);}
