@@ -9,9 +9,10 @@ pub struct Hardware {
     pub gearbox_temp:f32,pub axle_temp:f32,
     pub shaft_nm:f32,pub shaft_health:f32,
     pub center:crate::driveline::TransferCase,pub rear:crate::driveline::RearAxle,
+    pub transmission:crate::powertrain_transmission::Hardware,
 }
 impl Hardware {
-    pub const REFERENCE:Self=Self{gear_scale:[1.;6],final_scale:1.,gearbox_nm:1e6,axle_nm:1e6,mesh_eff:0.96,axle_eff:0.97,bias:1.,preload_nm:0.,locked:false,gearbox_health:1.,axle_health:1.,gearbox_temp:22.,axle_temp:22.,shaft_nm:1e6,shaft_health:1.,center:crate::driveline::TransferCase::NONE,rear:crate::driveline::RearAxle::REFERENCE};
+    pub const REFERENCE:Self=Self{gear_scale:[1.;6],final_scale:1.,gearbox_nm:1e6,axle_nm:1e6,mesh_eff:0.96,axle_eff:0.97,bias:1.,preload_nm:0.,locked:false,gearbox_health:1.,axle_health:1.,gearbox_temp:22.,axle_temp:22.,shaft_nm:1e6,shaft_health:1.,center:crate::driveline::TransferCase::NONE,rear:crate::driveline::RearAxle::REFERENCE,transmission:crate::powertrain_transmission::Hardware::LEGACY_MANUAL};
     pub fn multiplier(self,gear:usize)->f32{self.gear_scale[gear.saturating_sub(1).min(5)]*self.final_scale}
     pub fn gearbox_capacity(self)->f32{self.gearbox_nm*(0.65+0.35*self.gearbox_health.clamp(0.,1.))}
     pub fn axle_capacity(self)->f32{self.axle_nm*(0.65+0.35*self.axle_health.clamp(0.,1.))}
@@ -25,7 +26,7 @@ impl Hardware {
         self.mesh_eff=f(self.mesh_eff,0.96,0.7,1.);self.axle_eff=f(self.axle_eff,0.97,0.7,1.);
         self.bias=f(self.bias,1.,1.,8.);self.preload_nm=f(self.preload_nm,0.,0.,500.);self.gearbox_health=f(self.gearbox_health,1.,0.,1.);self.axle_health=f(self.axle_health,1.,0.,1.);
         self.shaft_nm=f(self.shaft_nm,1e6,50.,1e6);self.shaft_health=f(self.shaft_health,1.,0.,1.);
-        self.gearbox_temp=f(self.gearbox_temp,22.,22.,300.);self.axle_temp=f(self.axle_temp,22.,22.,300.);self.center=self.center.finite();self.rear=self.rear.finite();self
+        self.gearbox_temp=f(self.gearbox_temp,22.,22.,300.);self.axle_temp=f(self.axle_temp,22.,22.,300.);self.center=self.center.finite();self.rear=self.rear.finite();self.transmission=self.transmission.finite();self
     }
 }
 /// Maximum torque for two contacts, limited by the bias ratio. Equal surfaces

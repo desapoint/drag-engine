@@ -69,9 +69,11 @@ impl RearAxle{
 pub struct Platform{pub id:&'static str,pub drive:DriveLayout,pub gearbox:GearboxFamily,pub career_playable:bool}
 pub const CIVIC:Platform=Platform{id:"civic-ek-fixture",drive:DriveLayout::Front,gearbox:GearboxFamily::Manual,career_playable:true};
 pub const RWD_REFERENCE:Platform=Platform{id:"engineering-rwd",drive:DriveLayout::Rear,gearbox:GearboxFamily::Manual,career_playable:false};
+pub const RWD_AUTOMATIC:Platform=Platform{id:"engineering-rwd-auto",drive:DriveLayout::Rear,gearbox:GearboxFamily::ConverterAutomatic,career_playable:false};
 pub const AWD_REFERENCE:Platform=Platform{id:"engineering-awd",drive:DriveLayout::AllWheel,gearbox:GearboxFamily::Manual,career_playable:false};
 impl Platform {
     pub fn supports(self,family:GearboxFamily)->bool{self.gearbox==family}
+    pub fn supports_converter(self)->bool{self.gearbox==GearboxFamily::ConverterAutomatic}
     pub fn supports_transfer(self)->bool{self.drive==DriveLayout::AllWheel}
     /// Test-only/public engineering fixture: deliberately not a career
     /// listing and never represented as another car using the Civic sprite.
@@ -82,7 +84,7 @@ impl Platform {
         wheels.peak_mu=1.6;
         CarSpec{id:self.id,name:if all{"AWD engineering fixture"}else if self.drive==DriveLayout::Rear{"RWD engineering fixture"}else{"FWD engineering fixture"},drive:0.65,wheels,
             clutch:crate::powertrain_clutch::Hardware{nominal_nm:500.,..crate::powertrain_clutch::Hardware::UNLIMITED},
-            gears:crate::powertrain_gears::Hardware{gearbox_nm:500.,axle_nm:6500.,shaft_nm:2600.,bias:2.5,center:if all{TransferCase::MECHANICAL}else{TransferCase::NONE},rear:RearAxle::SPORT,..crate::powertrain_gears::Hardware::REFERENCE},..base}
+            gears:crate::powertrain_gears::Hardware{transmission:match self.gearbox{GearboxFamily::ConverterAutomatic=>crate::powertrain_transmission::Hardware::AUTOMATIC_5,GearboxFamily::Sequential=>crate::powertrain_transmission::Hardware::SEQUENTIAL_6,_=>crate::powertrain_transmission::Hardware::MANUAL_5},gearbox_nm:500.,axle_nm:6500.,shaft_nm:2600.,bias:2.5,center:if all{TransferCase::MECHANICAL}else{TransferCase::NONE},rear:RearAxle::SPORT,..crate::powertrain_gears::Hardware::REFERENCE},..base}
     }
 }
 
@@ -91,7 +93,7 @@ impl Platform {
  #[test]fn hardware_specific_compatibility(){
   assert!(CIVIC.career_playable&&CIVIC.supports(GearboxFamily::Manual));
   for f in [GearboxFamily::ConverterAutomatic,GearboxFamily::DualClutch,GearboxFamily::Cvt,GearboxFamily::Sequential]{assert!(!CIVIC.supports(f));}
-  assert!(!CIVIC.supports_transfer()&&!RWD_REFERENCE.supports_transfer()&&AWD_REFERENCE.supports_transfer());
+  assert!(!CIVIC.supports_transfer()&&!RWD_REFERENCE.supports_transfer()&&AWD_REFERENCE.supports_transfer());assert!(!CIVIC.supports_converter()&&RWD_AUTOMATIC.supports_converter());
   assert!(TransferCase::MECHANICAL.adjust_split(0.6).is_none());
   assert!(TransferCase::ELECTRONIC.adjust_split(0.6).is_none());
   assert_eq!(TransferCase::ADJUSTABLE.adjust_split(0.6).unwrap().front_share,0.6);

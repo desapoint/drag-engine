@@ -22,6 +22,7 @@ pub mod powertrain_thermal;
 pub mod powertrain_clutch;
 pub mod powertrain_gears;
 pub mod driveline;
+pub mod powertrain_transmission;
 pub mod powertrain_wheels;
 pub mod powertrain_internals;
 pub mod powertrain_airpath;
