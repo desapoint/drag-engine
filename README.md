@@ -271,3 +271,73 @@ prop shafts and AWD transfer cases require the corresponding axle topology.
 The opt-in (journaled action 70) preserves existing replay and balance.
 Use `cargo run --release --example shaft_probe` and
 `BALANCE_SHAFTS=drag BALANCE_WORKSHOP_MODES=1,2 cargo run --release --example balance_campaign -- --workshop 2 36400 14,23`.
+
+### Experimental differential preparation
+Enable the advanced differential alpha gate after the CV-axle gate. Existing open, helical, and plated models remain unchanged. Adjustable plated LSD uses three guided torque-bias/preload settings (1.35:1 / 15 Nm; 2.5:1 / 70 Nm; 6:1 / 240 Nm); actual coupling is bounded by the wheel contact solver rather than a horsepower multiplier. A bought drag spool locks both driven angular speeds. An existing healthy open standard or long-pont differential can be welded in the garage for 12 credits and six ticks, or DIY with seven expertise, four credits of consumables and nine ticks. It keeps its ID, condition, ring gear rating (5,000 / 6,500 Nm) and gearing; it is not purchasable as a new product, and it can be removed/sold independently later. A purchased spool is a distinct 12,000 Nm synthetic reference. The solid-lock constraint remains active under braking. Cornering dynamics are not simulated in the current straight-line FWD topology. Equal-speed dyno output retains only the installed gearing, losses, and hardware capacity; a higher locking setting cannot create horsepower. Run the matched `differential_probe` and `BALANCE_DIFFERENTIAL=weld|adjustable|spool|stock` actual workshop cohorts.
+
+### RWD/AWD engineering foundation
+The existing career still offers only the Civic FWD five-speed manual. No additional car is falsely labelled with the Civic sprite. `driveline::{CIVIC,RWD_REFERENCE,AWD_REFERENCE}` defines explicit platform and transmission-family compatibility; RWD and AWD are reproducible non-market engineering fixtures. The calibrated FWD path is unchanged. RWD/AWD use four individually integrated rotational tire contacts, front and rear load transfer, independent driven-axle torque limits and actual wheel angular positions. A transfer case has its own input-side torque/health/thermal capacity, mechanical/open/solid-lock or electronically controlled coupling, and a bounded adjustable base torque share only on compatible hardware. Solid center/axle constraints persist into runoff braking. Center torque is measured before the final drives, not erroneously at the multiplied wheel torque. AWD dyno losses include the fitted transfer case, never an invented horsepower bonus. This foundation is not yet a market vehicle, part catalogue, or completed automatic/DCT/CVT simulation. Run `cargo test --lib driveline` and `cargo run --release --example driveline_probe`.
+
+### Automatic converter engineering milestone
+The RWD automatic reference is a physical test platform, not a new career purchase. A conventional automatic now has separate engine/pump and turbine speeds, a hydrodynamic torque-ratio curve bounded by power conservation, temperature-dependent input capacity, lockup clutch and independent internal shift-clutch capacity/thermal damage. The converter does not create torque at speed ratio one, nor does its stall multiplication appear as free horsepower on the steady dyno. The TCU controls torque reduction, hydraulic clutch pressure, shift duration, and lockup; user shift assistance is a separate toggle and a manually requested shift still works. Prototype stock/street/drag converters, clutch-pack reinforcement and programmable controller have separate compatible part identities and fitting quotes, not listings on the manual Civic. Run `cargo test --lib powertrain_transmission` and `cargo run --release --example converter_probe`. DCT and CVT remain distinct families to implement, not renamed automatic or manual fixtures.
+
+### DCT, CVT and sequential engineering milestones
+Six-speed DCT engineering runs use two independently capacity-limited friction paths at different selected gear ratios during a physical overlap; they share engine/wheel angular momenta rather than applying an artificial acceleration bonus. Each clutch has its own torque, heat and wear counters, and TCU torque reduction/shift duration is independent from driver shift assistance. CVT engineering runs retain one continuous drive range: a separate launch clutch drives the primary pulley shaft, and the belt/chain coupling has finite clamp torque, thermal and mechanical durability. Pulley ratio evolves continuously within the fitted range and slew rate; a manual Shift command cannot manufacture fake discrete gears. Stock/street/drag DCT clutch kits and CVT variators have independent compatible prototypes, purchase and fitting quotes. Programmable TCU changes permitted control parameters, not pulley geometry or underlying torque rating. The sequential fixture uses a real predefined gear train and reduced shift cut. These remain engineering platforms until compatible career vehicles/sprites and market integration exist. Run `cargo test --lib powertrain_transmission` and `cargo run --release --example transmission_family_probe`.
+
+### Rear prop shaft and independent transfer components
+The longitudinal rear prop shaft now has independent pre-final-drive torque rating, condition and fatigue, separate from post-final-drive wheel halfshafts. Stock/street/sport/drag units have different masses and polar inertia. Their reflected inertia acts only on common rear rotation, using the coupled rear inertia matrix, including runoff; opposing left/right differential impulses do not rotate the prop shaft. Engineering transfer-case choices include mechanical, solid lock, automatic electronic coupling and electronically adjustable torque share. Three independent gearbox-strengthening prototypes raise gearcase torque capacity without replacing a compatible converter, clutch kit, variator or ratios. All specialist prototypes have distinct IDs 156–179 and material/fitting/time/skill quotes, and compatibility excludes the current manual Civic where applicable. No fictitious purchasable new vehicles are shown. Run `cargo run --release --example prop_shaft_probe`; CI `transmission-engineering` runs all family/prop/control physical regression probes.
+
+### Rear-launch wheelie-bar engineering fixture
+Optional rear-contact-pivot model, off by default in legacy/production cars.
+Actual forward acceleration and gravitational restoring moment determine pitch;
+normal load goes to zero at the lifted front axle. Adjustable bar clearance and
+installed length determine first ground contact geometrically. A constrained
+bar reaction removes rear-tire normal support (thus can reduce launch grip)
+rather than adding traction. The model integrates inelastic angular contact,
+including front-wheel landing during four-contact runoff, without simulating
+vertical heave or rollover. A pass beyond its 90-degree planar domain fails
+instead of continuing with an invalid time. Synthetic probe only until RWD/AWD
+career chassis, fitment and renderable parts are available. Existing FWD and
+disabled fixture behavior remain exact.
+
+### Experimental chassis and competition equipment (chassis preview)
+The optional journaled chassis gate adds independent installed interior, fuel tank, cage,
+seat, harness, lightweight panels, parachute and wing groups. The factory fixture
+includes 30 L of gasoline; mass and front-axle/vertical moments use the current
+fuel quantity, tank location and the signed component masses. Gasoline consumption
+uses a simplified 0.32 kg/kWh BSFC + idle term from actual racing crank output; existing
+injector/pump flow continues to set combustion delivery, so refueling does not create
+a torque bonus. The 45/20/12 L tanks and rear-mounted cell are synthetic gameplay
+fixtures, not real vehicle fit or certification specifications. Refuel 5 L at a time.
+Changing tanks clips the retained fuel to the smaller tank capacity, rather than filling
+a free tank. Fuel and components remain per-car.
+The game's series tech check, not an actual sanctioning organization's rule: B onward
+requires race cage/seat/harness, A onward also the competition cell and S/final also
+a braking parachute. The rules are visible before registration. Only after the timing
+beam does the chute progressively inflate; its aerodynamic force is speed-squared,
+and the layered runoff sprite shows the same deployment fraction. Cage construction
+adds mass and improves resistance to chassis damage on runoff, without adding power.
+Lightweight composite panel art uses the existing paint mask and a separate authored
+vector wing follows the sprung body. Detailed wing downforce is deliberately deferred.
+RWD wheelie bars remain gated until rear driven topology and actual wheelie contact
+exist. Old journals without chassis activation retain previous mass/race behavior.
+
+### Individual suspension tune and dimensioned wheel/brake fitment preview
+On adjustable coilovers and chassis activation, each of camber, effective
+spring rate, ride height, compression damping, rebound damping and preload has
+three bounded player-selectable values. The modal shows the complete paid or
+expert DIY job, keeps controls independent and journals the value actually
+applied. Guided presets remain available. Compression/rebound affect the
+directional lumped pitch response separately; preload changes static spring-set
+height, not a fictional spring-rate or grip bonus. The model is longitudinal,
+not a full adjustable four-corner alignment simulator.
+Wheel fitment specifies real bead diameter, section width, aspect, allowed rim
+width, barrel clearance and hub bolt pattern. Existing stock wheels retain
+195/55 R15 and a 0.285-m effective radius; 205/50 R16 sport and 225/50 R15
+drag introduce measured fixture radius/mass/inertia changes. The 300-mm front
+brake conversion requires the matching pad, rotor and caliper profiles and
+adequate 16-inch barrel clearance. A compatible tire/rim pair or brake trio can
+be installed in one paid/DIY reservation while their part IDs and resale remain
+independent. Mismatched individual installation is rejected without a charge;
+kits deliver the separate parts. Rotor torque radius, heat capacity and
+caliper clamp feed the physical shutdown, not acceleration or free engine power.

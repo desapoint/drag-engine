@@ -590,7 +590,16 @@ impl Runtime{
         self.race.smoke.render(p,l,&art.vapor,active||braking&&velocity>0.01,front_smoke,dt,camera,near);
         self.race.rear_smoke.render_axle(p,l,&art.vapor,braking&&velocity>0.01,rear_smoke,dt,camera,near,true);
         let mut pose=self.race.springs[0].pose(player as f64);if f(36)>0.{let quant=|angle:f32|((angle/std::f32::consts::TAU*96.).round().rem_euclid(96.))*std::f32::consts::TAU/96.;
-            pose.angles=if braking{[quant(de_f_runoff(self.race.runoff,4)),quant(de_f_runoff(self.race.runoff,2))]}else{[quant(f(43)),quant(f(41))]};}self.art.race_vehicle(p,near,false,trim,pose,WHITE);
+            pose.angles=if braking{[quant(de_f_runoff(self.race.runoff,4)),quant(de_f_runoff(self.race.runoff,2))]}else{[quant(f(43)),quant(f(41))]};}self.art.race_vehicle(p,near,false,trim,pose,WHITE);// Visual built from the actual runoff deployment sample.
+        if braking{let open=de_f_runoff(self.race.runoff,38).clamp(0.,1.);if open>0.001{
+            let rear=near.left_center()+vec2(near.width()*0.08,near.height()*0.08);
+            let c=rear-vec2(near.width()*(0.14+0.38*open),near.height()*0.25*open);
+            let h=near.height()*0.44*open;let w=near.width()*0.11*open;
+            let upper=c-vec2(0.,h);let lower=c+vec2(0.,h);let bulge=c-vec2(w,0.);
+            for q in [upper,c,lower]{p.line_segment([rear,q],Stroke::new(1.5*l.scale,Color32::from_rgb(193,195,178)));}
+            p.add(Shape::convex_polygon(vec![upper,bulge-vec2(0.,0.45*h),bulge+vec2(0.,0.45*h),lower,c+vec2(0.3*w,0.)],Color32::from_rgb(163,182,184),Stroke::new(1.4*l.scale,Color32::from_rgb(41,54,60))));
+            p.add(Shape::convex_polygon(vec![upper,bulge-vec2(0.,0.45*h),bulge,c],Color32::from_rgb(214,222,216),Stroke::NONE));
+        }}
         let (gy,diam,sx,rx)=(926.,178.,820.,1100.);
         draw_texture(p,&art.dash,l.rect(0.,770.,1920.,310.),255);
         let face=&art.gauge_face;let rpm=if finish{self.race.rpm}else{f(2)};

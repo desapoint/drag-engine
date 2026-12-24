@@ -15,7 +15,7 @@ pub struct Hardware {
     pub wear:u8,
 }
 #[derive(Clone,Copy,Default,Debug,PartialEq)]
-pub struct Sample {pub x:f32,pub v:f32,pub angles:[f32;4],pub slip:[f32;4],pub omega:[f32;4],pub pressure:f32,pub rotor:f32,pub fluid:f32,pub smoke:[f32;4],pub rpm:f32}
+pub struct Sample {pub x:f32,pub v:f32,pub angles:[f32;4],pub slip:[f32;4],pub omega:[f32;4],pub pressure:f32,pub rotor:f32,pub fluid:f32,pub smoke:[f32;4],pub rpm:f32,pub chute:f32}
 #[derive(Clone,Default,Debug,PartialEq)]
 pub struct Runoff {
     pub samples:Vec<Sample>,pub paved:f32,pub thermal:Thermal,pub entry:f32,pub wear:u8,
@@ -119,7 +119,7 @@ impl Runoff{
         let l=|a:f32,b:f32|a+(b-a)*f;
         Sample{x:l(a.x,b.x),v:l(a.v,b.v),angles:std::array::from_fn(|i|l(a.angles[i],b.angles[i])),
             slip:std::array::from_fn(|i|l(a.slip[i],b.slip[i])),omega:std::array::from_fn(|i|l(a.omega[i],b.omega[i])),
-            pressure:l(a.pressure,b.pressure),rotor:l(a.rotor,b.rotor),fluid:l(a.fluid,b.fluid),smoke:std::array::from_fn(|i|l(a.smoke[i],b.smoke[i])),rpm:l(a.rpm,b.rpm)}
+            pressure:l(a.pressure,b.pressure),rotor:l(a.rotor,b.rotor),fluid:l(a.fluid,b.fluid),smoke:std::array::from_fn(|i|l(a.smoke[i],b.smoke[i])),rpm:l(a.rpm,b.rpm),chute:l(a.chute,b.chute)}
     }
 }
 
@@ -158,16 +158,16 @@ pub fn simulate_axles(v:f32,mut thermal:Thermal,h:Hardware,paved:f32,
     let mut x=0.;let mut time=0.;let mut pressure=0.;let mut entry=0.;let mut peak=thermal.rotor;
     let mut boil=false;let mut heat_dose=0.;let mut started=false;let mut modulation=[1.;4];
     let p=if v>0.{plan(Car::new(v,thermal),h,paved)}else{Plan{coast:0.,service:0.,grip:0.,hardware:0.,paved,fade:h.fade,cooling:h.cooling,boil_at:0.72}};
-    let sample=|x:f32,s:&BrakingState,pressure:f32,t:Thermal,rpm:f32|Sample{x,v:s.speed,angles:s.wheels.map(|w|w.angle),
+    let sample=|x:f32,s:&BrakingState,pressure:f32,t:Thermal,rpm:f32,time:f32|Sample{x,v:s.speed,angles:s.wheels.map(|w|w.angle),
         slip:s.wheels.map(|w|w.slip),omega:s.wheels.map(|w|w.omega),pressure,rotor:t.rotor,fluid:t.fluid,
-        smoke:std::array::from_fn(|i|s.wheel_smoke(wheels,i)),rpm};
-    let mut samples=vec![sample(x,&state,pressure,thermal,rpm)];let mut crossed=false;
+        smoke:std::array::from_fn(|i|s.wheel_smoke(wheels,i)),rpm,chute:if wheels.parachute_cda>0.{crate::chassis::parachute_fraction(time,s.speed)}else{0.}};
+    let mut samples=vec![sample(x,&state,pressure,thermal,rpm,time)];let mut crossed=false;
     let mass=wheels.mass_kg;let radius=wheels.radius_m;let dt=DT/4.;
     for tick in 1..=14400{
         if state.speed==0.{break;}
         for _ in 0..4 {
             let v=state.speed;let gravel=x>=paved;
-            let resistance=if gravel{3.15+0.021*v+0.00045*v*v}else{0.075+0.00045*v*v};
+            let resistance=(if gravel{3.15+0.021*v+0.00045*v*v}else{0.075+0.00045*v*v})+crate::chassis::parachute_force(wheels.parachute_cda,v,crate::chassis::parachute_fraction(time,v))/mass;
             let boiling=((thermal.fluid-p.boil_at)/0.4).clamp(0.,0.7);boil|=boiling>0.03;
             let fade=1.-p.fade*((thermal.rotor-0.32)/0.67).clamp(0.,1.);
             let axle_cap=split.map(|(parts,_)|std::array::from_fn::<_,2,_>(|i|{
@@ -237,7 +237,7 @@ pub fn simulate_axles(v:f32,mut thermal:Thermal,h:Hardware,paved:f32,
             peak=peak.max(thermal.rotor);heat_dose+=dt*(thermal.rotor-0.58).max(0.);
             if next==0.{break;}
         }
-        if tick%SAMPLE_EVERY==0||state.speed==0.{samples.push(sample(x,&state,pressure,thermal,rpm));}
+        if tick%SAMPLE_EVERY==0||state.speed==0.{samples.push(sample(x,&state,pressure,thermal,rpm,time));}
         if state.speed==0.{break;}
     }
     // Receipt opens immediately at the stop. Continue sampling only the
@@ -247,7 +247,7 @@ pub fn simulate_axles(v:f32,mut thermal:Thermal,h:Hardware,paved:f32,
         for _ in 0..450{
             if rpm<=engine.idle_rpm{break;}
             for _ in 0..SAMPLE_EVERY*4{rpm=spin_down(rpm,dt);}
-            samples.push(sample(x,&state,0.,thermal,rpm));
+            samples.push(sample(x,&state,0.,thermal,rpm,time));
         }
     }
     let entry_energy=0.5*entry*entry;

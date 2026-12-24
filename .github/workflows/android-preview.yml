@@ -1,7 +1,7 @@
 name: Native Android preview APK
 on:
   push:
-    branches: [android-native-preview, android-linkfix-preview]
+    branches: [gameplay-dev]
   workflow_dispatch:
 permissions:
   contents: read
