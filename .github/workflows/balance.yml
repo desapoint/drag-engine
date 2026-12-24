@@ -1,7 +1,7 @@
 name: Headless gameplay balance
 on:
   push:
-    branches: [main, gameplay-dev]
+    branches: [main, gameplay-dev, transmission-preview]
     paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'scripts/rank_balance.py', 'scripts/rank_matrix.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
   pull_request:
     paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'scripts/rank_balance.py', 'scripts/rank_matrix.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
