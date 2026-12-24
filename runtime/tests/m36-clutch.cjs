@@ -9,13 +9,13 @@ try{
  const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.addInitScript(s=>{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});window.clutchFixtureInjected=false;if(performance.getEntriesByType('navigation')[0]?.type!=='reload'&&!sessionStorage.getItem('clutch-seeded')){sessionStorage.setItem('clutch-seeded','1');window.clutchFixtureInjected=true;localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([s]));}},save);
  await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);
- const click=async(x,y,ms=1000)=>{await p.mouse.click(x,y,{delay:150});await p.waitForTimeout(ms)};
+ const click=require('./frame-click.cjs').frameClick(p,1000);
  const journal=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
  const shot=n=>p.screenshot({path:path.join(out,n+'.png')});
  await click(350,750);await click(350,310,1600);assert.deepEqual(await journal(),save.events);
  await click(1630,51);await click(195,514);await click(650,flywheel?780:514);await shot(flywheel?'light-flywheel-catalogue':'reinforced-clutch-catalogue');
  await click(1510,905);await shot('order-confirm');await click(775,707);assert.deepEqual(await journal(),expected.slice(0,start+1));
- await click(1530,1008);await click(118,124);await click(400,1018);await click(400,1018);assert.deepEqual(await journal(),expected.slice(0,start+3));
+ await click(1530,1008);await click(118,124);await click(400,1018);assert.deepEqual(await journal(),expected.slice(0,start+2));await click(400,1018);assert.deepEqual(await journal(),expected.slice(0,start+3));
  await click(737,124);await click(195,514);await click(650,514);await shot(flywheel?'light-flywheel-spare':'reinforced-clutch-spare');
  await click(1510,900);await shot('fit-confirm');await click(775,707);assert.deepEqual(await journal(),expected);
  await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);assert.equal(await p.evaluate(()=>window.clutchFixtureInjected),false);assert.deepEqual(await journal(),expected);
