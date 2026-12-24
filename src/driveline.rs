@@ -70,6 +70,9 @@ pub struct Platform{pub id:&'static str,pub drive:DriveLayout,pub gearbox:Gearbo
 pub const CIVIC:Platform=Platform{id:"civic-ek-fixture",drive:DriveLayout::Front,gearbox:GearboxFamily::Manual,career_playable:true};
 pub const RWD_REFERENCE:Platform=Platform{id:"engineering-rwd",drive:DriveLayout::Rear,gearbox:GearboxFamily::Manual,career_playable:false};
 pub const RWD_AUTOMATIC:Platform=Platform{id:"engineering-rwd-auto",drive:DriveLayout::Rear,gearbox:GearboxFamily::ConverterAutomatic,career_playable:false};
+pub const FWD_DCT:Platform=Platform{id:"engineering-fwd-dct",drive:DriveLayout::Front,gearbox:GearboxFamily::DualClutch,career_playable:false};
+pub const FWD_CVT:Platform=Platform{id:"engineering-fwd-cvt",drive:DriveLayout::Front,gearbox:GearboxFamily::Cvt,career_playable:false};
+pub const RWD_SEQUENTIAL:Platform=Platform{id:"engineering-rwd-seq",drive:DriveLayout::Rear,gearbox:GearboxFamily::Sequential,career_playable:false};
 pub const AWD_REFERENCE:Platform=Platform{id:"engineering-awd",drive:DriveLayout::AllWheel,gearbox:GearboxFamily::Manual,career_playable:false};
 impl Platform {
     pub fn supports(self,family:GearboxFamily)->bool{self.gearbox==family}
@@ -84,7 +87,7 @@ impl Platform {
         wheels.peak_mu=1.6;
         CarSpec{id:self.id,name:if all{"AWD engineering fixture"}else if self.drive==DriveLayout::Rear{"RWD engineering fixture"}else{"FWD engineering fixture"},drive:0.65,wheels,
             clutch:crate::powertrain_clutch::Hardware{nominal_nm:500.,..crate::powertrain_clutch::Hardware::UNLIMITED},
-            gears:crate::powertrain_gears::Hardware{transmission:match self.gearbox{GearboxFamily::ConverterAutomatic=>crate::powertrain_transmission::Hardware::AUTOMATIC_5,GearboxFamily::Sequential=>crate::powertrain_transmission::Hardware::SEQUENTIAL_6,_=>crate::powertrain_transmission::Hardware::MANUAL_5},gearbox_nm:500.,axle_nm:6500.,shaft_nm:2600.,bias:2.5,center:if all{TransferCase::MECHANICAL}else{TransferCase::NONE},rear:RearAxle::SPORT,..crate::powertrain_gears::Hardware::REFERENCE},..base}
+            gears:crate::powertrain_gears::Hardware{transmission:match self.gearbox{GearboxFamily::ConverterAutomatic=>crate::powertrain_transmission::Hardware::AUTOMATIC_5,GearboxFamily::Sequential=>crate::powertrain_transmission::Hardware::SEQUENTIAL_6,GearboxFamily::DualClutch=>crate::powertrain_transmission::Hardware::DCT_6,GearboxFamily::Cvt=>crate::powertrain_transmission::Hardware::CVT,_=>crate::powertrain_transmission::Hardware::MANUAL_5},gearbox_nm:500.,axle_nm:6500.,shaft_nm:2600.,bias:2.5,center:if all{TransferCase::MECHANICAL}else{TransferCase::NONE},rear:RearAxle::SPORT,..crate::powertrain_gears::Hardware::REFERENCE},..base}
     }
 }
 

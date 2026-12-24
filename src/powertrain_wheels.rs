@@ -28,21 +28,21 @@ impl Hardware{
 pub struct Wheel{pub omega:f32,pub angle:f32,pub slip:f32,pub force_n:f32,pub torque_nm:f32,pub normal_n:f32,pub temperature:f32,pub peak_temperature:f32,pub energy_j:f32,pub peak_slip:f32}
 impl Wheel{fn new(t:f32)->Self{Self{omega:0.,angle:0.,slip:0.,force_n:0.,torque_nm:0.,normal_n:0.,temperature:t,peak_temperature:t,energy_j:0.,peak_slip:0.}}}
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub struct State{pub driven:[Wheel;2],pub rear:[Wheel;2],pub layout:crate::driveline::DriveLayout,pub front_share:f32,pub rear_locked:bool,pub center_locked:bool,pub rear_transfer_nm:f32,pub rear_work_j:f32,pub center_transfer_nm:f32,pub center_work_j:f32,pub rear_angle:f32,pub speed:f32,pub accel:f32,pub engine_omega:f32,pub clutch_nm:f32,pub clutch_work_j:f32,pub differential_transfer_nm:f32,pub differential_work_j:f32,pub peak_transfer_nm:f32,pub pitch_accel:f32,pub pitch_rate:f32,pub locked:bool}
+pub struct State{pub used_four_contacts:bool,pub primary_clutch_nm:f32,pub primary_work_j:f32,pub secondary_clutch_nm:f32,pub secondary_work_j:f32,pub driven:[Wheel;2],pub rear:[Wheel;2],pub layout:crate::driveline::DriveLayout,pub front_share:f32,pub rear_locked:bool,pub center_locked:bool,pub rear_transfer_nm:f32,pub rear_work_j:f32,pub center_transfer_nm:f32,pub center_work_j:f32,pub rear_angle:f32,pub speed:f32,pub accel:f32,pub engine_omega:f32,pub clutch_nm:f32,pub clutch_work_j:f32,pub differential_transfer_nm:f32,pub differential_work_j:f32,pub peak_transfer_nm:f32,pub pitch_accel:f32,pub pitch_rate:f32,pub locked:bool}
 impl State{
-    pub fn new(h:Hardware,idle_rpm:f32)->Self{Self{driven:h.temperatures.map(Wheel::new),rear:h.rear_temperatures.map(Wheel::new),layout:h.layout,front_share:match h.layout{crate::driveline::DriveLayout::Front=>1.,crate::driveline::DriveLayout::Rear=>0.,_=>0.5},rear_locked:false,center_locked:false,rear_transfer_nm:0.,rear_work_j:0.,center_transfer_nm:0.,center_work_j:0.,rear_angle:0.,speed:0.,accel:0.,engine_omega:idle_rpm*RPM_TO_RAD,clutch_nm:0.,clutch_work_j:0.,differential_transfer_nm:0.,differential_work_j:0.,peak_transfer_nm:0.,pitch_accel:0.,pitch_rate:0.,locked:false}}
+    pub fn new(h:Hardware,idle_rpm:f32)->Self{Self{used_four_contacts:false,primary_clutch_nm:0.,primary_work_j:0.,secondary_clutch_nm:0.,secondary_work_j:0.,driven:h.temperatures.map(Wheel::new),rear:h.rear_temperatures.map(Wheel::new),layout:h.layout,front_share:match h.layout{crate::driveline::DriveLayout::Front=>1.,crate::driveline::DriveLayout::Rear=>0.,_=>0.5},rear_locked:false,center_locked:false,rear_transfer_nm:0.,rear_work_j:0.,center_transfer_nm:0.,center_work_j:0.,rear_angle:0.,speed:0.,accel:0.,engine_omega:idle_rpm*RPM_TO_RAD,clutch_nm:0.,clutch_work_j:0.,differential_transfer_nm:0.,differential_work_j:0.,peak_transfer_nm:0.,pitch_accel:0.,pitch_rate:0.,locked:false}}
     pub fn shaft_omega(self,ratio:f32)->f32{
         if self.layout==crate::driveline::DriveLayout::Front{return 0.5*(self.driven[0].omega+self.driven[1].omega)*ratio}
         0.5*(self.front_share*(self.driven[0].omega+self.driven[1].omega)+(1.-self.front_share)*(self.rear[0].omega+self.rear[1].omega))*ratio
     }
     /// Physical FL,FR,RL,RR order irrespective of driven axle.
     pub fn physical_wheels(self,h:Hardware)->[Wheel;4]{
-        if self.layout!=crate::driveline::DriveLayout::Front{return [self.driven[0],self.driven[1],self.rear[0],self.rear[1]]}
+        if self.layout!=crate::driveline::DriveLayout::Front||self.used_four_contacts{return [self.driven[0],self.driven[1],self.rear[0],self.rear[1]]}
         let mut rear=self.rear;for wheel in &mut rear{wheel.omega=self.speed/h.radius_m;wheel.angle=self.rear_angle;}
         [self.driven[0],self.driven[1],rear[0],rear[1]]
     }
-    pub fn smoke(self,h:Hardware)->f32{let wheels=if self.layout==crate::driveline::DriveLayout::Front{[self.driven[0],self.driven[1],Wheel::new(AMBIENT),Wheel::new(AMBIENT)]}else{self.physical_wheels(h)};wheels[..if self.layout==crate::driveline::DriveLayout::Front{2}else{4}].iter().map(|w|(((w.omega*h.radius_m-self.speed).abs()-0.8)/7.0).clamp(0.,1.)*((w.slip.abs()-h.peak_slip*0.85)/0.30).clamp(0.,1.)).fold(0.,f32::max)}
-    pub fn wear(self,h:Hardware)->u8{if self.layout==crate::driveline::DriveLayout::Front{return (self.driven.iter().map(|w|w.energy_j).sum::<f32>()/(2.*h.wear_energy_j)).floor().clamp(0.,15.)as u8}(self.physical_wheels(h).iter().map(|w|w.energy_j).sum::<f32>()/(4.*h.wear_energy_j)).floor().clamp(0.,15.)as u8}
+    pub fn smoke(self,h:Hardware)->f32{let wheels=if self.layout==crate::driveline::DriveLayout::Front&&!self.used_four_contacts{[self.driven[0],self.driven[1],Wheel::new(AMBIENT),Wheel::new(AMBIENT)]}else{self.physical_wheels(h)};wheels[..if self.layout==crate::driveline::DriveLayout::Front&&!self.used_four_contacts{2}else{4}].iter().map(|w|(((w.omega*h.radius_m-self.speed).abs()-0.8)/7.0).clamp(0.,1.)*((w.slip.abs()-h.peak_slip*0.85)/0.30).clamp(0.,1.)).fold(0.,f32::max)}
+    pub fn wear(self,h:Hardware)->u8{if self.layout==crate::driveline::DriveLayout::Front&&!self.used_four_contacts{return (self.driven.iter().map(|w|w.energy_j).sum::<f32>()/(2.*h.wear_energy_j)).floor().clamp(0.,15.)as u8}(self.physical_wheels(h).iter().map(|w|w.energy_j).sum::<f32>()/(4.*h.wear_energy_j)).floor().clamp(0.,15.)as u8}
     /// Same clutch/driveline entry point for all topology fixtures. FWD
     /// intentionally retains the established two-contact reference path.
     pub fn step_driveline(&mut self,h:Hardware,ratio:f32,gears:crate::powertrain_gears::Hardware,
@@ -59,20 +59,28 @@ impl State{
     /// conserve axle angular momentum instead of multiplying engine torque.
     pub fn step_four(&mut self,h:Hardware,ratio:f32,gears:crate::powertrain_gears::Hardware,
         engine_inertia:f32,engine_torque:f32,clutch_cap:f32,kinetic_ratio:f32,grip:[f32;4],dt:f32){
+        self.step_four_dual(h,ratio,gears,engine_inertia,engine_torque,clutch_cap,kinetic_ratio,None,grip,dt)
+    }
+    /// Optional second friction path with a DIFFERENT gear ratio; both share
+    /// engine and wheel angular momentum. Capacities are independently
+    /// bounded and the controller never commands two fully clamped clutches.
+    pub fn step_four_dual(&mut self,h:Hardware,ratio:f32,gears:crate::powertrain_gears::Hardware,
+        engine_inertia:f32,engine_torque:f32,clutch_cap:f32,kinetic_ratio:f32,secondary:Option<(f32,f32)>,grip:[f32;4],dt:f32){
         use crate::driveline::{CenterMode,DriveLayout};
         let h=h.finite();let gears=gears.finite();let all=h.layout==DriveLayout::AllWheel;
-        let front=match h.layout{DriveLayout::Front=>1.,DriveLayout::Rear=>0.,DriveLayout::AllWheel=>gears.center.front_share};
+        self.used_four_contacts=true;let front=match h.layout{DriveLayout::Front=>1.,DriveLayout::Rear=>0.,DriveLayout::AllWheel=>gears.center.front_share};
         self.layout=h.layout;self.front_share=front;
-        self.locked=all&&gears.locked;
-        self.rear_locked=if all{gears.rear.locked}else{gears.locked};
+        self.locked=h.layout!=DriveLayout::Rear&&gears.locked;
+        self.rear_locked=if all{gears.rear.locked}else{h.layout==DriveLayout::Rear&&gears.locked};
         self.center_locked=all&&gears.center.mode==CenterMode::FixedLock;
         let old_v=self.speed;let r=h.radius_m;let iw=h.inertia_kgm2;let ie=engine_inertia.max(0.08);
         let g=ratio.max(0.01);let eta=(gears.mesh_eff*gears.axle_eff*if all{gears.center.efficiency}else{1.}).clamp(0.5,1.);
         let weights=[front*0.5,front*0.5,(1.-front)*0.5,(1.-front)*0.5];
-        let shaft=|omega:[f32;4]|g*weights.iter().zip(omega).map(|(w,o)|w*o).sum::<f32>();
+        let mean=|omega:[f32;4]|weights.iter().zip(omega).map(|(w,o)|w*o).sum::<f32>();
+        let shaft=|omega:[f32;4]|g*mean(omega);let (g2,cap2)=secondary.unwrap_or((ratio,0.));let g2=g2.max(0.01);let shaft2=|omega:[f32;4]|g2*mean(omega);
         let original=self.physical_wheels(h);let old=original.map(|w|w.omega);let mut omega=old;
         let before_engine=self.engine_omega;
-        let slip_before=before_engine-shaft(old);
+        let slip_before=before_engine-shaft(old);let slip2_before=before_engine-shaft2(old);
         let acceleration=pitch_step(h,self.accel,&mut self.pitch_accel,&mut self.pitch_rate,dt);
         let load_front=(h.mass_kg*(G*h.front_weight-acceleration*h.cg_height_m/h.wheelbase_m)).clamp(h.mass_kg*G*0.08,h.mass_kg*G*0.95);
         let load_rear=h.mass_kg*G-load_front;
@@ -82,10 +90,10 @@ impl State{
         let mut limits=[0.;4];let mut softness=[0.;4];let mut tires=[0.;4];
         for i in 0..4{(limits[i],softness[i])=contact_limits(h,grip[i],normals[i],original[i].temperature,old[i],old_v,dt);}
         let cap=clutch_cap.max(0.)*dt*if slip_before.abs()>12.{kinetic_ratio.clamp(0.5,1.)}else{1.};
-        let denom=1./ie+eta*g*g*weights.iter().map(|w|w*w).sum::<f32>()/iw;
-        let mut clutch=0.;let mut diffs=[0.;2];let mut center=0.;
-        let biases=[if all{gears.bias}else{1.},if all{gears.rear.bias}else{gears.bias}];
-        let preloads=[if all{gears.preload_nm}else{0.},if all{gears.rear.preload_nm}else{gears.preload_nm}];
+        let sumsq=weights.iter().map(|w|w*w).sum::<f32>();let denom=1./ie+eta*g*g*sumsq/iw;let denom2=1./ie+eta*g2*g2*sumsq/iw;let cap2=cap2.max(0.)*dt*if slip2_before.abs()>12.{kinetic_ratio.clamp(0.5,1.)}else{1.};
+        let mut clutch=0.;let mut other_clutch=0.;let mut diffs=[0.;2];let mut center=0.;
+        let biases=[if h.layout!=DriveLayout::Rear{gears.bias}else{1.},if all{gears.rear.bias}else if h.layout==DriveLayout::Rear{gears.bias}else{1.}];
+        let preloads=[if h.layout!=DriveLayout::Rear{gears.preload_nm}else{0.},if all{gears.rear.preload_nm}else if h.layout==DriveLayout::Rear{gears.preload_nm}else{0.}];
         let locks=[self.locked,self.rear_locked];
         let center_delta=|omega:[f32;4]|(omega[0]+omega[1]-omega[2]-omega[3])*0.5;
         let apply_center=|omega:&mut[f32;4],delta:f32|{let dv=delta/(2.*iw);omega[0]-=dv;omega[1]-=dv;omega[2]+=dv;omega[3]+=dv;};
@@ -93,6 +101,11 @@ impl State{
             let j=(clutch+(self.engine_omega-shaft(omega))/denom).clamp(-cap,cap);
             let delta=j-clutch;clutch=j;self.engine_omega-=delta/ie;
             for i in 0..4{omega[i]+=delta*eta*g*weights[i]/iw;}
+            if secondary.is_some(){
+                let next=(other_clutch+(self.engine_omega-shaft2(omega))/denom2).clamp(-cap2,cap2);
+                let d=next-other_clutch;other_clutch=next;self.engine_omega-=d/ie;
+                for i in 0..4{omega[i]+=d*eta*g2*weights[i]/iw;}
+            }
             if all{
                 let difference=center_delta(omega);
                 let next=if self.center_locked{center+difference*iw}else{
@@ -105,7 +118,7 @@ impl State{
                 let i=axle*2;
                 // Positive center impulse takes torque from front and adds
                 // it to rear. Both axle split constraints use actual load.
-                let input=(clutch*eta*g*if axle==0{front}else{1.-front}+if axle==0{-center}else{center}).abs();
+                let input=((clutch*eta*g+other_clutch*eta*g2)*if axle==0{front}else{1.-front}+if axle==0{-center}else{center}).abs();
                 let bound=input*0.5*(biases[axle]-1.).max(0.)/(biases[axle]+1.).max(2.)+preloads[axle].max(0.)*dt*0.5;
                 let delta_speed=omega[i]-omega[i+1];
                 let j=if locks[axle]{diffs[axle]+delta_speed*iw*0.5}else{(diffs[axle]+delta_speed/(2./iw+0.03)).clamp(-bound,bound)};
@@ -123,8 +136,10 @@ impl State{
         if self.center_locked{let delta=center_delta(omega)*iw;center+=delta;apply_center(&mut omega,delta);}
         self.speed=self.speed.max(0.);self.engine_omega=self.engine_omega.max(0.);
         self.accel=0.72*self.accel+0.28*(self.speed-old_v)/dt;
-        self.clutch_nm=clutch/dt;
-        self.clutch_work_j=(clutch*(slip_before+self.engine_omega-shaft(omega))*0.5).max(0.);
+        self.primary_clutch_nm=clutch/dt;self.secondary_clutch_nm=other_clutch/dt;self.clutch_nm=self.primary_clutch_nm+self.secondary_clutch_nm;
+        self.primary_work_j=(clutch*(slip_before+self.engine_omega-shaft(omega))*0.5).max(0.);
+        self.secondary_work_j=(other_clutch*(slip2_before+self.engine_omega-shaft2(omega))*0.5).max(0.);
+        self.clutch_work_j=self.primary_work_j+self.secondary_work_j;
         self.differential_transfer_nm=diffs[0]/dt;self.rear_transfer_nm=diffs[1]/dt;self.center_transfer_nm=center/dt/gears.center.final_ratio;
         self.differential_work_j=if locks[0]{0.}else{(diffs[0]*(old[0]-old[1]+omega[0]-omega[1])*0.5).max(0.)};
         self.rear_work_j=if locks[1]{0.}else{(diffs[1]*(old[2]-old[3]+omega[2]-omega[3])*0.5).max(0.)};
@@ -136,7 +151,7 @@ impl State{
             w.omega=omega[i];w.angle=(w.angle+mid*dt).rem_euclid(std::f32::consts::TAU);
             w.slip=slip_ratio(omega[i]*r,self.speed);w.peak_slip=w.peak_slip.max(w.slip.abs());
             w.force_n=tires[i]/dt;w.normal_n=normals[i];
-            w.torque_nm=(clutch*eta*g*weights[i]+if i<2{-center*0.5}else{center*0.5}+if i%2==0{-diffs[i/2]}else{diffs[i/2]})/dt;
+            w.torque_nm=((clutch*eta*g+other_clutch*eta*g2)*weights[i]+if i<2{-center*0.5}else{center*0.5}+if i%2==0{-diffs[i/2]}else{diffs[i/2]})/dt;
             let energy=(tires[i]*(mid*r-(old_v+self.speed)*0.5)).abs();w.energy_j+=energy;w.temperature=(cool(w.temperature,dt)+energy/4200.).min(260.);w.peak_temperature=w.peak_temperature.max(w.temperature);
         }
         self.driven.copy_from_slice(&wheels[..2]);self.rear.copy_from_slice(&wheels[2..]);self.rear_angle=(self.rear[0].angle+self.rear[1].angle)*0.5;
@@ -200,8 +215,8 @@ impl State{
         self.speed=self.speed.max(0.);self.engine_omega=self.engine_omega.max(0.);
         self.accel=0.72*self.accel+0.28*(self.speed-old_v)/dt;
         let shaft_after=g*(omega[0]+omega[1])*0.5;
-        self.clutch_nm=clutch_impulse/dt;self.differential_transfer_nm=diff_impulse/dt;
-        self.clutch_work_j=(clutch_impulse*((slip_before+(self.engine_omega-shaft_after))*0.5)).max(0.);
+        self.used_four_contacts=false;self.clutch_nm=clutch_impulse/dt;self.primary_clutch_nm=self.clutch_nm;self.secondary_clutch_nm=0.;self.secondary_work_j=0.;self.differential_transfer_nm=diff_impulse/dt;
+        self.clutch_work_j=(clutch_impulse*((slip_before+(self.engine_omega-shaft_after))*0.5)).max(0.);self.primary_work_j=self.clutch_work_j;
         self.differential_work_j=if locked{0.}else{(diff_impulse*((omega_before[0]-omega_before[1]+omega[0]-omega[1])*0.5)).max(0.)};
         self.peak_transfer_nm=self.peak_transfer_nm.max(self.differential_transfer_nm.abs());
         for i in 0..2{
@@ -241,10 +256,10 @@ pub struct BrakingState {
 impl BrakingState {
     pub fn from_pass(h:Hardware,pass:State,speed:f32,rear_temperatures:[f32;2])->Self {
         let h=h.finite();let speed=if speed.is_finite(){speed.clamp(0.,150.)}else{0.};
-        let mut wheels=if pass.layout==crate::driveline::DriveLayout::Front{[pass.driven[0],pass.driven[1],Wheel::new(rear_temperatures[0]),Wheel::new(rear_temperatures[1])]}else{pass.physical_wheels(h)};
+        let mut wheels=if pass.layout==crate::driveline::DriveLayout::Front&&!pass.used_four_contacts{[pass.driven[0],pass.driven[1],Wheel::new(rear_temperatures[0]),Wheel::new(rear_temperatures[1])]}else{pass.physical_wheels(h)};
         // Reset runoff-only work counters. Angular state and temperature are continuous.
         for i in 0..4{
-            if i>=2&&pass.layout==crate::driveline::DriveLayout::Front{wheels[i].omega=speed/h.radius_m;wheels[i].angle=pass.rear_angle;}
+            if i>=2&&pass.layout==crate::driveline::DriveLayout::Front&&!pass.used_four_contacts{wheels[i].omega=speed/h.radius_m;wheels[i].angle=pass.rear_angle;}
             wheels[i].energy_j=0.;wheels[i].peak_slip=0.;wheels[i].torque_nm=0.;
         }
         Self{wheels,speed,accel:pass.accel,pitch_accel:pass.pitch_accel,pitch_rate:pass.pitch_rate,locked_front:pass.locked,locked_rear:pass.rear_locked,locked_center:pass.center_locked,rotor_work:[0.;4],lock_seconds:[0.;4],max_brake_slip:[0.;4]}

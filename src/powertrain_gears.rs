@@ -71,7 +71,7 @@ impl State{
     /// independent ring/shaft capacities and center input before final drives.
     pub fn step_topology(&mut self,h:Hardware,wheels:crate::powertrain_wheels::State,input_nm:f32,shaft_rpm:f32,reduction:f32,dt:f32){
         use crate::driveline::DriveLayout;
-        if wheels.layout==DriveLayout::Front{
+        if wheels.layout==DriveLayout::Front&&!wheels.used_four_contacts{
             self.step(h,input_nm.abs(),shaft_rpm,reduction,dt);
             self.shaft_step(h,wheels.driven.map(|w|w.torque_nm),dt);
             self.axle_temp=(self.axle_temp+wheels.differential_work_j/9500.).min(300.);
@@ -81,12 +81,12 @@ impl State{
         let all=wheels.layout==DriveLayout::AllWheel;self.multi_axle=all;
         let torque=input_nm.abs();let input_w=torque*shaft_rpm.max(0.)*std::f32::consts::TAU/60.;
         let front=wheels.driven.map(|w|w.torque_nm);let rear=wheels.rear.map(|w|w.torque_nm);
-        let primary=if all{front}else{rear};let ring=(primary[0]+primary[1]).abs();
+        let front_primary=wheels.layout!=DriveLayout::Rear;let primary=if front_primary{front}else{rear};let ring=(primary[0]+primary[1]).abs();
         let other=(rear[0]+rear[1]).abs();let sum=(ring+if all{other}else{0.}).max(0.001);
         self.gearbox_temp=(cool(self.gearbox_temp,dt)+input_w*(1.-h.mesh_eff)*dt/14000.).min(300.);
         let after_center=if all{h.center.efficiency}else{1.};
         let loss=input_w*h.mesh_eff*after_center*(1.-h.axle_eff)*dt;
-        let primary_work=if all{wheels.differential_work_j}else{wheels.rear_work_j};
+        let primary_work=if front_primary{wheels.differential_work_j}else{wheels.rear_work_j};
         self.axle_temp=(cool(self.axle_temp,dt)+(loss*ring/sum+primary_work)/9500.).min(300.);
         self.peak_gearbox=self.peak_gearbox.max(self.gearbox_temp);self.peak_axle=self.peak_axle.max(self.axle_temp);
         self.peak_input_nm=self.peak_input_nm.max(torque);self.peak_axle_nm=self.peak_axle_nm.max(ring);
