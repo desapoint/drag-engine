@@ -86,7 +86,7 @@ pub(crate) fn boost_at(car:CarSpec,rpm:f32)->f32{
 pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f32,f32,f32){
     fuel_delivery_nitrous(car,rpm_fraction,boost,load,0.)
 }
-fn fuel_delivery_nitrous(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32,nitrous:f32)->(f32,f32,f32){
+pub(crate) fn fuel_delivery_nitrous(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32,nitrous:f32)->(f32,f32,f32){
     // Boosted operation also needs richer mixture under load; this fixture
     // models enrichment as an extra flow demand rather than changing AFR.
     let physical_fraction=if car.ecu.enabled{rpm_fraction*car.redline/car.ecu.reference(car.redline)}else{rpm_fraction};
@@ -136,11 +136,12 @@ pub(crate) fn dyno_third_loaded(car:CarSpec,rpm:f32,load:f32)->(f32,f32){
     let limit=car.clutch.capacity(car.clutch.temperature)*ratio/load.clamp(0.001,1.);
     (raw.min(limit)*if car.wheels.enabled{car.gears.mesh_eff*car.gears.axle_eff}else{car.gears.relative_efficiency()},ratio)
 }
-pub(crate) fn dyno_third_uncapped(car:CarSpec,rpm:f32,load:f32)->(f32,f32){
+pub(crate) fn dyno_third_uncapped(car:CarSpec,rpm:f32,load:f32)->(f32,f32){dyno_third_uncapped_nitrous(car,rpm,load,0.)}
+pub(crate) fn dyno_third_uncapped_nitrous(car:CarSpec,rpm:f32,load:f32,nitrous:f32)->(f32,f32){
     const FIXTURE_MASS_KG:f32=1040.;
     const TIRE_RADIUS_M:f32=0.285;
     let reduction=axle_reduction(car,3);
-    let torque=mapped_torque(car,rpm)*pressure_factor(car,boost_at(car,rpm)*load,rpm/car.redline,load);
+    let torque=mapped_torque(car,rpm)*pressure_factor_nitrous(car,boost_at(car,rpm)*load,rpm/car.redline,load,nitrous);
     (if car.wheels.enabled{crank_torque(car,torque)*reduction}else{driven_pull(car,3)*torque*FIXTURE_MASS_KG*TIRE_RADIUS_M},reduction)
 }
 

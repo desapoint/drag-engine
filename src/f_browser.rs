@@ -1351,6 +1351,25 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
     })
 }
 
+/// Read-only test bench snapshot; the caller keeps simulated heat and reserve.
+pub fn dyno_live_hardware()->(crate::powertrain_service::Hardware,crate::powertrain_boost::Hardware,f32){
+    HOST.with(|h|{let h=h.borrow();let Some(car)=h.garage.current_setup(h.build())else{return (crate::powertrain_service::Hardware::LEGACY,crate::powertrain_boost::Hardware::LEGACY,0.);};
+      (car.internals.service,car.internals.boost_control,car.internals.airpath.inlet_delta())})
+}
+/// Identical torque and fuel functions to the road model. Only a local bench
+/// reserve can activate the shot; no inventory, fuel, time or wear is committed.
+pub fn dyno_live_values(rpm:f32,heat:crate::powertrain_thermal::State,load:f32,nitrous:f32)->[f32;3]{
+    if !rpm.is_finite()||!load.is_finite()||!nitrous.is_finite(){return [0.;3];}
+    HOST.with(|h|{let h=h.borrow();let Some(mut car)=h.garage.current_setup(h.build())else{return [0.;3];};
+      car.heat=heat.finite();let load=load.clamp(0.,1.);let hardware=car.internals.boost_control;
+      let max=if hardware.enabled&&hardware.remaining_kg>0.&&hardware.health[2]>0.&&rpm>=3000.&&load>=0.90{hardware.shot*(0.5+0.5*hardware.health[2])}else{0.};
+      let shot=nitrous.clamp(0.,max);
+      let boost=crate::race::boost_at(car,rpm)*load;
+      let (_,delivery,pressure)=crate::race::fuel_delivery_nitrous(car,rpm/car.redline,boost,load,shot);
+      [crate::race::dyno_third_uncapped_nitrous(car,rpm,load,shot).0,delivery*100.,pressure*100.]
+    })
+}
+
 #[cfg(test)]
 mod garage_release_tests {
     use super::*;
