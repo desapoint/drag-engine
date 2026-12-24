@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy]
+        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy, axle-brakes]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -95,11 +95,21 @@ jobs:
       - name: Guard Easy rushed versus prepared pacing
         if: ${{ matrix.group == 'easy-calibration' }}
         run: python3 scripts/easy_balance_guard.py --output balance-results/easy-calibration
+      - name: Compare independent axle brake purchases with package baseline
+        if: ${{ matrix.group == 'axle-brakes' }}
+        run: |
+          cargo test --locked --release --lib axle_brake
+          cargo test --locked --release --lib brake_parts
+          cargo build --locked --release --example balance_campaign
+          for grade in legacy 0 1 2; do
+            BALANCE_AXLE_BRAKES="$grade" BALANCE_WORKSHOP_MODES=1,2 BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_METAS=0,1 BALANCE_RACE_LIMIT=350 BALANCE_DECISION_LIMIT=3500 target/release/examples/balance_campaign --workshop 2 33100 14,15,23 > "balance-results/axle-brake-$grade.csv"
+          done
+          python3 -c 'import csv,glob; rows=[r for p in glob.glob("balance-results/axle-brake-*.csv") for r in csv.DictReader(open(p))]; assert rows and all(int(r["balance_error"])==0 for r in rows)'
       - name: Audit current part and market prices
         if: ${{ matrix.group == 'workshop-economy' }}
         run: |
           cargo run --locked --release --example price_audit -- 256 > balance-results/price-audit.csv
-          python3 -c 'import csv; r=list(csv.DictReader(open("balance-results/price-audit.csv"))); assert len(r)==52; assert all(int(x["positive_resale_offers"])==0 for x in r)'
+          python3 -c 'import csv; r=list(csv.DictReader(open("balance-results/price-audit.csv"))); assert len(r)==70; assert all(int(x["positive_resale_offers"])==0 for x in r)'
       - name: Compare actual paid and DIY fitting on matched careers
         if: ${{ matrix.group == 'workshop-economy' }}
         run: |

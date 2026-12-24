@@ -48,6 +48,7 @@ pub fn running_quote(kind:RunningPartKind)->FitQuote{
         8=>FitQuote::new(5,4,4),
         9=>generic_quote(Component::Gearbox),
         10=>FitQuote::new(5,4,4),
+        11..=16=>match (kind.family()-11)%3{0=>FitQuote::new(1,1,1),1=>FitQuote::new(1,2,2),_=>FitQuote::new(2,2,2)},
         _=>unreachable!("catalogue family"),
     }
 }
@@ -64,7 +65,7 @@ mod tests {
     use super::*;
     #[test]fn every_catalogue_item_has_a_quote_or_explicit_incompatibility(){
         for k in 1..=5 {let c=ClutchKind::from_id(k).unwrap();assert_eq!(catalogue_quote(100+k).is_some(),c.compatible());}
-        for k in 1..=42 {let c=RunningPartKind::from_id(k).unwrap();assert_eq!(catalogue_quote(200+k).is_some(),c.compatible());}
+        for k in 1..=60 {let c=RunningPartKind::from_id(k).unwrap();assert_eq!(catalogue_quote(200+k).is_some(),c.compatible());}
         for k in 0..=4{let q=catalogue_quote(k).unwrap();assert!(q.labor>0&&q.professional_ticks>0&&q.self_ticks>=q.professional_ticks);}
         assert!(catalogue_quote(999).is_none());
     }
@@ -99,6 +100,7 @@ pub fn kit_definition(id:u32)->Option<RunningKit>{
     let parts=match id{
         1=>vec![LargeRadiator,OilCooler],
         2=>vec![HighFlowPump,HighFlowInjectors],
+        3..=11=>{let i=id-3;let grade=i%3;let (start,len)=match i/3{0=>(0,3),1=>(3,3),_=>(0,6)};(start..start+len).map(|slot|RunningPartKind::from_id(43+3*slot+grade).unwrap()).collect()},
         _=>return None
     };
     Some(RunningKit{id,parts})

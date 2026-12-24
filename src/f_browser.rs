@@ -220,12 +220,15 @@ impl Session {
         let (bite,fade,cooling)=hardware.brake_profile();
         let effect=if self.reward_model==3{self.preview_collection(id).expect("validated card").effects(Equipment::fitted(&self.garage))}else{Effects::default()};
         let tuned=if self.reward_model==3{BrakeProfile{bite:(1.+effect.bite).clamp(0.35,1.8),fade:(0.60+effect.fade).clamp(0.,0.96),cooling:(1.+effect.cooling).clamp(0.35,2.5)}}else{brake_profile(p[2])};
-        let brake=BrakeProfile{bite:bite*tuned.bite,fade:(fade+tuned.fade-0.60).clamp(0.,0.96),cooling:cooling*tuned.cooling};
+        let brake=if self.garage.split_brakes(){
+            let a=self.garage.axle_hardware(tuned.bite,tuned.fade,tuned.cooling);
+            BrakeProfile{bite:0.7*a[0].bite*a[0].clamp+0.3*a[1].bite*a[1].clamp,fade:0.7*a[0].fade+0.3*a[1].fade,cooling:0.7*a[0].cooling+0.3*a[1].cooling}
+        }else{BrakeProfile{bite:bite*tuned.bite,fade:(fade+tuned.fade-0.60).clamp(0.,0.96),cooling:cooling*tuned.cooling}};
         let wear=if self.reward_model==3{effect.wear_points()}else{extra_wear(p).map(i16::from)};
         let adjusted=|base:u8,i:usize|(i16::from(base)+wear[i]).clamp(0,100)as f32;
         let condition=|part|self.garage.condition(part) as f32;
         let grip=0.88+healthy.grip-effect.grip-(if self.packages[usize::from(self.modified)]>0{STOCK.grip}else{self.build_for_points(0).grip}) + (self.garage.fitted_running(false).kind.grip_factor()-1.) - 0.10*(1.-condition(Component::Tires)/100.) - 0.09*(1.-f32::from(self.garage.chassis())/100.);
-        let health=0.16+0.84*self.garage.brake_health() as f32/100.;
+        let health=if self.garage.split_brakes(){1.}else{0.16+0.84*self.garage.brake_health() as f32/100.};
         let brake_force=8.5*(0.21+0.79*health)*brake.bite;
         match key{
             0=>if id==0{self.rating}else{self.rating_for(healthy)}.map_or(-1.,|r|r.rank as u32 as f32+1.),
@@ -470,19 +473,18 @@ impl Session {
     }
     fn recovery_job(&self)->bool {
         if self.workshop_jobs.iter().any(Option::is_some)||self.active_ready() || (self.second && self.parked_health.iter().all(|&v|v>0) && self.garage.parked_brake_health()>0 && self.garage.parked_chassis()>0 && self.garage.parked_fuel_operable()) {return false;}
+        let brakes=if self.garage.split_brakes(){11..=16}else{1..=1};
         let missing_cost:u32=PARTS.into_iter().filter(|&p|
             self.garage.condition(p)==0 && self.garage.stock(p)==0 &&
             !(p==Component::Clutch&&self.garage.has_usable_clutch()) &&
             !(p==Component::Tires&&self.garage.has_usable_running(false)) && !(p==Component::Gearbox&&self.garage.has_usable_family(9)) &&
             !self.garage.orders().iter().any(|o|o.component==p))
             .map(|p|self.garage.quote_order(p,false).0).sum::<u32>()
-            + if self.garage.brake_health()==0 && !self.garage.has_usable_running(true) {
-                self.garage.running_quote(self.garage.fitted_running(true).kind,false).0
-            }else{0}+if self.garage.chassis()==0{self.garage.chassis_quote()}else{0}
+            + brakes.clone().filter(|&i|self.garage.fitted_family(i).health==0&&!self.garage.has_usable_family(i)).map(|i|self.garage.running_quote(self.garage.fitted_family(i).kind,false).0).sum::<u32>()+if self.garage.chassis()==0{self.garage.chassis_quote()}else{0}
             +(3..=5).chain([8,10]).filter(|&i|self.garage.fitted_family(i).health==0&&!self.garage.has_usable_family(i)).map(|i|self.garage.running_quote(match i{3=>RunningPartKind::StockPump,4=>RunningPartKind::StockInjectors,8=>RunningPartKind::StockFlywheel,10=>RunningPartKind::StockDifferential,_=>RunningPartKind::StockRadiator},false).0).sum::<u32>();
         let labor: u32=PARTS.into_iter().filter(|&p|self.garage.condition(p)==0).map(|p|{
             let q=workshop::generic_quote(p);if q.self_available(self.mechanic_xp){0}else{q.labor}
-        }).sum::<u32>()+if self.garage.brake_health()==0{let q=workshop::running_quote(self.garage.fitted_running(true).kind);if q.self_available(self.mechanic_xp){0}else{q.labor}}else{0}
+        }).sum::<u32>()+brakes.filter(|&i|self.garage.fitted_family(i).health==0).map(|i|{let q=workshop::running_quote(self.garage.fitted_family(i).kind);if q.self_available(self.mechanic_xp){0}else{q.labor}}).sum::<u32>()
         +(3..=5).chain([8,10]).filter(|&i|self.garage.fitted_family(i).health==0).map(|i|{let q=workshop::running_quote(self.garage.fitted_family(i).kind);if q.self_available(self.mechanic_xp){0}else{q.labor}}).sum::<u32>();
         self.garage.credits()<missing_cost.saturating_add(if self.workshop_enabled{labor}else{0})
     }
@@ -550,9 +552,10 @@ impl Session {
         // are being migrated. The gate and all workshop actions are journaled.
         if self.workshop_enabled&&free&&matches!(op,7|23|27){return false}
         match op {
+            51 if free&&arg==0&&self.workshop_enabled&&self.reward_model==3&&self.garage.time()==0&&!self.garage.split_brakes()&&!self.workshop_jobs.iter().any(Option::is_some)=>{self.garage.activate_split_brakes();self.garage.swap_condition(&mut self.parked_health);self.garage.activate_split_brakes();self.garage.swap_condition(&mut self.parked_health);true},
             45 if free&&arg==0&&!self.workshop_enabled=>{self.workshop_enabled=true;self.garage.enable_workshop_pricing();true},
             39..=44 if free&&self.workshop_enabled=>self.start_work(op,arg),
-            46|47 if free&&self.workshop_enabled=>workshop::kit_definition(arg).is_some_and(|kit|self.garage.purchase_running_kit(kit,op==47).is_ok()),
+            46|47 if free&&self.workshop_enabled&&(arg<3||self.reward_model==3)=>workshop::kit_definition(arg).is_some_and(|kit|self.garage.purchase_running_kit(kit,op==47).is_ok()),
             48|49 if free&&self.workshop_enabled=>self.garage.complete_running_kit(arg,op==49).is_ok(),
             50 if free&&self.workshop_enabled&&arg==0=>{
                 let remaining=self.work_due(usize::from(self.modified));
@@ -587,6 +590,7 @@ impl Session {
             26 if free=>{
                 let Some(listing)=self.market.listing(arg as usize)else{return false;};
                 let Some(kind)=RunningPartKind::from_id(listing.running_kind.into())else{return false;};
+                if kind.brake()&&self.garage.split_brakes(){return false;}
                 if self.garage.buy_running(kind,listing.running_health,self.market_price(listing)).is_err(){return false;}
                 self.market.remove(arg as usize);true
             },
@@ -598,7 +602,7 @@ impl Session {
             },
             28 if free && arg&!0x13f==0=>{
                 let Some(kind)=RunningPartKind::from_id(arg&63)else{return false;};
-                if !kind.compatible()||(!kind.fuel()&&!kind.cooling()&&!kind.flywheel()&&!kind.gearbox()&&!kind.differential()&&self.garage.fitted_family(kind.family()).kind!=kind){return false;}
+                if !kind.compatible()||(kind.axle_brake()&&(!self.workshop_enabled||self.reward_model!=3))||(kind.brake()&&self.garage.split_brakes())||(!kind.fuel()&&!kind.cooling()&&!kind.flywheel()&&!kind.gearbox()&&!kind.differential()&&!(kind.axle_brake()&&self.workshop_enabled)&&self.garage.fitted_family(kind.family()).kind!=kind){return false;}
                 self.garage.order_running(kind,arg&0x100!=0).is_ok()
             },
             29 if free && (1..=u16::MAX as u32).contains(&arg)=>self.garage.sell_running(arg as u16).is_ok(),
@@ -774,14 +778,18 @@ impl Session {
         self.driver.finish(self.pass_skills,slip.foul==0,slip.reaction,self.assists);
         let pass=PassTime::from_slip(slip).unwrap_or(PassTime::NoTime);
         let [grip,bite,fade,cooling]=[4,6,7,8].map(|key|self.vehicle_stat(0,key));
-        let health=0.16+0.84*self.garage.brake_health() as f32/100.;
+        let health=if self.garage.split_brakes(){1.}else{0.16+0.84*self.garage.brake_health() as f32/100.};
         self.runoff_profile=[grip,bite,fade,cooling,health];
         let input=Hardware{grip,health,bite,fade,cooling,wear:self.garage.fitted_running(true).kind.brake_wear(),
             fluid_health:self.garage.condition(Component::Fluids) as f32/100.};
         self.runoff=if self.race.physical_wheels(){
             let t=self.garage.tire_temperatures();
-            f_shutdown::simulate_coupled(slip.trap,self.garage.thermal(),input,f_shutdown::pavement(self.race_tier),
-                self.race.wheel_hardware(),self.race.wheel_state(),[t[2],t[3]],self.race.wheel_asymmetry(),self.race.coast_engine())
+            let split=if self.garage.split_brakes(){
+                let effect=self.current_card_effects();
+                Some((self.garage.axle_hardware((1.+effect.bite).clamp(0.35,1.8),(0.60+effect.fade).clamp(0.,0.96),(1.+effect.cooling).clamp(0.35,2.5)),self.garage.axle_thermal()))
+            }else{None};
+            f_shutdown::simulate_axles(slip.trap,self.garage.thermal(),input,f_shutdown::pavement(self.race_tier),
+                self.race.wheel_hardware(),self.race.wheel_state(),[t[2],t[3]],self.race.wheel_asymmetry(),self.race.coast_engine(),split)
         }else{f_shutdown::simulate(slip.trap,self.garage.thermal(),input,f_shutdown::pavement(self.race_tier))};
         if self.runoff.physical{self.runoff.tires=self.runoff.tires.saturating_add(self.garage.carry_shutdown_wear(self.runoff.slip_wear_points)).min(100);}
         self.active=None;
@@ -796,7 +804,7 @@ impl Session {
         }else{
             let heat=self.garage.thermal();
             self.garage.no_launch();
-            self.runoff.thermal=heat;
+            self.runoff.thermal=heat;self.runoff.axle_thermal=None;self.runoff.component_wear=[0.;6];
             self.garage.apply_runoff(&self.runoff);
         }
         self.garage.apply_powertrain_heat(self.race.temperatures(),self.race.peak_temperatures(),self.garage.fitted_induction().kind.boost_psi()>0.,if self.runoff.physical{self.runoff.seconds}else{self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.},slip.foul==0);
@@ -978,7 +986,7 @@ impl Session {
                 }else{0}
             }),
             // Current order eligibility, not theoretical catalogue price.
-            209=>RunningPartKind::from_id(i).is_some_and(|kind|kind.compatible()&&(kind.fuel()||kind.cooling()||kind.flywheel()||kind.gearbox()||kind.differential()||self.garage.fitted_family(kind.family()).kind==kind)).into(),
+            209=>RunningPartKind::from_id(i).is_some_and(|kind|kind.compatible()&&(!kind.axle_brake()||self.workshop_enabled&&self.reward_model==3)&&(!kind.brake()||!self.garage.split_brakes())&&(kind.fuel()||kind.cooling()||kind.flywheel()||kind.gearbox()||kind.differential()||kind.axle_brake()&&self.workshop_enabled||self.garage.fitted_family(kind.family()).kind==kind)).into(),
 
 
 
@@ -986,6 +994,12 @@ impl Session {
             101=>self.garage.running_spares().get(j).map_or(0,|p|p.id.into()),
             102=>self.garage.running_spares().get(j).map_or(0,|p|p.kind as u32),
             103=>self.garage.running_spares().get(j).map_or(0,|p|p.health.into()),
+            210=>self.garage.split_brakes().into(),
+            211 if i<2=>(self.garage.axle_thermal()[i as usize].rotor*1000.).round()as u32,
+            104 if (11..=16).contains(&i)&&self.garage.split_brakes()=>self.garage.fitted_family(i as usize).id.into(),
+            105 if (11..=16).contains(&i)&&self.garage.split_brakes()=>self.garage.fitted_family(i as usize).kind as u32,
+            106 if (11..=16).contains(&i)&&self.garage.split_brakes()=>if self.status(117,0)!=0{self.garage.fitted_family(i as usize).health.into()}else{101},
+            174 if (11..=16).contains(&i)=>self.status(117,0),
             104 if (2..=10).contains(&i)=>self.garage.fitted_family(i as usize).id.into(),
             104 if i<2=>self.garage.fitted_running(i==1).id.into(),
             105 if (2..=10).contains(&i)=>self.garage.fitted_family(i as usize).kind as u32,
@@ -2151,5 +2165,45 @@ mod workshop_economy_tests{
             let id=s.garage.running_spares().last().unwrap().id as u32;
             let resale=s.status(110,id);assert!(resale<price);assert!(s.action(29,id));assert_eq!(s.garage.credits(),before-price+resale);
         }
+    }
+}
+
+#[cfg(test)]
+mod axle_brake_tests{
+    use super::*;
+    #[test]fn brake_kit_is_six_independent_parts_and_only_missing_piece_is_reordered(){
+        let mut s=Session::configured_route(95,0,3,2);s.reward_model=3;s.garage.award(150);
+        assert!(s.action(45,0));assert!(s.action(51,0));
+        let kit=11;let quote=s.status(206,kit);let cash=s.status(18,0);
+        assert!(s.action(46,kit));assert_eq!(s.status(18,0),cash-quote);
+        assert_eq!(s.status(107,0),6);assert!(s.action(11,0));assert!(s.action(11,0));
+        assert_eq!(s.status(100,0),6);let id=s.garage.running_spares()[0].id;
+        assert!(s.action(29,id.into()));assert_eq!(s.status(205,kit),1);
+        let missing=s.status(203,kit);let cash=s.status(18,0);
+        assert!(s.action(48,kit));assert_eq!(s.status(18,0),cash-missing);
+        assert!(!s.action(48,kit));
+    }
+    #[test]fn actual_market_fit_keeps_other_axle_and_component_identity(){
+        let mut s=Session::configured_route(95,0,3,2);s.reward_model=3;s.garage.award(100);
+        assert!(s.action(45,0));assert!(s.action(51,0));assert!(s.status(210,0)>0);
+        let previous=(11..=16).map(|f|s.garage.fitted_family(f)).collect::<Vec<_>>();
+        let price=s.status(111,45);let cash=s.status(18,0);
+        assert!(s.action(28,45));assert_eq!(s.status(18,0),cash-price);
+        assert!(s.action(11,0));assert!(s.action(11,0));
+        let id=s.garage.running_spares().iter().find(|p|p.kind==RunningPartKind::FrontPadsEndurance).unwrap().id;
+        let cash=s.status(18,0);assert!(s.action(39,id.into()));assert_eq!(s.status(18,0),cash-workshop::running_quote(RunningPartKind::FrontPadsEndurance).labor);
+        assert!(s.action(50,0));assert_eq!(s.garage.fitted_family(11).id,id);
+        for i in 1..6{assert_eq!(s.garage.fitted_family(11+i),previous[i]);}
+        assert!(s.garage.running_spares().contains(&previous[0]));
+        assert!(!s.action(28,5));
+        assert!(s.action(1,1));s.step(1,1.);
+        for _ in 0..12000{if s.active.is_none(){break;}s.step(0,1.);}
+        assert!(s.runoff.axle_thermal.is_some());
+        assert!(s.runoff.component_wear[0]>0.&&s.runoff.component_wear[3]>0.);
+        let before=s.garage.fitted_family(11);
+        s.garage.emergency_restore();
+        assert_eq!(s.garage.fitted_family(11).id,before.id);
+        assert_eq!(s.garage.axle_thermal(),[f_shutdown::Thermal::default();2]);
+        assert_eq!(s.garage.brake_health(),100);
     }
 }

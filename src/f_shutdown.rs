@@ -20,6 +20,7 @@ pub struct Sample {pub x:f32,pub v:f32,pub angles:[f32;4],pub slip:[f32;4],pub o
 pub struct Runoff {
     pub samples:Vec<Sample>,pub paved:f32,pub thermal:Thermal,pub entry:f32,pub wear:u8,
     pub tires:u8,pub chassis:u8,pub hot:bool,pub boil:bool,pub missed:bool,
+    pub axle_thermal:Option<[Thermal;2]>,pub component_wear:[f32;6],
     pub physical:bool,pub tire_temperatures:[f32;4],pub rotor_work:[f32;4],pub max_brake_slip:[f32;4],pub lock_seconds:[f32;4],pub tire_work_j:f32,pub slip_wear_points:f32,pub peak_rotor:f32,pub seconds:f32,
 }
 #[derive(Clone,Copy)]
@@ -133,9 +134,19 @@ pub fn simulate_physical(v:f32,thermal:Thermal,h:Hardware,paved:f32,
     rear_temperatures:[f32;2],asymmetry:f32)->Runoff{
     simulate_coupled(v,thermal,h,paved,wheels,pass,rear_temperatures,asymmetry,CoastEngine::default())
 }
-pub fn simulate_coupled(v:f32,mut thermal:Thermal,h:Hardware,paved:f32,
+pub fn simulate_coupled(v:f32,thermal:Thermal,h:Hardware,paved:f32,
     wheels:crate::powertrain_wheels::Hardware,pass:crate::powertrain_wheels::State,
     rear_temperatures:[f32;2],asymmetry:f32,engine:CoastEngine)->Runoff{
+    simulate_axles(v,thermal,h,paved,wheels,pass,rear_temperatures,asymmetry,engine,None)
+}
+/// The independent assemblies use the same four-wheel solver and retain
+/// distinct axle heat and wear. None preserves the previous package path.
+pub fn simulate_axles(v:f32,mut thermal:Thermal,h:Hardware,paved:f32,
+    wheels:crate::powertrain_wheels::Hardware,pass:crate::powertrain_wheels::State,
+    rear_temperatures:[f32;2],asymmetry:f32,engine:CoastEngine,
+    split:Option<([crate::brake_parts::Axle;2],[Thermal;2])>)->Runoff{
+    let mut axle_t=split.map_or([thermal;2],|(_,t)|t);
+    let mut component_wear=[0.;6];
     use crate::powertrain_wheels::{BrakingState,RPM_TO_RAD};
     let wheels=wheels.finite();
     let mut state=BrakingState::from_pass(wheels,pass,v,rear_temperatures);
@@ -159,7 +170,11 @@ pub fn simulate_coupled(v:f32,mut thermal:Thermal,h:Hardware,paved:f32,
             let resistance=if gravel{3.15+0.021*v+0.00045*v*v}else{0.075+0.00045*v*v};
             let boiling=((thermal.fluid-p.boil_at)/0.4).clamp(0.,0.7);boil|=boiling>0.03;
             let fade=1.-p.fade*((thermal.rotor-0.32)/0.67).clamp(0.,1.);
-            let capacity=p.hardware*fade*(1.-boiling);
+            let axle_cap=split.map(|(parts,_)|std::array::from_fn::<_,2,_>(|i|{
+                let b=((axle_t[i].fluid-p.boil_at)/0.4).clamp(0.,0.7);boil|=b>0.03;
+                parts[i].capacity(axle_t[i].rotor,b)
+            }));
+            let capacity=axle_cap.map_or(p.hardware*fade*(1.-boiling),|c|c[0].max(c[1]));
             // The controller is limited by real hydraulic capacity, jerk and
             // measured slip. It aims at the board but can overshoot naturally.
             let remaining=BOARD-x;
@@ -181,11 +196,14 @@ pub fn simulate_coupled(v:f32,mut thermal:Thermal,h:Hardware,paved:f32,
             }
             // Fixed 70/30 braking bias (synthetic FWD base vehicle).
             let total=pressure*mass*radius;
-            let torque=std::array::from_fn(|i|total*if i<2{0.35}else{0.15}*modulation[i]);
+            let torque=std::array::from_fn(|i|{
+                let limited=axle_cap.map_or(total,|c|pressure.min(c[i/2])*mass*radius);
+                limited*if i<2{0.35}else{0.15}*modulation[i]
+            });
             let mu=h.grip*0.86/wheels.peak_mu*if gravel{0.52}else{1.};
             let a=asymmetry.clamp(0.,0.25);
             let grip=[mu*(1.-a),mu*(1.+a),mu*(1.-a),mu*(1.+a)];
-            let before=state.rotor_work.iter().sum::<f32>();
+            let before_corners=state.rotor_work;let before=state.rotor_work.iter().sum::<f32>();
             state.step(wheels,grip,torque,resistance,dt);
             // Clutch opened after the beam. Engine inertia and motoring drag
             // return it to idle; no invented engine braking on the wheels.
@@ -196,8 +214,26 @@ pub fn simulate_coupled(v:f32,mut thermal:Thermal,h:Hardware,paved:f32,
                 let f=((paved-x)/distance.max(0.0001)).clamp(0.,1.);entry=v+(next-v)*f;crossed=true;
             }
             x+=distance;time+=dt;
+            if let Some((parts,_))=split{
+                for a in 0..2{
+                    let k=a*2;let j=(state.rotor_work[k]+state.rotor_work[k+1]-before_corners[k]-before_corners[k+1]).max(0.);
+                    let part=parts[a];let t=&mut axle_t[a];
+                    // Front and rear thermal masses scale with the original
+                    // brake bias, but energy is measured at each wheel.
+                    let bias=if a==0{0.70}else{0.30};
+                    t.rotor=(t.rotor+j/(mass*2050.*bias*part.heat_capacity)-dt*t.rotor*(0.06+next*0.0013)*part.cooling).max(0.);
+                    t.fluid=(t.fluid+dt*(0.18*(t.rotor-t.fluid)-0.024*t.fluid*part.cooling)).max(0.);
+                    let work_ratio=j/(mass*0.5*45.*45.*0.70);
+                    let heat=dt*(t.rotor-0.58).max(0.);
+                    component_wear[a*3]+=work_ratio*part.pad_wear+heat*1.5;
+                    component_wear[a*3+1]+=work_ratio*part.rotor_wear+heat*0.35;
+                    component_wear[a*3+2]+=work_ratio*0.06+heat*0.10;
+                }
+                thermal=Thermal{rotor:axle_t[0].rotor.max(axle_t[1].rotor),fluid:axle_t[0].fluid.max(axle_t[1].fluid)};
+            }else{
             thermal.rotor=(thermal.rotor+work/(mass*2050.)-dt*thermal.rotor*(0.06+next*0.0013)*p.cooling).max(0.);
             thermal.fluid=(thermal.fluid+dt*(0.18*(thermal.rotor-thermal.fluid)-0.024*thermal.fluid*p.cooling)).max(0.);
+            }
             peak=peak.max(thermal.rotor);heat_dose+=dt*(thermal.rotor-0.58).max(0.);
             if next==0.{break;}
         }
@@ -223,7 +259,7 @@ pub fn simulate_coupled(v:f32,mut thermal:Thermal,h:Hardware,paved:f32,
     let work=state.rotor_work.iter().sum::<f32>()/mass;
     let wear=(work/(0.5*45.*45.)*f32::from(h.wear)+heat_dose*2.0).round().min(100.)as u8;
     Runoff{samples,paved,thermal,entry,wear,tires,chassis,hot:peak>=0.49,boil,missed:x>BOARD+5.,
-        physical:true,tire_temperatures:state.wheels.map(|w|w.temperature),rotor_work:state.rotor_work,
+        axle_thermal:split.map(|_|axle_t),component_wear,physical:true,tire_temperatures:state.wheels.map(|w|w.temperature),rotor_work:state.rotor_work,
         max_brake_slip:state.max_brake_slip,lock_seconds:state.lock_seconds,tire_work_j,slip_wear_points,peak_rotor:peak,seconds:time}
 }
 

@@ -284,3 +284,42 @@ even after an apparently favorable build; the Easy novice cohort was
 development gate for paid workshop is still OFF in the player UI,
 awaiting rollout; this is the current catalogue, not a guarantee about
 future parts or human win rates.
+
+### M45 — independent brake assemblies (workshop experiment)
+
+The existing package path and all ordinary saves remain unchanged. The
+workshop test configuration uses action 45 followed by action 51 at the
+start of a physical-rules run to expose separate axle sets. The first
+axle-component installation can also migrate an existing workshop
+vehicle, inheriting its prior brake grade and condition without a free
+repair. Old all-in-one packages cannot be fitted to a separated vehicle.
+Each of six slots has an independent identity, fitted grade, condition
+and fractional wear. Pads determine friction/fade, rotors thermal mass
+and dissipation, calipers clamp capacity. The four-contact runoff solver
+measures actual work; front and rear have separate residual heat.
+Repair-kit restoration retains installed IDs and clears heat and wear.
+All 18 references are compatible stock-dimension axle pairs; larger
+diameter conversion fitment and the player-facing grouped workshop
+install/maintenance screen are intentionally out of this slice.
+Complete-vehicle and per-axle purchases use the existing remembered
+kit recipes (IDs 3–11), independently replaceable in inventory.
+
+New fitted package totals preserve 30/42/38 credits for stock/sprint/
+endurance across six pairs. Standard replacement pairs cost 4–6 credits
+including fitting; express fees apply per ordered reference. This is
+a synthetic game economy, not a market-price estimate.
+
+Run the matched real-career benchmark:
+```sh
+cargo build --release --example balance_campaign
+for grade in legacy 0 1 2; do
+  BALANCE_AXLE_BRAKES=$grade BALANCE_WORKSHOP_MODES=1,2 \
+    BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_METAS=0,1 \
+    BALANCE_RACE_LIMIT=350 BALANCE_DECISION_LIMIT=3500 \
+    target/release/examples/balance_campaign --workshop 2 33100 14,15,23 > "axle-$grade.csv"
+done
+```
+Grade is a policy preference for buying replacement pairs, not a free
+starting upgrade. The headless policy inspects condition, buys and
+installs from actual inventory and pays real fees. Run caps are
+measurement limits. Record unfinished runs separately from defeats.

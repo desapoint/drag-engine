@@ -74,7 +74,7 @@ fn redundant_order(op:u32,arg:u32)->bool{
     }else{false}
 }
 fn family_for_kind(kind:u32)->Option<usize>{
-    RunningPartKind::from_id(kind).map(|k|[3,5,6,7,8,9,10,11,12,1,13][k.family()])
+    RunningPartKind::from_id(kind).map(|k|if k.axle_brake(){5}else{[3,5,6,7,8,9,10,11,12,1,13][k.family()]})
 }
 fn part_family(op:u32,arg:u32)->Option<usize>{
     match op{
@@ -125,7 +125,7 @@ fn initial_xp(a:u32)->[u32;4]{
 fn init_with_progression(seed:u32,d:u32,a:u32,xp:[u32;4],meta:bool,points:u32,levels:u32){
     assert_eq!(de_f_configure_route(seed,d,a,2),1);assert_eq!(de_f_reward_model(3),1);assert_eq!(de_f_launch_model(3),1);
     assert_eq!(de_f_driver_start(xp[0],xp[1],xp[2],xp[3]),1);assert_eq!(de_f_progression_start(meta as u32,points,levels),1);
-    if shop_mode()>0{assert!(act(45,0));}
+    if shop_mode()>0{assert!(act(45,0));if axle_grade().is_some(){assert!(act(51,0));}}
 }
 fn init(seed:u32,d:u32,a:u32){init_with_progression(seed,d,a,initial_xp(a),false,0,0)}
 #[derive(Default)]
@@ -206,7 +206,7 @@ impl Metrics{
         let trace=std::env::var_os("BALANCE_TRACE").is_some();
         let t0=st(19);let car0=st(41);
         let family=part_family(op,arg);
-        let before=st(18);let before_points=st(159);let brake_buy=op==28&&(5..=7).contains(&(arg&63))||op==26&&(5..=7).contains(&si(113,arg));let gearbox_buy=op==28&&(32..=35).contains(&(arg&63))||op==6&&(arg&255)==1||op==13&&si(38,arg)==2;let diff_buy=op==28&&(37..=41).contains(&(arg&63));let flywheel_buy=op==28&&(28..=30).contains(&(arg&63));let clutch_buy=op==24||(op==22&&si(38,arg)==3);let induction_buy=(op==26&&(9..=12).contains(&si(113,arg)))||(op==28&&(9..=12).contains(&(arg&63)));let fuel_buy=op==28&&(13..=18).contains(&(arg&63));let cooling_buy=op==28&&(19..=27).contains(&(arg&63));if !act(op,arg){return false}
+        let before=st(18);let before_points=st(159);let brake_buy=op==28&&((5..=7).contains(&(arg&63))||(43..=60).contains(&(arg&63)))||op==26&&(5..=7).contains(&si(113,arg));let gearbox_buy=op==28&&(32..=35).contains(&(arg&63))||op==6&&(arg&255)==1||op==13&&si(38,arg)==2;let diff_buy=op==28&&(37..=41).contains(&(arg&63));let flywheel_buy=op==28&&(28..=30).contains(&(arg&63));let clutch_buy=op==24||(op==22&&si(38,arg)==3);let induction_buy=(op==26&&(9..=12).contains(&si(113,arg)))||(op==28&&(9..=12).contains(&(arg&63)));let fuel_buy=op==28&&(13..=18).contains(&(arg&63));let cooling_buy=op==28&&(19..=27).contains(&(arg&63));if !act(op,arg){return false}
         self.actions+=1;let after=st(18);
         let spend=before.saturating_sub(after);
         self.all_spend+=u64::from(spend);self.all_income+=u64::from(after.saturating_sub(before));
@@ -278,6 +278,24 @@ fn recover_budget(m:&mut Metrics,policy:u32)->bool{
     candidates.into_iter().any(|(op,id,_)|m.action(op,id))
 }
 fn healthy_min()->u32{(0..5).map(|i|si(20,i)).min().unwrap()}
+fn axle_grade()->Option<u32>{
+    if shop_mode()==0{return None}
+    std::env::var("BALANCE_AXLE_BRAKES").ok().and_then(|s|s.parse::<u32>().ok()).filter(|&v|v<3)
+}
+fn repair_axles(m:&mut Metrics,threshold:u32){
+    let Some(grade)=axle_grade()else{return};
+    let split=st(210)!=0;
+    if !split&&si(106,1)>=45{return}
+    for family in 11..=16{
+        if !split&&family!=11{break}
+
+        let health=if split{si(106,family)}else{si(106,1)};
+        if health>=threshold.max(40){continue}
+        let target=43+3*(family-11)+grade;
+        if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==target&&si(103,i)>=service_spare_floor(threshold,45)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);continue}
+        if st(18)>=si(111,target)&&m.action(28,target){for _ in 0..2{m.action(11,0);}if let Some(id)=(0..st(100)).find(|&i|si(102,i)==target&&si(103,i)>=90).map(|i|si(101,i)){m.action(27,id);}}
+    }
+}
 fn repair(m:&mut Metrics,threshold:u32){repair_for(m,threshold,false)}
 fn repair_for(m:&mut Metrics,threshold:u32,hot_lap:bool){
     // Optimistic but costed maintenance strategy: it uses internal condition
@@ -324,7 +342,7 @@ fn repair_for(m:&mut Metrics,threshold:u32,hot_lap:bool){
         if si(29,i)>0&&si(20,i)<threshold{for _ in 0..2{if si(29,i)==0{break}m.action(11,0);}}
         if si(21,i)>0{m.action(7,i);}
     }
-    if si(106,1)<45{
+    if axle_grade().is_some(){repair_axles(m,threshold);}else if si(106,1)<45{
         let kind=si(105,1);
         if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind&&si(103,i)>si(106,1)&&si(103,i)>=service_spare_floor(45,45)).max_by_key(|&i|si(103,i)).map(|i|si(101,i)){m.action(27,id);}
         else if st(18)>=si(111,kind)&&m.action(28,kind){
@@ -388,7 +406,7 @@ fn prepare_parts(m:&mut Metrics,policy:u32){
             if m.action(22,slot){if let Some(id)=(0..st(80)).filter(|&i|si(82,i)==2).max_by_key(|&i|picked_spare(si(83,i),i)).map(|i|si(81,i)){m.action(23,id);}return}
         }
         let wanted=if matches!(policy,16|19|23){3}else{2};let wanted_brake=match raw_policy{67=>5,68=>6,69=>7,_=>if matches!(policy,16|19|23){7}else{6}};
-        if ((kind==wanted&&si(105,0)!=kind)||(kind==wanted_brake&&si(105,1)!=kind))&&balance>=reserve+si(114,slot){
+        if ((kind==wanted&&si(105,0)!=kind)||(axle_grade().is_none()&&kind==wanted_brake&&si(105,1)!=kind))&&balance>=reserve+si(114,slot){
             if m.action(26,slot){if let Some(id)=(0..st(100)).filter(|&i|si(102,i)==kind).max_by_key(|&i|picked_spare(si(103,i),i)).map(|i|si(101,i)){m.action(27,id);}return}
         }
     }

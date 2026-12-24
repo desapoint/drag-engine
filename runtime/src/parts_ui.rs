@@ -33,10 +33,10 @@ fn day_text(t:u32)->String{display_prefs::day_text(t,status(30))}
 impl Part{
     fn generic(key:String,cat:u32,at:Where)->Self{Self{key,cat,kind:0,id:0,slot:0,at,health:Some(100),price:0,express:0,due:0,legacy:false,spec:"Remplacement neuf".into(),name:if cat==5{"Civic EK bricolée".into()}else{BASE.get(cat as usize).copied().unwrap_or("Freins").into()}}}
     fn clutch(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,2,at);p.kind=kind;p.name=CLUTCH.get(kind as usize).copied().unwrap_or("Embrayage").into();p.spec=format!("{} · {} · {:.1} kN",CLUTCH_SPEC.get(kind as usize).copied().unwrap_or(""),CLUTCH_ENG.get(kind as usize).copied().unwrap_or(""),st(179,kind)as f32/1000.);p}
-    fn rolling(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,if kind<5{3}else if kind<9{6}else if kind<13{8}else if kind<19{10}else if kind<28{11}else if kind<32{2}else if kind<37{1}else{12},at);p.kind=kind;p.name=ROLL.get(kind as usize).copied().unwrap_or("Pièce").into();p.spec=ROLL_SPEC.get(kind as usize).copied().unwrap_or("").into();if kind==23&&at==Where::Installed&&status(172)==0{p.name="Admission sans échangeur".into();p.spec="Inactif sans boost".into();}p}
+    fn rolling(key:String,kind:u32,at:Where)->Self{let mut p=Self::generic(key,if kind>=43{6}else if kind<5{3}else if kind<9{6}else if kind<13{8}else if kind<19{10}else if kind<28{11}else if kind<32{2}else if kind<37{1}else{12},at);p.kind=kind;p.name=ROLL.get(kind as usize).copied().unwrap_or("Pièce").into();p.spec=ROLL_SPEC.get(kind as usize).copied().unwrap_or("").into();if (43..=60).contains(&kind){let slot=(kind-43)/3;let group=["Plaquettes","Disques","Étriers"][(slot%3)as usize];let axle=if slot<3{"avant"}else{"arrière"};let level=["Origine","Sprint","Endurance"][((kind-43)%3)as usize];p.name=format!("{group} {axle} · {level}");p.spec=format!("Paire {axle} · {level}");}if kind==23&&at==Where::Installed&&status(172)==0{p.name="Admission sans échangeur".into();p.spec="Inactif sans boost".into();}p}
     fn rolling_kind(&self)->bool{self.kind>0&&(self.kind>=28||matches!(self.cat,3|6|8|10|11))}
-    fn family(&self)->u32{if self.kind>=37{10}else if self.kind>=32{9}else if self.kind>=28{8}else if self.cat==11{match self.kind{19|20|25=>5,21|22|26=>6,_=>7}}else if self.cat==10{if self.kind<16{3}else{4}}else if self.cat==8{2}else{u32::from(self.cat==6)}}
-    fn compatible(&self)->bool{if self.rolling_kind(){st(116,self.kind)!=0}else{self.cat!=2||self.kind!=3}}
+    fn family(&self)->u32{if self.kind>=43{11+(self.kind-43)/3}else if self.kind>=37{10}else if self.kind>=32{9}else if self.kind>=28{8}else if self.cat==11{match self.kind{19|20|25=>5,21|22|26=>6,_=>7}}else if self.cat==10{if self.kind<16{3}else{4}}else if self.cat==8{2}else{u32::from(self.cat==6)}}
+    fn compatible(&self)->bool{if self.rolling_kind(){st(116,self.kind)!=0&&!(self.cat==6&&(5..=8).contains(&self.kind)&&status(210)!=0)}else{self.cat!=2||self.kind!=3}}
     fn health_text(&self)->String{display_prefs::condition_percent(self.health)}
     // Comparison is meaningful only for a different nominal reference. An
     // installed detail or a replacement of the same reference has one value.
@@ -57,7 +57,8 @@ fn installed_family(family:u32)->Part{let mut p=Part::rolling(format!("installed
 fn installed_rolling(cat:u32)->Part{installed_family(if cat==8{2}else{u32::from(cat==6)})}
 fn inventory()->Vec<Part>{
     let mut c=Part::clutch("fitted".into(),status(85),Where::Installed);c.id=status(84);c.health=(st(74,2)!=0).then(||st(20,2));
-    let mut out=vec![c,installed_rolling(3),installed_rolling(6),installed_rolling(8),installed_family(3),installed_family(4),installed_family(5),installed_family(6),installed_family(7)];
+    let mut out=vec![c,installed_rolling(3),installed_rolling(8),installed_family(3),installed_family(4),installed_family(5),installed_family(6),installed_family(7)];
+    if status(210)!=0{for family in 11..=16{out.push(installed_family(family));}}else{out.insert(2,installed_rolling(6));}
     for i in 0..status(100){let id=st(101,i);let mut p=Part::rolling(format!("rolling-{id}"),st(102,i),Where::Spare);p.id=id;p.health=Some(st(103,i));out.push(p);}
     for i in 0..status(80){let id=st(81,i);let mut p=Part::clutch(format!("clutch-{id}"),st(82,i),Where::Spare);p.id=id;p.health=Some(st(83,i));out.push(p);}
     out.push(installed_family(8));out.push(installed_family(9));out.push(installed_family(10));
@@ -66,14 +67,15 @@ fn inventory()->Vec<Part>{
     }out
 }
 fn market()->Vec<Part>{
-    let mut out=Vec::new();for i in 0..4{let id=st(38,i);if id==0{continue}let key=format!("offer-{i}");
+    let mut out=Vec::new();for i in 0..4{let id=st(38,i);if id==0||id==7&&status(210)!=0{continue}let key=format!("offer-{i}");
         let mut p=match id{3=>{let mut p=Part::clutch(key,st(76,i),Where::Stock);p.health=Some(st(77,i));p.price=st(78,i);p},4|7|8=>{let mut p=Part::rolling(key,st(113,i),Where::Stock);p.health=Some(st(115,i));p.price=st(114,i);p},_=>{let mut p=Part::generic(key,id-1,Where::Stock);p.price=st(39,i);if id==6{p.spec="Véhicule complet".into();}p}};
         p.slot=i;out.push(p);
     }
-    for family in 0..8{let mut p=installed_family(family);p.key=format!("reorder-family-{family}");p.at=Where::Order;p.health=Some(100);if p.kind==23{p.name="Échangeur du kit".into();}p.spec="Même référence · Neuf".into();p.price=st(111,p.kind);p.express=st(112,p.kind);out.push(p);}
+    for family in 0..8{if family==1&&status(210)!=0{continue}let mut p=installed_family(family);p.key=format!("reorder-family-{family}");p.at=Where::Order;p.health=Some(100);if p.kind==23{p.name="Échangeur du kit".into();}p.spec="Même référence · Neuf".into();p.price=st(111,p.kind);p.express=st(112,p.kind);out.push(p);}
     for kind in [13,14,16,17]{if st(105,if kind<16{3}else{4})!=kind{let mut p=Part::rolling(format!("fuel-upgrade-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     for kind in [19,20,21,22,23,24]{let family=5+(kind-19)/2;if st(105,family)!=kind{let mut p=Part::rolling(format!("cooling-upgrade-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     for kind in [1,2,4,5]{let mut p=Part::clutch(format!("clutch-catalogue-{kind}"),kind,Where::Order);p.price=st(96,kind);p.express=st(97,kind);out.push(p);}
+    if status(200)!=0{for kind in 43..=60{let mut p=Part::rolling(format!("axle-brake-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}}
     for kind in [28,29,30,32,33,34,35,37,38,39,40,41]{let mut p=Part::rolling(format!("flywheel-catalogue-{kind}"),kind,Where::Order);p.price=st(111,kind);p.express=st(112,kind);out.push(p);}out
 }
 fn orders()->Vec<Part>{
@@ -93,7 +95,15 @@ fn actions(p:&Part,v:View)->Vec<Action>{
     let free=status(73)!=0;let credits=status(18);let usable=p.health.unwrap_or(0)>0&&p.compatible();let mut out=Vec::new();
     if v==View::Inventory&&p.at==Where::Spare{
         let (op,arg)=if p.rolling_kind(){if p.legacy{(7,3)}else{(27,p.id)}}else if p.cat==2{(23,p.id)}else{(7,p.cat)};
-        out.push(action("Installer la pièce",op,arg,free&&usable,0));
+        if status(200)!=0{
+            let key=if p.rolling_kind(){if p.legacy{3}else{200+p.kind}}else if p.cat==2{if p.legacy{2}else{100+p.kind}}else{p.cat};
+            let op=if p.rolling_kind(){39}else if p.cat==2{41}else{43};
+            let labor=st(193,key);
+            let arg=if p.rolling_kind()||p.cat==2{p.id}else{p.cat};
+            let allowed=free&&usable&&status(199)==0&&!(status(210)!=0&&(5..=8).contains(&p.kind)&&p.cat==6);
+            out.push(action(format!("Garage · {labor} cr"),op,arg,allowed&&credits>=labor,labor));
+            out.push(action("Installer soi-même",op+1,arg,allowed&&status(197)>=st(196,key),0));
+        }else{out.push(action("Installer la pièce",op,arg,free&&usable,0));}
         if p.id!=0{let (op,resale)=if p.rolling_kind(){(29,st(110,p.id))}else{(25,st(89,p.id))};out.push(action(format!("Revendre · {resale} cr"),op,p.id,free,resale));}
         if (p.cat==3||p.cat==4)&&status(43)>0&&status(1)==0{let(op,arg)=if p.rolling_kind()&&!p.legacy{(30,p.id)}else{(15,p.cat)};out.push(action("Installer aux puits",op,arg,usable,0));}
     }else if v==View::Inventory&&p.cat==6&&status(117)==0{out.push(action("Contrôler les freins",31,0,free,0));}
@@ -183,7 +193,15 @@ impl PartsUi{
 fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
     let row=|a:&str,b:String,c:String|(a.into(),b,c);
     if p.rolling_kind(){let current=installed_family(p.family());let val=|k,id|if st(116,id)==0{"—".into()}else{display_prefs::value_unit(st(k,id)as f32/10.,1,"%")};
-        if p.family()>=9{let (scale,u)=units.torque();let torque=|id|display_prefs::value_unit64(st(182,id)as f64*scale,0,u);
+        if p.family()>=11{
+            let key=200+p.kind;
+            let grade=["Origine","Sprint","Endurance"];
+            vec![row("Profil",if current.kind>=43{grade[((current.kind-43)%3)as usize].into()}else{"—".into()},grade[((p.kind-43)%3)as usize].into()),
+                 row("Quantité","".into(),"Paire par essieu".into()),
+                 row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),
+                 row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),
+                 row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
+        }else if p.family()>=9{let (scale,u)=units.torque();let torque=|id|display_prefs::value_unit64(st(182,id)as f64*scale,0,u);
           let eff=|id|format!("{:.1} %",st(183,id)as f32/10.);
           if p.family()==9{let ratios=|id,start:u32,end:u32|(start..=end).map(|k|format!("{:.2}",st(k,id)as f32/1000.)).collect::<Vec<_>>().join(" / ");vec![row("Couple entrée",torque(current.kind),torque(p.kind)),row("Rendement",eff(current.kind),eff(p.kind)),row("1–3 × réf.",ratios(current.kind,186,188),ratios(p.kind,186,188)),row("4–5 × réf.",ratios(current.kind,189,190),ratios(p.kind,189,190)),row("Montage","5 MT".into(),if p.compatible(){"5 MT".into()}else{"Incompatible".into()})]}
           else{let ratio=|id|format!("{:.2} × réf.",st(184,id)as f32/1000.);let bias=|id|format!("{:.1}:1",st(185,id)as f32/10.);vec![row("Couple couronne",torque(current.kind),torque(p.kind)),row("Rendement",eff(current.kind),eff(p.kind)),row("Rapport de pont",ratio(current.kind),ratio(p.kind)),row("Rapport de biais",bias(current.kind),bias(p.kind)),row("Précharge",display_prefs::value_unit64(st(192,current.kind)as f64*scale,0,u),display_prefs::value_unit64(st(192,p.kind)as f64*scale,0,u))]}
@@ -239,6 +257,7 @@ impl Runtime{
             let last=if v==View::Market{format!("{} cr",item.price)}else if v==View::Orders{day_text(item.due)}else{item.loc().into()};right_text(&listp,l,LIST_TRAILING_RIGHT,y+23.,13.,&last,WHITE,TextRole::Body);
             if hit.clicked(){self.parts.selected=Some(item.key.clone());self.parts.info_scroll=0.;ctx.request_repaint();}
         }
+        if v==View::Inventory&&status(199)>0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"workshop-wait",&format!("Attendre · {}",day_text(status(199))),!modal&&status(73)!=0,false){self.run_action(frame,50,0);}
         if v==View::Market&&small(ui,p,l,l.rect(925.,994.,308.,43.),"market-refresh",&format!("Changer une annonce · {} cr",status(42)),!modal&&status(73)!=0&&status(18)>=status(42),false){self.run_action(frame,12,0);}
         if let Some(item)=selected{
             txt(p,l,1283.,192.,12.16,format!("FICHE / {}",CATEGORIES.iter().find(|(id,_)|*id==item.cat).map_or("Pièce",|(_,n)|*n).to_uppercase()),GREEN,TextRole::Kicker);
@@ -273,10 +292,13 @@ impl Runtime{
             else if v==View::Inventory&&item.kind==0{let r=l.rect(1283.,y,555.,43.);if r.intersects(info_content)&&small(ui,&ip,l,r,"part-maint-nav","Ouvrir l’entretien",!modal,true){self.garage_tab=5;self.details=false;return}}
         }else{txt(p,l,1283.,219.,31.,"Aucune pièce",WHITE,TextRole::Heavy);}
         txt(p,l,365.,999.,17.,&self.message,DIM,TextRole::Body);
-        if let Some(tx)=self.parts.pending.clone(){let panel=l.rect(570.,300.,780.,465.);ui_style::modal(ctx,p,l,panel,GREEN,165);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28);
+        if let Some(tx)=self.parts.pending.clone(){let panel=l.rect(570.,300.,780.,465.);ui_style::modal(ctx,p,l,panel,GREEN,165);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30|39..=44);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28);
             txt(p,l,615.,340.,20.,"ATELIER / CONFIRMATION",GREEN,TextRole::Kicker);txt(p,l,615.,380.,47.,if install{"Remplacer la pièce"}else if sell{"Revendre la pièce"}else if order{"Commander la pièce"}else if a.op==31{match a.arg{1=>"Contrôler le boost",2|3=>"Contrôler le débit",4..=7=>"Contrôler",_=>"Contrôler les freins"}}else{"Acheter la pièce"},WHITE,TextRole::Display);
             txt(p,l,615.,453.,28.,&tx.part.name,WHITE,TextRole::Strong);txt(p,l,615.,492.,20.,tx.part.health_text(),DIM,TextRole::Body);
-            let note=if install{format!("Coût : 0 cr · Temps : {} / {} j · Pièce déposée conservée.",status(93),status(30))}else if sell{format!("Revente : {} cr · Solde : {} cr.",a.price,status(18)+a.price)}else if a.op==31{format!("Temps de contrôle : {} / {} j.",status(124),status(30))}else{format!("Prix : {} cr · Solde après achat : {} cr.",a.price,status(18).saturating_sub(a.price))};txt(p,l,615.,535.,20.,note,DIM,TextRole::Body);
+            let note=if (39..=44).contains(&a.op){
+                let key=if tx.part.rolling_kind(){if tx.part.legacy{3}else{200+tx.part.kind}}else if tx.part.cat==2{if tx.part.legacy{2}else{100+tx.part.kind}}else{tx.part.cat};
+                format!("Coût : {} cr · Temps : {}.",a.price,day_text(st(if a.op%2==0{195}else{194},key)))
+            }else if install{format!("Coût : 0 cr · Temps : {} / {} j · Pièce déposée conservée.",status(93),status(30))}else if sell{format!("Revente : {} cr · Solde : {} cr.",a.price,status(18)+a.price)}else if a.op==31{format!("Temps de contrôle : {} / {} j.",status(124),status(30))}else{format!("Prix : {} cr · Solde après achat : {} cr.",a.price,status(18).saturating_sub(a.price))};txt(p,l,615.,535.,20.,note,DIM,TextRole::Body);
             if order{txt(p,l,615.,570.,20.,format!("Arrivée dans {}.",day_text(status(if a.arg>=256{34}else{33}))),DIM,TextRole::Body);}
             if !tx.part.compatible(){txt(p,l,615.,if order{605.}else{571.},20.,"Incompatible avec le véhicule actif.",Color32::from_rgb(235,174,112),TextRole::Body);}
             // All confirmation dialogs use the primary action on the left.
@@ -285,7 +307,7 @@ impl Runtime{
             let confirm=small(ui,p,l,l.rect(615.,681.,320.,52.),"part-confirm","Confirmer",true,true);
             let close=ui_style::close_button(ui,p,l,panel,"part-close");
             if cancel||close{self.parts.close_modal();return}
-            if confirm{self.parts.pending=None;let unchanged=parts(tx.view).into_iter().find(|q|q.key==tx.part.key).is_some_and(|q|q==tx.part);if unchanged&&self.parts.view==tx.view{if self.run_action(frame,a.op,a.arg){self.message=if install{"Installation terminée.".into()}else if sell{"Pièce revendue.".into()}else if order{"Commande enregistrée.".into()}else{"Action effectuée.".into()};}}else{self.message="La sélection a changé.".into();}}
+            if confirm{self.parts.pending=None;let unchanged=parts(tx.view).into_iter().find(|q|q.key==tx.part.key).is_some_and(|q|q==tx.part);if unchanged&&self.parts.view==tx.view{if self.run_action(frame,a.op,a.arg){self.message=if matches!(a.op,39|41|43){"Installation en cours.".into()}else if install{"Installation terminée.".into()}else if sell{"Pièce revendue.".into()}else if order{"Commande enregistrée.".into()}else{"Action effectuée.".into()};}}else{self.message="La sélection a changé.".into();}}
         }
     }
 }
