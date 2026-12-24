@@ -134,7 +134,7 @@ pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){dyno_third_loaded(car,r
 pub(crate) fn dyno_third_loaded(car:CarSpec,rpm:f32,load:f32)->(f32,f32){
     let (raw,ratio)=dyno_third_uncapped(car,rpm,load);
     let limit=car.clutch.capacity(car.clutch.temperature)*ratio/load.clamp(0.001,1.);
-    (raw.min(limit)*if car.wheels.enabled{car.gears.mesh_eff*car.gears.axle_eff}else{car.gears.relative_efficiency()},ratio)
+    (raw.min(limit)*if car.wheels.enabled{car.gears.total_efficiency(car.wheels.layout)}else{car.gears.relative_efficiency()},ratio)
 }
 pub(crate) fn dyno_third_uncapped(car:CarSpec,rpm:f32,load:f32)->(f32,f32){dyno_third_uncapped_nitrous(car,rpm,load,0.)}
 pub(crate) fn dyno_third_uncapped_nitrous(car:CarSpec,rpm:f32,load:f32,nitrous:f32)->(f32,f32){
@@ -532,7 +532,7 @@ impl Race {
             let cap=clutch.capacity(self.clutch.temperature);
             if demand>cap{self.clutch.overload_seconds+=dt;}
             let speed_before=self.speed;
-            self.wheels.step_with_lock(self.car.wheels,ratio,self.car.gears.mesh_eff*self.car.gears.axle_eff,self.car.gears.bias,self.car.gears.preload_nm,self.car.gears.locked,
+            self.wheels.step_driveline(self.car.wheels,ratio,self.car.gears,
                 clutch.inertia,demand-drag+idle_support,cap*self.launch_engage*shift_engage*stall_release,clutch.kinetic_ratio,grip,dt);
             self.engine_rpm=self.wheels.engine_omega/crate::powertrain_clutch::RPM_TO_RAD;
             self.speed=self.wheels.speed;
@@ -548,16 +548,17 @@ impl Race {
             // Work is computed from the joint impulse/relative speed, not an
             // independent overload or launch estimate.
             self.clutch.add_heat(clutch,1.,self.wheels.clutch_work_j/dt,dt);
-            self.gears.step(self.car.gears,self.transmitted_nm.abs(),shaft.abs()/crate::powertrain_clutch::RPM_TO_RAD,ratio,dt);
-            self.gears.shaft_step(self.car.gears,self.wheels.driven.map(|w|w.torque_nm),dt);
-            self.gears.axle_temp=(self.gears.axle_temp+self.wheels.differential_work_j/9500.).min(300.);
-            self.gears.peak_axle=self.gears.peak_axle.max(self.gears.axle_temp);
+            self.gears.step_topology(self.car.gears,self.wheels,self.transmitted_nm,shaft.abs()/crate::powertrain_clutch::RPM_TO_RAD,ratio,dt);
             let supply=fuel_delivery_nitrous(self.car,rpm/self.car.redline,self.boost,combustible,nitrous).1;
             self.car.heat.step_with_service(self.car.cooling,(self.car.drive/0.51).sqrt()*self.car.ecu.fuel_scale()*self.car.fuel_demand_scale*self.car.internals.displacement(),rpm/self.car.ecu.reference(self.car.redline),combustible*supply*self.car.heat.derate(self.boost),self.boost+nitrous*14.7/1.25,self.speed,dt,self.car.internals.airpath.inlet_delta(),self.car.internals.service);
             self.peak_heat.coolant=self.peak_heat.coolant.max(self.car.heat.coolant);self.peak_heat.oil=self.peak_heat.oil.max(self.car.heat.oil);self.peak_heat.intake=self.peak_heat.intake.max(self.car.heat.intake);
         }
         self.slip=self.wheels.smoke(self.car.wheels);
-        self.axle_contact=self.wheels.driven.map(|w|w.force_n*self.car.wheels.radius_m);
+        self.axle_contact=match self.car.wheels.layout{
+            crate::driveline::DriveLayout::Front=>self.wheels.driven.map(|w|w.force_n*self.car.wheels.radius_m),
+            crate::driveline::DriveLayout::Rear=>self.wheels.rear.map(|w|w.force_n*self.car.wheels.radius_m),
+            crate::driveline::DriveLayout::AllWheel=>std::array::from_fn(|i|(self.wheels.driven[i].force_n+self.wheels.rear[i].force_n)*self.car.wheels.radius_m),
+        };
     }
     fn advance_car(&mut self) {
         if self.car.wheels.enabled{self.advance_wheels();return;}
