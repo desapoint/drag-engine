@@ -16,15 +16,16 @@ class DragDsp extends AudioWorkletProcessor {
         if (this.pending.length >= 32) this.pending.shift();
         this.pending.push(data.frame);
       }
-      if (data.silence) {this.pending.length=0;this.x.de_audio_update(0,0,0,0,0);if(this.x.de_audio_induction)this.x.de_audio_induction(0,0);}
+      if (data.silence) {this.pending.length=0;this.x.de_audio_update(0,0,0,0,0);if(this.x.de_audio_induction)this.x.de_audio_induction(0,0);if(this.x.de_audio_induction_mix)this.x.de_audio_induction_mix(1);}
     };
   }
   process(_, outputs) {
     const out = outputs[0]?.[0];
     if (!out) return true;
     while(this.pending.length) {
-      const [rpm,load,slip,on,event,speed=0,kind=0,boost=0]=this.pending.shift();
+      const [rpm,load,slip,on,event,speed=0,kind=0,boost=0,mix=1]=this.pending.shift();
       if(this.x.de_audio_induction)this.x.de_audio_induction(kind,boost);
+      if(this.x.de_audio_induction_mix)this.x.de_audio_induction_mix(mix);
       if(this.x.de_audio_update_with_speed) this.x.de_audio_update_with_speed(rpm,load,slip,on,event,speed);
       else this.x.de_audio_update(rpm,load,slip,on,event);
     }

@@ -362,7 +362,7 @@ impl Runtime{
             self.race.slip=slip;
             if !self.fixture&&status(1)!=0&&f(13)==0.{if !green_before&&f(1)>0.{self.sound.cue(true);}else if f(1)==0.&&f(15)>amber_before{self.sound.cue(false);}}
             self.race.audio_age+=STEP;
-            if !self.fixture&&self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:f(2),load:f(3),slip,on:f(10)>0.,speed:f(4),induction:status(172),boost:if de_f_instrument_mask()&1!=0{de_f_instrument(0)}else{0.}});}
+            if !self.fixture&&self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:f(2),load:f(3),slip,on:f(10)>0.,speed:f(4),induction:status(172),boost:if de_f_instrument_mask()&1!=0{de_f_instrument(0)}else{0.},induction_mix:f(78)});}
             let rv=if f(0)>=2.&&f(13)==0.{let rt=de_f_rival_timing(0);let duration=(de_f_rival_timing(8)-rt).max(0.001);1.5*END*((f(7)-rt)/duration).clamp(0.,1.).sqrt()/duration}else{0.};
             self.race.springs[0].advance(f(4)as f64,slip as f64,STEP as f64);
             self.race.springs[1].advance(rv as f64,0.,STEP as f64);
@@ -402,7 +402,7 @@ impl Runtime{
             let target=if mechanical||velocity<3.5{idle}else{coupled};
             if de_f_runoff(self.race.runoff,35)>0.&&!mechanical{self.race.rpm=de_f_runoff(self.race.runoff,37);}else{self.race.rpm+=(target-self.race.rpm)*(dt.min(0.06)*7.5).min(1.);}
             self.race.wheel+=velocity*dt.min(0.06)/0.285;
-            if !self.fixture&&ctx.input(|i|i.focused)&&!self.race.loss{self.race.audio_age+=dt.min(0.06);if self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:self.race.rpm,load:0.10*(velocity/12.).clamp(0.,1.),slip:(17..=20).map(|i|de_f_runoff(self.race.runoff,i)).fold(0.,f32::max),on:true,speed:velocity,induction:status(172),boost:0.});}}
+            if !self.fixture&&ctx.input(|i|i.focused)&&!self.race.loss{self.race.audio_age+=dt.min(0.06);if self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:self.race.rpm,load:0.10*(velocity/12.).clamp(0.,1.),slip:(17..=20).map(|i|de_f_runoff(self.race.runoff,i)).fold(0.,f32::max),on:true,speed:velocity,induction:status(172),boost:0.,induction_mix:1.});}}
             let rv=self.race.rival_stop.as_ref().map(|r|r.at(((self.race.finish_clock-end)/STEP).floor().max(0.)as u32).v as f64).unwrap_or_else(||{let dur=(end-rt).max(0.001);(1.5*END*((self.race.finish_clock-rt)/dur).clamp(0.,1.).sqrt()/dur)as f64});
             self.race.springs[0].advance(velocity as f64,0.,dt as f64);
             self.race.springs[1].advance(rv,0.,dt as f64);

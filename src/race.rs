@@ -206,6 +206,7 @@ pub struct Race {
     rollout: f32,
     throttle: f32,
     boost: f32,
+    boost_target:f32,
     nitrous_request:bool,
     revised_launch: bool,
     strict_launch_motion: bool,
@@ -258,7 +259,7 @@ impl Race {
         rng ^= rng << 5;
         Self { car, rival_et: finite(rival_et, 15., 4., 60.), rival_reaction: 0.13,
             grip: finite(grip, 1., 0.4, 1.4), tick: 0, phase: Phase::Ready,
-            stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1., boost:0.,nitrous_request:false,
+            stage_tick: 0, green_after: 340 + rng % 63, launch_tick: 0, rollout: 0., throttle: 1., boost:0.,boost_target:0.,nitrous_request:false,
             revised_launch:false, strict_launch_motion:false, traction_feedback:false, engine_rpm:car.redline.mul_add(0.12,0.).clamp(600.,900.), launch_rpm:0.,
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
@@ -516,7 +517,7 @@ impl Race {
             let shift_engage=self.shift_sync.map_or(1.,|sync|((1.-self.cut as f32/sync.ticks as f32-SHIFT_REENGAGE_START)/(1.-SHIFT_REENGAGE_START)).clamp(0.,1.));
             let load=if self.cut>0{0.0}else if self.penalty>0{self.throttle*0.71}else{self.throttle};
             let combustible=if self.limiter_cut{0.}else{load};self.engine_load=combustible;
-            let wanted=boost_at(self.car,rpm)*combustible;
+            let wanted=boost_at(self.car,rpm)*combustible;self.boost_target=wanted;
             let tau=if self.car.induction_kind==1{if wanted>self.boost{0.38}else{self.car.internals.boost_control.release_tau()}}else{0.055};
             self.boost+=(wanted-self.boost)*(dt/tau).min(1.);
             let nitrous=self.nitrous_step(rpm,combustible,dt);
@@ -567,7 +568,7 @@ impl Race {
         self.previous_coupled_rpm=base;
         let rpm=self.rpm();
         // Inertia in the race only: the dyno curve measures settled output.
-        let demand=boost_at(self.car,rpm)*self.throttle*if self.cut>0{0.12}else{1.};
+        let demand=boost_at(self.car,rpm)*self.throttle*if self.cut>0{0.12}else{1.};self.boost_target=demand;
         let tau=if self.car.induction_kind==1{if demand>self.boost{0.38}else{self.car.internals.boost_control.release_tau()}}else{0.055};
         self.boost+=(demand-self.boost)*(DT/tau).min(1.);
         let effective_load=self.throttle*if self.cut>0{0.12}else{1.};
@@ -713,6 +714,9 @@ impl Race {
     pub fn clutch_state(&self)->crate::powertrain_clutch::State{self.clutch}
     pub fn peak_temperatures(&self)->crate::powertrain_thermal::State{self.peak_heat}
     pub fn temperatures(&self)->crate::powertrain_thermal::State{self.car.heat}
+    pub fn induction_voice_gain(&self)->f32{
+        self.car.internals.boost_control.voice_gain(self.live_boost(),self.boost_target,self.car.boost_psi,self.car.induction_kind)
+    }
     pub fn live_boost(&self)->f32{
         if self.phase==Phase::Racing||(self.car.wheels.enabled&&self.gear>0&&self.phase==Phase::Staged){self.boost}else{0.}
     }

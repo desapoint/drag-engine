@@ -50,8 +50,8 @@ fn browser_status(context:Option<bool>,context_failed:bool,resume_failed:bool,wo
     if node_ready{AudioStatus::Ready}else{AudioStatus::Initializing}
 }
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub(super) struct Frame{pub rpm:f32,pub load:f32,pub slip:f32,pub on:bool,pub speed:f32,pub induction:u32,pub boost:f32}
-impl Frame{pub const SILENT:Self=Self{rpm:0.,load:0.,slip:0.,on:false,speed:0.,induction:0,boost:0.};}
+pub(super) struct Frame{pub rpm:f32,pub load:f32,pub slip:f32,pub on:bool,pub speed:f32,pub induction:u32,pub boost:f32,pub induction_mix:f32}
+impl Frame{pub const SILENT:Self=Self{rpm:0.,load:0.,slip:0.,on:false,speed:0.,induction:0,boost:0.,induction_mix:1.};}
 #[cfg(any(target_os="windows",test))]
 mod native_dsp {
     use super::*;
@@ -79,7 +79,7 @@ mod native_dsp {
         pub fn cmd(&mut self,cmd:Cmd){match cmd{
             Cmd::Mix(p)=>{self.prefs=p;let [engine,aux]=p.mix();self.dsp.set_mix(engine,aux);}
             Cmd::Exhaust(v)=>{self.dsp=Audio::new(self.sr,4);self.dsp.set_exhaust(if v==1{drag_engine::civic::FREER_FLOW}else{drag_engine::civic::FACTORY_STYLE});let [engine,aux]=self.prefs.mix();self.dsp.set_mix(engine,aux);}
-            Cmd::Update(f)=>{self.dsp.set_induction(f.induction,f.boost);self.dsp.update_with_speed(f.rpm,f.load,f.slip,f.on,0,f.speed);},
+            Cmd::Update(f)=>{self.dsp.set_induction(f.induction,f.boost);self.dsp.set_induction_mix(f.induction_mix);self.dsp.update_with_speed(f.rpm,f.load,f.slip,f.on,0,f.speed);},
             Cmd::Cue(green)=>{if self.prefs.enabled{self.cues.push(Cue{green,age:0});}}
         }}
         pub fn sample(&mut self)->f32{
@@ -93,7 +93,7 @@ mod native_dsp {
     #[cfg(test)]mod tests{
         use super::*;
         #[test]fn device_adapter_uses_unchanged_pcm(){let mut out=Output::new(48000,Prefs::default(),0);let mut reference=Audio::new(48000,4);reference.set_exhaust(drag_engine::civic::FACTORY_STYLE);reference.set_mix(0.84,0.83);
-        let frame=Frame{rpm:4200.,load:0.9,slip:0.4,on:true,speed:14.,induction:0,boost:0.};out.cmd(Cmd::Update(frame));reference.update_with_speed(4200.,0.9,0.4,true,0,14.);for _ in 0..8192{assert_eq!(out.sample().to_bits(),reference.sample().clamp(-1.,1.).to_bits());}
+        let frame=Frame{rpm:4200.,load:0.9,slip:0.4,on:true,speed:14.,induction:0,boost:0.,induction_mix:1.};out.cmd(Cmd::Update(frame));reference.update_with_speed(4200.,0.9,0.4,true,0,14.);for _ in 0..8192{assert_eq!(out.sample().to_bits(),reference.sample().clamp(-1.,1.).to_bits());}
         out.cmd(Cmd::Mix(Prefs{enabled:false,..Prefs::default()}));for _ in 0..48000{out.sample();}assert!(out.sample().abs()<1e-5);
         }
         #[test]fn cue_durations(){let mut out=Output::new(48000,Prefs::default(),0);out.cmd(Cmd::Cue(true));let _=out.sample();for green in [false,true]{let mut c=Cue{green,age:0};assert!(c.sample(48000.).is_some());c.age=if green{9500}else{6100};assert!(c.sample(48000.).is_none());}}
@@ -231,7 +231,7 @@ mod platform{
         }
     }
     fn post(s:&State,o:&Object){if s.worklet_failed{return}if let Some(node)=&s.node{if let Ok(port)=node.port(){let _=port.post_message(o);}}}
-    fn post_frame(s:&State,f:Frame){let o=Object::new();if f==Frame::SILENT{let _=set(&o,"silence",true);}else{let _=set(&o,"frame",arr(&[f.rpm,f.load,f.slip,if f.on{1.}else{0.},0.,f.speed,f.induction as f32,f.boost]));}post(s,&o);}
+    fn post_frame(s:&State,f:Frame){let o=Object::new();if f==Frame::SILENT{let _=set(&o,"silence",true);}else{let _=set(&o,"frame",arr(&[f.rpm,f.load,f.slip,if f.on{1.}else{0.},0.,f.speed,f.induction as f32,f.boost,f.induction_mix]));}post(s,&o);}
 }
 
 #[cfg(not(any(target_os="windows",target_arch="wasm32")))]
