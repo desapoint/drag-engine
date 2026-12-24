@@ -426,7 +426,9 @@ impl Runtime {
         self.art.paint(p,r,true,-distance/(w/963.*76.5),tint);
     }
     fn draw(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui) {
-        let r=ui.max_rect();let l=Layout::new(r);let p=ui.painter().with_clip_rect(l.rect(0.,0.,1920.,1080.));
+        let r=ui.max_rect();
+        let l=if matches!(self.scene,Scene::Garage|Scene::Market|Scene::Map|Scene::Champ|Scene::Settings){Layout::responsive(r)}else{Layout::new(r)};
+        let p=ui.painter().with_clip_rect(l.full());
         let t=ctx.input(|i|i.time);let dt=if self.fixture{0.}else{self.last_time.map_or(0.,|previous|(t-previous).max(0.) as f32)};self.last_time=Some(t);self.time+=dt;self.scene_time+=dt;self.copied=(self.copied-dt).max(0.);
         let (mouse,moved,pressed,key_up,key_down,key_left,key_right,tab,back_tab,confirm_key,escape)=ctx.input(|i|(i.pointer.hover_pos(),i.pointer.any_pressed()||i.pointer.delta()!=Vec2::ZERO,i.pointer.any_pressed(),i.key_pressed(Key::ArrowUp),i.key_pressed(Key::ArrowDown),i.key_pressed(Key::ArrowLeft),i.key_pressed(Key::ArrowRight),i.key_pressed(Key::Tab),i.modifiers.shift,i.key_pressed(Key::Enter)||i.key_pressed(Key::Space),i.key_pressed(Key::Escape)));
         let pointer=moved||pressed||mouse!=self.last_mouse&&mouse.is_some();self.last_mouse=mouse;

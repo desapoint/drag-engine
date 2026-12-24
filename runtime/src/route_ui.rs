@@ -250,17 +250,16 @@ impl Runtime{
             let c=if g<=0.56{mix(rgb(0x273847),rgb(0x131d29),g/0.56)}else{mix(rgb(0x131d29),rgb(0x0b131d),(g-0.56)/0.44)};bg.colored_vertex(l.pos(u*1920.,v*1080.),c);
         }}
         for y in 0..rows{for x in 0..cols{let a=(y*(cols+1)+x)as u32;let b=a+cols as u32+1;bg.add_triangle(a,a+1,b);bg.add_triangle(a+1,b+1,b);}}p.add(Shape::mesh(bg));
-        p.rect_filled(l.rect(0.,0.,1920.,63.),0.,Color32::from_rgb(15,25,36));
-        p.line_segment([l.pos(0.,63.),l.pos(1920.,63.)],Stroke::new(l.scale,Color32::from_rgb(44,60,72)));
-        if Self::back_at(ui,p,l,l.rect(40.,ui_layout::COMPACT_BACK_Y,44.,44.),self.drive.is_none()&&!self.mystery_reveal){self.change(Scene::Garage);return}
-        txt(p,l,110.,10.,34.,"PARCOURS",WHITE,TextRole::Display);
-        if garage_ui::small(ui,p,l,l.rect(540.,11.,194.,39.),"map-progression",&format!("Progression · {} pts",de_f_status(159,0)),self.drive.is_none()&&!self.mystery_reveal&&status(0)==0,false){self.garage_tab=10;self.change(Scene::Garage);return}
+        if self.session_header(ctx,ui,p,l,None){return}
+        txt(p,l,68.,113.,34.,"PARCOURS",WHITE,TextRole::Display);
+        txt(p,l,68.,164.,18.,format!("Arbre {} · {} / {} étapes",rank(route.rank),status(5),status(48)),DIM,TextRole::Body);
+        if !l.wide(){self.session_budget(p,l,200.);}
         let rank_label=ui_type::galley(p,l,&format!("RANG {}",rank(route.rank)),14.4,TextRole::Mono,-0.035,rgb(0xbdcad9));
-        p.galley(l.pos(1535.,31.)-vec2(rank_label.size().x,rank_label.size().y*0.5),rank_label,rgb(0xbdcad9));
+        p.galley(l.pos(1535.,142.)-vec2(rank_label.size().x,rank_label.size().y*0.5),rank_label,rgb(0xbdcad9));
         for i in 0..8{
             let value=if i==7{0}else{i+1};let allowed=self.drive.is_none()&&!self.mystery_reveal&&status(0)==0&&(value==0||value<route.highest);
-            let r=l.rect(1560.+i as f32*35.,11.,if i==7{65.}else{44.},39.);
-            let hit=l.rect(1565.+i as f32*35.,11.,if i==7{60.}else{35.},39.);let res=nav_ui::interact(ui,hit,Id::new(("rank",i)),if allowed{Sense::click()}else{Sense::hover()});
+            let r=l.rect(1560.+i as f32*35.,120.,if i==7{65.}else{44.},39.);
+            let hit=l.rect(1565.+i as f32*35.,120.,if i==7{60.}else{35.},39.);let res=nav_ui::interact(ui,hit,Id::new(("rank",i)),if allowed{Sense::click()}else{Sense::hover()});
             let active=route.preference==value;let (col,edge,fg)=if active{(0xd4e4a7,0xe5efc3,0x182329)}else if !allowed{(0x222c36,0x3b4853,0x667682)}else if res.hovered(){(0x3b505c,0xb4c3c9,0xffffff)}else{(0x263b49,0x617887,0xd5e0e7)};
             let verts=vec![r.left_top()+vec2(10.*l.scale,0.),r.right_top(),r.right_bottom()-vec2(if i==7{0.}else{10.*l.scale},0.),r.left_bottom()];
             p.add(Shape::convex_polygon(verts,rgb(col),Stroke::new(l.scale,rgb(edge))));
@@ -367,7 +366,7 @@ impl Runtime{
         let ctx=Context::default();ctx.set_fonts(ui_type::fonts());
         let _=ctx.run(eframe::egui::RawInput::default(),|ctx|{
             let p=ctx.layer_painter(eframe::egui::LayerId::background());
-            let l=Layout{origin:pos2(0.,0.),scale:1.};
+            let l=Layout::uniform(pos2(0.,0.),1.);
             // A four-node stage is the tightest allowed vertical layout.
             let centers=[14.,38.,62.,86.].map(|y|l.pos(960.,242.+6.6*y));
             for &c in &centers{
@@ -387,7 +386,7 @@ impl Runtime{
         for &(a,b)in &r.links{assert_eq!(r.nodes[a].col+1,r.nodes[b].col);}
         assert_eq!(mystery_tier(3),("JACKPOT",rgb(0xefc97e)));
         assert_eq!(mystery_tier(4),("JACKPOT",rgb(0xefc97e)));
-        let l=Layout{origin:pos2(0.,0.),scale:1.};
+        let l=Layout::uniform(pos2(0.,0.),1.);
         // Larger node interactions still fit between the nearest columns
         // and the densest possible rows; tooltip doesn't cover its target.
         for i in 0..r.nodes.len(){for j in 0..i{

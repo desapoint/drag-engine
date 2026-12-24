@@ -72,8 +72,25 @@ impl Runtime{
         if self.session_header(ctx,ui,p,l,None){return}
         let day=status(30).max(1);
         self.session_budget(p,l,125.);
-        for(i,label)in TABS.iter().enumerate(){
-            if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,100.,52.,3.,i),("garage-tab",i),label,self.garage_tab==i||i==8&&self.garage_tab==11){if self.garage_tab==3&&i!=3{self.leave_dyno();}if i==6{self.parts.reset(parts_ui::View::Inventory);}if i==1{ctx.data_mut(|d|d.remove::<((Option<usize>,u32,usize,u32,u32,u32),[u32;2])>(Id::new(VEHICLE_RANK_CACHE)));}self.garage_tab=i;self.details=false;self.detail_scroll=0.;}
+        let mut choice=None;
+        if l.wide(){
+            for(i,label)in TABS[..7].iter().enumerate(){
+                if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,153.,52.,4.,i),("garage-tab",i),label,self.garage_tab==i){choice=Some(i);}
+            }
+            let extra=["Plus · Pilote","Préparation","Bonus","Progression"];
+            let idx=match self.garage_tab{7=>0,8|11=>1,9=>2,10=>3,_=>0};
+            let layer=ctx.layer_painter(LayerId::new(Order::Foreground,Id::new("garage-mobile-tabs"))).with_clip_rect(l.full());
+            if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1175.,99.,290.,52.),Id::new("garage-more"),&extra,idx,true){choice=Some(7+i);}
+        }else{
+            for(i,label)in TABS.iter().enumerate(){
+                if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,100.,52.,3.,i),("garage-tab",i),label,self.garage_tab==i||i==8&&self.garage_tab==11){choice=Some(i);}
+            }
+        }
+        if let Some(i)=choice{
+            if self.garage_tab==3&&i!=3{self.leave_dyno();}
+            if i==6{self.parts.reset(parts_ui::View::Inventory);}
+            if i==1{ctx.data_mut(|d|d.remove::<((Option<usize>,u32,usize,u32,u32,u32),[u32;2])>(Id::new(VEHICLE_RANK_CACHE)));}
+            self.garage_tab=i;self.details=false;self.detail_scroll=0.;
         }
         ui_style::tab_rule(p,l);
         ui_layout::workshop_divider(p,l);
@@ -99,45 +116,82 @@ impl Runtime{
         let free=status(73)!=0;let kit_usable=free||(status(0)==2&&status(1)==0&&status(23)==0);
         let head=match self.garage_tab{0=>"Civic EK",1=>"Collection",2=>"Peinture",4=>"Diagnostic",5=>"Entretien",_=>"Civic EK"};
         txt(p,l,68.,207.,12.16,format!("GARAGE / {}",match self.garage_tab{0=>"VÉHICULE ACTIF",1=>"VÉHICULES",2=>"PEINTURE",4=>"DIAGNOSTIC",5=>"ENTRETIEN",_=>"APERÇU"}),GREEN,TextRole::Kicker);
-        ui_type::draw(p,l,l.pos(68.,207.),head,96.8,ui_type::Role::Display,-0.075,WHITE);
+        ui_type::draw(p,l,l.pos(68.,229.),head,83.,ui_type::Role::Display,-0.075,WHITE);
         if self.garage_tab<=2{
             let shown_rank=if self.garage_tab==1{ranks[preview]}else{status(35)};
             label(p,l,68.,340.,&format!("Civic EK {} · Rang {}{}",if preview==0{"d’origine"}else{"bricolée"},rank(shown_rank),if preview!=trim{" · Aperçu"}else{""}));
             if self.garage_tab==0{label(p,l,68.,365.,&format!("Arbre {} #{} · {} / {} étapes · {} rép.",rank(status(44)),status(135),status(5),status(48),status(17)));}
-            let car=l.rect(141.,505.,987.,987.*357./963.);
+            let car=l.art_rect(141.,if self.garage_tab==0{410.}else{505.},987.,987.*357./963.);
             studio_floor(p,l,&self.art,car);
             if self.garage_tab==1{self.art.preview_vehicle(ctx,p,car,preview_palette,preview==1,WHITE);}else{self.art.vehicle(p,car,trim==1,0.,0.,WHITE);}
         }
         if self.garage_tab==0{
+            // The vehicle condition is permanently visible beside its car,
+            // not painted over the technical specification table.
+            ui_layout::divider(p,l,68.,1200.,800.,Color32::from_rgb(59,79,92));
+            txt(p,l,68.,812.,18.,"ÉTAT DU VÉHICULE",GREEN,TextRole::Kicker);
+            p.text(l.pos(1200.,822.),Align2::RIGHT_CENTER,"— : non mesuré",l.font(15.,TextRole::Body),DIM);
+            for(i,k)in [0u32,2,3,6].into_iter().enumerate(){
+                let known=if k==6{status(117)!=0}else{de_f_status(74,k)!=0};
+                let v=if k==6{de_f_status(106,1)}else{de_f_status(20,k)};
+                let x=68.+(i%2)as f32*580.;let y=852.+(i/2)as f32*37.;
+                txt(p,l,x,y-8.,20.,if k==6{"Freins"}else{PARTS[k as usize]},DIM,TextRole::Strong);
+                condition_meter(p,l,x+208.,x+505.,y+5.,205.,known.then_some(v));
+            }
+            txt(p,l,68.,931.,19.,symptom(),DIM,TextRole::Body);
             p.line_segment([l.pos(68.,982.),l.pos(1200.,982.)],Stroke::new(l.scale,Color32::from_rgb(59,79,92)));
             let message=format!("Contrat · +{} cr · {}/{} j",status(32),status(31),day);let job=ButtonContent::new(&message).icon(Icon::Wrench).density(ControlDensity::Standard);let job_size=job.measure(p,l,ButtonRole::Primary);
             let wait=ButtonContent::new("Attendre une journée").icon(Icon::Clock).density(ControlDensity::Standard);let wait_size=wait.measure(p,l,ButtonRole::Secondary);
-            if ui_style::content_button(ui,p,l,l.rect(68.,998.,job_size.x,ControlDensity::Standard.height()),"job",job,ControlSpec::new(ButtonRole::Primary).enabled(free&&status(70)!=0)){self.run_action(frame,20,0);}
-            if ui_style::content_button(ui,p,l,l.rect(68.+job_size.x+10.,998.,wait_size.x,ControlDensity::Standard.height()),"wait",wait,ControlSpec::new(ButtonRole::Secondary).enabled(free)){self.run_action(frame,11,0);}
-            p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(12.48,TextRole::Body),DIM);
+            let (job_w,wait_w,h)=if l.wide(){(550.,570.,58.)}else{(job_size.x,wait_size.x,ControlDensity::Standard.height())};
+            if ui_style::content_button(ui,p,l,l.rect(68.,998.,job_w,h),"job",job,ControlSpec::new(ButtonRole::Primary).enabled(free&&status(70)!=0)){self.run_action(frame,20,0);}
+            if ui_style::content_button(ui,p,l,l.rect(68.+job_w+10.,998.,wait_w,h),"wait",wait,ControlSpec::new(ButtonRole::Secondary).enabled(free)){self.run_action(frame,11,0);}
+            if !l.wide(){p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(12.48,TextRole::Body),DIM);}
         }else if self.garage_tab==2{ui_layout::divider(p,l,68.,1200.,982.,Color32::from_rgb(59,79,92));txt(p,l,68.,1019.,12.48,"La peinture ne change pas les performances.",DIM,TextRole::Body);}
         let right=p.with_clip_rect(ui_layout::garage_right().screen(l));
         match self.garage_tab{
             0=>{
                 txt(&right,l,1270.,197.,12.16,"APERÇU",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Fiche technique",48.,WHITE);
                 let summary=[("Rang",rank(status(35)).into()),("Couple",fmt(stat(1),0,"% réf.")),("Potentiel moteur",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(28)as f64*u,0,label)}),("Capacité boîte",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(36)as f64*u,0,label)}),("Capacité diff.",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(37)as f64*u,0,label)}),("Capacité embr.",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(29)as f64*u,0,label)}),("Régime max.",format!("{} tr/min",ui_type::grouped_integer(status(58)))),("Patinage (indice)",fmt(stat(3),0,"/100")),("Inertie roue",fmt(stat(42),2,"kg·m²")),("Pneus AV G/D",format!("{:.0} / {:.0} °C",stat(40),stat(41))),("Pneus AR G/D",format!("{:.0} / {:.0} °C",stat(43),stat(44))),("Température des freins",match status(130){2=>"Très chauds",1=>"Chauds",_=>"Refroidis"}.into()),("Freins froids",if status(117)!=0{fmt(stat(5),2,"m/s²")}else{display_prefs::UNMEASURED.into()})];
-                for(i,(name,value))in summary.iter().enumerate(){row(&right,l,305.+i as f32*39.,name,value);}
-                for(i,k)in [0u32,2,3,6].into_iter().enumerate(){let known=if k==6{status(117)!=0}else{de_f_status(74,k)!=0};let v=if k==6{de_f_status(106,1)}else{de_f_status(20,k)};
-                    let y=553.+i as f32*28.;label(&right,l,1275.,y,if k==6{"Freins"}else{PARTS[k as usize]});
-                    condition_meter(&right,l,1532.,1828.,y+10.,160.,known.then_some(v));
+                // Summary and full technical detail share the same pane; the
+                // active vehicle and diagnostic actions stay fixed.
+                let mobile=l.wide();
+                let toggle_y=if mobile{282.}else{870.};
+                if mobile {
+                    let choice=if self.details{1}else{0};
+                    for(i,title)in ["Fiche technique","État détaillé"].into_iter().enumerate(){
+                        if small(ui,&right,l,l.rect(1270.+i as f32*282.,toggle_y,276.,52.),("garage-overview-tab",i),title,true,choice==i){self.details=i==1;self.detail_scroll=0.;}
+                    }
+                }else{
+                    let title=if self.details{"Retour à la fiche technique"}else{"Statistiques détaillées"};
+                    if small(ui,&right,l,l.rect(1270.,toggle_y,556.,45.),"details",title,true,false){self.details=!self.details;self.detail_scroll=0.;}
                 }
-                txt(&right,l,1270.,672.,15.2,symptom(),DIM,TextRole::Body);
-                let diag=ButtonContent::new("Ouvrir le diagnostic");let ds=diag.measure(&right,l,ButtonRole::Secondary);if ui_style::content_button(ui,&right,l,l.rect(1270.,705.,ds.x,42.),"diag-open",diag,ControlSpec::new(ButtonRole::Secondary)){self.garage_tab=4;}
-                if status(69)>0&&small(ui,&right,l,l.rect(1510.,705.,316.,42.),"kit","Kit de réparation complet",kit_usable&&status(125)!=0,false){self.run_action(frame,19,0);}
-                txt(&right,l,1270.,753.,13.,format!("Eau {:.0}° · Huile {:.0}° · Admission {:.0}°",de_f_status(177,0)as f32/10.,de_f_status(177,1)as f32/10.,de_f_status(177,2)as f32/10.),DIM,TextRole::Body);
-                let detail=ButtonContent::new("Statistiques détaillées").icon(Icon::Triangle).size(14.4).left();let dsize=detail.measure(&right,l,ButtonRole::Secondary);if ui_style::content_button(ui,&right,l,l.rect(1270.,774.,dsize.x,36.),"details",detail,ControlSpec::new(ButtonRole::Secondary).skin(ButtonSkin::Disclosure)){self.details=!self.details;self.detail_scroll=0.;}
+                let rows_top=if mobile{355.}else{292.};
+                let rows_bottom=if mobile{865.}else{855.};
+                if !self.details{
+                    txt(&right,l,1275.,rows_top,15.,"MOTEUR & TRANSMISSION",GREEN,TextRole::Kicker);
+                    for(i,(name,value))in summary.iter().take(7).enumerate(){
+                        ui_style::stat_row(&right,l,1275.,1828.,rows_top+34.+i as f32*39.,name,value,19.,WHITE);
+                    }
+                    if !mobile{
+                        let y=rows_top+305.;
+                        txt(&right,l,1275.,y,15.,"ROUES & FREINAGE",GREEN,TextRole::Kicker);
+                        for(i,(name,value))in summary.iter().skip(7).enumerate(){ui_style::stat_row(&right,l,1275.,1828.,y+30.+i as f32*33.,name,value,18.,if value==display_prefs::UNMEASURED{DIM}else{WHITE});}
+                    }else{
+                        txt(&right,l,1275.,rows_top+325.,18.,"Les mesures secondaires restent dans État détaillé.",DIM,TextRole::Body);
+                    }
+                }
                 if self.details{
-                    let bounds=l.rect(1265.,815.,586.,216.);
+                    let bounds=l.rect(1265.,rows_top,586.,rows_bottom-rows_top);
                     let clip=right.with_clip_rect(bounds);
-                    ui_layout::scrollbar(ctx,ui,&right,l,bounds,&mut self.detail_scroll,bounds.height()/l.scale+712.,true,Id::new("garage-details-scroll"));
+                    ui_layout::scrollbar(ctx,ui,&right,l,bounds,&mut self.detail_scroll,22.*40.+16.,true,Id::new("garage-details-scroll"));
                     let rows=[("Couple",fmt(stat(1),0,"% réf.")),("Potentiel moteur",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(28)as f64*u,0,label)}),("Capacité boîte",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(36)as f64*u,0,label)}),("Capacité diff.",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(37)as f64*u,0,label)}),("Capacité embr.",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(29)as f64*u,0,label)}),("Régime max.",fmt(stat(2),0,"tr/min")),("Rapports",fmt(stat(15),0,"% réf.")),("Inertie moteur",fmt(stat(35),3,"kg·m²")),("Patinage (indice)",fmt(stat(3),0,"/100")),("Inertie roue",fmt(stat(42),2,"kg·m²")),("Pneus AV G/D",format!("{:.0} / {:.0} °C",stat(40),stat(41))),("Pneus AR G/D",format!("{:.0} / {:.0} °C",stat(43),stat(44))),("Freins froids (nom.)",fmt(stat(5),2,"m/s²")),("Freins chauds (nom.)",fmt(stat(5)*(1.-stat(7)*((0.8_f32-0.32)/0.67).clamp(0.,1.)),2,"m/s²")),("Refroidissement",fmt(stat(8)*100.,0,"% réf.")),("Usure pneus",fmt(stat(9),0,"pts")),("Usure embrayage",fmt(stat(10),0,"pts")),("Usure moteur",fmt(stat(13),0,"pts")),("Usure boîte",fmt(stat(14),0,"pts")),("Pneus",if de_f_status(74,3)!=0{fmt(stat(11),0,"%")}else{display_prefs::UNMEASURED.into()}),("Embrayage",if de_f_status(74,2)!=0{fmt(stat(12),0,"%")}else{display_prefs::UNMEASURED.into()}),("Kits secours",status(69).to_string())];
-                    for(i,(name,v))in rows.iter().enumerate(){row(&clip,l,836.+i as f32*40.-self.detail_scroll,name,v);}
+                    for(i,(name,v))in rows.iter().enumerate(){ui_style::stat_row(&clip,l,1275.,1828.,rows_top+20.+i as f32*40.-self.detail_scroll,name,v,19.,if v==display_prefs::UNMEASURED{DIM}else{WHITE});}
                 }
+                txt(&right,l,1270.,929.,17.,format!("Eau {:.0}° · Huile {:.0}° · Admission {:.0}°",de_f_status(177,0)as f32/10.,de_f_status(177,1)as f32/10.,de_f_status(177,2)as f32/10.),DIM,TextRole::Body);
+                let kit_available=status(69)>0;
+                let diag_width=if kit_available{272.}else{556.};
+                if small(ui,&right,l,l.rect(1270.,980.,diag_width,60.),"diag-open","Ouvrir le diagnostic",true,true){self.garage_tab=4;}
+                if kit_available&&small(ui,&right,l,l.rect(1554.,980.,272.,60.),"kit","Kit de réparation complet",kit_usable&&status(125)!=0,false){self.run_action(frame,19,0);}
             }
             1=>{
                 txt(&right,l,1270.,197.,12.16,"VÉHICULES DISPONIBLES",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Sélection",48.,WHITE);
@@ -151,7 +205,7 @@ impl Runtime{
             }
             2=>{
                 txt(&right,l,1270.,197.,12.16,"CARROSSERIE",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Panneaux",48.,WHITE);
-                if let Some(panel)=self.paint_panel(ctx,frame,ui,&right,l,trim,palette){self.art.highlight_panel(ctx,p,l.rect(141.,505.,987.,987.*357./963.),panel);}
+                if let Some(panel)=self.paint_panel(ctx,frame,ui,&right,l,trim,palette){self.art.highlight_panel(ctx,p,l.art_rect(141.,505.,987.,987.*357./963.),panel);}
             }
             4=>{
                 txt(p,l,68.,336.,15.2,"Choisis un contrôle. Les causes restent inconnues avant le diagnostic.",DIM,TextRole::Body);

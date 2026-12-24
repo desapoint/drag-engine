@@ -90,7 +90,7 @@ impl Art{
 #[cfg(test)]mod tests{
  use super::*;
  fn touch(id:u64,phase:TouchPhase,x:f32,y:f32)->Event{Event::Touch{device_id:TouchDeviceId(0),id:TouchId(id),phase,pos:pos2(x,y),force:None}}
- fn geo()->Geometry{Geometry::new(Layout{origin:Pos2::ZERO,scale:1.})}
+ fn geo()->Geometry{Geometry::new(Layout::uniform(Pos2::ZERO,1.))}
  #[test]fn independent_touch_and_cancel(){let mut s=State::default();let g=geo();
   s.update(&[touch(1,TouchPhase::Start,175.,800.),touch(2,TouchPhase::Start,1700.,880.)],g,true,1,0,0,false,true,0.016);assert_eq!(s.throttle(),100);
   s.update(&[touch(2,TouchPhase::Move,1636.,880.),touch(2,TouchPhase::Move,1636.,792.)],g,true,1,0,0,false,true,0.016);

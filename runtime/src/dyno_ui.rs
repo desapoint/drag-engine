@@ -205,7 +205,7 @@ impl BenchSprite{
 /// and vertically near its lower half. Both bench modes share the same
 /// transform. Future longer vehicles reduce zoom rather than clip hardware.
 fn scene_camera(bounds:Rect,rig:Rig)->Rect{
-    let base=Rect::from_center_size(bounds.center(),vec2(bounds.width(),bounds.width()*1080./1920.));
+    let w=bounds.width().min(bounds.height()*1920./1080.);let base=Rect::from_center_size(bounds.center(),vec2(w,w*1080./1920.));
     let anchors=[project3(-(rig.w/(2.*near_scale())+0.755).min(3.45),-1.57,0.035),
         project3((rig.w/(2.*near_scale())+0.755).min(3.45),-1.57,0.035)];
     let min_x=(rig.x-60.).min(anchors[0].0-35.);
@@ -299,7 +299,7 @@ impl Dyno{
         let scene=scene_camera(bounds,self.rig);
         let clip=p.with_clip_rect(bounds);
         clip.image(self.art.background.id(),scene,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);
-        let sl=Layout{origin:scene.min,scale:scene.width()/1920.};
+        let sl=Layout::uniform(scene.min,scene.width()/1920.);
         let rig=self.rig;
         let hub=self.bench.kind==BenchType::Hub;
         art.shadow(&clip,sl.rect(960.-rig.w as f32*0.5,rig.y as f32+rig.h as f32-55.,rig.w as f32,75.));
@@ -342,7 +342,7 @@ impl Dyno{
         p.text(l.pos(1562.,829.),Align2::CENTER_CENTER,"tr/min",l.font(12.,TextRole::Mono),DIM);
         if self.bench.samples.len()>1{let points=|hp:bool|self.bench.samples.iter().map(|s|pos2(xr(s.rpm),if hp{yr(s.hp,self.max_hp)}else{yr(s.nm,self.max_nm)})).collect::<Vec<_>>();p.add(Shape::line(points(false),Stroke::new(3.*l.scale,blue)));p.add(Shape::line(points(true),Stroke::new(3.*l.scale,green)));}
         let hit=nav_ui::adjust(ui,plot,Id::new("dyno-chart"),Sense::click());
-        if self.bench.phase!=Phase::Pull&&self.bench.samples.len()>=2{if let Some(mouse)=hit.hover_pos(){self.hover=Some(self.start+(mouse.x-plot.left())as f64/plot.width()as f64*(self.end-self.start));}else if !hit.has_focus(){self.hover=None;}
+        if self.bench.phase!=Phase::Pull&&self.bench.samples.len()>=2{if let Some(mouse)=if hit.clicked(){hit.interact_pointer_pos()}else{hit.hover_pos()}{self.hover=Some(self.start+(mouse.x-plot.left())as f64/plot.width()as f64*(self.end-self.start));}else if !l.wide()&&!hit.has_focus(){self.hover=None;}
             if hit.has_focus(){let first=self.bench.samples.first().unwrap().rpm;let last=self.bench.samples.last().unwrap().rpm;let delta=match nav_ui::direction(ctx){input::Direction::Left=>-100.,input::Direction::Right=>100.,_=>0.};if delta!=0.{self.hover=Some((self.hover.unwrap_or(first)+delta).clamp(first,last));}}
             if let Some(sample)=self.hover.and_then(|r|interpolate(&self.bench.samples,r)){let x=xr(sample.rpm);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,DIM));p.circle_filled(pos2(x,yr(sample.nm,self.max_nm)),5.*l.scale,blue);p.circle_filled(pos2(x,yr(sample.hp,self.max_hp)),5.*l.scale,green);let tx=if x+200.*l.scale>plot.right(){x-204.*l.scale}else{x+8.*l.scale};let r=Rect::from_min_size(pos2(tx,plot.top()+12.*l.scale),vec2(196.,94.)*l.scale);p.rect_filled(r,3.,DARK);p.rect_stroke(r,3.,Stroke::new(l.scale,DIM),StrokeKind::Inside);for(i,(label,color))in [(measurement(sample.rpm,"tr/min"),WHITE),(measurement(sample.hp*power_scale,power_unit),green),(measurement(sample.nm*torque_scale,torque_unit),blue)].iter().enumerate(){p.text(r.min+vec2(12.,12.+i as f32*26.)*l.scale,Align2::LEFT_TOP,label,l.font(19.,TextRole::Body),*color);}}
         }else if let Some(s)=self.bench.samples.last(){let x=xr(s.rpm);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,DIM));}
