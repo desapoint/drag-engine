@@ -54,6 +54,7 @@ pub struct CarSpec {
     pub clutch:crate::powertrain_clutch::Hardware,
     pub gears:crate::powertrain_gears::Hardware,
     pub wheels:crate::powertrain_wheels::Hardware,
+    pub internals:crate::powertrain_internals::Hardware,
 }
 
 // Shared settled drivetrain output. The dyno uses the same pull and RPM band
@@ -99,7 +100,7 @@ pub(crate) fn fuel_delivery(car:CarSpec,rpm_fraction:f32,boost:f32,load:f32)->(f
 }
 fn pressure_factor(car:CarSpec,boost:f32,rpm_fraction:f32,load:f32)->f32{
     let (_,delivery,_)=fuel_delivery(car,rpm_fraction,boost,load);
-    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery*car.heat.derate(boost)
+    (1.+0.52*boost/14.7 - if car.induction_kind==2&&car.boost_psi>0.{0.035*(boost/car.boost_psi)}else{0.})*delivery*car.heat.derate(boost)*car.internals.sealing()
 }
 fn torque_envelope(car:CarSpec,fraction:f32)->f32{
     smooth_torque(fraction)*pressure_factor(car,boost_at(car,fraction*car.redline),fraction,1.)
@@ -218,7 +219,7 @@ pub struct Race {
     previous_coupled_rpm:f32,
     crank_demand_nm:f32, transmitted_nm:f32,
     gears:crate::powertrain_gears::State, contact_asymmetry:f32, axle_contact:[f32;2],
-    wheels:crate::powertrain_wheels::State, launch_engage:f32,engine_load:f32,
+    internals:crate::powertrain_internals::State, wheels:crate::powertrain_wheels::State, launch_engage:f32,engine_load:f32,
 }
 
 impl Race {
@@ -234,7 +235,7 @@ impl Race {
         car.fuel_pump=finite(car.fuel_pump,1.34,0.01,3.);
         car.fuel_injectors=finite(car.fuel_injectors,1.29,0.01,3.);
         car.fuel_demand_scale=finite(car.fuel_demand_scale,1.,0.3,3.);
-        car.wheels=car.wheels.finite();car.gears=car.gears.finite();car.clutch=car.clutch.finite();car.cooling=car.cooling.finite();car.heat=car.heat.finite().prepared();
+        car.internals=car.internals.finite();car.wheels=car.wheels.finite();car.gears=car.gears.finite();car.clutch=car.clutch.finite();car.cooling=car.cooling.finite();car.heat=car.heat.finite().prepared();
         car.shift_window = finite(car.shift_window, 0., 0., car.redline * 0.25);
         let mut rng = seed ^ 0x9e37_79b9;
         if rng == 0 { rng = 1; }
@@ -248,7 +249,7 @@ impl Race {
             two_step_rpm:0., limiter_cut:false,
             reaction: -1., launch: 0., gear: 0, speed: 0., distance: 0.,
             cut: 0, shift_sync: None, penalty: 0, clean_shifts: 0, slip: 0., event: 0,
-            shift_grade: 0, result: None, timing:[0.;6],peak_heat:car.heat,clutch:crate::powertrain_clutch::State::new(car.clutch),previous_coupled_rpm:0.,crank_demand_nm:0.,transmitted_nm:0.,gears:crate::powertrain_gears::State::new(car.gears),contact_asymmetry:0.04+(rng%11)as f32*0.012,axle_contact:[0.;2],wheels:crate::powertrain_wheels::State::new(car.wheels,car.redline.mul_add(0.12,0.).clamp(600.,900.)),launch_engage:0.,engine_load:0. }
+            shift_grade: 0, result: None, timing:[0.;6],peak_heat:car.heat,clutch:crate::powertrain_clutch::State::new(car.clutch),previous_coupled_rpm:0.,crank_demand_nm:0.,transmitted_nm:0.,gears:crate::powertrain_gears::State::new(car.gears),contact_asymmetry:0.04+(rng%11)as f32*0.012,axle_contact:[0.;2],internals:Default::default(),wheels:crate::powertrain_wheels::State::new(car.wheels,car.redline.mul_add(0.12,0.).clamp(600.,900.)),launch_engage:0.,engine_load:0. }
     }
 
     /// The browser selects the new control physics. Old input logs can still
@@ -516,6 +517,7 @@ impl Race {
             self.engine_rpm=self.wheels.engine_omega/crate::powertrain_clutch::RPM_TO_RAD;
             self.speed=self.wheels.speed;
             self.crank_demand_nm=demand;self.transmitted_nm=self.wheels.clutch_nm;
+            self.internals.step(self.car.internals,demand,rpm,self.car.heat.oil,dt);
             let shaft=self.wheels.shaft_omega(ratio);
             self.clutch.excess_rpm=(self.engine_rpm-shaft/crate::powertrain_clutch::RPM_TO_RAD).max(0.);
             self.clutch.peak_rpm=self.clutch.peak_rpm.max(self.clutch.excess_rpm);
@@ -563,6 +565,7 @@ impl Race {
         // The alpha envelope has no explicit wheel-side inertia, so do not
         // separately credit released flywheel energy as bonus tractive power.
         self.crank_demand_nm=demand;self.transmitted_nm=transmitted.min(demand);
+        self.internals.step(self.car.internals,demand,rpm,self.car.heat.oil,DT);
         let clutch_factor=if demand>0. {self.transmitted_nm/demand}else{1.};
         let drive_torque=torque*load*self.throttle*launch*clutch_factor*self.car.gears.relative_efficiency();
         self.gears.step(self.car.gears,self.transmitted_nm,self.speed*self.car.redline*0.72/limit,axle_reduction(self.car,self.gear),DT);
@@ -600,7 +603,7 @@ impl Race {
 
     fn integrate(&mut self) {
         self.advance_car();
-        if self.gears.broken(self.car.gears){self.mechanical_abort();return;}
+        if self.gears.broken(self.car.gears)||self.internals.broken(self.car.internals){self.mechanical_abort();return;}
         let step_distance = self.speed * DT;
         if step_distance>0. {
             let tick_start=self.tick.saturating_sub(self.launch_tick).saturating_sub(1) as f32;
@@ -677,6 +680,7 @@ impl Race {
     pub fn wheel_asymmetry(&self)->f32{self.contact_asymmetry}
     pub fn coast_engine(&self)->crate::f_shutdown::CoastEngine{crate::f_shutdown::CoastEngine{inertia:self.car.clutch.inertia,idle_rpm:self.idle_rpm(),redline:self.car.redline}}
     pub fn wheel_wear(&self)->u8{self.wheels.wear(self.car.wheels)}
+    pub fn internal_state(&self)->crate::powertrain_internals::State{self.internals}
     pub fn gear_state(&self)->crate::powertrain_gears::State{self.gears}
     pub fn axle_contact(&self)->[f32;2]{self.axle_contact}
     pub fn clutch_state(&self)->crate::powertrain_clutch::State{self.clutch}
@@ -713,7 +717,7 @@ impl Race {
 mod tests {
     use super::*;
     const CAR: CarSpec = CarSpec { id: "stock", name: "Stock", redline: 6500., drive: 0.66, grip: -0.04,
-        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:crate::powertrain_thermal::Hardware::STOCK, heat:crate::powertrain_thermal::State::WARM, clutch:crate::powertrain_clutch::Hardware::UNLIMITED, gears:crate::powertrain_gears::Hardware::REFERENCE,wheels:crate::powertrain_wheels::Hardware::LEGACY };
+        spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:crate::powertrain_thermal::Hardware::STOCK, heat:crate::powertrain_thermal::State::WARM, clutch:crate::powertrain_clutch::Hardware::UNLIMITED, gears:crate::powertrain_gears::Hardware::REFERENCE,internals:crate::powertrain_internals::Hardware::LEGACY,wheels:crate::powertrain_wheels::Hardware::LEGACY };
     #[test]
     fn overloaded_gearbox_interrupts_a_pass_without_fake_clutch_slip(){
         let spec=CarSpec{gears:crate::powertrain_gears::Hardware{gearbox_nm:55.,gearbox_health:0.1,..CAR.gears},..CAR};

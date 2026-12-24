@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy, axle-brakes, chassis-parts]
+        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy, axle-brakes, chassis-parts, internal-parts]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -116,11 +116,22 @@ jobs:
             BALANCE_CHASSIS_PARTS="$profile" BALANCE_WORKSHOP_MODES=1,2 BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_METAS=0,1 BALANCE_RACE_LIMIT=350 BALANCE_DECISION_LIMIT=3500 target/release/examples/balance_campaign --workshop 2 33100 14,15,23 > "balance-results/chassis-$profile.csv"
           done
           python3 -c 'import csv,glob; rows=[r for p in glob.glob("balance-results/chassis-[bsd]*.csv") for r in csv.DictReader(open(p))]; assert len(rows)==288 and all(int(r["balance_error"])==0 for r in rows); assert any(int(r["rims_buys"])>0 for r in rows) and any(int(r["suspension_buys"])>0 for r in rows)'
+      - name: Compare block and matched piston/rod upgrades
+        if: ${{ matrix.group == 'internal-parts' }}
+        run: |
+          cargo test --locked --release --lib internal_upgrade_tests
+          cargo test --locked --release --lib powertrain_internals
+          cargo run --locked --release --example internal_probe > balance-results/internal-probe.csv
+          cargo build --locked --release --example balance_campaign
+          for profile in legacy stock forged drag; do
+            BALANCE_INTERNALS="$profile" BALANCE_WORKSHOP_MODES=1,2 BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_METAS=0,1 BALANCE_RACE_LIMIT=350 BALANCE_DECISION_LIMIT=3500 target/release/examples/balance_campaign --workshop 2 33100 14,15,23 > "balance-results/internal-$profile.csv"
+          done
+          python3 -c 'import csv; rows=[r for p in ("legacy","stock","forged","drag") for r in csv.DictReader(open("balance-results/internal-"+p+".csv"))]; assert len(rows)==288 and all(int(r["balance_error"])==0 for r in rows); assert any(int(r["block_buys"])>0 for r in rows) and any(int(r["piston_rods_buys"])>0 for r in rows)'
       - name: Audit current part and market prices
         if: ${{ matrix.group == 'workshop-economy' }}
         run: |
           cargo run --locked --release --example price_audit -- 256 > balance-results/price-audit.csv
-          python3 -c 'import csv; r=list(csv.DictReader(open("balance-results/price-audit.csv"))); assert len(r)==77; assert all(int(x["positive_resale_offers"])==0 for x in r)'
+          python3 -c 'import csv; r=list(csv.DictReader(open("balance-results/price-audit.csv"))); assert len(r)==85; assert all(int(x["positive_resale_offers"])==0 for x in r)'
       - name: Compare actual paid and DIY fitting on matched careers
         if: ${{ matrix.group == 'workshop-economy' }}
         run: |
