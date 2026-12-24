@@ -332,8 +332,8 @@ fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
                  row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
         }else if p.family()>=11{
             let key=200+p.kind;
-            let grade=["Origine","Sprint","Endurance"];
-            vec![row("Profil",if current.kind>=43{grade[((current.kind-43)%3)as usize].into()}else{"—".into()},grade[((p.kind-43)%3)as usize].into()),
+            let grade=|kind:u32|if (203..=205).contains(&kind){"Conversion 300 mm"}else if (43..=60).contains(&kind){["Origine","Sprint","Endurance"][((kind-43)%3)as usize]}else{"—"};
+            vec![row("Profil",grade(current.kind).into(),grade(p.kind).into()),
                  row("Quantité","".into(),"Paire par essieu".into()),
                  row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),
                  row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),

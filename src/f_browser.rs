@@ -555,7 +555,8 @@ impl Session {
         let shaft_failed=self.garage.shafts_enabled()&&self.garage.fitted_family(38).health==0;
         let shaft_cost=if shaft_failed&&!self.garage.has_usable_family(38){self.garage.running_quote(RunningPartKind::StockHalfshafts,false).0}else{0};
         let shaft_labor=if shaft_failed&&!workshop::running_quote(RunningPartKind::StockHalfshafts).self_available(self.mechanic_xp){workshop::running_quote(RunningPartKind::StockHalfshafts).labor}else{0};
-        let missing_cost:u32=internal_cost+shaft_cost+PARTS.into_iter().filter(|&p|
+        let fuel_cost=if self.garage.chassis_parts_enabled()&&self.garage.fuel_remaining_l()<0.25{self.garage.refuel_quote()}else{0};
+        let missing_cost:u32=internal_cost+shaft_cost+fuel_cost+PARTS.into_iter().filter(|&p|
             self.garage.condition(p)==0 && self.garage.stock(p)==0 &&
             !(p==Component::Clutch&&self.garage.has_usable_clutch()) &&
             !(p==Component::Tires&&self.garage.has_usable_running(false)) && !(p==Component::Gearbox&&self.garage.has_usable_family(9)) &&
@@ -2850,5 +2851,28 @@ mod airpath_workshop_tests{
    let stock_rim=s.garage.running_spares().iter().find(|p|p.kind as u32==64).unwrap().id as u32;
    assert_eq!(s.status(220,64),0);assert_eq!(s.status(296,stock_rim),0);assert!(!s.action(90,stock_rim));
    let mut p=[100;5];s.garage.swap_condition(&mut p);assert_eq!((s.status(105,0),s.status(105,18)),(1,64));s.garage.swap_condition(&mut p);assert_eq!(s.status(105,12),204);
+ }
+}
+
+#[cfg(test)]
+mod combined_parts_tests {
+ use super::*;
+ #[test]fn merged_workshop_keeps_built_gearbox_and_fuel_recovery_independent(){
+  let mut s=Session::configured_route(119,0,3,2);s.reward_model=3;s.garage.award(500);
+  for op in [45,70,71,77]{assert!(s.action(op,0));}
+  let old=s.garage.fitted_family(9);let id=old.id;
+  let ratios=s.garage.gear_hardware(false).gear_scale;
+  let cash=s.garage.credits();assert!(s.action(81,0));assert!(s.action(50,0));
+  assert_eq!(s.garage.credits(),cash-s.status(301,0));
+  assert_eq!(s.garage.fitted_family(9).id,id);
+  assert_eq!(s.status(105,9),210);assert_eq!(s.garage.gear_hardware(false).gear_scale,ratios);
+  assert!(!s.action(28,210));assert_eq!(s.status(209,210),0);
+  assert_eq!(s.status(105,45),180);
+  s.garage.consume_fuel(100.);
+  let cash=s.garage.credits();assert!(s.garage.debit(cash).is_ok());
+  s.job_available=false;
+  assert!(!s.garage.can_start_pass()&&s.recovery_job());
+  assert!(s.action(20,0));assert!(s.action(78,0));assert!(s.garage.can_start_pass());
+  assert_eq!(s.status(105,9),210);
  }
 }
