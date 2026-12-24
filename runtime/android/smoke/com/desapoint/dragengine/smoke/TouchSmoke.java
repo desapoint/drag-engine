@@ -15,15 +15,17 @@ import java.io.FileOutputStream;
 public final class TouchSmoke extends Instrumentation {
     private UiAutomation ui;
     private int width, height, left, contentWidth;
-    private boolean wide;
+    private boolean wide, shiftMode;
     private long down;
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         wide = b != null && "true".equals(b.getString("wide"));
+        shiftMode = b != null && "true".equals(b.getString("shift"));
         start();
     }
     private void waitMs(long ms) { SystemClock.sleep(ms); }
     private void snap(String name) throws Exception {
+        if(shiftMode) name="shift-"+name;
         Bitmap b = ui.takeScreenshot();
         if (b == null) throw new IllegalStateException("No native framebuffer");
         width=b.getWidth(); height=b.getHeight();
@@ -75,11 +77,26 @@ public final class TouchSmoke extends Instrumentation {
             waitMs(2500);snap("05-touch-title");
             if(width<=height)throw new IllegalStateException("Unexpected portrait Activity");
             tap(fit(350,690));snap("06-touch-create");
+            if(shiftMode){tap(fit(200,665));snap("06-assist-selected");}
             tap(fit(210,884));waitMs(2000);snap("07-touch-garage");
             tap(session(wide?655:1250,49));waitMs(2500);snap("08-touch-map");
             tap(session(448,572));waitMs(2500);snap("09-touch-race");
             tap(fit(950,660));waitMs(300);snap("10-touch-staged");
             float[] gas=race(175,815),gear=race(1700,880),shortSwipe=race(1700,850),shift=race(1700,792);
+            if(shiftMode) {
+                // Actual assisted launch progresses by green light while
+                // pedal held; the player keeps independent manual gears.
+                down=SystemClock.uptimeMillis();event(MotionEvent.ACTION_DOWN,gas);
+                waitMs(6500);snap("12-gear1-held");
+                event(MotionEvent.ACTION_POINTER_DOWN|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),gas,gear);waitMs(100);
+                event(MotionEvent.ACTION_MOVE,gas,shortSwipe);waitMs(100);
+                event(MotionEvent.ACTION_MOVE,gas,shift);waitMs(300);
+                event(MotionEvent.ACTION_MOVE,gas,race(1700,740));waitMs(950);
+                snap("13-gear2-held");
+                event(MotionEvent.ACTION_POINTER_UP|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),gas,shift);waitMs(150);
+                event(MotionEvent.ACTION_UP,gas);waitMs(500);snap("14-throttle-release");
+                tap(hud(62,38));waitMs(1000);
+            } else {
             down=SystemClock.uptimeMillis();event(MotionEvent.ACTION_DOWN,gas);waitMs(180);event(MotionEvent.ACTION_UP,gas);waitMs(150);
             down=SystemClock.uptimeMillis();
             event(MotionEvent.ACTION_DOWN,gas);waitMs(100);
@@ -92,7 +109,8 @@ public final class TouchSmoke extends Instrumentation {
             waitMs(100);event(MotionEvent.ACTION_UP,gas);waitMs(500);
             snap("11-touch-released");
             tap(hud(62,38));waitMs(1000);
-            result.putString("stream","Native Android simultaneous gas/up swipe delivered.\n");
+            }
+            result.putString("stream",shiftMode?"Native Android assisted launch and manual in-race upward swipe delivered.\n":"Native Android simultaneous gas/up swipe delivered.\n");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable e){
             result.putString("stream",android.util.Log.getStackTraceString(e));

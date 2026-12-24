@@ -113,4 +113,29 @@ hot=next(i for i,(n,cmd,gas) in enumerate(j) if gas==100)
 assert any(gas==0 for n,cmd,gas in j[hot+1:]), 'pedal release missing'
 print('Native Android multitouch race journal:',j[:20])
 PYTEST
+# A separate assisted-launch/manual-gearbox run proves the swipe really
+# changes gear 1 to gear 2, rather than merely commanding the start.
+adb shell pm clear "$pkg"
+adb shell pm clear com.desapoint.dragengine.smoke
+adb shell am start -W -n "$act"
+sleep 16
+dismiss_system_prompts
+adb shell am instrument -r -w -e wide "${DRAG_SMOKE_WIDE:-false}" -e shift true com.desapoint.dragengine.smoke/.TouchSmoke | tee android-evidence/instrumentation-shift.txt
+for name in 05-touch-title 06-touch-create 06-assist-selected 07-touch-garage 08-touch-map 09-touch-race 10-touch-staged 12-gear1-held 13-gear2-held 14-throttle-release; do
+  adb exec-out run-as com.desapoint.dragengine.smoke cat "files/shift-$name.png" > "android-evidence/shift-$name.png" || true
+done
+adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/touch-shift.json
+grep -q 'Native Android assisted launch and manual in-race upward swipe delivered' android-evidence/instrumentation-shift.txt
+python3 - <<'PYSHIFT'
+import json
+s=json.load(open('android-evidence/touch-shift.json'))[0]
+assert s['assists']==1, ('assisted launch only required',s['assists'])
+j=[e['Ticks'] for e in s['events'] if 'Ticks' in e]
+shift=[i for i,(n,cmd,gas) in enumerate(j) if (cmd&3)==2]
+assert len(shift)==1 and j[shift[0]]==[1,2,100], ('exact one held-throttle gear change missing',j)
+assert any(gas==0 for n,cmd,gas in j[shift[0]+1:]), ('pedal release after shift missing',j)
+print('Native Android in-race shift journal:',j)
+PYSHIFT
+else
+  echo 'Required native emulator instrumentation APK missing.' >&2; exit 1
 fi
