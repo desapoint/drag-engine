@@ -1,0 +1,41 @@
+name: Suspension and fitment final validation
+on:
+  push:
+    branches: [suspension-fitment-final-ci]
+permissions:
+  contents: read
+jobs:
+  career:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --release
+      - run: cargo run --locked --release --example price_audit -- 256 > price-audit.csv
+      - run: cargo build --locked --release --example balance_campaign
+      - run: |
+          mkdir -p fitment-results
+          for profile in stock sport drag big; do
+            BALANCE_FITMENT="$profile" BALANCE_CHASSIS_PARTS=sport BALANCE_WORKSHOP_MODES=1,2 BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_METAS=0,1 BALANCE_RACE_LIMIT=240 BALANCE_DECISION_LIMIT=1800 target/release/examples/balance_campaign --workshop 1 39000 14,23 > "fitment-results/$profile.csv"
+          done
+          python3 -c 'import csv; rows=[r for p in ("stock","sport","drag","big") for r in csv.DictReader(open("fitment-results/"+p+".csv"))]; assert len(rows)==96 and all(int(r["balance_error"])==0 for r in rows); assert any(int(r["rims_buys"])>0 for r in rows); assert any(int(r["brakes_buys"])>0 for r in rows); assert any(r["outcome"]!="win" for r in rows)'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suspension-fitment-balancing
+          path: |
+            fitment-results/
+            price-audit.csv
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo test --manifest-path runtime/Cargo.toml --locked --release
+      - run: cargo build --manifest-path runtime/Cargo.toml --locked --release
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked --release --target wasm32-unknown-unknown --lib
+      - run: cargo build --manifest-path runtime/Cargo.toml --locked --release --target wasm32-unknown-unknown --lib
