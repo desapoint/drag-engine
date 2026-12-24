@@ -2,9 +2,9 @@ name: Headless gameplay balance
 on:
   push:
     branches: [main, gameplay-dev]
-    paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
+    paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'scripts/rank_balance.py', 'scripts/rank_matrix.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
   pull_request:
-    paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
+    paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'scripts/rank_balance.py', 'scripts/rank_matrix.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
   workflow_dispatch:
     inputs:
       profile:
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries]
+        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -121,9 +121,17 @@ jobs:
           for mode in 1 2; do
             BALANCE_DIFFICULTIES=0,1 BALANCE_ASSISTS=3 BALANCE_WORKSHOP_MODE=$mode BALANCE_CAREER_SEED_START=26500 BALANCE_RACE_LIMIT=350 BALANCE_DECISION_LIMIT=3500 target/release/examples/balance_campaign --workshop-career 2 3 14,15 > balance-results/workshop-retries-$mode.csv
           done
+      - name: Verify rank-level outcomes, margins and cash ledger
+        if: ${{ matrix.group == 'rank-economy' }}
+        run: |
+          cargo build --locked --release --example balance_campaign
+          DESIGN=quick
+          if [ "${{ inputs.profile || 'quick' }}" = full ]; then DESIGN=baseline; fi
+          python3 scripts/rank_matrix.py --design "$DESIGN" --workers 4 --output balance-results/rank-economy
+          python3 scripts/rank_balance.py balance-results/rank-economy
       - name: Summarize in Actions
         if: success()
-        run: find balance-results -name report.md -print0 | sort -z | xargs -0 -r cat >> "$GITHUB_STEP_SUMMARY"
+        run: find balance-results \( -name report.md -o -name rank-report.md \) -print0 | sort -z | xargs -0 -r cat >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

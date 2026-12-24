@@ -201,3 +201,86 @@ A separate holdout seed 25111 (Easy, assisted, standard, qualified DIY) exposed 
 Stage A (minimum spare condition, 16 seeds 17100–17115, both assists and meta, 576 observations; same seed set as M42): rushed paid 50/64, DIY 52/64, fleet 53/64, compared with M42 24/22/52. Prepared 64/64, 64/64, 62/64, random 0/64 each. Prepared paid median labor 248 credits and 185.9 game days; DIY 58 credits and 191.8 days. The 100% result in some competent samples is not a guarantee, and needs continued sampling: the novice profile and fleet strategy still fail. Stage B extends condition-aware selection to specialist hardware and adds strict single-car sampling. Stage C adds the liquidation fallback. Final Stage C independent roster 25108–25111 (144 observations) paid/DIY/fleet rush 15/16, 11/16, 11/16; prepared 16/16, 16/16, 12/16, random 0/16 all. The four DIY unresolved outcomes from Stage B turn into four wins through real sale/recovery actions. The small paid rushed sample remains above the broad review band, not a justification for artificially changing results.
 
 Use `BALANCE_SINGLE_CAR=1` to prohibit the second-car purchase in a benchmark. Modes 0–2 otherwise still allow normal car purchases and swaps; they only differ from mode 3 by waiting rather than opportunistically racing the parked car while the selected car is serviced. In Stage A's 48-observation strict one-car exploratory cohort, Easy 8/8 per strategy across paid/DIY, Normal rushed 0/8 and prepared 3/8 (4 losses, 1 unresolved), Hard rushed 0/8 and prepared 8 unresolved at the 350-pass cap. Stage B Normal/Hard 72 matched workshop cases and 36 legacy reference cases show the base pacing issue exists even without shop fees: Normal legacy rush 0/6, prepared 1/6, compared with paid 0/6 and 2/6, DIY 0/6 and 1/6; Hard prepared remained unresolved at the cap in all three modes. Easy novice (32 cases) rushed 0/16, prepared 3/16, one unresolved. Therefore no generic price increase, no forced 50/50 balance, and no retail activation based on Easy-only figures. The next tuning work should distinguish rank progression/run risk from fitting fees, especially Normal/Hard, before enabling the workshop in ordinary UI. Price audit re-run is byte-identical to M42's 52 entries.
+
+### Rules v28 / M44 — rank-level diagnosis and fixed pace correction
+
+The v27 workshop catalogue and all prices are unchanged. The M43 CI input
+fix was verified on all seven runtime jobs; the twelve v27 headless groups
+also passed. This milestone compared actual paid/DIY/fleet and pre-workshop
+reference runs rather than subsidizing parts, changing card draws, or adding
+a hidden win chance.
+
+Run the new independent diagnostic using the same compiled game API:
+```sh
+cargo build --locked --release --example balance_campaign
+python3 scripts/rank_matrix.py --design quick --workers 4 --output balance-results/rank-quick
+python3 scripts/rank_balance.py balance-results/rank-quick
+# Full diagnostic: 1,128 first-run observations across seeded cohorts.
+python3 scripts/rank_matrix.py --design baseline --workers 8 --output balance-results/rank-full
+python3 scripts/rank_balance.py balance-results/rank-full
+# Compare a changed build with a saved, matching matrix.
+python3 scripts/rank_balance.py balance-results/rank-full --compare balance-results/previous
+```
+The quick matrix has 96 observations and checks the real credit ledger,
+exact run/pass identities and trace completeness. The reports distinguish
+vehicle rating, generated route rank, championship bracket, terminal loss,
+nonterminal cap, actual ET/rival margin, component condition, jobs, paid
+perks, labor, purchases and control/meta cohorts. All observations use
+legal gameplay actions. Only paired victories are used for paired clear-time
+comparisons. Individual wins can turn into losses because path decisions
+and subsequent seeded rewards change; this is not a guaranteed strategy.
+
+Baseline: 1,128 observations and 159,772 actual passes (seeds 29100,
+30100, 31100, with strict single-car and route/perk alternatives). The
+Normal rushed reference cohort lost predominantly in C-bracket ordinary
+races; prepared terminal failures were mostly the final (29/32 strict,
+25/37 adaptive). Hard strict preparation reached the 350-observation cap
+or immobilization on 60/64 runs; most unresolved runs had unlocked D,
+even before adding workshop labor. Thus a global price discount would
+misdiagnose the issue. Mechanics/part prices remain provisional for the
+next component families, but the 52-price audit is byte-identical to M43.
+
+Adopt fixed, physical-only Hard D–S opponent time multiplier 0.975 (was
+0.955), Normal final 0.965 (was 0.945), Hard final 0.945 (was 0.935).
+Easy, F/E, legacy nonphysical rules, part wear, prizes, progression/card
+probabilities, and the difficulty ordering are unchanged. This increases
+opponent ETs, not player output. No player-state scaling. Alpha rules v28
+requires a new save; all canonical Easy fixture journals preserve their
+actions, with schema version updated.
+
+Matched reference seeds 29100–29103, both controls and both progression
+modes, all four economies, W/L/U (unresolved is not a loss):
+
+|Difficulty|Policy|v27|v28|
+|---|---|---:|---:|
+|Normal|Rush|0/58/6|5/53/6|
+|Normal|Strict preparation|29/32/3|55/6/3|
+|Normal|Adaptive preparation|27/37/0|40/24/0|
+|Hard|Rush|0/64/0|0/61/3|
+|Hard|Strict preparation|0/4/60|28/25/11|
+|Hard|Adaptive preparation|12/7/45|27/20/17|
+
+Independent manual holdout (seeds 32100–32103, both progression modes,
+four economies, 32 observations per row):
+
+|Difficulty|Policy|v27|v28|
+|---|---|---:|---:|
+|Normal|Rush|0/32/0|2/30/0|
+|Normal|Strict preparation|6/25/1|19/12/1|
+|Normal|Adaptive preparation|18/14/0|21/11/0|
+|Hard|Rush|0/32/0|0/31/1|
+|Hard|Strict preparation|0/2/30|16/8/8|
+|Hard|Adaptive preparation|2/6/24|6/12/14|
+
+Hard remains difficult, especially with more cautious route ceilings,
+and long-game duration still needs the planned tiered progression economy.
+The Hard mid-rank-only candidate (without final adjustment) yielded
+14/64 strict clears and 22/64 adaptive, followed by 11/32 and 6/32 in
+the independent holdout. The final correction improves strict preparation
+without making rushing dominant. The same game seeds show some failures
+even after an apparently favorable build; the Easy novice cohort was
+0/12 rushed and 6/12 adaptive, average 7/12 and 10/12. Easy final regression
+32 matched rows were identical in every recorded gameplay field. The
+development gate for paid workshop is still OFF in the player UI,
+awaiting rollout; this is the current catalogue, not a guarantee about
+future parts or human win rates.

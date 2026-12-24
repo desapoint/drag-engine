@@ -237,7 +237,13 @@ impl Metrics{
         if matches!(si(105,2),10|11){self.induction_passes+=1;if si(105,3)==14&&si(105,4)==17{self.fuel_supported_passes+=1;}if de_f_vehicle_stat(0,24)<99.9{self.fuel_limited_passes+=1;}if si(153,19)==1&&si(151,19)>0||si(153,20)==1&&si(151,20)>0{self.active_boost_passes+=1;}}
         self.rank_at_pass[tier.min(7)as usize]+=1;self.lsd_passes+=u32::from(matches!(si(105,10),38..=40));self.light_flywheel_passes+=u32::from(si(105,8)==29);self.heavy_flywheel_passes+=u32::from(si(105,8)==30);
         match kind{0=>{self.tree+=1;self.route_rank[(st(44).clamp(1,7)-1) as usize]+=1;self.lower_rank_passes+=u32::from(st(44)<st(137));},1=>self.champ+=1,_=>self.final_pass+=1}
+        let bracket=if kind==0{st(44)}else{st(45)};
+        let estimate=st(37) as f32/1000.;
+        let health=healthy_min();
         let p=drive(seed,assists,self.races);
+        if std::env::var_os("BALANCE_RANK_TRACE").is_some(){
+            eprintln!("RANK_PASS,{},{},{},{},{},{:.3},{:.3},{:.3},{},{},{},{}",self.races,tier,bracket,kind,u8::from(p.won),p.et,p.rival,estimate,p.foul,health,before,st(18));
+        }
         if std::env::var_os("BALANCE_TRACE").is_some(){ eprintln!("PASS race={} kind={} win={} et={:.3} rival={:.3} cash={} rank={} car={} condition={:?}", self.races,kind,p.won,p.et,p.rival,st(18),st(35),st(41),(0..5).map(|i|si(20,i)).collect::<Vec<_>>()); }
         self.race_ticks+=u64::from(p.ticks);
         let peak=de_f_frame(58).max(de_f_frame(59));self.peak_wheel_slip_pct=self.peak_wheel_slip_pct.max((peak*100.).round()as u32);
@@ -575,6 +581,7 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
     let start_cash=st(18);
     let single_car=std::env::var_os("BALANCE_SINGLE_CAR").is_some();
     if std::env::var_os("BALANCE_TRACE").is_some(){eprintln!("RUN mode={} seed={} difficulty={} assists={} policy={} meta={} single_car={}",shop_mode(),seed,d,a,policy,meta,single_car);}
+    if std::env::var_os("BALANCE_RANK_TRACE").is_some(){eprintln!("RANK_RUN,{},{},{},{},{},{}",shop_mode(),seed,d,a,policy,u8::from(meta));}
     ACTIVE_POLICY.with(|p|p.set(policy));
     let plan=preparation(policy);
     let mut m=Metrics::default();let mut failed=[0u32;8];let mut last_champ=[0u32;8];let mut last=Pass::default();let mut reason="decision_limit";let mut since_unlock=0;
@@ -667,6 +674,9 @@ fn campaign_run_with_start(seed:u32,d:u32,a:u32,policy:u32,xp:[u32;4],meta:bool,
         if !route(&mut m,seed,a,policy){reason=if st(0)==5{"route_loss"}else{"route_blocked"};break}
     }
     if std::env::var_os("BALANCE_TRACE").is_some(){eprintln!("END outcome={} races={} cash={}",reason,m.races,st(18));}
+    if std::env::var_os("BALANCE_RANK_TRACE").is_some(){
+        eprintln!("RANK_END,{},{},{},{},{},{},{},{},{},{}",reason,st(35),st(137),st(46),m.races,st(18),m.editions,m.failed_editions,m.perk_purchases,m.lower_rank_passes);
+    }
     End{result:reason,m,medals:st(46),rank:st(35),cash:st(18),start_cash,days:st(19)as f32/8.,last_et:last.et,last_rival:last.rival}
 }
 fn campaign_run(seed:u32,d:u32,a:u32,policy:u32)->End{
@@ -705,6 +715,7 @@ fn workshop_matrix(count:u32,start:u32,policies:&[u32]){
     let families=["engine","gearbox","clutch","tires","fluids","brakes","induction","pump","injectors","radiator","oilcooler","intercooler","flywheel","differential"];
     let mut header="mode,seed,difficulty,assists,policy,meta,outcome,rank,medals,races,losses,days,starting_cash,ending_cash,gross_income,gross_spend,purchase_spend,labor_spend,resale_income,package_spend,part_fits,paid_fits,diy_fits,fit_denied,service_ticks,service_wait_ticks,fleet_switches,budget_declined,duplicate_declined,mechanic_xp,mechanical_dnfs,runoffs,reward,job_income,orders,kits,balance_error".to_string();
     for f in families{header+=&format!(",{f}_buys,{f}_purchase,{f}_labor");}
+    header+=",rank_passes,route_ranks,champ_failures,highest_unlocked,championship_entries,failed_editions,perk_purchases,perk_spend,part_sales,waits,lower_rank_passes,card_types,card_levels,driver_fouls,final_et,final_rival";
     println!("{header}");
     for &mode in &modes{assert!(mode<=3);WORKSHOP_MODE.with(|m|m.set(mode));
         for &d in &diffs{for &a in &assists{for &policy in policies{for seed in start..start+count{for &meta in &metas{
@@ -712,6 +723,8 @@ fn workshop_matrix(count:u32,start:u32,policies:&[u32]){
             let error=i64::from(e.start_cash)+m.all_income as i64-m.all_spend as i64-e.cash as i64;
             let mut row=vec![mode.to_string(),seed.to_string(),d.to_string(),a.to_string(),policy.to_string(),meta.to_string(),e.result.into(),e.rank.to_string(),e.medals.to_string(),m.races.to_string(),m.losses.to_string(),format!("{:.3}",e.days),e.start_cash.to_string(),e.cash.to_string(),m.all_income.to_string(),m.all_spend.to_string(),m.purchase_spend.to_string(),m.labor_spend.to_string(),m.resale_income.to_string(),m.package.to_string(),m.part_fits.to_string(),m.paid_fits.to_string(),m.diy_fits.to_string(),m.fit_denied.to_string(),m.service_ticks.to_string(),m.service_wait_ticks.to_string(),m.fleet_switches.to_string(),m.budget_declined.to_string(),m.duplicate_declined.to_string(),st(197).to_string(),m.mechanical_dnfs.to_string(),m.runoff.to_string(),m.reward.to_string(),m.job.to_string(),m.orders.to_string(),m.kits.to_string(),error.to_string()];
             for i in 0..families.len(){row.extend([m.buy_family[i].to_string(),m.spend_family[i].to_string(),m.labor_family[i].to_string()]);}
+            let pack=|a:&[u32]|a.iter().map(|v|v.to_string()).collect::<Vec<_>>().join("-");
+            row.extend([pack(&m.rank_at_pass),pack(&m.route_rank),pack(&m.champ_fail),st(137).to_string(),m.editions.to_string(),m.failed_editions.to_string(),m.perk_purchases.to_string(),m.perk_spend.to_string(),m.part_sales.to_string(),m.waits.to_string(),m.lower_rank_passes.to_string(),st(156).to_string(),(1..=u32::from(drag_engine::card_rewards::MAX_CARD)).map(|id|si(151,id)).sum::<u32>().to_string(),m.fouls.to_string(),format!("{:.3}",e.last_et),format!("{:.3}",e.last_rival)]);
             println!("{}",row.join(","));
         }}}}}
     }

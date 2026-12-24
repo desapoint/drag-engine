@@ -22,11 +22,15 @@ pub const FINAL_TIME_MULTIPLIER:[f32;3]=[0.975,0.945,0.935];
 // allowance once the starter bracket is passed. No player-state scaling.
 pub const WHEEL_EASY_RIVAL_TIME_MULTIPLIER:f32=1.025;
 pub const WHEEL_EASY_FINAL_TIME_MULTIPLIER:f32=1.015;
+// M44: static physical D–S calibration. No scaling by player state,
+// equipment, odds or previous results. F/E and Easy are unchanged.
+pub const WHEEL_HARD_RIVAL_TIME_MULTIPLIER:f32=0.975;
+pub const WHEEL_FINAL_TIME_MULTIPLIER:[f32;3]=[WHEEL_EASY_FINAL_TIME_MULTIPLIER,0.965,0.945];
 pub fn rival_time_multiplier(physical:bool,difficulty:u32,tier:u32)->f32{
-    if physical&&difficulty==0&&tier>=2{WHEEL_EASY_RIVAL_TIME_MULTIPLIER}else{RIVAL_TIME_MULTIPLIER[difficulty as usize]}
+    if physical&&difficulty==0&&tier>=2{WHEEL_EASY_RIVAL_TIME_MULTIPLIER}else if physical&&difficulty==2&&tier>=3{WHEEL_HARD_RIVAL_TIME_MULTIPLIER}else{RIVAL_TIME_MULTIPLIER[difficulty as usize]}
 }
 pub fn final_time_multiplier(physical:bool,difficulty:u32)->f32{
-    if physical&&difficulty==0{WHEEL_EASY_FINAL_TIME_MULTIPLIER}else{FINAL_TIME_MULTIPLIER[difficulty as usize]}
+    if physical{WHEEL_FINAL_TIME_MULTIPLIER[difficulty as usize]}else{FINAL_TIME_MULTIPLIER[difficulty as usize]}
 }
 pub const FINAL_TIER:u32=8;
 pub const EDITION_WIN:[u32;7]=[50,50,110,145,185,230,280];
@@ -97,24 +101,31 @@ pub fn apply(n:u32,mut car:CarSpec)->CarSpec{
 mod pacing_tests {
     use super::*;
     #[test]
-    fn physical_easy_calibration_leaves_the_opening_bracket_and_other_rules_untouched() {
+    fn physical_rank_and_final_calibration_keeps_legacy_and_difficulty_order() {
         for tier in 1..=7 {
             for difficulty in 0..=2 {
                 assert_eq!(rival_time_multiplier(false,difficulty,tier),RIVAL_TIME_MULTIPLIER[difficulty as usize]);
-                if difficulty!=0||tier==1 {
-                    assert_eq!(rival_time_multiplier(true,difficulty,tier),RIVAL_TIME_MULTIPLIER[difficulty as usize]);
-                } else {
-                    assert!(rival_time_multiplier(true,0,tier)>RIVAL_TIME_MULTIPLIER[0]);
-                }
+                let expected=match (difficulty,tier) {
+                    (0,2..=7)=>WHEEL_EASY_RIVAL_TIME_MULTIPLIER,
+                    (2,3..=7)=>WHEEL_HARD_RIVAL_TIME_MULTIPLIER,
+                    _=>RIVAL_TIME_MULTIPLIER[difficulty as usize],
+                };
+                assert_eq!(rival_time_multiplier(true,difficulty,tier),expected);
+            }
+            // Even the fresh persistent mode remains easier on the lower
+            // difficulty than standard mode on the next higher difficulty.
+            for difficulty in 0..2 {
+                assert!(rival_time_multiplier(true,difficulty,tier)*META_RIVAL_FACTOR>rival_time_multiplier(true,difficulty+1,tier));
             }
         }
         for difficulty in 0..=2 {
             assert_eq!(final_time_multiplier(false,difficulty),FINAL_TIME_MULTIPLIER[difficulty as usize]);
-            if difficulty!=0 {
-                assert_eq!(final_time_multiplier(true,difficulty),FINAL_TIME_MULTIPLIER[difficulty as usize]);
-            }
+            assert_eq!(final_time_multiplier(true,difficulty),WHEEL_FINAL_TIME_MULTIPLIER[difficulty as usize]);
         }
-        assert!(final_time_multiplier(true,0)>FINAL_TIME_MULTIPLIER[0]);
-        assert!(rival_time_multiplier(true,0,2)*META_RIVAL_FACTOR>rival_time_multiplier(true,1,2));
+        assert_eq!(WHEEL_FINAL_TIME_MULTIPLIER,[1.015,0.965,0.945]);
+        assert_eq!(WHEEL_HARD_RIVAL_TIME_MULTIPLIER,0.975);
+        for difficulty in 0..2 {
+            assert!(final_time_multiplier(true,difficulty)*META_RIVAL_FACTOR>final_time_multiplier(true,difficulty+1));
+        }
     }
 }
