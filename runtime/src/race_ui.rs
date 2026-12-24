@@ -8,7 +8,7 @@ use race_fx::{Gap,Smoke,Suspension};
 const END:f32=402.336;
 const STEP:f32=1./120.;
 fn f(k:u32)->f32{de_f_frame(k)}
-pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:[TextureHandle;4],horizon:[TextureHandle;4],road_surface:TextureHandle,island:TextureHandle,vapor:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
+pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:[TextureHandle;4],horizon:[TextureHandle;4],road_surface:TextureHandle,island:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
 // The original seed and stone sizes are visual only. Build once as a
 // cached tile, with no dependency on the race or wall-clock RNG.
 fn aggregate_svg()->String{
@@ -85,11 +85,7 @@ impl RaceArt{
             ],
             road_surface:asphalt_surface(ctx),
             island:a("island",include_bytes!("../assets/track/island.svg"),700,70),
-            vapor:texture(ctx,"smoke-vapor",image::RgbaImage::from_fn(48,48,|x,y|{
-                let r=(((x as f32-23.5).powi(2)+(y as f32-23.5).powi(2)).sqrt()/24.).clamp(0.,1.);
-                let a=if r<0.45{196.-95.*r/0.45}else{101.*(1.-r)/0.55};
-                image::Rgba([210,218,220,a.round()as u8])
-            })),rewards:reward_ui::RewardArt::new(ctx),
+            rewards:reward_ui::RewardArt::new(ctx),
             gravel:repeat("gravel",br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="55"><defs><pattern id="sand" width="8" height="5" patternUnits="userSpaceOnUse"><ellipse cx="2.7" cy="2" rx="1.2" ry="1" fill="#d1b89a" opacity=".54"/></pattern><pattern id="bands" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(-10)"><rect width="11" height="11" fill="#76624e"/><rect y="4" width="11" height="6" fill="#896f55"/><rect y="10" width="11" height="1" fill="#6a5644"/></pattern></defs><rect width="80" height="55" fill="url(#bands)"/><rect width="80" height="55" fill="url(#sand)"/></svg>"##,80,55,1.),
             tree_cast:texture(ctx,"tree-cast",svg(br##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="66"><defs><filter id="blur"><feGaussianBlur stdDeviation="5"/></filter><filter id="narrow"><feGaussianBlur stdDeviation="1.3"/></filter><linearGradient id="fade"><stop stop-color="#101611" stop-opacity=".55"/><stop offset="1" stop-color="#101611" stop-opacity=".12"/></linearGradient></defs><g transform="translate(3 55) rotate(-18)"><rect x="0" y="-3" width="82" height="6" fill="url(#fade)" filter="url(#narrow)"/><rect x="76" y="-22" width="70" height="41" rx="5" fill="url(#fade)" filter="url(#blur)"/></g></svg>"##,160,66))}
     }
@@ -114,6 +110,13 @@ impl RaceView {
     pub(super) fn nav_layer(&self)->u64{if self.result_visible{if self.draft{8}else if status(0)==5&&(f(13)>0.||self.loss){7}else{6}}else if status(1)!=0&&f(0)==0.{5}else{0}}
     pub(super) fn result_or_finishing(&self)->bool{self.result_visible||f(0)==3.}
     pub(super) fn fixture_block(&mut self){self.reward.block=true;}
+    pub(super) fn fixture_smoke_sample(&mut self,dt:f32){
+        let width=124.*4.35;let height=width*357./963.;
+        let camera=f(5)+f(16);
+        self.slip=if f(9)>0.{f(17).clamp(0.,1.)}else{0.};
+        let contact=Smoke::contact(652.-width/2.,714.-height,width,height,false);
+        self.smoke.advance(true,self.slip,dt,camera,contact,width);
+    }
     pub(super) fn fixture_instruments(&mut self){self.fixture_instruments=Some((7,[12.5,63.,91.]));}
     pub(super) fn cancel_draft_block(&mut self){self.reward.cancel_block();}
     #[cfg(target_arch="wasm32")] pub(super) fn touch_reset(&mut self){self.touch.clear();}
@@ -587,8 +590,8 @@ impl Runtime{
         self.art.shadow(p,Rect::from_center_size(near.center_bottom(),vec2(near.width(),46.*l.scale)));let braking=finish&&de_f_runoff(self.race.runoff,35)>0.;
         let front_smoke=if braking{de_f_runoff(self.race.runoff,17).max(de_f_runoff(self.race.runoff,18))}else{self.race.slip};
         let rear_smoke=if braking{de_f_runoff(self.race.runoff,19).max(de_f_runoff(self.race.runoff,20))}else{0.};
-        self.race.smoke.render(p,l,&art.vapor,active||braking&&velocity>0.01,front_smoke,dt,camera,near);
-        self.race.rear_smoke.render_axle(p,l,&art.vapor,braking&&velocity>0.01,rear_smoke,dt,camera,near,true);
+        self.race.smoke.render(p,l,active||braking&&velocity>0.01,front_smoke,dt,camera,near);
+        self.race.rear_smoke.render_axle(p,l,braking&&velocity>0.01,rear_smoke,dt,camera,near,true);
         let mut pose=self.race.springs[0].pose(player as f64);if f(36)>0.{let quant=|angle:f32|((angle/std::f32::consts::TAU*96.).round().rem_euclid(96.))*std::f32::consts::TAU/96.;
             pose.angles=if braking{[quant(de_f_runoff(self.race.runoff,4)),quant(de_f_runoff(self.race.runoff,2))]}else{[quant(f(43)),quant(f(41))]};}self.art.race_vehicle(p,near,false,trim,pose,WHITE);// Visual built from the actual runoff deployment sample.
         if braking{let open=de_f_runoff(self.race.runoff,38).clamp(0.,1.);if open>0.001{

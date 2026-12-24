@@ -52,7 +52,7 @@ fn live_slot_summary()->String{
     if de_f_status(0,0)==5{format!("Rang {rank} · Run terminée")}else if de_f_status(0,0)==6{format!("Rang {rank} · Run réussie")}
     else{format!("Rang {rank} · Arbre {tier} {done}/{total}")}
 }
-pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","settings-touch","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control"];
+pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","settings-touch","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","race-smoke-launch","race-smoke-upshift","race-smoke-fade","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control"];
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
@@ -104,13 +104,13 @@ impl Runtime {
     pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
         let mut app=Self::new(cc);app.fixture=true;app.saves.clear();app.archives.clear();app.current=None;app.nav=None;
         let paper_variant=name.strip_prefix("receipt-feed-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,reward_ui::fixture_partial_age(i))).or_else(||name.strip_prefix("receipt-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,2.)));
-        let reset_confirmation=name=="settings-reset-confirm";let demo_instruments=name=="race-instruments";
+        let reset_confirmation=name=="settings-reset-confirm";let demo_instruments=name=="race-instruments";let smoke_fixture=matches!(name,"race-smoke-launch"|"race-smoke-upshift"|"race-smoke-fade");
         let name=if paper_variant.is_some(){"receipt"}else if reset_confirmation{"settings"}else if demo_instruments{"race-active"}else{name};
         if name=="settings-touch"{cc.egui_ctx.data_mut(|d|d.insert_temp(Id::new("mobile-settings-tab"),2usize));}
-        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"driver"|"bonus"|"progression"|"preparation"|"vehicles"|"paint"|"paint-picker"|"dyno"|"dyno-hub"|"dyno-nitrous"|"diagnostic"|"maintenance"|"parts"|"induction-turbo"|"induction-blower"|"dyno-turbo"|"fuel-upgrades"|"cooling-upgrades"|"dyno-cooled"|"ecu-stock"|"ecu-programmable"|"intake-manifold"|"airpath"|"engine-service"|"boost-control"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"|"final-ready"|"final-won"=>Scene::Champ,"history"=>Scene::History,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"|"settings-touch"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"race-turbo"|"loss"=>Scene::Race,_=>Scene::Title};
+        app.scene=match name{"ui-kit"=>Scene::UiKit,"ui-kit-variants"=>Scene::UiKitVariants,"ui-kit-dialogs"=>Scene::UiKitDialogs,"reward-catalog"=>Scene::RewardCatalog,"create"=>Scene::Create,"slots"|"slots-empty"|"delete-confirm"=>Scene::Slots,"garage"|"driver"|"bonus"|"progression"|"preparation"|"vehicles"|"paint"|"paint-picker"|"dyno"|"dyno-hub"|"dyno-nitrous"|"diagnostic"|"maintenance"|"parts"|"induction-turbo"|"induction-blower"|"dyno-turbo"|"fuel-upgrades"|"cooling-upgrades"|"dyno-cooled"|"ecu-stock"|"ecu-programmable"|"intake-manifold"|"airpath"|"engine-service"|"boost-control"=>Scene::Garage,"map"|"map-hover"|"map-hover-challenge"|"map-hover-mystery"|"mystery-reveal"=>Scene::Map,"champ"|"champ-failed"|"final-ready"|"final-won"=>Scene::Champ,"history"=>Scene::History,"market"|"market-confirm"|"deliveries"=>Scene::Market,"settings"|"settings-touch"=>Scene::Settings,"race"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"race-active"|"race-crossing"|"race-finish-approach"|"race-turbo"|"race-smoke-launch"|"race-smoke-upshift"|"race-smoke-fade"|"loss"=>Scene::Race,_=>Scene::Title};
         if !matches!(name,"title"|"create"|"slots-empty"|"ui-kit"|"ui-kit-variants"|"ui-kit-dialogs"|"reward-catalog"){
             use profile::Event::{Action,Ticks};
-            let (seed,difficulty,assists)=if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if matches!(name,"vehicles"|"progression"){(3,0,3)}else if matches!(name,"bonus"|"driver"|"champ"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"race-crossing"|"race-finish-approach"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else if matches!(name,"ecu-stock"|"ecu-programmable"|"intake-manifold"){(95,0,3)}else{(450,1,0)};
+            let (seed,difficulty,assists)=if smoke_fixture{(1929601978,1,1)}else if matches!(name,"market"|"market-confirm"|"deliveries"){(123,1,0)}else if matches!(name,"vehicles"|"progression"){(3,0,3)}else if matches!(name,"bonus"|"driver"|"champ"|"receipt"|"draft"|"draft-expanded"|"draft-block"|"mystery"|"mystery-reveal"|"race-active"|"race-crossing"|"race-finish-approach"|"champ-failed"){(450,0,3)}else if name=="loss"{(6,0,0)}else if matches!(name,"ecu-stock"|"ecu-programmable"|"intake-manifold"){(95,0,3)}else{(450,1,0)};
             let mut s=Save::new("Sauvegarde 1".into(),seed,difficulty,assists);
             // Replay the current canonical journals, not stale hardcoded finish ticks.
             let route_fixture=||serde_json::from_str::<Save>(include_str!("../tests/fixtures/route-450.json")).expect("real route 450 fixture").events;
@@ -143,6 +143,26 @@ impl Runtime {
             if matches!(name,"cooling-upgrades"|"dyno-cooled"){s=serde_json::from_str(if name=="dyno-cooled"{include_str!("../tests/fixtures/cooling-boosted.json")}else{include_str!("../tests/fixtures/cooling-upgrades.json")}).expect("real cooling purchase witness");}
             if name=="draft-expanded"{s.meta=true;s.start_progression_levels=drag_engine::run_progression::pack([2,0,0,0,0,0]);}
             assert!(s.restore());
+            if smoke_fixture{
+                // Actual native Android witness (seed 1929601978, assisted
+                // launch + manual shift). Sample the real fixed-step tire
+                // slip and camera path; do not fabricate a visible cloud.
+                assert!(s.action(1,1));assert!(s.tick(1,0));
+                for _ in 0..99{assert!(s.tick(0,0));}
+                for _ in 0..418{assert!(s.tick(0,100));app.race.fixture_smoke_sample(1./120.);}
+                if name!="race-smoke-launch"{
+                    assert!(s.tick(2,100));app.race.fixture_smoke_sample(1./120.);
+                    for _ in 0..136{
+                        if de_f_frame(4)*3.6>=34.{break}
+                        assert!(s.tick(0,100));app.race.fixture_smoke_sample(1./120.);
+                    }
+                    if name=="race-smoke-fade"{
+                        for _ in 0..93{assert!(s.tick(0,0));app.race.fixture_smoke_sample(1./120.);}
+                    }
+                    assert_eq!(de_f_frame(9),2.);
+                }else{assert_eq!(de_f_frame(9),1.);}
+                app.touch_enabled=true;
+            }
             if matches!(name,"ecu-stock"|"ecu-programmable"){
                 // Deterministic synthetic budget for a UI/parity fixture; all
                 // actual paid orders, fitting and calibration use the journal.

@@ -40,26 +40,113 @@ impl Gap{
         match delta {None=>"—".into(),Some(d)=>{let n=(d.abs()*10.).round()/10.;let sign=if n==0.{""}else if d<0.{"−"}else{"+"};format!("{sign}{n:.1} s").replace(".",",")}}
     }
 }
-#[derive(Clone,Copy)]struct Puff{x:f32,y:f32,age:f32,life:f32,size:f32,dx:f32,dy:f32,alpha:f32}
+// Tire haze is a world-space, non-emissive effect. The old radial white
+// sprites produced a chain of bright beads when several births fell on one
+// slow render frame. Distribute those births along the contact's motion,
+// then expand and lift irregular translucent wisps as they age.
+const MAX_PUFFS:usize=96;
+#[derive(Clone,Copy,Debug)]
+struct Puff{x:f32,y:f32,age:f32,life:f32,size:f32,dx:f32,dy:f32,density:f32,phase:f32,stretch:f32}
+impl Puff{
+    fn advance(&mut self,dt:f32){self.age+=dt;self.x+=self.dx*dt;self.y+=self.dy*dt;}
+    fn envelope(&self)->f32{
+        let t=(self.age/self.life).clamp(0.,1.);
+        // Smooth birth and dissipation; no full-opacity flash.
+        let rise=(t/0.15).clamp(0.,1.);let fall=1.-t;
+        self.density*rise*fall
+    }
+    fn mesh(&self,l:Layout)->Mesh{
+        let t=(self.age/self.life).clamp(0.,1.);
+        let size=self.size*(0.66+1.85*t.sqrt());
+        let height=size*(0.73+0.30*t);
+        let center=l.pos(self.x+(self.phase+t*3.).sin()*size*0.12,self.y-height*0.75);
+        let alpha=self.envelope();
+        let color=|strength:f32,shade:f32|{
+            // Explicit unmultiplied colour (not an additive white tint).
+            // The grey-blue palette belongs to the road/art lighting.
+            let value=(155.+shade).clamp(140.,183.) as u8;
+            Color32::from_rgba_unmultiplied(value,value.saturating_add(5),value.saturating_add(8),(255.*alpha*strength).round() as u8)
+        };
+        const N:u32=16;
+        let mut m=Mesh::default();
+        m.colored_vertex(center,color(1.,3.));
+        for (radius,strength) in [(0.46,0.76),(0.76,0.30),(1.,0.)]{
+            for i in 0..N{
+                let theta=i as f32/N as f32*std::f32::consts::TAU;
+                let r=1.+0.14*(theta*3.+self.phase+t*1.7).sin()+0.10*(theta*5.-self.phase+t).cos();
+                let x=theta.cos()*size*self.stretch*r*radius;
+                let y=theta.sin()*height*r*radius;
+                m.colored_vertex(center+vec2(x,y)*l.scale,color(strength,-theta.sin()*11.));
+            }
+        }
+        for i in 0..N{
+            let j=(i+1)%N;
+            m.add_triangle(0,1+i,1+j);
+            for ring in 0..2{
+                let a=1+ring*N+i;let b=1+ring*N+j;
+                let c=a+N;let d=b+N;
+                m.add_triangle(a,c,b);m.add_triangle(b,c,d);
+            }
+        }
+        m
+    }
+}
 pub struct Smoke{puffs:Vec<Puff>,clock:f32,seed:u32,last_cam:Option<f32>}
-impl Default for Smoke{fn default()->Self{Self{puffs:Vec::with_capacity(65),clock:0.,seed:137,last_cam:None}}}
+impl Default for Smoke{fn default()->Self{Self{puffs:Vec::with_capacity(MAX_PUFFS),clock:0.,seed:137,last_cam:None}}}
 impl Smoke{
     fn random(&mut self)->f32{self.seed=self.seed.wrapping_mul(1664525).wrapping_add(1013904223);(f64::from(self.seed)/4294967296.)as f32}
-    pub fn render(&mut self,p:&Painter,l:Layout,texture:&TextureHandle,active:bool,slip:f32,dt:f32,camera:f32,near:Rect){self.render_axle(p,l,texture,active,slip,dt,camera,near,false);}
-    pub fn render_axle(&mut self,p:&Painter,l:Layout,texture:&TextureHandle,active:bool,slip:f32,dt:f32,camera:f32,near:Rect,rear:bool){
-        let prev=self.last_cam.replace(camera).unwrap_or(camera);let moved=(camera-prev)*124.;
-        if !active{self.puffs.clear();self.clock=0.;return}
-        let dt=dt.clamp(0.,0.05);for q in &mut self.puffs{q.x-=moved;q.age+=dt;q.x+=q.dx*dt;q.y+=q.dy*dt;}
-        self.puffs.retain(|p|p.age<p.life);
-        self.clock+=dt*slip.clamp(0.,1.)*70.;
-        while self.clock>=1.&&self.puffs.len()<65{self.clock-=1.;let life=0.38+self.random()*0.42;let dx=(-6.-self.random()*13.)*2.;let dy=(-6.-self.random()*12.)*2.;
-            // Exact front contact: manifest axle x=774,y=269,r=78.
-            let x=(near.left()-l.origin.x)/l.scale+near.width()/l.scale*if rear{156./963.}else{774./963.};
-            let y=(near.top()-l.origin.y)/l.scale+near.height()/l.scale*if rear{345./357.}else{347./357.};
-            self.puffs.push(Puff{x,y,age:0.,life,size:6.+near.width()/l.scale*0.028,dx,dy,alpha:0.22+slip*0.38});
+    // Coordinates in the shared 1920x1080 race world. The sprite manifest
+    // owns the tire-contact placement; front and rear never share an emitter.
+    pub fn contact(left:f32,top:f32,width:f32,height:f32,rear:bool)->Pos2{
+        pos2(left+width*if rear{156./963.}else{774./963.},top+height*if rear{345./357.}else{347./357.})
+    }
+    pub fn advance(&mut self,active:bool,slip:f32,dt:f32,camera:f32,contact:Pos2,width:f32){
+        if !dt.is_finite()||!camera.is_finite()||!slip.is_finite()||!width.is_finite(){return}
+        let previous=self.last_cam.replace(camera).unwrap_or(camera);
+        let moved=(camera-previous)*124.;
+        // A restored/teleported race must not leave a screen-spanning smear.
+        if moved.abs()>1920.{self.puffs.clear();self.clock=0.;}
+        let moved=if moved.abs()>1920.{0.}else{moved};
+        let dt=dt.clamp(0.,0.10);
+        for q in &mut self.puffs{q.x-=moved;q.advance(dt);}
+        self.puffs.retain(|p|p.age<p.life&&p.x>-220.&&p.x<2140.);
+        // Normal elastic tire slip is not a burnout. Strong physical slip
+        // at the contact increases the density, never the underlying grip.
+        let strength=if active{((slip.abs()-0.12)/0.78).clamp(0.,1.)}else{0.};
+        if strength<=0.||dt<=0.{if strength<=0.{self.clock=0.;}return}
+        let rate=28.+100.*strength;
+        let before=self.clock;
+        let total=before+dt*rate;
+        let births=total.floor() as usize;
+        self.clock=total-births as f32;
+        for i in 0..births{
+            if self.puffs.len()>=MAX_PUFFS{break}
+            let remaining=(dt-(i as f32+1.-before)/rate).clamp(0.,dt);
+            // Earlier births were at an earlier road position, even if all
+            // render ticks arrived together. The camera follows the car;
+            // emitted smoke stays attached to the asphalt, not the sprite.
+            let jitter=self.random()-0.5;
+            let life=0.47+self.random()*0.34;
+            let size=width*(0.015+self.random()*0.011);
+            let dx=-13.-self.random()*38.;
+            let dy=-24.-self.random()*44.;
+            let phase=self.random()*std::f32::consts::TAU;
+            let stretch=1.10+self.random()*0.55;
+            let density=(0.06+strength*0.22)*(0.72+self.random()*0.28);
+            let mut q=Puff{x:contact.x-moved*remaining/dt+jitter*size*0.8,y:contact.y-1.,age:0.,life,size,dx,dy,density,phase,stretch};
+            q.advance(remaining);self.puffs.push(q);
         }
-        self.clock=self.clock.min(1.);
-        for q in &self.puffs{let ease=q.age/q.life;let r=q.size*(1.+ease*2.);let rect=Rect::from_center_size(l.pos(q.x,q.y),Vec2::splat(r*2.*l.scale));p.image(texture.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::from_white_alpha((q.alpha*(1.-ease).max(0.)*255.)as u8));}
+    }
+    pub fn render(&mut self,p:&Painter,l:Layout,active:bool,slip:f32,dt:f32,camera:f32,near:Rect){
+        self.render_axle(p,l,active,slip,dt,camera,near,false);
+    }
+    pub fn render_axle(&mut self,p:&Painter,l:Layout,active:bool,slip:f32,dt:f32,camera:f32,near:Rect,rear:bool){
+        let width=near.width()/l.scale;
+        let contact=Self::contact((near.left()-l.origin.x)/l.scale,(near.top()-l.origin.y)/l.scale,width,near.height()/l.scale,rear);
+        self.advance(active,slip,dt,camera,contact,width);
+        for q in &self.puffs{
+            if q.envelope()>0.002{p.add(Shape::mesh(q.mesh(l)));}
+        }
     }
 }
 // Original seven-segment LED board: actual segment polygons, not glyphs.
@@ -93,4 +180,34 @@ pub fn digits(p:&Painter,l:Layout,x:f32,y:f32,text:&str,scale:f32,lit:Color32){
         for _ in 0..1200{s.advance(3.,0.,1./120.);}assert_eq!(s.pose(12.).pitch,0.);
     }
     #[test]fn gap_exact_crossing_interpolation(){let mut g=Gap::default();g.record(2.,1.,1.);g.record(4.,2.,2.);assert_eq!(g.delta(),Some(-1.));assert_eq!(Gap::format(g.delta()),"−1,0 s");}
+    #[test]fn smoke_follows_contacts_and_dissipates(){
+        let mut s=Smoke::default();
+        let f=Smoke::contact(382.,514.,539.,200.,false);
+        let r=Smoke::contact(382.,514.,539.,200.,true);
+        assert!(f.x>r.x+300.);assert!((f.y-r.y).abs()<2.);
+        for i in 0..60{s.advance(true,0.08,1./60.,i as f32/60.,f,539.);}
+        assert!(s.puffs.is_empty(),"ordinary rolling slip is not smoke");
+        for i in 60..95{s.advance(true,0.9,1./60.,1.+(i-60)as f32/60.*10.,f,539.);}
+        assert!(s.puffs.len()>25&&s.puffs.len()<=MAX_PUFFS);
+        let x_min=s.puffs.iter().map(|q|q.x).fold(f32::INFINITY,f32::min);
+        let x_max=s.puffs.iter().map(|q|q.x).fold(f32::NEG_INFINITY,f32::max);
+        assert!(x_max-x_min>250.,"new emissions stay with the road, not with the car");
+        assert!(s.puffs.iter().all(|q|q.envelope()<=0.28&&q.y<=f.y));
+        let before=s.puffs.len();s.advance(false,1.,1./60.,7.,f,539.);
+        assert!(s.puffs.len()>0&&s.puffs.len()<=before,"lift-off lets existing haze fade");
+        for i in 1..=70{s.advance(false,0.,1./60.,7.+i as f32/60.,f,539.);}
+        assert!(s.puffs.is_empty());
+    }
+    #[test]fn smoke_births_are_distributed_during_slow_frames(){
+        let f=pos2(790.,710.);let mut s=Smoke::default();
+        s.advance(true,0.,0.01,0.,f,539.);
+        s.advance(true,1.,0.05,0.5,f,539.);
+        assert!(s.puffs.len()>=5);
+        let oldest=s.puffs.first().unwrap();let latest=s.puffs.last().unwrap();
+        assert!(oldest.x<latest.x-35.&&oldest.age>latest.age);
+        let mesh=oldest.mesh(Layout::uniform(Pos2::ZERO,1.));
+        assert_eq!(mesh.vertices.len(),49);
+        assert!(mesh.vertices.iter().all(|v|v.pos.x.is_finite()&&v.pos.y.is_finite()&&v.color.a()<75));
+        assert!(mesh.vertices.iter().any(|v|v.color.a()==0));
+    }
 }
