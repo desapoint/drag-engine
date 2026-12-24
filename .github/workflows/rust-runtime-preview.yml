@@ -1,7 +1,7 @@
 name: Rust runtime build and gated release
 on:
   push:
-    branches: [main, rust-runtime, gameplay-dev]
+    branches: [main, rust-runtime, gameplay-dev, android-native-preview]
   workflow_dispatch:
 permissions:
   contents: read
@@ -145,6 +145,7 @@ jobs:
       - run: npm install --no-save playwright@1.52.0
       - run: npx playwright install --with-deps chromium
       - run: node runtime/tests/m58-touch.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke
+      - run: node runtime/tests/m59-responsive.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/responsive
       - uses: actions/upload-artifact@v4
         if: always()
         with:
