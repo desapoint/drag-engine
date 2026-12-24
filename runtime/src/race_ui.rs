@@ -641,7 +641,7 @@ impl Runtime{
             if mobile{
                 txt(p,l,715.,488.,19.,"TACTILE · maintien de la pédale",WHITE,TextRole::Body);
                 txt(p,l,715.,524.,19.,"Glisse vers le bas pour doser les gaz.",DIM,TextRole::Body);
-                txt(p,l,715.,558.,19.,"Passe par le neutre pour changer de rapport.",DIM,TextRole::Body);
+                txt(p,l,715.,558.,19.,"Glisse vers le haut pour passer au rapport suivant.",DIM,TextRole::Body);
             }else{
             txt(p,l,715.,478.,12.,"CLAVIER",DIM,TextRole::Kicker);
             txt(p,l,980.,478.,12.,"MANETTE",DIM,TextRole::Kicker);
