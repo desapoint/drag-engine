@@ -1,0 +1,748 @@
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "modelId": 8,
+      "id": "mazda3-2025-sedan-gx",
+      "body": "sedan",
+      "defaultPaintCode": "46G",
+      "defaultRgb": [
+        112,
+        114,
+        118
+      ],
+      "factoryPalette": [
+        {
+          "code": "42M",
+          "name": "Deep Crystal Blue Mica",
+          "renderRgbApprox": [
+            40,
+            57,
+            82
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "41W",
+          "name": "Jet Black Mica",
+          "renderRgbApprox": [
+            32,
+            35,
+            38
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "25D",
+          "name": "Snowflake White Pearl",
+          "renderRgbApprox": [
+            217,
+            220,
+            220
+          ],
+          "finish": "pearl",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46G",
+          "name": "Machine Grey Metallic",
+          "renderRgbApprox": [
+            112,
+            114,
+            118
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46V",
+          "name": "Soul Red Crystal Metallic",
+          "renderRgbApprox": [
+            156,
+            42,
+            48
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        }
+      ],
+      "paintMask": "sedan/paint-mask.png",
+      "overlays": [],
+      "wheel": "wheel-16-silver.png",
+      "frontRotor": "rotor-280-front.png",
+      "frontCaliper": "caliper-280-front.png",
+      "rearRotor": "rotor-265-rear.png",
+      "rearCaliper": "caliper-265-rear.png",
+      "anchors": {
+        "rearWheel": {
+          "x": 237,
+          "y": 310,
+          "radius": 91
+        },
+        "frontWheel": {
+          "x": 971,
+          "y": 310,
+          "radius": 91
+        }
+      },
+      "canvas": {
+        "width": 1190,
+        "height": 418
+      },
+      "pivot": [
+        595,
+        252
+      ],
+      "drivenAxles": [
+        false,
+        true
+      ],
+      "tireRadiusMetres": 0.3262,
+      "mechanicalScale": 0.959156785,
+      "notes": "Approved corrected hood artwork; independent renderer layers. Actual factory swatches from original sprite package, approximate render RGB."
+    },
+    {
+      "modelId": 9,
+      "id": "mazda3-2025-sedan-gs-awd",
+      "body": "sedan",
+      "defaultPaintCode": "25D",
+      "defaultRgb": [
+        217,
+        220,
+        220
+      ],
+      "factoryPalette": [
+        {
+          "code": "42M",
+          "name": "Deep Crystal Blue Mica",
+          "renderRgbApprox": [
+            40,
+            57,
+            82
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "41W",
+          "name": "Jet Black Mica",
+          "renderRgbApprox": [
+            32,
+            35,
+            38
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "25D",
+          "name": "Snowflake White Pearl",
+          "renderRgbApprox": [
+            217,
+            220,
+            220
+          ],
+          "finish": "pearl",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46G",
+          "name": "Machine Grey Metallic",
+          "renderRgbApprox": [
+            112,
+            114,
+            118
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46V",
+          "name": "Soul Red Crystal Metallic",
+          "renderRgbApprox": [
+            156,
+            42,
+            48
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47C",
+          "name": "Polymetal Grey Metallic",
+          "renderRgbApprox": [
+            102,
+            119,
+            130
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47S",
+          "name": "Platinum Quartz Metallic",
+          "renderRgbApprox": [
+            183,
+            172,
+            158
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        }
+      ],
+      "paintMask": "sedan/paint-mask.png",
+      "overlays": [],
+      "wheel": "wheel-16-silver.png",
+      "frontRotor": "rotor-295-front.png",
+      "frontCaliper": "caliper-295-front.png",
+      "rearRotor": "rotor-265-rear.png",
+      "rearCaliper": "caliper-265-rear.png",
+      "anchors": {
+        "rearWheel": {
+          "x": 237,
+          "y": 310,
+          "radius": 91
+        },
+        "frontWheel": {
+          "x": 971,
+          "y": 310,
+          "radius": 91
+        }
+      },
+      "canvas": {
+        "width": 1190,
+        "height": 418
+      },
+      "pivot": [
+        595,
+        252
+      ],
+      "drivenAxles": [
+        true,
+        true
+      ],
+      "tireRadiusMetres": 0.3262,
+      "mechanicalScale": 0.959156785,
+      "notes": "Approved corrected hood artwork; independent renderer layers. Actual factory swatches from original sprite package, approximate render RGB."
+    },
+    {
+      "modelId": 10,
+      "id": "mazda3-2025-sedan-gt-t",
+      "body": "sedan",
+      "defaultPaintCode": "46V",
+      "defaultRgb": [
+        156,
+        42,
+        48
+      ],
+      "factoryPalette": [
+        {
+          "code": "42M",
+          "name": "Deep Crystal Blue Mica",
+          "renderRgbApprox": [
+            40,
+            57,
+            82
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "41W",
+          "name": "Jet Black Mica",
+          "renderRgbApprox": [
+            32,
+            35,
+            38
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "25D",
+          "name": "Snowflake White Pearl",
+          "renderRgbApprox": [
+            217,
+            220,
+            220
+          ],
+          "finish": "pearl",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46G",
+          "name": "Machine Grey Metallic",
+          "renderRgbApprox": [
+            112,
+            114,
+            118
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46V",
+          "name": "Soul Red Crystal Metallic",
+          "renderRgbApprox": [
+            156,
+            42,
+            48
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47C",
+          "name": "Polymetal Grey Metallic",
+          "renderRgbApprox": [
+            102,
+            119,
+            130
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47S",
+          "name": "Platinum Quartz Metallic",
+          "renderRgbApprox": [
+            183,
+            172,
+            158
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47A",
+          "name": "Ceramic Metallic",
+          "renderRgbApprox": [
+            192,
+            202,
+            201
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        }
+      ],
+      "paintMask": "sedan-turbo-paint.png",
+      "overlays": [
+        "gt-led-signature",
+        "turbo-black-mirror",
+        "turbo-black-wing"
+      ],
+      "wheel": "wheel-18-black.png",
+      "frontRotor": "rotor-295-front.png",
+      "frontCaliper": "caliper-295-front.png",
+      "rearRotor": "rotor-265-rear.png",
+      "rearCaliper": "caliper-265-rear.png",
+      "anchors": {
+        "rearWheel": {
+          "x": 237,
+          "y": 310,
+          "radius": 91
+        },
+        "frontWheel": {
+          "x": 971,
+          "y": 310,
+          "radius": 91
+        }
+      },
+      "canvas": {
+        "width": 1190,
+        "height": 418
+      },
+      "pivot": [
+        595,
+        252
+      ],
+      "drivenAxles": [
+        true,
+        true
+      ],
+      "tireRadiusMetres": 0.32535,
+      "mechanicalScale": 0.959156785,
+      "notes": "Approved corrected hood artwork; independent renderer layers. Actual factory swatches from original sprite package, approximate render RGB."
+    },
+    {
+      "modelId": 11,
+      "id": "mazda3-2025-sport-gx",
+      "body": "sport",
+      "defaultPaintCode": "42M",
+      "defaultRgb": [
+        40,
+        57,
+        82
+      ],
+      "factoryPalette": [
+        {
+          "code": "42M",
+          "name": "Deep Crystal Blue Mica",
+          "renderRgbApprox": [
+            40,
+            57,
+            82
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "41W",
+          "name": "Jet Black Mica",
+          "renderRgbApprox": [
+            32,
+            35,
+            38
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "25D",
+          "name": "Snowflake White Pearl",
+          "renderRgbApprox": [
+            217,
+            220,
+            220
+          ],
+          "finish": "pearl",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46G",
+          "name": "Machine Grey Metallic",
+          "renderRgbApprox": [
+            112,
+            114,
+            118
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46V",
+          "name": "Soul Red Crystal Metallic",
+          "renderRgbApprox": [
+            156,
+            42,
+            48
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        }
+      ],
+      "paintMask": "sport/paint-mask.png",
+      "overlays": [],
+      "wheel": "wheel-16-silver.png",
+      "frontRotor": "rotor-280-front.png",
+      "frontCaliper": "caliper-280-front.png",
+      "rearRotor": "rotor-265-rear.png",
+      "rearCaliper": "caliper-265-rear.png",
+      "anchors": {
+        "rearWheel": {
+          "x": 237,
+          "y": 310,
+          "radius": 91
+        },
+        "frontWheel": {
+          "x": 971,
+          "y": 310,
+          "radius": 91
+        }
+      },
+      "canvas": {
+        "width": 1190,
+        "height": 418
+      },
+      "pivot": [
+        595,
+        252
+      ],
+      "drivenAxles": [
+        false,
+        true
+      ],
+      "tireRadiusMetres": 0.3262,
+      "mechanicalScale": 0.959156785,
+      "notes": "Approved corrected hood artwork; independent renderer layers. Actual factory swatches from original sprite package, approximate render RGB."
+    },
+    {
+      "modelId": 12,
+      "id": "mazda3-2025-sport-gt-mt",
+      "body": "sport",
+      "defaultPaintCode": "47C",
+      "defaultRgb": [
+        102,
+        119,
+        130
+      ],
+      "factoryPalette": [
+        {
+          "code": "42M",
+          "name": "Deep Crystal Blue Mica",
+          "renderRgbApprox": [
+            40,
+            57,
+            82
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "41W",
+          "name": "Jet Black Mica",
+          "renderRgbApprox": [
+            32,
+            35,
+            38
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "25D",
+          "name": "Snowflake White Pearl",
+          "renderRgbApprox": [
+            217,
+            220,
+            220
+          ],
+          "finish": "pearl",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46G",
+          "name": "Machine Grey Metallic",
+          "renderRgbApprox": [
+            112,
+            114,
+            118
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46V",
+          "name": "Soul Red Crystal Metallic",
+          "renderRgbApprox": [
+            156,
+            42,
+            48
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47C",
+          "name": "Polymetal Grey Metallic",
+          "renderRgbApprox": [
+            102,
+            119,
+            130
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47S",
+          "name": "Platinum Quartz Metallic",
+          "renderRgbApprox": [
+            183,
+            172,
+            158
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47A",
+          "name": "Ceramic Metallic",
+          "renderRgbApprox": [
+            192,
+            202,
+            201
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        }
+      ],
+      "paintMask": "sport/paint-mask.png",
+      "overlays": [
+        "gt-led-signature"
+      ],
+      "wheel": "wheel-18-dark.png",
+      "frontRotor": "rotor-280-front.png",
+      "frontCaliper": "caliper-280-front.png",
+      "rearRotor": "rotor-265-rear.png",
+      "rearCaliper": "caliper-265-rear.png",
+      "anchors": {
+        "rearWheel": {
+          "x": 237,
+          "y": 310,
+          "radius": 91
+        },
+        "frontWheel": {
+          "x": 971,
+          "y": 310,
+          "radius": 91
+        }
+      },
+      "canvas": {
+        "width": 1190,
+        "height": 418
+      },
+      "pivot": [
+        595,
+        252
+      ],
+      "drivenAxles": [
+        false,
+        true
+      ],
+      "tireRadiusMetres": 0.32535,
+      "mechanicalScale": 0.959156785,
+      "notes": "Approved corrected hood artwork; independent renderer layers. Actual factory swatches from original sprite package, approximate render RGB."
+    },
+    {
+      "modelId": 13,
+      "id": "mazda3-2025-sport-gt-t",
+      "body": "sport",
+      "defaultPaintCode": "47A",
+      "defaultRgb": [
+        192,
+        202,
+        201
+      ],
+      "factoryPalette": [
+        {
+          "code": "42M",
+          "name": "Deep Crystal Blue Mica",
+          "renderRgbApprox": [
+            40,
+            57,
+            82
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "41W",
+          "name": "Jet Black Mica",
+          "renderRgbApprox": [
+            32,
+            35,
+            38
+          ],
+          "finish": "mica",
+          "availabilityVerified": true
+        },
+        {
+          "code": "25D",
+          "name": "Snowflake White Pearl",
+          "renderRgbApprox": [
+            217,
+            220,
+            220
+          ],
+          "finish": "pearl",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46G",
+          "name": "Machine Grey Metallic",
+          "renderRgbApprox": [
+            112,
+            114,
+            118
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "46V",
+          "name": "Soul Red Crystal Metallic",
+          "renderRgbApprox": [
+            156,
+            42,
+            48
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47C",
+          "name": "Polymetal Grey Metallic",
+          "renderRgbApprox": [
+            102,
+            119,
+            130
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47S",
+          "name": "Platinum Quartz Metallic",
+          "renderRgbApprox": [
+            183,
+            172,
+            158
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        },
+        {
+          "code": "47A",
+          "name": "Ceramic Metallic",
+          "renderRgbApprox": [
+            192,
+            202,
+            201
+          ],
+          "finish": "metallic",
+          "availabilityVerified": true
+        }
+      ],
+      "paintMask": "sport-turbo-paint.png",
+      "overlays": [
+        "gt-led-signature",
+        "turbo-black-mirror",
+        "turbo-black-wing"
+      ],
+      "wheel": "wheel-18-black.png",
+      "frontRotor": "rotor-295-front.png",
+      "frontCaliper": "caliper-295-front.png",
+      "rearRotor": "rotor-265-rear.png",
+      "rearCaliper": "caliper-265-rear.png",
+      "anchors": {
+        "rearWheel": {
+          "x": 237,
+          "y": 310,
+          "radius": 91
+        },
+        "frontWheel": {
+          "x": 971,
+          "y": 310,
+          "radius": 91
+        }
+      },
+      "canvas": {
+        "width": 1190,
+        "height": 418
+      },
+      "pivot": [
+        595,
+        252
+      ],
+      "drivenAxles": [
+        true,
+        true
+      ],
+      "tireRadiusMetres": 0.32535,
+      "mechanicalScale": 0.959156785,
+      "notes": "Approved corrected hood artwork; independent renderer layers. Actual factory swatches from original sprite package, approximate render RGB."
+    }
+  ]
+}
