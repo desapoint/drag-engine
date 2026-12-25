@@ -592,7 +592,7 @@ impl Runtime{
         let front_smoke=if braking{de_f_runoff(self.race.runoff,17).max(de_f_runoff(self.race.runoff,18))}else{self.race.slip};
         let rear_smoke=if braking{de_f_runoff(self.race.runoff,19).max(de_f_runoff(self.race.runoff,20))}else{0.};
         let mut pose=self.race.springs[0].pose(player as f64);if f(36)>0.{let quant=|angle:f32|((angle/std::f32::consts::TAU*96.).round().rem_euclid(96.))*std::f32::consts::TAU/96.;
-            pose.angles=if braking{[quant(de_f_runoff(self.race.runoff,4)),quant(de_f_runoff(self.race.runoff,2))]}else{[quant(f(43)),quant(f(41))]};}if de_f_status(400,0)>1{garage_ui::placeholder(p,near,de_f_status(400,0));}else{self.art.race_vehicle(p,near,false,trim,pose,WHITE);}
+            pose.angles=if braking{[quant(de_f_runoff(self.race.runoff,4)),quant(de_f_runoff(self.race.runoff,2))]}else{[quant(f(43)),quant(f(41))]};}if de_f_status(400,0)>1{let model=de_f_status(400,0);if !self.art.platform_race(p,near,model,pose){garage_ui::placeholder(p,near,model);}}else{self.art.race_vehicle(p,near,false,trim,pose,WHITE);}
         // The near-side tire haze can pass in front of the lower body as it rises.
         if de_f_status(400,0)==1{self.race.smoke.render(p,l,active||braking&&velocity>0.01,front_smoke,dt,camera,near);
         self.race.rear_smoke.render_axle(p,l,braking&&velocity>0.01,rear_smoke,dt,camera,near,true);}

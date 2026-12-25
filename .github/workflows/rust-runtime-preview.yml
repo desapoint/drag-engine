@@ -66,7 +66,7 @@ jobs:
           New-Item -ItemType Directory -Path native
           $exe = (Get-ChildItem bundle -Recurse -Filter Drag-Engine-Rust.exe | Select-Object -First 1).FullName
           if (!$exe) { throw "Native executable not in artifact" }
-          $scenes = @("title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control")
+          $scenes = @("title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control","mazda-garage-8","mazda-garage-9","mazda-garage-10","mazda-garage-11","mazda-garage-12","mazda-garage-13","mazda-parts-8","mazda-dyno-10","mazda-hub-13","mazda-race-8")
           $windowOk = $true
           foreach ($scene in $scenes) {
             $out = Join-Path $PWD "native/$scene.png"
@@ -150,6 +150,7 @@ jobs:
       - run: node runtime/tests/m59-responsive.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/responsive
       - run: node runtime/tests/m95-mobile-reward.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/reward
       - run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/named-starter
+      - run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/mazda-starter mazda
       - uses: actions/upload-artifact@v4
         if: always()
         with:

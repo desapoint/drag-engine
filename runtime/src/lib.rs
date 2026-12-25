@@ -1,4 +1,5 @@
 mod sprite;
+mod mazda_sprite;
 mod profile;
 mod run_history;
 mod history_ui;
@@ -52,7 +53,7 @@ fn live_slot_summary()->String{
     if de_f_status(0,0)==5{format!("Rang {rank} · Run terminée")}else if de_f_status(0,0)==6{format!("Rang {rank} · Run réussie")}
     else{format!("Rang {rank} · Arbre {tier} {done}/{total}")}
 }
-pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","settings-touch","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","race-smoke-launch","race-smoke-upshift","race-smoke-fade","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control"];
+pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","settings-touch","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","race-smoke-launch","race-smoke-upshift","race-smoke-fade","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control","mazda-garage-8","mazda-garage-9","mazda-garage-10","mazda-garage-11","mazda-garage-12","mazda-garage-13","mazda-parts-8","mazda-dyno-10","mazda-hub-13","mazda-race-8"];
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
@@ -103,6 +104,28 @@ impl Runtime {
     }
     pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
         let mut app=Self::new(cc);app.fixture=true;app.saves.clear();app.archives.clear();app.current=None;app.nav=None;
+        if let Some(rest)=name.strip_prefix("mazda-"){
+            let (view,id)=rest.split_once('-').expect("Mazda fixture name");
+            let id=id.parse::<u32>().expect("Mazda model id");
+            assert!(mazda_sprite::has_model(id));
+            // Use the existing replay-compatible purchase and selection path.
+            // The synthetic fixture budget is isolated from normal user saves.
+            let mut save=Save::new("Mazda visual fixture".into(),450,0,3);
+            assert!(save.restore());while de_f_status(18,0)<1000{assert!(save.action(5,0));}
+            assert!(save.action(45,0));assert!(save.action(94,id));assert!(save.action(95,2));
+            assert_eq!(de_f_status(400,0),id);
+            app.scene=Scene::Garage;
+            match view{
+                "garage"=>app.garage_tab=0,
+                "parts"=>app.garage_tab=6,
+                "dyno"=>{app.garage_tab=3;app.dyno=Some(dyno_ui::Dyno::fixture_mode(&cc.egui_ctx,false));},
+                "hub"=>{app.garage_tab=3;app.dyno=Some(dyno_ui::Dyno::fixture_mode(&cc.egui_ctx,true));},
+                "race"=>{assert!(save.action(1,de_f_status(3,0)));assert!(save.tick(1,100));for _ in 0..400{assert!(save.tick(0,100));}app.scene=Scene::Race;},
+                _=>panic!("unknown Mazda fixture"),
+            }
+            app.saves.push(save);app.current=Some(0);app.time=2.;app.scene_time=1.;
+            cc.egui_ctx.set_pixels_per_point(1.);return app
+        }
         let paper_variant=name.strip_prefix("receipt-feed-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,reward_ui::fixture_partial_age(i))).or_else(||name.strip_prefix("receipt-").and_then(|x|x.parse::<usize>().ok()).map(|i|(i,2.)));
         let reset_confirmation=name=="settings-reset-confirm";let demo_instruments=name=="race-instruments";let smoke_fixture=matches!(name,"race-smoke-launch"|"race-smoke-upshift"|"race-smoke-fade");
         let name=if paper_variant.is_some(){"receipt"}else if reset_confirmation{"settings"}else if demo_instruments{"race-active"}else{name};
