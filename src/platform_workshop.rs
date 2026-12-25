@@ -7,13 +7,14 @@ use crate::{
     powertrain_transmission::{Controller, Converter, DualClutchPack, Part, Variator},
     vehicle_platform::{Fleet,ModelId,PlatformDrive},
     workshop::FitQuote,
+    platform_upgrade::{Upgrade,TARGETS},
 };
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)]
-pub enum Slot{Converter,AutoClutches,Controller,Dct,Cvt,Center,Prop,Chassis(u8)}
+pub enum Slot{Converter,AutoClutches,Controller,Dct,Cvt,Center,Prop,Chassis(u8),Upgrade(u8)}
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub enum Payload{
     Converter(Converter),AutoClutches{capacity:f32,health:f32,temp:f32},
-    Controller(Controller),Dct(DualClutchPack),Cvt(Variator),Center(TransferCase),Prop(PropShaft),Chassis(RunningPartKind),
+    Controller(Controller),Dct(DualClutchPack),Cvt(Variator),Center(TransferCase),Prop(PropShaft),Chassis(RunningPartKind),Upgrade{part:Upgrade,health:f32},
 }
 impl Slot{
     fn read(self,d:PlatformDrive)->Payload{
@@ -21,11 +22,11 @@ impl Slot{
         match self{
             Self::Converter=>Payload::Converter(t.converter),
             Self::AutoClutches=>Payload::AutoClutches{capacity:t.internal_clutch_nm,health:t.internal_health,temp:t.internal_temp},
-            Self::Controller=>Payload::Controller(t.controller),Self::Dct=>Payload::Dct(t.dual),Self::Cvt=>Payload::Cvt(t.variator),Self::Center=>Payload::Center(h.center),Self::Prop=>Payload::Prop(h.prop),Self::Chassis(slot)=>Payload::Chassis(d.chassis_part(slot as usize)),
+            Self::Controller=>Payload::Controller(t.controller),Self::Dct=>Payload::Dct(t.dual),Self::Cvt=>Payload::Cvt(t.variator),Self::Center=>Payload::Center(h.center),Self::Prop=>Payload::Prop(h.prop),Self::Chassis(slot)=>Payload::Chassis(d.chassis_part(slot as usize)),Self::Upgrade(target)=>Payload::Upgrade{part:Upgrade{target,grade:d.upgrade_grade(target)},health:d.service_health(target as u32).unwrap_or(0.)},
         }
     }
     fn catalog(id:u16)->Option<Self>{
-        Some(match id{156..=158=>Self::Converter,159..=161=>Self::AutoClutches,162=>Self::Controller,163..=165=>Self::Dct,166..=168=>Self::Cvt,172..=175=>Self::Center,176..=179=>Self::Prop,180..=198=>Self::Chassis((RunningPartKind::from_id(id.into())?.family()-45)as u8),_=>return None})
+        Some(match id{156..=158=>Self::Converter,159..=161=>Self::AutoClutches,162=>Self::Controller,163..=165=>Self::Dct,166..=168=>Self::Cvt,172..=175=>Self::Center,176..=179=>Self::Prop,180..=198=>Self::Chassis((RunningPartKind::from_id(id.into())?.family()-45)as u8),300..=371=>Self::Upgrade(Upgrade::from_id(id)?.target),_=>return None})
     }
     fn defaults(model:ModelId)->Vec<(Self,u16)>{
         let m=model.model();let mut parts=match m.gearbox{
@@ -36,21 +37,23 @@ impl Slot{
         };
         if m.drive==DriveLayout::AllWheel{parts.push((Self::Center,172));}
         if m.drive!=DriveLayout::Front{parts.push((Self::Prop,176));}
-        parts.extend(PlatformDrive::stock_chassis().into_iter().enumerate().map(|(i,k)|(Self::Chassis(i as u8),k as u16)));parts
+        parts.extend(PlatformDrive::stock_chassis().into_iter().enumerate().map(|(i,k)|(Self::Chassis(i as u8),k as u16)));
+        parts.extend((0..TARGETS as u8).map(|target|Upgrade{target,grade:0}).filter(|p|p.supported(model)).map(|p|(Self::Upgrade(p.target),p.id())));parts
     }
 }
 impl Payload{
     fn install(self,d:&mut PlatformDrive){
         if let Self::Chassis(kind)=self{assert!(d.fit_chassis(kind));return}
+        if let Self::Upgrade{part,health}=self{assert!(d.fit_upgrade(part,health));return}
         let h=d.gears_mut();let t=&mut h.transmission;
         match self{
             Self::Converter(v)=>t.converter=v,Self::AutoClutches{capacity,health,temp}=>{t.internal_clutch_nm=capacity;t.internal_health=health;t.internal_temp=temp;},
             Self::Controller(v)=>t.controller=v,Self::Dct(v)=>t.dual=v,Self::Cvt(v)=>t.variator=Variator{final_drive:t.variator.final_drive,..v},
-            Self::Center(v)=>h.center=TransferCase{final_ratio:h.center.final_ratio,..v},Self::Prop(v)=>h.prop=v,Self::Chassis(_)=>unreachable!(),
+            Self::Center(v)=>h.center=TransferCase{final_ratio:h.center.final_ratio,..v},Self::Prop(v)=>h.prop=v,Self::Chassis(_)|Self::Upgrade{..}=>unreachable!(),
         }
     }
     pub fn condition(self)->f32{match self{
-        Self::Converter(x)=>x.health,Self::AutoClutches{health,..}=>health,Self::Controller(_)=>1.,Self::Dct(x)=>x.health[0].min(x.health[1]),Self::Cvt(x)=>x.health,Self::Center(x)=>x.health,Self::Prop(x)=>x.health,Self::Chassis(_)=>1.,
+        Self::Converter(x)=>x.health,Self::AutoClutches{health,..}=>health,Self::Controller(_)=>1.,Self::Dct(x)=>x.health[0].min(x.health[1]),Self::Cvt(x)=>x.health,Self::Center(x)=>x.health,Self::Prop(x)=>x.health,Self::Chassis(_)=>1.,Self::Upgrade{health,..}=>health,
     }}
 }
 #[derive(Clone,Copy,Debug,PartialEq)]
@@ -84,12 +87,14 @@ impl SpecialistWorkshop{
         let m=d.model().model();
         let slot=match target{
             2=>match m.gearbox{GearboxFamily::ConverterAutomatic=>Some(Slot::AutoClutches),GearboxFamily::DualClutch=>Some(Slot::Dct),GearboxFamily::Cvt=>Some(Slot::Cvt),_=>None},
-            16=>Some(Slot::Center),17=>Some(Slot::Prop),18=>Some(Slot::Converter),_=>None,
+            16=>Some(Slot::Center),17=>Some(Slot::Prop),18=>Some(Slot::Converter),19..=23=>Some(Slot::Upgrade(target as u8)),_=>None,
         };
         if let Some(slot)=slot{
             let p=self.installed.iter().find(|(c,p)|*c==car&&p.slot==slot)?.1;
             return Self::quote(m.id,p.catalog);
         }
+        let upgrade=Upgrade{target:target as u8,grade:if target<TARGETS{d.upgrade_grade(target as u8)}else{0}};
+        if upgrade.grade>0&&upgrade.supported(m.id){return upgrade.quote(m.id)}
         let component=match target{0=>Some(Component::Engine),1=>Some(Component::Gearbox),2=>Some(Component::Clutch),3=>Some(Component::Tires),4=>Some(Component::Fluids),_=>None};
         if let Some(c)=component{
             let q=crate::workshop::generic_quote(c);let (mut material,_)=garage.quote_order(c,false);
@@ -138,6 +143,7 @@ impl SpecialistWorkshop{
     }
     pub fn quote(fit:ModelId,catalog:u16)->Option<(u32,FitQuote)>{
         let slot=Slot::catalog(catalog)?;
+        if let Slot::Upgrade(_)=slot{return Upgrade::from_id(catalog)?.quote(fit)}
         if matches!(slot,Slot::Chassis(_)){
             if fit==ModelId::CivicLegacy{return None}
             let kind=RunningPartKind::from_id(catalog.into())?;let q=crate::workshop::running_quote(kind);
@@ -152,7 +158,7 @@ impl SpecialistWorkshop{
         let (material,_)=Self::quote(fit,catalog).ok_or(Error::Incompatible)?;
         let slot=Slot::catalog(catalog).ok_or(Error::Incompatible)?;
         let mut factory=PlatformDrive::new(fit).ok_or(Error::Vehicle)?;
-        if let Slot::Chassis(_)=slot{if !factory.fit_chassis(RunningPartKind::from_id(catalog.into()).ok_or(Error::Incompatible)?){return Err(Error::Incompatible)}}else if !factory.fit_new_specialist(catalog){return Err(Error::Incompatible)}
+        if let Slot::Chassis(_)=slot{if !factory.fit_chassis(RunningPartKind::from_id(catalog.into()).ok_or(Error::Incompatible)?){return Err(Error::Incompatible)}}else if let Slot::Upgrade(_)=slot{if !factory.fit_upgrade(Upgrade::from_id(catalog).ok_or(Error::Incompatible)?,1.){return Err(Error::Incompatible)}}else if !factory.fit_new_specialist(catalog){return Err(Error::Incompatible)}
         if self.next.max(1)>u16::MAX as u32||self.orders.len()+self.spares.len()+self.jobs.len()>=512{return Err(Error::Full)}
         // Use the ordinary market's existing delivery surcharge and delay,
         // not a second set of progression/economy rules.
@@ -204,6 +210,25 @@ impl SpecialistWorkshop{
 mod tests{
     use super::*;use crate::f_garage::Policy;
     fn wallet()->Garage{Garage::new(Policy{starting_credits:1000,job_credits:12,job_ticks:2,ticks_per_day:8,service_ticks:2,prices:[10;5],standard_ticks:7,express_ticks:2,express_cost:5,wear_per_pass:[1;5]}).unwrap()}
+    #[test]fn model_sized_upgrades_charge_once_and_retain_worn_stock(){
+        let mut g=wallet();let mut f=Fleet::starter(ModelId::RearCoupe).unwrap();let mut w=SpecialistWorkshop::default();w.register(&f,1).unwrap();
+        let other=f.buy(&mut g,ModelId::RearAutomatic as u16).unwrap();w.register(&f,other).unwrap();
+        let starting=f.car(1).unwrap().drivetrain.unwrap();let other_before=f.car(other).unwrap().drivetrain.unwrap();let cash=g.credits();
+        let part=Upgrade{target:3,grade:1};let id=part.id();let (material,q)=part.quote(ModelId::RearCoupe).unwrap();
+        assert!(Upgrade{target:2,grade:1}.quote(ModelId::RearAutomatic).is_none());
+        let stock=w.installed(&f,1).iter().find(|p|p.slot==Slot::Upgrade(3)).unwrap().id;
+        let p=w.order(&mut g,ModelId::RearCoupe,id,false).unwrap();assert_eq!(g.credits(),cash-material);
+        g.workshop_elapsed(7);w.settle(&mut f,g.time());
+        assert_eq!(w.start_fit(&f,&mut g,other,p,false,0),Err(Error::Incompatible));
+        let ticks=w.start_fit(&f,&mut g,1,p,false,0).unwrap();assert_eq!(g.credits(),cash-material-q.labor);
+        g.workshop_elapsed(ticks);w.settle(&mut f,g.time());
+        let updated=f.car(1).unwrap().drivetrain.unwrap();
+        assert!(updated.race_spec().wheels.peak_mu>starting.race_spec().wheels.peak_mu);
+        assert_eq!(updated.service_health(3),Some(1.));assert_eq!(f.car(other).unwrap().drivetrain.unwrap(),other_before);
+        assert_eq!(w.spares().iter().find(|p|p.id==stock).unwrap().payload.condition(),starting.service_health(3).unwrap());
+        let t=w.start_fit(&f,&mut g,1,stock,false,0).unwrap();g.workshop_elapsed(t);w.settle(&mut f,g.time());
+        assert_eq!(f.car(1).unwrap().drivetrain.unwrap().service_health(3),starting.service_health(3));
+    }
     #[test]fn service_preserves_part_grade_and_is_timed_and_paid(){
         let mut g=wallet();let mut f=Fleet::starter(ModelId::RearAutomatic).unwrap();let mut w=SpecialistWorkshop::default();w.register(&f,1).unwrap();
         let b=f.buy(&mut g,ModelId::RearCoupe as u16).unwrap();

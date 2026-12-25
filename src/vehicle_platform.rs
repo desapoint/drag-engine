@@ -216,11 +216,13 @@ pub struct PlatformDrive {
     gears: crate::powertrain_gears::Hardware,
     condition: PlatformCondition,
     chassis:[crate::f_garage::RunningPartKind;8],
+    grades:[u8;24],
+    engine_parts:[f32;5],
 }
 impl PlatformDrive {
     /// Legacy Civic retains its existing Garage state and journal.
     pub fn new(model:ModelId)->Option<Self>{
-        (model!=ModelId::CivicLegacy).then(||Self{model,starter_trim:false,gears:model.model().factory_spec().gears,condition:PlatformCondition::new(model),chassis:Self::stock_chassis()})
+        (model!=ModelId::CivicLegacy).then(||Self{model,starter_trim:false,gears:model.model().factory_spec().gears,condition:PlatformCondition::new(model),chassis:Self::stock_chassis(),grades:[0;24],engine_parts:[1.;5]})
     }
     pub fn starter(model:ModelId)->Option<Self>{
         let o=StarterOffer::by_model(model)?;let mut d=Self::new(model)?;d.starter_trim=true;
@@ -256,10 +258,53 @@ impl PlatformDrive {
         let mut missing=0;if tier>=5{if self.chassis[2]!=RaceCage{missing|=1}if self.chassis[3]!=RaceSeat{missing|=2}if self.chassis[4]!=RaceHarness{missing|=4}}
         if tier>=6&&self.chassis[1]!=FuelCell{missing|=8}if tier>=7&&self.chassis[6]!=DragParachute{missing|=16}missing
     }
+    pub(crate) fn upgrade_grade(self,target:u8)->u8{self.grades[target as usize]}
+    /// Install the actual model-sized part and transfer its saved condition.
+    pub(crate) fn fit_upgrade(&mut self,part:crate::platform_upgrade::Upgrade,health:f32)->bool{
+        if !part.supported(self.model)||!health.is_finite()||!(0. ..=1.).contains(&health){return false}
+        let i=part.target as usize;self.grades[i]=part.grade;
+        let c=&mut self.condition;let g=&mut self.gears;let m=self.model.model();
+        let strength=[1.,1.55,2.35][part.grade as usize];
+        match i{
+            1=>{g.gearbox_nm=m.gearbox_nm*strength;g.gearbox_health=health;c.gearbox_service_health=health;},
+            2=>{c.clutch_health=health;c.clutch_temperature=22.;},
+            3=>{c.tire_health=health;c.tire_temperature=[22.;4];},
+            6..=11=>c.brake_health[i-6]=health,
+            12=>{g.axle_nm=m.differential_nm*strength;g.axle_health=health;},
+            13=>{g.shaft_nm=m.halfshaft_nm*strength;g.shaft_health=health;},
+            14=>{g.rear.ring_nm=m.differential_nm*strength;g.rear.health=health;},
+            15=>{g.rear.shaft_nm=m.halfshaft_nm*strength;g.rear.shaft_health=health;},
+            19..=23=>self.engine_parts[i-19]=health,_=>return false
+        }true
+    }
+    fn brake_axles(self)->[crate::brake_parts::Axle;2]{
+        let mut a=self.condition.brake_axles(self.model);
+        for (i,axle) in a.iter_mut().enumerate(){
+            let p=self.grades[6+i*3]as usize;let r=self.grades[7+i*3]as usize;let c=self.grades[8+i*3]as usize;
+            axle.bite*=[1.,1.12,1.28][p];axle.fade*=[1.,0.88,0.73][p];axle.pad_wear*=[1.,0.9,0.8][p];
+            axle.heat_capacity*=[1.,1.3,1.75][r];axle.cooling*=[1.,1.18,1.4][r];axle.rotor_wear*=[1.,0.9,0.78][r];
+            axle.clamp*=[1.,1.2,1.45][c];
+        }a
+    }
     pub fn race_spec(self)->CarSpec{
         use crate::f_garage::RunningPartKind::*;
         let mut factory=self.model.model().factory_spec();
         if self.starter_trim{let o=StarterOffer::by_model(self.model).expect("starter trim");factory.drive=o.drive;factory.boost_psi=o.boost_psi;factory.induction_kind=u8::from(o.boost_psi>0.);}
+        let gr=|i:usize|self.grades[i]as usize;
+        let health=|i:usize|self.engine_parts[i-19];
+        if gr(19)>0{factory.induction_kind=1;factory.boost_psi=factory.boost_psi.max([0.,9.,17.][gr(19)])*(0.65+0.35*health(19));}
+        factory.fuel_pump=if gr(20)>0{factory.fuel_pump.max([0.,2.7,4.0][gr(20)])}else{factory.fuel_pump};factory.fuel_pump*=0.65+0.35*health(20);
+        factory.fuel_injectors=if gr(21)>0{factory.fuel_injectors.max([0.,2.65,4.0][gr(21)])}else{factory.fuel_injectors};factory.fuel_injectors*=0.65+0.35*health(21);
+        let cool=[1.,1.4,1.9][gr(22)]*(0.7+0.3*health(22));factory.cooling.radiator*=cool;factory.cooling.oil*=cool;factory.cooling.charge*=cool;
+        if gr(19)>0||gr(23)>0{
+            let h=&mut factory.internals;h.enabled=true;h.crank_enabled=true;
+            let capacity=self.model.model().clutch_nm.max(300.)*[1.,1.55,2.35][gr(23)];
+            h.block_nm=capacity;h.rods_nm=capacity*0.9;h.crank_nm=capacity*1.15;
+            h.block_health=health(23);h.rods_health=health(23);h.crank_health=health(23);
+            h.stroke_ratio=[1.,1.10,1.23][gr(23)];h.rods_rpm=factory.redline*1.12;
+        }
+        factory.clutch.nominal_nm*= [1.,1.5,2.2][gr(2)];
+        factory.wheels.peak_mu*= [1.,1.12,1.26][gr(3)];factory.wheels.wear_energy_j*= [1.,0.88,0.72][gr(3)];
         let mut c=self.condition.apply(self.model,CarSpec{gears:self.gears,..factory});
         let h=&mut c.wheels;let mut x=h.mass_kg*h.front_weight;let mut z=h.mass_kg*h.cg_height_m;
         for (i,p) in self.chassis.into_iter().enumerate(){let delta=p.chassis_delta_kg();let (front,height)=crate::chassis::location(i);h.mass_kg+=delta;x+=delta*front;z+=delta*height;}
@@ -281,7 +326,7 @@ impl PlatformDrive {
         let hardware=crate::f_shutdown::Hardware{grip:0.88,health:1.,fluid_health:c.fluids_health,bite:1.,fade:0.60,cooling:1.,wear:3};
         let runoff=crate::f_shutdown::simulate_axles(slip.trap,thermal[0],hardware,crate::f_shutdown::pavement(tier),
             race.wheel_hardware(),race.wheel_state(),[c.tire_temperature[2],c.tire_temperature[3]],
-            race.wheel_asymmetry(),race.coast_engine(),Some((c.brake_axles(self.model),thermal)));
+            race.wheel_asymmetry(),race.coast_engine(),Some((self.brake_axles(),thermal)));
         let coast=runoff.seconds;
         self.record_pass(race.gear_state(),race.transmission_state(),coast);
         let clutch_h=self.race_spec().clutch;
@@ -300,6 +345,11 @@ impl PlatformDrive {
         c.tire_temperature=runoff.tire_temperatures;
         for i in 0..6{c.brake_health[i]=(c.brake_health[i]-runoff.component_wear[i]/100.).max(0.);}
         if let Some(t)=runoff.axle_thermal{c.brake_thermal=t;}
+        let damage=race.internal_state().damage;
+        self.engine_parts[4]=(self.engine_parts[4]-damage[..3].iter().copied().fold(0.,f32::max)/100.).max(0.);
+        if slip.foul==0||slip.foul==4{
+            for i in 0..4{if self.grades[19+i]>0{self.engine_parts[i]=(self.engine_parts[i]-[0.025,0.012,0.012,0.009][i]).max(0.);}}
+        }
         Some(runoff)
     }
     /// Career service wear is separate from solver-derived component overload,
@@ -335,6 +385,7 @@ impl PlatformDrive {
             16 if m.drive==DriveLayout::AllWheel=>g.center.health,
             17 if m.drive!=DriveLayout::Front=>g.prop.health,
             18 if m.gearbox==GearboxFamily::ConverterAutomatic=>t.converter.health,
+            19..=23=>self.engine_parts[(target-19)as usize],
             _=>return None,
         })
     }
@@ -347,10 +398,11 @@ impl PlatformDrive {
             3=>{c.tire_health=1.;c.tire_temperature=[22.;4];},4=>c.fluids_health=1.,5=>c.chassis_health=1.,
             6..=11=>c.brake_health[(target-6)as usize]=1.,12=>g.axle_health=1.,13=>g.shaft_health=1.,
             14=>g.rear.health=1.,15=>g.rear.shaft_health=1.,16=>g.center.health=1.,17=>g.prop.health=1.,18=>{t.converter.health=1.;t.converter.temperature=22.;},
+            19..=23=>self.engine_parts[(target-19)as usize]=1.,
             _=>return false,
         }true
     }
-    pub const SERVICE_TARGETS:u32=19;
+    pub const SERVICE_TARGETS:u32=crate::platform_upgrade::TARGETS;
     pub fn healthy_spec(mut self)->CarSpec{self.restore();self.race_spec()}
     pub fn rating(self)->Option<crate::vehicle_rank::Rating>{
         let healthy=self.healthy_spec();let current=self.race_spec();
@@ -364,7 +416,7 @@ impl PlatformDrive {
         h.rear.health=1.;h.rear.shaft_health=1.;h.center.health=1.;h.prop.health=1.;
         let t=&mut h.transmission;t.converter.health=1.;t.internal_health=1.;t.dual.health=[1.;2];t.variator.health=1.;
         let fuel=self.condition.fuel_l;self.condition=PlatformCondition::new(self.model);self.condition.fuel_l=fuel;
-        self.cool(f32::INFINITY);
+        self.engine_parts=[1.;5];self.cool(f32::INFINITY);
     }
     pub fn cool(&mut self,seconds:f32){
         self.condition.cool(seconds);
@@ -375,7 +427,7 @@ impl PlatformDrive {
 
     pub fn can_race(self)->bool{
         let g=self.gears;let t=g.transmission;let m=self.model.model();
-        self.condition.fuel_l>=0.25&&self.condition.engine_health>0.&&self.condition.fluids_health>0.&&self.condition.gearbox_service_health>0.&&self.condition.chassis_health>0.&&self.condition.tire_health>0.&&self.condition.brake_health.iter().all(|h|*h>0.)&&self.condition.clutch_health>0.
+        self.engine_parts.iter().all(|&h|h>0.)&&self.condition.fuel_l>=0.25&&self.condition.engine_health>0.&&self.condition.fluids_health>0.&&self.condition.gearbox_service_health>0.&&self.condition.chassis_health>0.&&self.condition.tire_health>0.&&self.condition.brake_health.iter().all(|h|*h>0.)&&self.condition.clutch_health>0.
         &&g.gearbox_health>0.&&g.axle_health>0.&&g.shaft_health>0.
         &&(m.drive==DriveLayout::Front||g.prop.health>0.)
         &&(m.drive!=DriveLayout::AllWheel||g.center.health>0.&&g.rear.health>0.&&g.rear.shaft_health>0.)
@@ -510,6 +562,31 @@ impl Fleet{
 mod tests {
     use super::*;
     use crate::race::{Race,Phase,Action};
+    #[test] fn performance_catalog_uses_physical_limits_and_model_fitment(){
+        use crate::platform_upgrade::Upgrade;
+        for model in ModelId::ALL.into_iter().skip(1){
+            let mut d=PlatformDrive::new(model).unwrap();let baseline=d.race_spec();
+            for part in match model.model().gearbox{GearboxFamily::ConverterAutomatic=>vec![158,161,162],GearboxFamily::DualClutch=>vec![165,162],GearboxFamily::Cvt=>vec![168,162],_=>vec![]}{assert!(d.fit_new_specialist(part));}
+            if model.model().drive!=DriveLayout::Front{assert!(d.fit_new_specialist(179));}
+            if model.model().drive==DriveLayout::AllWheel{assert!(d.fit_new_specialist(175));}
+            for target in [1,2,3,6,7,8,9,10,11,12,13,20,21,22,23,19]{
+                if !(Upgrade{target,grade:2}).supported(model){continue}
+                assert!(d.fit_upgrade(Upgrade{target,grade:2},1.));
+            }
+            let upgraded=d.race_spec();
+            assert!(upgraded.gears.gearbox_nm>baseline.gears.gearbox_nm);
+            assert!(upgraded.wheels.peak_mu>baseline.wheels.peak_mu);
+            assert!(upgraded.boost_psi>baseline.boost_psi&&upgraded.internals.displacement()>1.);
+            assert!(upgraded.fuel_pump>baseline.fuel_pump&&upgraded.fuel_injectors>baseline.fuel_injectors);
+            assert!(upgraded.cooling.radiator>baseline.cooling.radiator);
+            assert!(d.brake_axles()[0].heat_capacity>d.condition.brake_axles(model)[0].heat_capacity);
+            let before=d.race_spec();assert!(d.fit_upgrade(Upgrade{target:20,grade:2},0.5));assert!(d.race_spec().fuel_pump<before.fuel_pump);
+            assert!(d.service(20));assert_eq!(d.race_spec().fuel_pump,before.fuel_pump);
+            d.restore();assert_eq!(d.upgrade_grade(20),2);
+            if let (Some(a),Some(b))=(PlatformDrive::new(model).unwrap().rating(),d.rating()){eprintln!("{model:?}: baseline {:?}, upgraded {:?}",a.current_et_seconds,b.current_et_seconds);assert!(b.healthy_et_seconds<a.healthy_et_seconds);}
+            else{panic!("missing rating for {model:?}")}
+        }
+    }
     #[test] fn ids_and_fitments_are_stable_and_distinct() {
         for id in ModelId::ALL {assert_eq!(ModelId::from_id(id as u16),Some(id));assert_eq!(id.model().id,id);}
         assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(8).is_none());

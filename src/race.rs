@@ -247,8 +247,8 @@ impl Race {
         car.power = finite(car.power, 0., -0.4, 1.8);
         car.launch = finite(car.launch, 0., 0., 0.85);
         car.boost_psi=finite(car.boost_psi,0.,0.,18.);
-        car.fuel_pump=finite(car.fuel_pump,1.34,0.01,3.);
-        car.fuel_injectors=finite(car.fuel_injectors,1.29,0.01,3.);
+        car.fuel_pump=finite(car.fuel_pump,1.34,0.01,6.);
+        car.fuel_injectors=finite(car.fuel_injectors,1.29,0.01,6.);
         car.fuel_demand_scale=finite(car.fuel_demand_scale,1.,0.3,3.);
         car.internals=car.internals.finite();car.wheels=car.wheels.finite();car.gears=car.gears.finite();if car.wheels.layout!=crate::driveline::DriveLayout::Front&&car.gears.prop.rating_nm<100_000.{car.wheels.mass_kg=(car.wheels.mass_kg+car.gears.prop.mass_kg-crate::driveline::PropShaft::STOCK.mass_kg).max(500.);}if car.gears.transmission.electronically_controlled(){car.wheels.enabled=true;}car.clutch=car.clutch.finite();car.cooling=car.cooling.finite();car.heat=car.heat.finite().prepared();
         car.shift_window = finite(car.shift_window, 0., 0., car.redline * 0.25);

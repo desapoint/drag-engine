@@ -110,12 +110,12 @@ impl Runtime{
         use drag_engine::{vehicle_platform::ModelId,driveline::GearboxFamily};
         let m=ModelId::from_id(status(400)as u16).unwrap().model();
         let coupling=match m.gearbox{GearboxFamily::ConverterAutomatic=>"Embrayages internes",GearboxFamily::DualClutch=>"Double embrayage",GearboxFamily::Cvt=>"Variateur",_=>"Embrayage"};
-        let names=["Moteur","Boîte",coupling,"Pneus","Fluides","Châssis","Plaquettes AV","Disques AV","Étriers AV","Plaquettes AR","Disques AR","Étriers AR","Différentiel principal","Demi-arbres principaux","Différentiel AR","Demi-arbres AR","Boîte de transfert","Arbre de transmission","Convertisseur"];
-        let targets=(0..19u32).filter(|&i|de_f_status(417,i)<=100).collect::<Vec<_>>();
+        let names=["Moteur","Boîte",coupling,"Pneus","Fluides","Châssis","Plaquettes AV","Disques AV","Étriers AV","Plaquettes AR","Disques AR","Étriers AR","Différentiel principal","Demi-arbres principaux","Différentiel AR","Demi-arbres AR","Boîte de transfert","Arbre de transmission","Convertisseur","Suralimentation","Pompe à carburant","Injecteurs","Refroidissement","Bas moteur"];
+        let targets=(0..drag_engine::platform_upgrade::TARGETS).filter(|&i|de_f_status(417,i)<=100).collect::<Vec<_>>();
         txt(p,l,68.,205.,16.,"GARAGE / ENTRETIEN",GREEN,TextRole::Kicker);
         ui_type::draw(p,l,l.pos(68.,235.),m.name,50.,ui_type::Role::Display,-0.075,WHITE);
         for (row,&i) in targets.iter().enumerate(){
-            let h=de_f_status(417,i);let x=68.+(row/10)as f32*570.;let y=340.+(row%10)as f32*58.;
+            let h=de_f_status(417,i);let x=68.+(row/12)as f32*570.;let y=340.+(row%12)as f32*50.;
             txt(p,l,x,y,19.,names[i as usize],DIM,TextRole::Body);
             txt(p,l,x+360.,y,19.,format!("{h} %"),if h<=25{Color32::LIGHT_RED}else{WHITE},TextRole::Body);
         }
@@ -142,13 +142,14 @@ impl Runtime{
         ui_type::draw(p,l,l.pos(68.,235.),m.name,52.,ui_type::Role::Display,-0.075,WHITE);
         placeholder(p,l.art_rect(145.,420.,985.,340.),model as u32);
         let part_name=|id:u16|->String{
-            if let Some(p)=drag_engine::powertrain_transmission::Part::from_id(id){format!("{p:?}")}
+            if let Some(p)=drag_engine::platform_upgrade::Upgrade::from_id(id){p.name()}
+            else if let Some(p)=drag_engine::powertrain_transmission::Part::from_id(id){format!("{p:?}")}
             else if let Some(p)=drag_engine::driveline::TransferPart::from_id(id){format!("{p:?} · transfert")}
             else if let Some(p)=drag_engine::driveline::PropShaftPart::from_id(id){format!("{p:?} · arbre")}
             else if let Some(p)=drag_engine::f_garage::RunningPartKind::from_id(id.into()){format!("{p:?}")}else{"Origine".into()}
         };
         txt(p,l,1270.,205.,16.,"COMMANDES SPÉCIALISÉES",GREEN,TextRole::Kicker);
-        let all_parts=(156u16..=198).filter_map(|id|SpecialistWorkshop::quote(model,id).map(|(cost,quote)|(id,cost,quote))).collect::<Vec<_>>();
+        let all_parts=(156u16..=198).chain(drag_engine::platform_upgrade::FIRST..=drag_engine::platform_upgrade::LAST).filter_map(|id|SpecialistWorkshop::quote(model,id).map(|(cost,quote)|(id,cost,quote))).collect::<Vec<_>>();
         let pagekey=Id::new(("fleet-part-page",model as u16));let pages=all_parts.len().div_ceil(12).max(1);
         let mut page=ctx.data(|d|d.get_temp::<usize>(pagekey)).unwrap_or(0).min(pages-1);
         if small(ui,p,l,l.rect(1270.,232.,110.,25.),"parts-prev","‹",page>0,false){page-=1;ctx.data_mut(|d|d.insert_temp(pagekey,page));}
@@ -180,7 +181,10 @@ impl Runtime{
         let pending=status(410);
         if small(ui,p,l,l.rect(1270.,970.,560.,55.),"fleet-complete", &format!("Attendre · {} unités",pending),free&&pending>0,false){self.run_action(frame,50,0);}
         txt(p,l,68.,812.,16.,"PIÈCES INSTALLÉES",GREEN,TextRole::Kicker);
-        for i in 0..status(411).min(12){txt(p,l,68.+(i%2)as f32*550.,850.+(i/2)as f32*30.,15.,format!("{} · {} %",part_name(de_f_status(412,i)as u16),de_f_status(413,i)),WHITE,TextRole::Body);}
+        let ikey=Id::new(("fleet-installed-page",model as u16));let ipages=status(411).div_ceil(10).max(1);let mut ipage=ctx.data(|d|d.get_temp::<u32>(ikey)).unwrap_or(0).min(ipages-1);
+        if small(ui,p,l,l.rect(850.,810.,90.,28.),"installed-prev","‹",ipage>0,false){ipage-=1;ctx.data_mut(|d|d.insert_temp(ikey,ipage));}
+        if small(ui,p,l,l.rect(970.,810.,90.,28.),"installed-next","›",ipage+1<ipages,false){ipage+=1;ctx.data_mut(|d|d.insert_temp(ikey,ipage));}
+        for row in 0..10{let i=ipage*10+row;if i>=status(411){break}txt(p,l,68.+(row%2)as f32*550.,850.+(row/2)as f32*32.,15.,format!("{} · {} %",part_name(de_f_status(412,i)as u16),de_f_status(413,i)),WHITE,TextRole::Body);}
     }
     pub(super) fn garage(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         // Same screen hierarchy as v9: fixed navigation and car area, right
