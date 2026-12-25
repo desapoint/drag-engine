@@ -137,7 +137,19 @@ impl Runtime {
                 "parts"=>app.garage_tab=6,
                 "dyno"=>{app.garage_tab=3;app.dyno=Some(dyno_ui::Dyno::fixture_mode(&cc.egui_ctx,false));},
                 "hub"=>{app.garage_tab=3;app.dyno=Some(dyno_ui::Dyno::fixture_mode(&cc.egui_ctx,true));},
-                "race"=>{assert!(save.action(1,de_f_status(3,0)));assert!(save.tick(1,100));for _ in 0..400{assert!(save.tick(0,100),"fixture race {id}");}app.scene=Scene::Race;},
+                "race"=>{
+                    assert!(save.action(1,de_f_status(3,0)));assert!(save.tick(1,100));
+                    // Capture genuinely moving vehicles, not a fixed tick in
+                    // pre-stage that can show neutral and zero wheel speed.
+                    for _ in 0..2400{
+                        if de_f_frame(0)==2.&&de_f_frame(4)>=12.{break}
+                        assert!(de_f_frame(0)!=3.&&save.tick(0,100),"fixture moving race {id}");
+                    }
+                    assert_eq!(de_f_frame(0),2.,"actual racing phase {id}");assert!(de_f_frame(4)>=12.,"positive measured speed {id}");
+                    let before=[de_f_frame(43),de_f_frame(41)];assert!(save.tick(0,100));
+                    if de_f_frame(36)>0.{let after=[de_f_frame(43),de_f_frame(41)];assert!((0..2).all(|i|(after[i]-before[i]).abs()>1e-4),"both actual axle angles must advance {id}: {before:?} to {after:?}");}
+                    app.scene=Scene::Race;
+                },
                 _=>unreachable!(),
             }
             app.saves.push(save);app.current=Some(0);app.time=2.;app.scene_time=1.;
