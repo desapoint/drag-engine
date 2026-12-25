@@ -1,0 +1,9 @@
+# Supplemental adaptive strategy diagnostic
+
+Parent production reference correction: 5c7e473fe4fd9c25868c4c45b4a0fe2e9bbe3031. This branch changes no game code, costs, opponents, reward odds, or physical simulation.
+
+Run with `BALANCE_CURRENT=1 cargo run --locked --release --example balance_platform_upgrades -- 4 1 x 13` and repeat with policy 14. Uses seeds 450–453, named-acquisition action 104, same Civic starter, all three difficulties, both meta flags, actual wallet and workshop actions, and full assists. Policy 13 buys affordable showroom value; policy 14 also attempts to earn class-appropriate prizes. Both use condition-aware maintenance thresholds and actual ranks. The 600 race / decision caps are analysis censors, not losses or imposed campaign limits.
+
+Results: 48 completed observed careers, 4 Easy wins (of 16), no Normal/Hard wins; 44 terminal losses, zero measurement censors or ledger discrepancies. All four wins were with the legacy class4 sequential coupe, not the original starter. 47 reached class2 (policy13 median6 races, policy14 median27 among acquisitions); 42 reached class3 (medians37.5 and45.5); 16 reached class4 (medians64.5 and70). Median all runs 88 passes/1642.5 ticks, gross earnings 3723, service spend 1696, parts spend 1256, vehicle spend 440. Winner passes 90–127. Natural prize claims zero in these seeds (separate actual grant/claim regression covers prize semantics).
+
+The rank-ledger files record gross earned, spent, service spend, direct service-operation clock ticks, parts spend, all workshop/order wait ticks, race passes indexed by pre-action vehicle rank and active vehicle class. Pending service waiting times are part of all-workshop wait ticks rather than direct service clock ticks. These are policy-specific observations, not final balance targets or guaranteed odds.

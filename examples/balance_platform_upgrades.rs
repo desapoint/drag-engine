@@ -9,6 +9,12 @@
 //! 9 competent rushed upkeep and purchases, entering championships immediately;
 //! 10 adaptive single-car preparation with modest pace margins and longer observation.
 //! 11 staged purchases only; 12 staged purchases plus earned prize cars.
+//! 13 adaptive budget/condition (real showroom affordable choice), 14 same
+//! with earned prize preference. These two require BALANCE_CURRENT=1.
+//! Rank ledger stderr for policies 13/14 records by (before-action rank,
+//! active vehicle class): gross earned, spent, service spend, direct service
+//! clock ticks, parts spend, all workshop/order wait ticks, and race passes.
+//! Service-related pending job time may be included in all-workshop waits.
 //! Args: seed count, model ID (0 all new starters), optional difficulty,
 //! optional policy, optional opening decision (0 reserve, 1 service, 2 part).
 //! Set BALANCE_OPENINGS=1 to include both extra opening choices with policy 1.
@@ -72,7 +78,17 @@ fn ledger(before:u32,after:u32,op:u32){
         cell.set(a);
     });
 }
-fn act(k:u32,i:u32)->bool{let before=st(18);let ok=de_f_action(k,i)!=0;ledger(before,st(18),k);ok}
+thread_local!{static RANK_LEDGER:std::cell::RefCell<std::collections::BTreeMap<(u32,u32),[u64;7]>>=Default::default();}
+fn rank_ledger(rank:u32,class:u32,before:u32,after:u32,op:u32,ticks:u32){
+    RANK_LEDGER.with(|c|{let mut c=c.borrow_mut();let a=c.entry((rank,class)).or_default();
+        a[0]+=u64::from(after.saturating_sub(before));a[1]+=u64::from(before.saturating_sub(after));
+        if matches!(op,6|39|43|32|100|101){a[2]+=u64::from(before.saturating_sub(after));a[3]+=u64::from(ticks);}
+        if matches!(op,24|28|35|41|42|97|98|99){a[4]+=u64::from(before.saturating_sub(after));}
+        if op==50{a[5]+=u64::from(ticks);}
+        if op==0{a[6]+=1;}
+    });
+}
+fn act(k:u32,i:u32)->bool{let before=st(18);let rank=st(35);let class=st(429);let time=st(19);let ok=de_f_action(k,i)!=0;ledger(before,st(18),k);rank_ledger(rank,class,before,st(18),k,st(19)-time);ok}
 fn pass(seed:u32,n:u32,assists:u32,model:ModelId){
     de_f_tick(1,1.);let mut green=0;
     for _ in 0..12000{
@@ -147,10 +163,10 @@ fn opening(o:StarterOffer,mode:u32)->(u32,u32,u32) {
     (initial-st(18),service,part)
 }
 fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32){
-    let prepared=policy!=0;
-    let rushed=policy==9;let staged=matches!(policy,11|12)||(current_policy()&&policy==9);let adaptive=policy==10;
-    let cautious=matches!(policy,1|4|5|6|7|8|10|11|12);let reserve_first=policy>=4;
-    let preventive=matches!(policy,7|8|10|11|12);let fleet_policy=matches!(policy,5|8|11|12)||(current_policy()&&policy==9);
+    let prepared=policy!=0;let adaptive_economy=matches!(policy,13|14);assert!(!adaptive_economy||current_policy(),"adaptive probe requires BALANCE_CURRENT=1");
+    let rushed=policy==9;let staged=matches!(policy,11|12|13|14)||(current_policy()&&policy==9);let adaptive=policy==10;
+    let cautious=matches!(policy,1|4|5|6|7|8|10|11|12|13|14);let reserve_first=policy>=4;
+    let preventive=matches!(policy,7|8|10|11|12);let fleet_policy=matches!(policy,5|8|11|12|13|14)||(current_policy()&&policy==9);
     let race_cap=if adaptive||staged{600}else if policy>=5{300}else{180};
     let random=policy==2;
     let mut rng=seed^0x992381;
@@ -159,7 +175,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
     assert_eq!(de_f_progression_start(meta as u32,0,0),1);
     if o.model==ModelId::CivicLegacy {assert!(act(45,0));assert!(act(77,0));}
     if staged{assert!(act(102,0));if current_policy(){assert!(act(104,0));}}
-    let initial_et=st(37);let initial_cash=st(18);LEDGER.with(|cell|cell.set([0;7]));
+    let initial_et=st(37);let initial_cash=st(18);LEDGER.with(|cell|cell.set([0;7]));RANK_LEDGER.with(|c|c.borrow_mut().clear());
     let (opening_spent,opening_service,opening_part)=opening(o,opening_mode);
     let opening_et=st(37);let opening_ticks=st(19);
     let mut races=0;let mut jobs=0;let mut purchases=u32::from(opening_part!=0);let mut tries=0;let mut last_attempt=0;let mut wins=0;
@@ -174,7 +190,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         last_race_kind=$kind;last_node=$node;last_reward=$reward;last_tree_rank=st(44);
         before_et=st(37);
         before_health=(0..drag_engine::platform_upgrade::TARGETS).map(|t|health(model,t).to_string()).collect::<Vec<_>>().join("/");
-        races+=1;let balance=st(18);pass(seed,races,a,model);ledger(balance,st(18),0);wins+=u32::from(matches!(st(8),1|4));
+        races+=1;let balance=st(18);let rank=st(35);let class=st(429);let time=st(19);pass(seed,races,a,model);ledger(balance,st(18),0);rank_ledger(rank,class,balance,st(18),0,st(19)-time);wins+=u32::from(matches!(st(8),1|4));
         last_et=de_f_slip(8,0);last_rival=de_f_frame(14);last_foul=de_f_frame(13);
         damages=[34,35,79,83,84,85,86,87,88,89,90,91,62,63,66].into_iter().map(|k|format!("{:.1}",de_f_frame(k))).collect::<Vec<_>>().join("/");
         if std::env::var_os("BALANCE_TRACE").is_some(){eprintln!("m={} seed={} race={} tree={} rank={} type={} node={} ref={} total={:.3} rival={:.3} foul={} cash={} health={} damage={}",model as u32,seed,races,last_tree_rank,st(35),last_race_kind,last_node,before_et,last_et,last_rival,last_foul,st(18),before_health,damages);}
@@ -208,7 +224,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             let mut serviced=false;
             // An available job is a real time-for-money tradeoff. Do not
             // synthesize credit, reset its availability or bypass workshop.
-            if policy>=5&&!rushed&&(!current_policy()||st(18)<45)&&st(70)>0&&act(20,0){jobs+=1;continue}
+            if policy>=5&&!rushed&&(!current_policy()||st(18)<45||(adaptive_economy&&st(430)<3))&&st(70)>0&&act(20,0){jobs+=1;continue}
             let mut reserve=if reserve_first{
                 if model==ModelId::CivicLegacy{(0..5).filter(|&t|health(model,t)<80).map(|t|de_f_status(22,t)+de_f_status(193,t)).max().unwrap_or(24)}
                 else{(0..5).filter(|&t|health(model,t)<80).map(|t|de_f_status(418,t)+de_f_status(419,t)).max().unwrap_or(24)}
@@ -218,7 +234,11 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             if cautious{targets.sort_by_key(|&t|de_f_status(health_key,t).saturating_sub(if t==2{15}else{0}));}
             for target in targets{
                 let h=de_f_status(health_key,target);
-                let limit=if current_policy()&&!rushed{match target{0|2=>80,1|3|4=>70,5..=18=>45,_=>60}}
+                let tier=st(35).clamp(1,7);
+                let event_margin=drag_engine::campaign::rival_time_multiplier(true,d,tier)*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
+                let near_edition=st(46)&(1<<(tier-1))==0&&drag_engine::campaign::wheel_tier(tier).opponents[1..].iter().filter(|&&et|st(36)as f32/1000.+0.35<et*event_margin).count()>=2;
+                let limit=if adaptive_economy{if near_edition{match target{0|2=>70,1|3|4=>55,_=>35}}else{match target{0|2=>48,1|3|4=>32,_=>25}}}
+                else if current_policy()&&!rushed{match target{0|2=>80,1|3|4=>70,5..=18=>45,_=>60}}
                 else if adaptive {
                     match target{0|2=>62,1|3|4=>50,5..=18=>32,_=>40}
                 }else if rushed{match target{0|2=>48,1|3|4=>40,_=>25}}else if preventive {
@@ -283,7 +303,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             if staged {
                 let class=st(430);
                 let want=class+1;
-                if policy==12 {
+                if matches!(policy,12|14) {
                     let prize=ModelId::ALL.into_iter().find(|&m|m.factory_class()>class&&de_f_status(427,m as u32)!=0&&de_f_status(426,m as u32)!=0);
                     if let Some(m)=prize{if act(103,m as u32){let id=de_f_status(403,st(402)-1);assert!(act(95,id));prize_claims+=1;let i=(st(430)-2)as usize;acquisition_races[i]=races;acquisition_ticks[i]=st(19);continue}}
                 }
@@ -299,10 +319,10 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                         // pace; the rushed player chooses affordable value.
                         let affordable=options.iter().copied().filter(|m|st(18)>=m.model().base_price+reserve.max(45));
                         let best=options.iter().copied().max_by(|a,b|value_score(*a).total_cmp(&value_score(*b))).unwrap();
-                        if rushed{affordable.max_by(|a,b|value_score(*a).total_cmp(&value_score(*b))).unwrap_or(best)}else{best}
+                        if rushed||adaptive_economy{affordable.max_by(|a,b|value_score(*a).total_cmp(&value_score(*b))).unwrap_or(best)}else{best}
                     }else{next};
                     let price=next.model().base_price;
-                    let await_prize=policy==12&&class==1&&st(46)&2==0&&st(35)<=2;
+                    let await_prize=matches!(policy,12|14)&&class==1&&st(46)&2==0&&st(35)<=2;
                     // A stronger car is not automatically a viable bracket
                     // entry. Preserve sufficient reserve for actual repairs.
                     if !await_prize&&(class<3||st(37)>12450)&&st(18)>=price+reserve.max(45)&&act(94,next as u32){
@@ -430,7 +450,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         let tier=st(35).clamp(1,7);
         // A prepared driver need not enter a three-heat event with a
         // nearly worn-out clutch, even if the car meets the entry rank.
-        let champ_health=!cautious||(0..5).all(|t|health(model,t)>=if current_policy(){if t==2{85}else{75}}else if t==2{65}else{45});
+        let champ_health=!cautious||(0..5).all(|t|health(model,t)>=if adaptive_economy{if t==0||t==2{70}else{55}}else if current_policy(){if t==2{85}else{75}}else if t==2{65}else{45});
         let champ_pace=if reserve_first&&!rushed{
             let pace=drag_engine::campaign::wheel_tier(tier);
             let scale=drag_engine::campaign::rival_time_multiplier(true,d,tier)*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
@@ -471,6 +491,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         if st(70)>0&&act(20,0){jobs+=1;continue}
         result="blocked_route";break
     }
+    if adaptive_economy{eprintln!("rank-ledger model={} seed={seed} d={d} meta={meta} policy={policy} {:?}",o.model as u32,RANK_LEDGER.with(|c|c.borrow().clone()));}
     let [earned,spent,part_spend,service_spend,fuel_spend,vehicle_spend,job_earned]=LEDGER.with(|cell|cell.get());
     assert_eq!(u64::from(initial_cash)+earned,u64::from(st(18))+spent,"cash ledger");
     println!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",o.model as u32,seed,d,a,meta,policy,result,initial_et,initial_cash,races,wins,tries,jobs,purchases,st(18),st(19),st(46),st(35),services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_et,last_rival,last_foul,before_et,before_health,damages,opening_mode,opening_spent,opening_service,opening_part,opening_et,opening_ticks,earned,spent,part_spend,service_spend,fuel_spend,vehicle_spend,job_earned,st(400),fleet_buys,prize_claims,st(430),acquisition_races[0],acquisition_races[1],acquisition_races[2],acquisition_ticks[0],acquisition_ticks[1],acquisition_ticks[2]);
@@ -486,7 +507,7 @@ fn main(){
     let first_seed=std::env::var("BALANCE_FIRST_SEED").ok().and_then(|v|v.parse().ok()).unwrap_or(450);
     let pairs=if current_policy(){(first_seed..first_seed+n).flat_map(|seed|drag_engine::vehicle_platform::starter_offers(seed).into_iter().map(move|o|(o,seed))).collect::<Vec<_>>()}
         else{STARTERS.into_iter().flat_map(|o|(first_seed..first_seed+n).map(move|seed|(o,seed))).collect()};
-    for (o,seed) in pairs.into_iter().filter(|(o,_)|model==0||o.model as u32==model){for d in 0..=2{if difficulty.is_some_and(|v|v!=d){continue}for a in [3]{for meta in [false,true]{for p in [0,1,2,3,4,5,6,7,8,9,10,11,12]{if policy.map_or(p<4,|v|v==p){
+    for (o,seed) in pairs.into_iter().filter(|(o,_)|model==0||o.model as u32==model){for d in 0..=2{if difficulty.is_some_and(|v|v!=d){continue}for a in [3]{for meta in [false,true]{for p in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]{if policy.map_or(p<4,|v|v==p){
         let modes=if extra&&matches!(p,1|4|5|6|7|8|9|10|11|12){&[0,1,2][..]}else{&[0][..]};
         if let Some(m)=opening_mode {run(o,seed,d,a,meta,p,m)}else{for &m in modes{run(o,seed,d,a,meta,p,m)}}
     }}}}}}
