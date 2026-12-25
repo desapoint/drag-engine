@@ -274,6 +274,7 @@ jobs:
             incompatible-smoke
             layout-smoke
             paint-smoke
+            reset-smoke
   web-full-play:
     needs: web
     runs-on: ubuntu-24.04
