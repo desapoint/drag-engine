@@ -21,14 +21,14 @@ const [file,out]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});
   const {dialogY}=layout();
   // Locked S: info only. Close button occupies center, no action available.
   await tap(1740,148);await shot(`locked-rank-${width}x${height}`);
-  assert.deepEqual(await journal(),expected);await tap(960,dialogY);assert.deepEqual(await journal(),expected);
+  assert.deepEqual(await journal(),expected);await tap(960,dialogY,true,1000);assert.deepEqual(await journal(),expected);
   const value=i%2===0?1:0,x=value===1?1164:1836;
-  await tap(x,148);await shot(`rank-preview-${width}x${height}`);
+  await tap(x,148,true,800);await shot(`rank-preview-${width}x${height}`);
   assert.deepEqual(await journal(),expected,'opening rank preview must not change preference');
   // Tap outside dialog on Garage header: modal must block underlying nav.
   await tap(973,49);assert.deepEqual(await journal(),expected);
-  await tap(630,dialogY);assert.deepEqual(await journal(),expected,'cancel preserves preference');
-  await tap(x,148);await tap(1290,dialogY);expected=[...expected,{Action:[33,value]}];
+  await tap(630,dialogY,true,1000);assert.deepEqual(await journal(),expected,'cancel preserves preference');
+  await tap(x,148,true,800);await shot(`rank-preview-before-confirm-${width}x${height}`);await tap(1290,dialogY,true,800);await shot(`rank-after-confirm-${width}x${height}`);expected=[...expected,{Action:[33,value]}];
   assert.deepEqual(await journal(),expected,'confirm applies exactly one permitted rank change');
  }
  // A real measured dyno point is read-only: run the bench to completion

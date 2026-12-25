@@ -42,9 +42,9 @@ impl Route{
 #[derive(Clone,Copy,PartialEq,Eq)]enum Info{Node(u32),Rank(u32)}
 fn info_key()->Id{Id::new("route-touch-info")}
 fn info(ctx:&Context)->Option<Info>{ctx.data(|d|d.get_temp(info_key()))}
-fn set_info(ctx:&Context,value:Info){ctx.data_mut(|d|d.insert_temp(info_key(),value));}
+fn set_info(ctx:&Context,value:Info){ctx.data_mut(|d|d.insert_temp(info_key(),value));ctx.request_repaint();}
 pub(super) fn info_open(ctx:&Context)->bool{info(ctx).is_some()}
-pub(super) fn close_info(ctx:&Context)->bool{let open=info_open(ctx);ctx.data_mut(|d|d.remove::<Info>(info_key()));open}
+pub(super) fn close_info(ctx:&Context)->bool{let open=info_open(ctx);ctx.data_mut(|d|d.remove::<Info>(info_key()));if open{ctx.request_repaint();}open}
 fn rgb(v:u32)->Color32{Color32::from_rgb((v>>16)as u8,(v>>8)as u8,v as u8)}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct NodeStyle{fg:Color32,edge:Color32,bg:Color32,label:Color32}

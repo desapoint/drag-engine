@@ -9,8 +9,12 @@ struct Target {id:Id, rect:Rect, editor:bool, adjust:bool,preferred:bool}
 // resolves its mouse click. Keep a real touch identity and registered hitbox
 // instead of relying on synthesized mouse semantics.
 #[derive(Clone,Copy)]struct TouchTap{device:TouchDeviceId,finger:TouchId,target:Id,start:Pos2}
+// The first frame after a modal closes or scene/layout changes has no
+// registered previous controls. Keep that *new* raw tap until the current
+// frame registers its actual target; never carry a pre-transition release.
+#[derive(Clone,Copy)]struct FreshTap{device:TouchDeviceId,finger:TouchId,start:Pos2,end:Option<Pos2>}
 #[derive(Clone,Default)]
-struct Nav {scope:u64,viewport:Option<(Rect,f32)>, previous:Vec<Target>, next:Vec<Target>,selected:Option<Id>,confirm:bool,pointer:bool,blocked:bool,overlay:bool,dir:Direction,wrap:bool,touch:Option<TouchTap>,tapped:Option<(Id,Pos2)>,touch_frame:bool}
+struct Nav {scope:u64,viewport:Option<(Rect,f32)>, previous:Vec<Target>, next:Vec<Target>,selected:Option<Id>,confirm:bool,pointer:bool,blocked:bool,overlay:bool,dir:Direction,wrap:bool,touch:Option<TouchTap>,fresh:Option<FreshTap>,tapped:Option<(Id,Pos2)>,touch_frame:bool}
 const NAV:&str="drag-runtime:nav-v1";
 fn key()->Id{Id::new(NAV)}
 fn choose(targets:&[Target],selected:Option<Id>,dir:Direction,wrap:bool)->Option<Id>{
@@ -28,18 +32,18 @@ pub(super) fn begin(ctx:&Context,scope:u64,blocking:bool,dir:Direction,confirm:b
     let viewport=(ctx.screen_rect(),ctx.pixels_per_point());
     let changed=n.scope!=scope||n.viewport!=Some(viewport);n.viewport=Some(viewport);
     if changed{n.previous.clear();n.selected=None;n.touch=None;n.scope=scope;}
-    n.tapped=None;
+    n.tapped=None;n.fresh=None;
     n.touch_frame=n.touch.is_some();
     ctx.input(|i|{
-        if !i.focused{n.touch=None;return}
+        if !i.focused{n.touch=None;n.fresh=None;return}
         for event in &i.events{
             let Event::Touch{device_id,id,phase,pos,..}=*event else{continue};
             n.touch_frame=true;
             match phase{
-                TouchPhase::Start=>{if n.touch.is_none(){if let Some(t)=n.previous.iter().rev().find(|t|t.rect.contains(pos)){n.touch=Some(TouchTap{device:device_id,finger:id,target:t.id,start:pos});n.pointer=true;n.selected=None;}}}
-                TouchPhase::Move=>{if n.touch.is_some_and(|t|t.device==device_id&&t.finger==id&&(pos-t.start).length()>12.){n.touch=None;}}
-                TouchPhase::End=>{if let Some(t)=n.touch.filter(|t|t.device==device_id&&t.finger==id){n.touch=None;if (pos-t.start).length()<=12.&&n.previous.iter().any(|r|r.id==t.target&&r.rect.contains(pos)){n.tapped=Some((t.target,pos));}}}
-                TouchPhase::Cancel=>{if n.touch.is_some_and(|t|t.device==device_id&&t.finger==id){n.touch=None;}}
+                TouchPhase::Start=>{if n.touch.is_none()&&n.fresh.is_none(){if let Some(t)=n.previous.iter().rev().find(|t|t.rect.contains(pos)){n.touch=Some(TouchTap{device:device_id,finger:id,target:t.id,start:pos});n.pointer=true;n.selected=None;}else if n.previous.is_empty(){n.fresh=Some(FreshTap{device:device_id,finger:id,start:pos,end:None});n.pointer=true;n.selected=None;}}}
+                TouchPhase::Move=>{if n.touch.is_some_and(|t|t.device==device_id&&t.finger==id&&(pos-t.start).length()>12.){n.touch=None;}if n.fresh.is_some_and(|t|t.device==device_id&&t.finger==id&&(pos-t.start).length()>12.){n.fresh=None;}}
+                TouchPhase::End=>{if let Some(t)=n.touch.filter(|t|t.device==device_id&&t.finger==id){n.touch=None;if (pos-t.start).length()<=12.&&n.previous.iter().any(|r|r.id==t.target&&r.rect.contains(pos)){n.tapped=Some((t.target,pos));}}if let Some(t)=n.fresh.as_mut().filter(|t|t.device==device_id&&t.finger==id){if (pos-t.start).length()<=12.{t.end=Some(pos);}else{n.fresh=None;}}}
+                TouchPhase::Cancel=>{if n.touch.is_some_and(|t|t.device==device_id&&t.finger==id){n.touch=None;}if n.fresh.is_some_and(|t|t.device==device_id&&t.finger==id){n.fresh=None;}}
             }
         }
     });
@@ -52,7 +56,7 @@ pub(super) fn begin(ctx:&Context,scope:u64,blocking:bool,dir:Direction,confirm:b
     ctx.data_mut(|d|d.insert_temp(key(),n));
 }
 pub(super) fn overlay(ctx:&Context){
-    ctx.data_mut(|d|{let mut n=d.get_temp::<Nav>(key()).unwrap_or_default();n.next.clear();n.blocked=false;n.overlay=true;d.insert_temp(key(),n);});
+    ctx.data_mut(|d|{let mut n=d.get_temp::<Nav>(key()).unwrap_or_default();n.next.clear();if !n.blocked{n.fresh=None;}n.blocked=false;n.overlay=true;d.insert_temp(key(),n);});
 }
 pub(super) fn finish(ctx:&Context){
     ctx.data_mut(|d|{let mut n=d.get_temp::<Nav>(key()).unwrap_or_default();n.previous=std::mem::take(&mut n.next);if n.selected.is_some_and(|id|!n.previous.iter().any(|t|t.id==id)){n.selected=if n.pointer{None}else{choose(&n.previous,None,Direction::None,n.wrap)};}
@@ -64,6 +68,12 @@ pub(super) fn direction(ctx:&Context)->Direction{ctx.data(|d|d.get_temp::<Nav>(k
 pub(super) fn editing(ctx:&Context)->bool{let focused=ctx.memory(|m|m.focused());ctx.data(|d|d.get_temp::<Nav>(key()).is_some_and(|n|n.previous.iter().any(|t|t.editor&&Some(t.id)==focused)))}
 fn register(ctx:&Context,id:Id,rect:Rect,editor:bool,adjust:bool,preferred:bool)->(bool,bool){
     ctx.data_mut(|d|{let mut n=d.get_temp::<Nav>(key()).unwrap_or_default();if !n.blocked&&!n.next.iter().any(|t|t.id==id){n.next.push(Target{id,rect,editor,adjust,preferred});}
+        if !n.blocked&&n.touch.is_none(){
+            if let Some(t)=n.fresh.filter(|t|rect.contains(t.start)&&t.end.is_none_or(|q|rect.contains(q))){
+                n.fresh=None;
+                if let Some(end)=t.end{n.tapped=Some((id,end));}else{n.touch=Some(TouchTap{device:t.device,finger:t.finger,target:id,start:t.start});}
+            }
+        }
         let selected=!n.pointer&&!n.blocked&&n.selected==Some(id);
         let touch=!n.blocked&&n.tapped.is_some_and(|(target,pos)|target==id&&rect.contains(pos));if touch{n.tapped=None;}let activated=(selected&&n.confirm)||touch;if selected&&n.confirm{n.confirm=false;}d.insert_temp(key(),n);(selected,activated)})
 }
@@ -83,7 +93,9 @@ fn interact_kind(ui:&mut Ui,r:Rect,id:Id,sense:Sense,adjust:bool,preferred:bool)
     let (blocked,pointer,touch_frame)=ui.ctx().data(|d|d.get_temp::<Nav>(key()).map_or((false,true,false),|n|(n.blocked,n.pointer,n.touch_frame)));
     let clipped=r.intersect(ui.clip_rect());
     let available=clipped.is_positive();
-    let touch_at=ui.ctx().data(|d|d.get_temp::<Nav>(key()).and_then(|n|n.tapped).and_then(|(target,pos)|(target==id&&clipped.contains(pos)).then_some(pos)));
+    let touch_at=ui.ctx().data(|d|d.get_temp::<Nav>(key()).and_then(|n|
+        n.tapped.and_then(|(target,pos)|(target==id&&clipped.contains(pos)).then_some(pos))
+            .or_else(||n.fresh.filter(|t|clipped.contains(t.start)).and_then(|t|t.end.filter(|pos|clipped.contains(*pos))))));
     let (selected,activated)=if sense.senses_click()&&!blocked&&available{register(ui.ctx(),id,clipped,false,adjust,preferred)}else{(false,false)};
     let hit_rect=if available{clipped}else{Rect::from_min_size(ui.clip_rect().min,Vec2::ZERO)};
     let inner=ui.interact(hit_rect,id,if blocked||!available{Sense::hover()}else{sense});
@@ -135,6 +147,20 @@ pub(super) fn focused_rect(ctx:&Context)->Option<Rect>{ctx.data(|d|{let n=d.get_
             finish(ctx);
             ctx.data(|d|{let n=d.get_temp::<Nav>(key()).unwrap();let t=n.previous.iter().find(|t|t.id==id).unwrap();assert!(t.rect.right()<=100.);assert!(n.previous.iter().all(|t|t.id!=outside));});
         });
+    }
+    #[test]fn fresh_tap_after_scope_change_uses_current_rect_once(){
+        let ctx=Context::default();let target=Id::new("new-frame");let other=Id::new("other");
+        let r=Rect::from_min_size(pos2(10.,10.),vec2(100.,60.));let point=pos2(30.,30.);
+        let touch=|phase|Event::Touch{device_id:TouchDeviceId(0),id:TouchId(1),phase,pos:point,force:None};
+        let frame=|events:Vec<Event>,scope,expected|{let _=ctx.run(RawInput{events,focused:true,..Default::default()},|ctx|{
+            begin(ctx,scope,false,Direction::None,false,false,true);
+            assert_eq!(register(ctx,target,r,false,false,false).1,expected);
+            assert!(!register(ctx,other,r,false,false,false).1,"raw tap may not activate twice");finish(ctx);
+        });};
+        frame(vec![],1,false);
+        frame(vec![touch(TouchPhase::Start),touch(TouchPhase::End)],2,true);
+        frame(vec![touch(TouchPhase::Start)],2,false);
+        frame(vec![touch(TouchPhase::End)],3,false);
     }
     #[test]fn directional_geometry_and_disabled_controls(){let ids:[Id;3]=std::array::from_fn(Id::new);let t=[Target{id:ids[0],rect:Rect::from_min_size(pos2(0.,0.),vec2(10.,10.)),editor:false,adjust:false,preferred:false},Target{id:ids[1],rect:Rect::from_min_size(pos2(80.,0.),vec2(10.,10.)),editor:false,adjust:false,preferred:false},Target{id:ids[2],rect:Rect::from_min_size(pos2(0.,80.),vec2(10.,10.)),editor:false,adjust:false,preferred:false}];assert_eq!(choose(&t,Some(ids[0]),Direction::Right,true),Some(ids[1]));assert_eq!(choose(&t,Some(ids[0]),Direction::Down,true),Some(ids[2]));assert_eq!(choose(&t,Some(ids[2]),Direction::Next,true),Some(ids[0]));}
 }
