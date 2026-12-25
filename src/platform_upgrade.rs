@@ -33,7 +33,7 @@ impl Upgrade{
             21=>([20,48,84],6,3,4),22=>([20,48,87],6,3,3),
             23=>([55,123,220],20,12,8),24=>([40,86,148],18,9,7),25=>([27,59,96],12,6,5),26=>([22,48,82],8,4,4),_=>return None
         };
-        let scale=match self.target{3=>m.fit.rim_width_mm as f32/178.,6..=11=>m.fit.brake_diameter_mm as f32/280.,_=>1.};
+        let scale=match self.target{3=>m.fit.rim_width_mm as f32/178.,6..=8=>m.fit.brake_diameter_mm as f32/280.,9..=11=>model.identity().map_or(m.fit.brake_diameter_mm,|i|i.rear_brake_mm) as f32/280.,_=>1.};
         let material=(prices[grade]as f32*scale).ceil()as u32;
         Some((material,FitQuote{labor,professional_ticks:ticks,self_ticks:ticks+ticks.div_ceil(2),expertise_required:xp}))
     }

@@ -13,6 +13,7 @@ pub(crate) const STOCK: CarSpec = CarSpec {
     name: "Civic EK-inspired 1.6 I4",
     redline: 6_900.,
     drive: 0.51,
+    engine_map:None,
     grip: -0.035,
     spread: 0.82,
     shift_lag: 0.06,

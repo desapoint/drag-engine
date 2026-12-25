@@ -32,12 +32,46 @@ impl ShiftSync {
     }
 }
 
+/// Two manufacturer full-load anchors with a deliberately approximate
+/// interpolation. Stock output targets crank torque, not wheel-dyno HP.
+/// No complete measured torque curve or exact boost pressure is implied.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EngineMap{
+    pub peak_nm:f32,pub peak_rpm:f32,pub rated_hp:f32,pub power_rpm:f32,
+    pub reference_redline:f32,pub stock_boost_psi:f32,
+}
+impl EngineMap{
+    pub const fn drive(self)->f32{
+        // Same reference used by crank_torque, normalized to the rated peak.
+        self.peak_nm/(9.3*0.78*1040.*(35.*0.82)/(6900.*std::f32::consts::TAU/60.))
+    }
+    fn normalized(self,rpm:f32)->f32{
+        let power_nm=self.rated_hp*745.7/(self.power_rpm*std::f32::consts::TAU/60.);
+        let high=(power_nm/self.peak_nm).clamp(0.,1.);
+        let linear=|x:f32,a:f32,b:f32|((x-a)/(b-a).max(1.)).clamp(0.,1.);
+        let stock=if rpm<=self.peak_rpm{
+            let u=linear(rpm,700.,self.peak_rpm);
+            0.52+0.48*u.powf(0.72)
+        }else if rpm<=self.power_rpm{
+            1.+(high-1.)*linear(rpm,self.peak_rpm,self.power_rpm)
+        }else{
+            high*(1.-0.21*linear(rpm,self.power_rpm,self.reference_redline))
+        };
+        // Separate the rated boosted output from the actual air-path model;
+        // stock settled boost must not be counted a second time. Reduced boost
+        // or later turbo lag still reduces torque, while tuning may add torque.
+        let pressure=self.stock_boost_psi*boost_envelope(rpm/self.reference_redline,1,0.,true);
+        stock/(1.+0.52*pressure/14.7)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CarSpec {
     pub id: &'static str,
     pub name: &'static str,
     pub redline: f32,
     pub drive: f32,
+    pub engine_map: Option<EngineMap>,
     pub grip: f32,
     pub spread: f32,
     pub shift_lag: f32,
@@ -78,8 +112,12 @@ fn smooth_torque(rpm_fraction:f32)->f32{
 /// builds earlier but absorbs power. Pressure is gauge psi at full load.
 pub(crate) fn boost_at(car:CarSpec,rpm:f32)->f32{
     let u=(rpm/car.ecu.reference(car.redline)).clamp(0.,1.);
+    car.internals.boost_control.pressure_cap(car.boost_psi,car.induction_kind)*boost_envelope(u,car.induction_kind,car.internals.airpath.spool_offset(),car.engine_map.is_some_and(|m|m.stock_boost_psi>0.))
+}
+fn boost_envelope(u:f32,kind:u8,offset:f32,early_factory_turbo:bool)->f32{
     let ramp=|a:f32,b:f32|{let t=((u-a)/(b-a)).clamp(0.,1.);t*t*(3.-2.*t)};
-    car.internals.boost_control.pressure_cap(car.boost_psi,car.induction_kind) * match car.induction_kind{1=>ramp(0.30+car.internals.airpath.spool_offset(),0.68+car.internals.airpath.spool_offset())*(1.-0.12*ramp(0.85,1.)),2=>ramp(0.08,0.30),_=>0.}
+    let (start,finish)=if early_factory_turbo{(0.13,0.34)}else{(0.30,0.68)};
+    match kind{1=>ramp(start+offset,finish+offset)*(1.-0.12*ramp(0.85,1.)),2=>ramp(0.08,0.30),_=>0.}
 }
 /// Realistic direction of a fuel-flow bottleneck, simplified as safe torque
 /// derating; no invented rail pressure, AFR or hardware damage.
@@ -112,10 +150,10 @@ fn pressure_factor_nitrous(car:CarSpec,boost:f32,rpm_fraction:f32,load:f32,nitro
 }
 fn mapped_torque(car:CarSpec,rpm:f32)->f32{
     let physical=rpm/car.ecu.reference(car.redline);
-    smooth_torque(physical)*if car.ecu.enabled{1./(1.+0.55*(physical-1.).max(0.))}else{1.}
+    car.engine_map.map_or_else(||smooth_torque(physical),|m|m.normalized(rpm))*if car.ecu.enabled{1./(1.+0.55*(physical-1.).max(0.))}else{1.}
 }
 fn torque_envelope(car:CarSpec,fraction:f32)->f32{
-    (if car.ecu.enabled{mapped_torque(car,fraction*car.redline)}else{smooth_torque(fraction)})*pressure_factor(car,boost_at(car,fraction*car.redline),fraction,1.)
+    (if car.ecu.enabled||car.engine_map.is_some(){mapped_torque(car,fraction*car.redline)}else{smooth_torque(fraction)})*pressure_factor(car,boost_at(car,fraction*car.redline),fraction,1.)
 }
 fn reference_pull(car:CarSpec, gear:usize)->f32 {
     PULL[gear] * 0.78 * car.drive * (1. + car.power / (1. + car.power * 0.85))
@@ -822,7 +860,7 @@ impl Race {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const CAR: CarSpec = CarSpec { id: "stock", name: "Stock", redline: 6500., drive: 0.66, grip: -0.04,
+    const CAR: CarSpec = CarSpec { id: "stock", name: "Stock", redline: 6500., drive: 0.66, engine_map:None, grip: -0.04,
         spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:crate::powertrain_thermal::Hardware::STOCK, heat:crate::powertrain_thermal::State::WARM, clutch:crate::powertrain_clutch::Hardware::UNLIMITED, gears:crate::powertrain_gears::Hardware::REFERENCE,internals:crate::powertrain_internals::Hardware::LEGACY,ecu:crate::powertrain_ecu::Calibration::LEGACY,wheels:crate::powertrain_wheels::Hardware::LEGACY };
     #[test]
     fn overloaded_gearbox_interrupts_a_pass_without_fake_clutch_slip(){

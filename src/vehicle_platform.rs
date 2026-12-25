@@ -14,22 +14,42 @@ pub enum ModelId {
     DualClutchHatch = 5,
     CvtCompact = 6,
     SequentialCoupe = 7,
+    Mazda3Gx = 8,
+    Mazda3GsAwd = 9,
+    Mazda3GtTurbo = 10,
+    Mazda3SportGx = 11,
+    Mazda3SportGtManual = 12,
+    Mazda3SportGtTurbo = 13,
+    ForteLx = 14,
+    ForteEx = 15,
+    ForteGtLine = 16,
 }
 
 impl ModelId {
-    pub const ALL: [Self; 7] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe];
+    pub const ALL: [Self; 16] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe,
+        Self::Mazda3Gx, Self::Mazda3GsAwd, Self::Mazda3GtTurbo, Self::Mazda3SportGx, Self::Mazda3SportGtManual, Self::Mazda3SportGtTurbo, Self::ForteLx, Self::ForteEx, Self::ForteGtLine];
     pub fn from_id(id: u16) -> Option<Self> { Self::ALL.into_iter().find(|m| *m as u16 == id) }
     /// Factory vehicle classes for the staged career market. A used
     /// starter is always class 1 regardless of the model it resembles.
-    pub fn factory_class(self)->u32{match self{Self::CivicLegacy=>1,Self::CvtCompact|Self::RearCoupe|Self::RearAutomatic=>2,Self::DualClutchHatch|Self::AllWheelSport=>3,Self::SequentialCoupe=>4}}
-    pub fn model(self) -> &'static Model { &MODELS[self as usize - 1] }
+    pub fn factory_class(self)->u32{match self{Self::CivicLegacy=>1,Self::CvtCompact|Self::RearCoupe|Self::RearAutomatic|Self::Mazda3Gx|Self::Mazda3GsAwd|Self::Mazda3SportGx|Self::Mazda3SportGtManual|Self::ForteLx|Self::ForteEx|Self::ForteGtLine=>2,
+        Self::DualClutchHatch|Self::AllWheelSport|Self::Mazda3GtTurbo|Self::Mazda3SportGtTurbo=>3,Self::SequentialCoupe=>4}}
+    pub fn model(self) -> &'static Model {
+        let i=self as usize-1;
+        if i<MODELS.len(){&MODELS[i]}else{&daily_roster::MODELS[i-MODELS.len()]}
+    }
+    pub fn identity(self)->Option<&'static daily_roster::TrimIdentity>{daily_roster::identity(self)}
+    pub fn is_daily_roster(self)->bool{self.identity().is_some()}
+    pub fn market_family(self)->&'static str{self.identity().map_or("Legacy platform",|i|i.family)}
+    pub fn stock_center_id(self)->u16{if self.is_daily_roster()&&self.model().drive==DriveLayout::AllWheel{174}else{172}}
+    pub fn prize_bit(self)->Option<u8>{if (1..=7).contains(&(self as u16)){Some(1u8<<(self as u16-1))}else{None}}
+
 }
 
 /// Stable fitment groups, independent of a product's marketing name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4 }
+pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4, MazdaSkyactiv25Na, MazdaSkyactiv25Turbo, KiaNu20Mpi }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential }
+pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential, Mazda6AtFwd, Mazda6AtAwd, Mazda6MtFwd, KiaIvt }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fitment {
     pub engine_mount: EngineMount,
@@ -84,6 +104,9 @@ const MODELS: [Model;7] = [
     Model{id:ModelId::SequentialCoupe,key:"rear-track-6seq",name:"Track Coupé · 6SEQ",drive:DriveLayout::Rear,gearbox:GearboxFamily::Sequential,forward_gears:6,ratios:[3.30,2.10,1.54,1.19,0.96,0.81],final_drive:3.90,curb_kg:1180.,wheelbase_m:2.48,cg_height_m:0.44,front_weight:0.50,tire_radius_m:0.315,wheel_inertia:1.05,grip:1.60,engine_drive:0.96,redline:7600.,boost_psi:0.,tank_l:45.,fuel_position:0.15,gearbox_nm:750.,differential_nm:8500.,halfshaft_nm:3200.,clutch_nm:480.,base_price:365,fit:Fitment{gearcase:Gearcase::RearSequential,..REAR_FIT}},
 ];
 
+#[path="daily_roster.rs"]
+pub mod daily_roster;
+
 impl Model {
     /// Centre hardware is rated at gearbox output, not crankshaft input.
     /// Match the platform's factory clutch envelope at first-gear reduction,
@@ -92,7 +115,11 @@ impl Model {
         let mut h=part.hardware();
         let stock_output=self.clutch_nm*self.ratios[0]*1.15;
         h.input_nm*=stock_output/TransferCase::MECHANICAL.input_nm;
-        h.final_ratio=self.final_drive;h
+        h.final_ratio=self.final_drive;
+        // Model-specific front-biased electronically coupled AWD; base split is
+        // a transparent game fixture, not a reverse-engineered i-Activ map.
+        if self.id.is_daily_roster(){h.front_share=0.60;}
+        h
     }
     pub fn platform(&self) -> Platform { Platform{id:self.key,drive:self.drive,gearbox:self.gearbox,career_playable:self.id==ModelId::CivicLegacy} }
     /// The old Civic remains exactly the same simulation fixture; its ratios
@@ -107,6 +134,20 @@ impl Model {
             GearboxFamily::Cvt => Transmission{variator:Variator{final_drive:self.final_drive,..Variator::STOCK},..Transmission::CVT},
         };
         transmission.forward_gears = usize::from(self.forward_gears.max(1));
+        if self.id.is_daily_roster(){
+            match self.gearbox{
+                GearboxFamily::ConverterAutomatic=>{
+                    transmission.converter.rating_nm=self.clutch_nm;
+                    transmission.converter.lockup_nm=self.clutch_nm;
+                    transmission.internal_clutch_nm=self.gearbox_nm;
+                },
+                GearboxFamily::Cvt=>{
+                    transmission.variator.min_pulley=0.385;
+                    transmission.variator.max_pulley=2.680;
+                    transmission.variator.rating_nm=self.clutch_nm;
+                },_=>{}
+            }
+        }
         // Reference static reduction for the historic CAPS envelope at
         // spread=1.0. Preserve it for old saves; encode exact new gearsets.
         let caps=[15.,24.,35.,47.,62.,79.];
@@ -117,12 +158,14 @@ impl Model {
         let all=self.drive==DriveLayout::AllWheel;
         let wheels=crate::powertrain_wheels::Hardware{enabled:true,layout:self.drive,front_weight:self.front_weight,mass_kg:self.curb_kg,wheelbase_m:self.wheelbase_m,cg_height_m:self.cg_height_m,radius_m:self.tire_radius_m,inertia_kgm2:self.wheel_inertia,peak_mu:self.grip,fuel_l:30.,fuel_position:self.fuel_position,..crate::powertrain_wheels::Hardware::FWD};
         let gear=crate::powertrain_gears::Hardware{
-            gear_scale,final_scale,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if rear{2.5}else{1.5},
-            center:if all{self.transfer_hardware(crate::driveline::TransferPart::Mechanical)}else{TransferCase::NONE},
-            rear:if all{RearAxle{ring_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,..RearAxle::SPORT}}else{RearAxle::REFERENCE},
+            gear_scale,final_scale,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if self.id.is_daily_roster(){1.0}else if rear{2.5}else{1.5},
+            center:if all{self.transfer_hardware(if self.id.is_daily_roster(){crate::driveline::TransferPart::ElectronicAuto}else{crate::driveline::TransferPart::Mechanical})}else{TransferCase::NONE},
+            rear:if all{RearAxle{ring_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,..if self.id.is_daily_roster(){RearAxle::REFERENCE}else{RearAxle::SPORT}}}else{RearAxle::REFERENCE},
             prop:if rear{PropShaft::STOCK}else{PropShaft::NONE},..crate::powertrain_gears::Hardware::REFERENCE
         };
-        CarSpec{id:self.key,name:self.name,redline:self.redline,drive:self.engine_drive,spread:1.,boost_psi:self.boost_psi,induction_kind:u8::from(self.boost_psi>0.),fuel_pump:if self.boost_psi>0.{2.0}else{1.34},fuel_injectors:if self.boost_psi>0.{2.0}else{1.29},clutch:crate::powertrain_clutch::Hardware{nominal_nm:self.clutch_nm,..crate::powertrain_clutch::Hardware::UNLIMITED},wheels,gears:gear,..civic::STOCK}
+        CarSpec{id:self.key,name:self.name,redline:self.redline,drive:self.engine_drive,engine_map:self.id.identity().map(|i|i.engine),spread:1.,boost_psi:self.boost_psi,induction_kind:u8::from(self.boost_psi>0.),
+            fuel_pump:if self.id.is_daily_roster()&&self.boost_psi>0.{3.0}else if self.boost_psi>0.{2.0}else{1.34},
+            fuel_injectors:if self.id.is_daily_roster()&&self.boost_psi>0.{3.0}else if self.boost_psi>0.{2.0}else{1.29},clutch:crate::powertrain_clutch::Hardware{nominal_nm:self.clutch_nm,..crate::powertrain_clutch::Hardware::UNLIMITED},wheels,gears:gear,..civic::STOCK}
     }
     pub fn accepts_specialist(&self,id:u16)->bool{
         let p=self.platform();
@@ -210,8 +253,9 @@ impl PlatformCondition {
         spec
     }
     fn brake_axles(self,model:ModelId)->[crate::brake_parts::Axle;2]{
-        let diameter=model.model().fit.brake_diameter_mm as f32;
         std::array::from_fn(|axle|{
+            let m=model.model();
+            let diameter=if axle==1{model.identity().map_or(m.fit.brake_diameter_mm,|i|i.rear_brake_mm)}else{m.fit.brake_diameter_mm} as f32;
             let [pad,disc,caliper]=[self.brake_health[axle*3],self.brake_health[axle*3+1],self.brake_health[axle*3+2]];
             crate::brake_parts::Axle{bite:0.34+0.66*pad,fade:0.60,cooling:1.,
                 heat_capacity:(diameter/262.)*(0.55+0.45*disc),clamp:(diameter/262.)*(0.35+0.65*caliper),
@@ -530,6 +574,29 @@ impl PlatformDrive {
             let Some(mut fitted)=part.apply(old.transmission,p)else{return false};
             // A variator kit changes pulley limits, not the platform's final drive.
             if matches!(part,crate::powertrain_transmission::Part::CvtStock|crate::powertrain_transmission::Part::CvtStreet|crate::powertrain_transmission::Part::CvtDrag){fitted.variator.final_drive=old.transmission.variator.final_drive}
+            if m.id.is_daily_roster(){
+                use crate::powertrain_transmission::Part::*;
+                let stock=m.factory_spec().gears.transmission;
+                match part{
+                    ConverterStock=>fitted.converter=stock.converter,
+                    AutomaticClutchesStock=>fitted.internal_clutch_nm=stock.internal_clutch_nm,
+                    CvtStock=>fitted.variator=stock.variator,
+                    CvtStreet|CvtDrag=>{
+                        fitted.variator.min_pulley=fitted.variator.min_pulley.min(stock.variator.min_pulley);
+                        fitted.variator.max_pulley=fitted.variator.max_pulley.max(stock.variator.max_pulley);
+                    },
+                    ConverterStreet|ConverterDrag=>{
+                        let ratio=if part==ConverterStreet{1.30}else{1.90};
+                        fitted.converter.rating_nm=fitted.converter.rating_nm.max(stock.converter.rating_nm*ratio);
+                        fitted.converter.lockup_nm=fitted.converter.lockup_nm.max(stock.converter.lockup_nm*ratio);
+                    },
+                    AutomaticClutchesStreet|AutomaticClutchesDrag=>{
+                        let ratio=if part==AutomaticClutchesStreet{1.45}else{2.0};
+                        fitted.internal_clutch_nm=fitted.internal_clutch_nm.max(stock.internal_clutch_nm*ratio);
+                    },
+                    _=>{}
+                }
+            }
             self.gears.transmission=fitted;return true
         }
         if let Some(part)=crate::driveline::GearboxReinforcement::from_id(id){
@@ -737,7 +804,7 @@ mod tests {
     }
     #[test] fn ids_and_fitments_are_stable_and_distinct() {
         for id in ModelId::ALL {assert_eq!(ModelId::from_id(id as u16),Some(id));assert_eq!(id.model().id,id);}
-        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(8).is_none());
+        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(17).is_none());
         assert_eq!(ModelId::CivicLegacy.model().factory_spec(),civic::STOCK);
         for id in ModelId::ALL.into_iter().skip(1) {
             let m=id.model();let s=m.factory_spec();

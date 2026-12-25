@@ -975,6 +975,29 @@ mod platform_journal {
         assert!(s.action(95,1));assert!(s.action(95,2));assert_eq!(de_f_status(280,7),0);
     }
     #[test]
+    fn daily_trim_purchase_part_and_race_replay(){
+        use drag_engine::vehicle_platform::ModelId;
+        let mut s=Save::new("Daily trim fixture".into(),450,0,3);
+        // Old journals can still replay the original unrestricted market.
+        // Staged medals and unlock are checked separately in the core suite.
+        assert!(s.restore());
+        while de_f_status(18,0)<700{assert!(s.action(5,0));}
+        assert!(s.action(45,0));
+        let before=de_f_status(18,0);
+        assert!(s.action(94,ModelId::Mazda3GtTurbo as u32));
+        assert_eq!(de_f_status(18,0),before-ModelId::Mazda3GtTurbo.model().base_price);
+        assert!(s.action(95,2));assert_eq!(de_f_status(400,0),ModelId::Mazda3GtTurbo as u32);
+        assert!(s.action(97,157));assert!(s.action(50,0));
+        let part=(0..de_f_status(406,0)).find(|&i|de_f_status(408,i)==157).unwrap();
+        assert!(s.action(98,de_f_status(407,part)));assert!(s.action(50,0));
+        assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));
+        for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}
+        assert_eq!(de_f_status(1,0),0);assert!(de_f_status(405,0)<30000);
+        let snapshot=(de_f_status(18,0),de_f_status(19,0),de_f_status(400,0),de_f_status(405,0),de_f_status(8,0));
+        let restored:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(restored.restore());assert_eq!((de_f_status(18,0),de_f_status(19,0),de_f_status(400,0),de_f_status(405,0),de_f_status(8,0)),snapshot);
+    }
+    #[test]
     fn fleet_purchase_fit_and_actual_race_replay() {
         let mut s=Save::new("Fleet fixture".into(),450,0,3);
         assert!(s.restore());

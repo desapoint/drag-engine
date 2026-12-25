@@ -1,0 +1,22 @@
+name: Daily driver roster preview
+on:
+  push:
+    branches: [daily-roster-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
+      - run: cargo check --locked --examples
+  runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib daily_trim_purchase_part_and_race_replay
+      - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib fresh_civic_uses_real_workshop_and_preserves_old_journal

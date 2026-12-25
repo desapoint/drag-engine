@@ -726,7 +726,7 @@ impl Session {
                 98|99=>self.platform_shop.start_fit(&self.fleet,&mut self.garage,self.fleet.active().id,arg as u16,op==99,self.mechanic_xp).is_ok(),
                 103 if self.vehicle_progression=>{
                     let Some(m)=crate::vehicle_platform::ModelId::from_id(arg as u16)else{return false};
-                    let bit=1u8<<(m as u16-1);
+                    let Some(bit)=m.prize_bit()else{return false};
                     if self.vehicle_prizes&bit==0||!self.vehicle_unlock(m){return false}
                     let Ok(id)=self.fleet.claim_prize(m)else{return false};
                     if self.platform_shop.register(&self.fleet,id).is_err(){return false}
@@ -3138,7 +3138,7 @@ mod platform_session_tests {
     }
     #[test]
     fn every_new_model_in_real_career_session() {
-        for model in 2..=7 {
+        for model in 2..=16 {
             let mut s=Session::configured_route(450,0,3,2);
             s.reward_model=3;s.workshop_enabled=true;
             s.garage.award(1000);
@@ -3206,6 +3206,25 @@ mod staged_vehicle_progression_tests {
         s.medals|=16;let model=s.status(431,5);s.award_vehicle_prize(5,1);
         assert!(s.action(103,model));assert_eq!(s.status(430,0),3);
         assert!(s.action(95,3));assert_eq!(s.status(428,0),1);
+    }
+    #[test]
+    fn daily_roster_acquires_real_trims_and_rejects_cross_model_parts(){
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::RearCoupe).unwrap();
+        s.reward_model=3;assert!(s.action(102,0));s.garage.award(2000);
+        let cash=s.garage.credits();
+        assert!(!s.action(94,8));assert!(!s.action(103,16));assert_eq!(cash,s.garage.credits());
+        s.medals=1;assert!(s.action(94,8));assert!(s.action(95,2));
+        assert_eq!(s.status(429,0),2);assert_eq!(s.status(400,0),8);
+        assert_eq!(s.garage.credits(),cash-ModelId::Mazda3Gx.model().base_price);
+        assert!(!s.action(94,10));assert!(!s.action(97,166));assert!(s.action(97,157));assert!(s.action(50,0));
+        let spare=(0..s.status(406,0)).find(|&i|s.status(408,i)==157).map(|i|s.status(407,i)).unwrap();
+        assert!(s.action(94,9));assert!(s.action(95,3));let cash=s.garage.credits();
+        assert!(!s.action(98,spare));assert_eq!(s.garage.credits(),cash);
+        assert!(s.action(95,2));assert!(s.action(98,spare));assert!(s.action(50,0));
+        assert!(!s.action(103,14));assert_eq!(s.status(427,14),0);
+        s.medals|=4;assert!(s.action(94,10));assert_eq!(s.status(430,0),3);
+        assert!(s.action(95,4));assert_eq!(s.status(400,0),10);
+        assert!(s.action(94,14));assert!(s.action(95,5));assert!(!s.action(97,157));assert!(s.action(97,166));
     }
     #[test]
     fn old_journals_keep_their_legacy_market_and_final_eligibility(){

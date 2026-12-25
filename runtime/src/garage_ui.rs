@@ -101,10 +101,19 @@ impl Runtime{
         }
         if active==1&&small(ui,p,l,l.rect(1270.,950.,560.,58.),"fleet-return","Retour aux Civic",true,false){self.garage_tab=1;}
         txt(p,l,1270.,378.,16.,"ACHETER UNE PLATEFORME",GREEN,TextRole::Kicker);
-        for(i,id)in ModelId::ALL.into_iter().skip(1).enumerate(){
+        const PAGE_SIZE:usize=6;
+        let catalog=&ModelId::ALL[1..];
+        let page_count=catalog.len().div_ceil(PAGE_SIZE);
+        let page_id=Id::new("fleet-market-page");
+        let mut page=ctx.data(|d|d.get_temp::<usize>(page_id)).unwrap_or(0).min(page_count-1);
+        if small(ui,p,l,l.rect(1270.,801.,123.,38.),"fleet-prev","Précédent",page>0,false){page-=1;}
+        if small(ui,p,l,l.rect(1707.,801.,123.,38.),"fleet-next","Suivant",page+1<page_count,false){page+=1;}
+        ctx.data_mut(|d|d.insert_temp(page_id,page));
+        txt(p,l,1503.,820.,16.,format!("{} / {}",page+1,page_count),DIM,TextRole::Body);
+        for(i,&id)in catalog.iter().skip(page*PAGE_SIZE).take(PAGE_SIZE).enumerate(){
             let m=id.model();let unlocked=de_f_status(426,id as u32)!=0;
-            let label=if unlocked{format!("{} · {} cr",m.name,m.base_price)}else{format!("{} · Classe {} verrouillée",m.name,id.factory_class())};
-            if small(ui,p,l,l.rect(1270.,413.+i as f32*70.,560.,58.),("fleet-buy",id as u16),&label,free&&unlocked&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
+            let label=if unlocked{format!("{} · {} cr",m.name,m.base_price)}else{format!("{} · Classe {}",m.name,id.factory_class())};
+            if small(ui,p,l,l.rect(1270.,413.+i as f32*62.,560.,53.),("fleet-buy",id as u16),&label,free&&unlocked&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
         }
         if status(424)!=0{
             let prize=ModelId::ALL.into_iter().find(|id|de_f_status(427,*id as u32)!=0&&de_f_status(426,*id as u32)!=0);

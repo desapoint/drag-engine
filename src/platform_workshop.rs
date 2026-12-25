@@ -35,7 +35,7 @@ impl Slot{
             GearboxFamily::Cvt=>vec![(Self::Cvt,166),(Self::Controller,0)],
             _=>vec![],
         };
-        if m.drive==DriveLayout::AllWheel{parts.push((Self::Center,172));}
+        if m.drive==DriveLayout::AllWheel{parts.push((Self::Center,model.stock_center_id()));}
         if m.drive!=DriveLayout::Front{parts.push((Self::Prop,176));}
         parts.extend(PlatformDrive::stock_chassis().into_iter().enumerate().map(|(i,k)|(Self::Chassis(i as u8),k as u16)));
         parts.extend((0..TARGETS as u8).map(|target|Upgrade{target,grade:0}).filter(|p|p.supported(model)).map(|p|(Self::Upgrade(p.target),p.id())));parts
@@ -119,7 +119,7 @@ impl SpecialistWorkshop{
         let k=match target{6=>RunningPartKind::FrontPadsStock,7=>RunningPartKind::FrontRotorStock,8=>RunningPartKind::FrontCaliperStock,9=>RunningPartKind::RearPadsStock,10=>RunningPartKind::RearRotorStock,11=>RunningPartKind::RearCaliperStock,12|14=>RunningPartKind::StockDifferential,13|15=>RunningPartKind::StockHalfshafts,_=>return None};
         let q=crate::workshop::running_quote(k);
         let mut total=k.price(if matches!(target,12|14){38}else{0});
-        if (6..=11).contains(&target){total=(total*u32::from(m.fit.brake_diameter_mm)).div_ceil(262);}
+        if (6..=11).contains(&target){let diameter=if target>=9{m.id.identity().map_or(m.fit.brake_diameter_mm,|i|i.rear_brake_mm)}else{m.fit.brake_diameter_mm};total=(total*u32::from(diameter)).div_ceil(262);}
         Some(quote((crate::workshop::part_only(total,q.labor,true),q)))
     }
     pub fn start_service(&mut self,fleet:&Fleet,garage:&mut Garage,car:u16,target:u32,diy:bool,xp:u32)->Result<u32,Error>{
