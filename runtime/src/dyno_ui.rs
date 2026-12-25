@@ -101,14 +101,14 @@ fn point3(l:Layout,x:f64,y:f64,z:f64)->Pos2{let (u,v)=project3(x,y,z);l.pos(u as
 fn polygon3(p:&Painter,l:Layout,points:&[(f64,f64,f64)],colour:Color32,stroke:Stroke){
     p.add(Shape::convex_polygon(points.iter().map(|&(x,y,z)|point3(l,x,y,z)).collect(),colour,stroke));
 }
-#[derive(Deserialize,Clone)]#[serde(rename_all="camelCase")]struct Geometry{width:f64,height:f64,axles:[f64;2],axle_y:[f64;2],radii:[f64;2],driven_axles:[bool;2],tire_radii_metres:[f64;2],#[serde(default)]body_pivot:Option<[f64;2]>,#[serde(default)]ground_y:Option<f64>}
+#[derive(Deserialize,Clone)]#[serde(rename_all="camelCase")]struct Geometry{width:f64,height:f64,axles:[f64;2],axle_y:[f64;2],radii:[f64;2],driven_axles:[bool;2],tire_radii_metres:[f64;2],#[serde(default)]body_pivot:Option<[f64;2]>,#[serde(default)]ground_y:Option<f64>,#[serde(default)]roster_heave:bool}
 #[derive(Clone,Copy,Debug)]struct Drum{x:f64,y:f64,r:f64}
 #[derive(Clone,Copy,Debug)]struct Axle{x:f64,y:f64,r:f64,metres:f64,drums:Option<[Drum;2]>}
-#[derive(Clone,Copy,Debug)]struct Rig{x:f64,y:f64,w:f64,h:f64,axles:[Axle;2],pixel_width:f64,pivot:[f64;2]}
+#[derive(Clone,Copy,Debug)]struct Rig{x:f64,y:f64,w:f64,h:f64,axles:[Axle;2],pixel_width:f64,pivot:[f64;2],heave_factor:f64}
 impl Geometry{fn civic()->Self{serde_json::from_str(include_str!("../../web/civic-sprite/manifest.json")).unwrap()}
-fn active(model:u32)->Self{if let Some((driven_axles,radius))=super::mazda_sprite::geometry(model){Self{width:1190.,height:418.,axles:[237.,971.],axle_y:[310.;2],radii:[91.;2],driven_axles,tire_radii_metres:[radius;2],body_pivot:Some([595.,252.]),ground_y:None}}else if let Some(g)=super::roster_sprite::geometry(model){
+fn active(model:u32)->Self{if let Some((driven_axles,radius))=super::mazda_sprite::geometry(model){Self{width:1190.,height:418.,axles:[237.,971.],axle_y:[310.;2],radii:[91.;2],driven_axles,tire_radii_metres:[radius;2],body_pivot:Some([595.,252.]),ground_y:None,roster_heave:false}}else if let Some(g)=super::roster_sprite::geometry(model){
     let m=drag_engine::vehicle_platform::ModelId::from_id(model as u16).expect("model id validated").model();let d=match m.drive{drag_engine::driveline::DriveLayout::Front=>[false,true],drag_engine::driveline::DriveLayout::Rear=>[true,false],drag_engine::driveline::DriveLayout::AllWheel=>[true,true]};
-    Self{width:g.canvas[0] as f64,height:g.canvas[1] as f64,axles:g.axles.map(|a|a[0]as f64),axle_y:g.axles.map(|a|a[1]as f64),radii:g.radii.map(|r|r as f64),driven_axles:d,tire_radii_metres:[m.tire_radius_m as f64;2],body_pivot:Some(g.body_pivot.map(|v|v as f64)),ground_y:Some(g.ground_y as f64)}
+    Self{width:g.canvas[0] as f64,height:g.canvas[1] as f64,axles:g.axles.map(|a|a[0]as f64),axle_y:g.axles.map(|a|a[1]as f64),radii:g.radii.map(|r|r as f64),driven_axles:d,tire_radii_metres:[m.tire_radius_m as f64;2],body_pivot:Some(g.body_pivot.map(|v|v as f64)),ground_y:Some(g.ground_y as f64),roster_heave:true}
     }else{Self::civic()}}}
 impl Rig{
     fn fit(g:&Geometry)->Option<Self>{
@@ -117,7 +117,7 @@ impl Rig{
         let (w,h)=(g.width*scale,g.height*scale);let x=(1920.-w)/2.;let y=project3(0.,NEAR_Y,GROUND).1-scale*g.ground_y.unwrap_or((g.axle_y[0]+g.radii[0]).max(g.axle_y[1]+g.radii[1]));
         let axles=std::array::from_fn(|i|{let ax=x+g.axles[i]*scale;let ay=y+g.axle_y[i]*scale;let r=g.radii[i]*scale;let metres=if g.tire_radii_metres[i]>0.{g.tire_radii_metres[i]}else{TIRE};let dr=r*ROLLER/metres;let sep=(dr+2.).max(0.77*r);let depth=((r+dr).powi(2)-sep.powi(2)).sqrt();
         Axle{x:ax,y:ay,r,metres,drums:g.driven_axles[i].then(||[-1.,1.].map(|side|Drum{x:ax+side*sep,y:ay+depth,r:dr}))}});
-        if axles.iter().any(|a|a.drums.is_some_and(|d|d.iter().any(|v|!v.y.is_finite()))){return None}Some(Self{x,y,w,h,axles,pixel_width:g.width,pivot:g.body_pivot.unwrap_or([480.,220.])})
+        if axles.iter().any(|a|a.drums.is_some_and(|d|d.iter().any(|v|!v.y.is_finite()))){return None}Some(Self{x,y,w,h,axles,pixel_width:g.width,pivot:g.body_pivot.unwrap_or([480.,220.]),heave_factor:if g.roster_heave{g.width/963.}else{1.}})
     }
     fn angles(self,travel:f64)->[f32;2]{self.axles.map(|a|if a.drums.is_some(){(travel/a.metres%TAU)as f32}else{0.})}
 }
@@ -137,7 +137,7 @@ fn strap_points(rig:Rig,side:usize,pitch:f64,heave:f64)->[(f64,f64);9]{
     let pivot=(rig.x+rig.pivot[0]*scale,rig.y+rig.pivot[1]*scale);
     let (sin,cos)=pitch.sin_cos();
     let (dx,dy)=(neutral.0-pivot.0,neutral.1-pivot.1);
-    let end=(pivot.0+dx*cos-dy*sin,pivot.1+dx*sin+dy*cos+heave*scale);
+    let end=(pivot.0+dx*cos-dy*sin,pivot.1+dx*sin+dy*cos+heave*scale*rig.heave_factor);
     let baseline=(neutral.0-start.0).hypot(neutral.1-start.1);
     let delta=(end.0-start.0,end.1-start.1);
     let length=delta.0.hypot(delta.1);
@@ -553,6 +553,10 @@ impl Runtime{
                 assert!((a.metres-m.tire_radius_m as f64).abs()<0.0001,"model {id}");
                 if let Some(drums)=a.drums{for d in drums{assert!(((d.x-a.x).hypot(d.y-a.y)-(d.r+a.r)).abs()<1e-8);}}
             }
+            // At fixed pitch the sprung attachment must translate by the
+            // same pixel amount as the renderer's normalized heave.
+            let before=strap_points(rig,0,0.,0.);let after=strap_points(rig,0,0.,-5.);
+            assert!((after[8].1-before[8].1+5.*rig.w/rig.pixel_width*rig.heave_factor).abs()<1e-7,"model {id}");
         }
     }
     #[test]fn geometry_handles_fwd_rwd_awd(){for mode in [[false,true],[true,false],[true,true]]{let mut g=Geometry::civic();g.driven_axles=mode;let rig=Rig::fit(&g).unwrap();for(i,a)in rig.axles.into_iter().enumerate(){assert_eq!(a.drums.is_some(),mode[i]);if let Some(drums)=a.drums{for d in drums{assert!(((d.x-a.x).hypot(d.y-a.y)-(d.r+a.r)).abs()<1e-8);}}}let angles=rig.angles(1.0);for i in 0..2{assert_eq!(angles[i]!=0.,mode[i]);}}}

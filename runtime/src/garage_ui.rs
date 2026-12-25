@@ -39,8 +39,14 @@ fn condition_meter(p:&Painter,l:Layout,x:f32,right:f32,y:f32,w:f32,health:Option
 /// The studio floor fades back into the workshop background without a box.
 pub(super) fn studio_floor(p:&Painter,l:Layout,art:&sprite::CarArt,car:Rect){
     let clip=p.with_clip_rect(l.rect(68.,410.,1132.,566.));
-    let s=car.width()/963.;
-    let floor_y=car.min.y+346.*s;
+    // Use the exact same fit and contact centers as the rendered EK. The
+    // floor/shadow dimensions retain the previous visual scale independently
+    // of the source canvas, whose pixel dimensions are now different.
+    let geometry=super::roster_sprite::geometry(1);
+    let fit=super::roster_sprite::fit(car,1).unwrap_or(car);
+    let s=fit.width()/963.;
+    let source_scale=geometry.map_or(s,|g|fit.width()/g.canvas[0]);
+    let floor_y=geometry.map_or(car.min.y+346.*s,|g|fit.min.y+g.ground_y*source_scale);
     let clear=Color32::TRANSPARENT;
     let tint=Color32::from_rgba_unmultiplied(111,141,154,15);
     let mut m=Mesh::default();
@@ -53,10 +59,11 @@ pub(super) fn studio_floor(p:&Painter,l:Layout,art:&sprite::CarArt,car:Rect){
     clip.add(Shape::mesh(m));
     // Broad, soft chassis shadow behind the smaller tire contact patches.
     art.shadow(&clip,Rect::from_center_size(pos2(car.center().x,floor_y-4.*s),vec2(920.*s,66.*s)));
-    for (x,y,r) in [(156.,270.,75.),(774.,269.,78.)]{
-        let contact=car.min+vec2(x,y+r)*s;
-        art.shadow(&clip,Rect::from_center_size(contact+vec2(0.,2.*s),vec2(r*1.65*s,22.*s)));
-        art.shadow(&clip,Rect::from_center_size(contact,vec2(r*1.08*s,8.*s)));
+    let axles=geometry.map_or([(156.,270.,75.),(774.,269.,78.)],|g|std::array::from_fn(|i|(g.axles[i][0],g.axles[i][1],g.radii[i])));
+    for (x,y,r) in axles{
+        let contact=fit.min+vec2(x,y+r)*source_scale;
+        art.shadow(&clip,Rect::from_center_size(contact+vec2(0.,2.*s),vec2(r*1.65*source_scale,22.*s)));
+        art.shadow(&clip,Rect::from_center_size(contact,vec2(r*1.08*source_scale,8.*s)));
     }
 }
 fn diagnostic_pill(p:&Painter,l:Layout,r:Rect,status:&str,color:Color32){ui_style::pill(p,l,r,status,color);}

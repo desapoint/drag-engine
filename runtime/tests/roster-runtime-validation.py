@@ -47,7 +47,9 @@ def main():
     p.add_argument('--phase',choices=('all','native','web','compare'),default='all');p.add_argument('--mobile',action='store_true');p.add_argument('--reuse',action='store_true')
     p.add_argument('--backend',default='gl');p.add_argument('--node',default='node');p.add_argument('--web-batch-size',type=int,default=8)
     args=p.parse_args();args.out.mkdir(parents=True,exist_ok=True);results=[];failures=[]
-    env=dict(os.environ,WGPU_BACKEND=args.backend,LIBGL_ALWAYS_SOFTWARE='1');env.setdefault('XDG_RUNTIME_DIR','/tmp');env.setdefault('CHROMIUM_PATH','/usr/bin/chromium')
+    env=dict(os.environ,WGPU_BACKEND=args.backend,LIBGL_ALWAYS_SOFTWARE='1')
+    if sys.platform.startswith('linux'):env.setdefault('XDG_RUNTIME_DIR','/tmp')
+    if Path('/usr/bin/chromium').exists():env.setdefault('CHROMIUM_PATH','/usr/bin/chromium')
     for w,h,scenes in matrix(args.mobile):
         dim=f'{w}x{h}';dest=args.out/dim;native=dest/'native';web=dest/'web';diff=dest/'diff';logs=dest/'logs'
         for d in (native,web,diff,logs):d.mkdir(parents=True,exist_ok=True)
@@ -68,7 +70,7 @@ def main():
             batch=max(1,args.web_batch_size)
             for ix in range(0,len(pending),batch):
                 ss=pending[ix:ix+batch]
-                try:invoke([args.node,args.repo/'runtime/tests/capture-web.cjs',args.html,web,','.join(ss),w,h],args.repo,logs/f'web-batch-{ix}.log',env=env,timeout=ss.__len__()*190+60)
+                try:invoke([args.node,args.repo/'runtime/tests/capture-web.cjs',args.html,web,','.join(ss),w,h],args.repo,logs/f'web-batch-{ix}.log',env=env,timeout=len(ss)*190+60)
                 except Exception as ex:failures.append({'platform':'web','dimensions':dim,'scene':ss,'error':str(ex)});print('WEB FAIL',ss,ex,flush=True)
             for scene in scenes:
                 try:verify_image(web/(scene+'.png'),w,h);print('WEB',dim,scene,'PASS',flush=True)

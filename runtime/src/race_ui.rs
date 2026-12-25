@@ -114,8 +114,11 @@ impl RaceView {
         let width=124.*4.35;let height=width*357./963.;
         let camera=f(5)+f(16);
         self.slip=if f(9)>0.{f(17).clamp(0.,1.)}else{0.};
-        let contact=Smoke::contact(652.-width/2.,714.-height,width,height,false);
-        self.smoke.advance(true,self.slip,dt,camera,contact,width);
+        let bounds=Rect::from_min_size(pos2(652.-width/2.,714.-height),vec2(width,height));
+        let (contact,source_width)=if let (Some(g),Some(fit))=(super::roster_sprite::geometry(1),super::roster_sprite::fit(bounds,1)){
+            let sc=fit.width()/g.canvas[0];(fit.min+vec2(g.axles[1][0],g.axles[1][1]+g.radii[1])*sc,fit.width())
+        }else{(Smoke::contact(bounds.left(),bounds.top(),width,height,false),width)};
+        self.smoke.advance(true,self.slip,dt,camera,contact,source_width);
     }
     pub(super) fn fixture_instruments(&mut self){self.fixture_instruments=Some((7,[12.5,63.,91.]));}
     pub(super) fn cancel_draft_block(&mut self){self.reward.cancel_block();}
@@ -596,7 +599,8 @@ impl Runtime{
         // The near-side tire haze can pass in front of the lower body as it rises.
         if de_f_status(400,0)==1{if let Some(g)=super::roster_sprite::geometry(1){
             let fit=super::roster_sprite::fit(near,1).expect("known EK geometry");let sc=fit.width()/g.canvas[0];let origin=fit.min;
-            let contact=|i:usize|pos2((origin.x+g.axles[i][0]*sc-l.origin.x)/l.scale,(origin.y+(g.axles[i][1]+g.radii[i])*sc-l.origin.y)/l.scale);
+            let factor=if de_f_status(276,0)!=0{(de_f_status(326,0)as f32/285.).clamp(0.95,1.05)}else{1.};
+            let contact=|i:usize|pos2((origin.x+g.axles[i][0]*sc-l.origin.x)/l.scale,(origin.y+(g.axles[i][1]+g.radii[i]*factor)*sc-l.origin.y)/l.scale);
             self.race.smoke.render_contact(p,l,active||braking&&velocity>0.01,front_smoke,dt,camera,contact(1),g.canvas[0]*sc/l.scale);
             self.race.rear_smoke.render_contact(p,l,braking&&velocity>0.01,rear_smoke,dt,camera,contact(0),g.canvas[0]*sc/l.scale);
         }else{self.race.smoke.render(p,l,active||braking&&velocity>0.01,front_smoke,dt,camera,near);self.race.rear_smoke.render_axle(p,l,braking&&velocity>0.01,rear_smoke,dt,camera,near,true);}}
