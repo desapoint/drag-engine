@@ -20,7 +20,7 @@ const SPORT_SOURCE:&str="https://www.mazda.ca/globalassets/mazda-canada/en/pdf/b
 const FORTE_SOURCE:&str="https://www.kia.ca/content/dam/marketing/content/vehicles/brochures/2024/forte/MY24_Forte_ENG.pdf";
 // Regular fuel is the only stock fuel economy currently simulated.
 const MAZDA_NA:EngineMap=EngineMap{peak_nm:186.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:191.,power_rpm:6000.,reference_redline:6500.,stock_boost_psi:0.};
-const MAZDA_TURBO:EngineMap=EngineMap{peak_nm:310.*1.3558179,peak_rpm:2000.,peak_end_rpm:2000.,rated_hp:227.,power_rpm:5000.,reference_redline:6200.,stock_boost_psi:14.};
+const MAZDA_TURBO:EngineMap=EngineMap{peak_nm:310.*1.3558179,peak_rpm:2000.,peak_end_rpm:2000.,rated_hp:227.,power_rpm:5000.,reference_redline:6300.,stock_boost_psi:14.};
 const FORTE_NA:EngineMap=EngineMap{peak_nm:132.*1.3558179,peak_rpm:4500.,peak_end_rpm:4500.,rated_hp:147.,power_rpm:6200.,reference_redline:6500.,stock_boost_psi:0.};
 const FORTE_TURBO:EngineMap=EngineMap{peak_nm:195.*1.3558179,peak_rpm:1500.,peak_end_rpm:4500.,rated_hp:201.,power_rpm:6000.,reference_redline:6500.,stock_boost_psi:12.};
 const FORTE_DCT:crate::powertrain_gears::Gearset7=crate::powertrain_gears::Gearset7{
@@ -47,10 +47,10 @@ const fn mazda(id:ModelId,key:&'static str,name:&'static str,curb:f32,awd:bool,t
     let e=if turbo{MAZDA_TURBO}else{MAZDA_NA};
     Model{id,key,name,drive:if awd{DriveLayout::AllWheel}else{DriveLayout::Front},
       gearbox:if manual{GearboxFamily::Manual}else{GearboxFamily::ConverterAutomatic},forward_gears:6,
-      // Representative fourth-generation 2019 manufacturer gearset; 2025
-      // brochure confirms gearbox family/count but not individual ratios.
-      ratios:if manual{[3.700,1.947,1.300,1.029,0.837,0.680]}else{[3.552,2.022,1.347,1.000,0.745,0.599]},
-      final_drive:if manual{3.850}else{3.626},curb_kg:curb,wheelbase_m:2.725,cg_height_m:0.52,
+      // MY2025 Mazda US spec deck (same powertrain/body as Canada):
+      // FWD 6AT / AWD 6AT / turbo AWD 6AT have distinct final reductions.
+      ratios:if manual{[3.700,1.947,1.300,1.029,0.837,0.680]}else if turbo{[3.487,1.992,1.449,1.000,0.707,0.600]}else{[3.552,2.022,1.347,1.000,0.745,0.599]},
+      final_drive:if manual{3.850}else if turbo{3.583}else if awd{3.626}else{3.422},curb_kg:curb,wheelbase_m:2.725,cg_height_m:0.52,
       front_weight:if awd{0.59}else{0.61},
       tire_radius_m:if gt_wheels{0.32535}else{0.3262},
       wheel_inertia:if gt_wheels{1.21}else{1.07},grip:1.42,
@@ -318,9 +318,9 @@ const fn bmw(id:ModelId,key:&'static str,name:&'static str,large:bool,price:u32)
     let e=if large{BMW30}else{BMW25};
     Model{id,key,name,drive:DriveLayout::Rear,gearbox:GearboxFamily::Manual,forward_gears:6,
       ratios:if large{[4.35,2.50,1.67,1.23,1.,0.85]}else{[4.32,2.46,1.66,1.23,1.,0.85]},final_drive:if large{3.38}else{3.23},
-      curb_kg:if large{1525.}else{1500.},wheelbase_m:2.76,cg_height_m:0.51,front_weight:if large{0.505}else{0.510},tire_radius_m:0.31595,wheel_inertia:1.08,grip:1.43,
+      curb_kg:if large{1525.}else{1500.},wheelbase_m:2.76,cg_height_m:0.51,front_weight:if large{0.505}else{0.510},tire_radius_m:if large{0.31715}else{0.31595},wheel_inertia:if large{1.15}else{1.08},grip:1.43,
       engine_drive:e.drive(),redline:e.reference_redline,boost_psi:0.,tank_l:61.,fuel_position:0.20,gearbox_nm:430.,differential_nm:7600.,halfshaft_nm:2600.,clutch_nm:if large{380.}else{340.},base_price:price,
-      fit:Fitment{engine_mount:if large{EngineMount::BmwN52B30}else{EngineMount::BmwN52B25},gearcase:if large{Gearcase::Bmw328Gs6}else{Gearcase::Bmw323Gs6},wheel_bolts:5,bolt_circle_mm:120,rim_inches:16,rim_width_mm:178,brake_diameter_mm:312}}
+      fit:Fitment{engine_mount:if large{EngineMount::BmwN52B30}else{EngineMount::BmwN52B25},gearcase:if large{Gearcase::Bmw328Gs6}else{Gearcase::Bmw323Gs6},wheel_bolts:5,bolt_circle_mm:120,rim_inches:if large{17}else{16},rim_width_mm:if large{203}else{178},brake_diameter_mm:312}}
 }
 const fn camry(id:ModelId,key:&'static str,name:&'static str,v6:bool,price:u32)->Model{
     let e=if v6{CAMRY35}else{CAMRY25};
@@ -619,6 +619,56 @@ mod tests{
         }
         assert_ne!(ModelId::CamryXleV617.engine_acoustics().unwrap().primary_m,ModelId::AltimaSlV616.engine_acoustics().unwrap().primary_m);
     }
+    #[test] fn factory_converter_shift_assist_respects_road_speed_during_slip(){
+        use crate::race::{Race,Action,Phase};
+        let c=PlatformDrive::new(ModelId::CruzeLs16).unwrap().healthy_spec();
+        let mut r=Race::new(123,c,30.,1.);r.configure_traction_feedback();r.configure_shift_assist(true);
+        r.configure_launch(true,0);r.configure_strict_launch_motion(true);
+        let mut green=None;let mut previous_gear=0;let mut first_shift_speed=None;
+        for _ in 0..(96*crate::race::TICK_HZ){
+            let f=r.frame();if f.event==2{green=Some(f.tick)}
+            let action=if f.phase==Phase::Ready{Action::Stage}else if f.phase==Phase::Staged&&f.gear==0&&green.is_some_and(|g|f.tick-g>=14){Action::Launch}else{Action::None};
+            let frame=r.step_controlled(action,1.);
+            if frame.gear==2&&previous_gear==1{first_shift_speed=Some(frame.speed*3.6);}
+            previous_gear=frame.gear;
+            if let Some(end)=frame.result{
+                assert_eq!(end.foul,0);assert!(first_shift_speed.unwrap()>35.,"premature shift: {first_shift_speed:?}");
+                assert!(end.et-end.reaction<18.5,"unreasonable stock converter performance {end:?}");
+                return
+            }
+        }
+        panic!("stock automatic did not finish");
+    }
+    #[test] fn factory_turbo_has_charge_cooling_before_any_aftermarket_parts(){
+        use crate::{race::{Race,Action,Phase},powertrain_thermal::Hardware};
+        for (na,turbo) in [(ModelId::CivicLxB,ModelId::CivicTouring),(ModelId::Mazda3GsAwd,ModelId::Mazda3GtTurbo)] {
+            let pass=|m:ModelId| {
+                let c=PlatformDrive::new(m).unwrap().healthy_spec();
+                let mut r=Race::new(123,c,30.,1.);r.configure_traction_feedback();r.configure_shift_assist(true);
+                r.configure_launch(true,0);r.configure_strict_launch_motion(true);
+                let mut green=None;
+                for _ in 0..(96*crate::race::TICK_HZ) {
+                    let f=r.frame();if f.event==2{green=Some(f.tick);}
+                    let a=if f.phase==Phase::Ready{Action::Stage}else if f.phase==Phase::Staged&&f.gear==0&&green.is_some_and(|g|f.tick-g>=14){Action::Launch}else{Action::None};
+                    if let Some(end)=r.step_controlled(a,1.).result{
+                        assert_eq!(end.foul,0);return (end.et-end.reaction,r.peak_temperatures().intake);
+                    }
+                }
+                panic!("no completed pass");
+            };
+            assert_eq!(na.model().factory_spec().cooling.charge,Hardware::STOCK.charge);
+            assert!(turbo.model().factory_spec().cooling.charge>2.);
+            let mut d=PlatformDrive::new(turbo).unwrap();
+            assert_eq!(d.induction_service_surcharge(),0);
+            assert!(d.fit_upgrade(crate::platform_upgrade::Upgrade{target:19,grade:2},1.));
+            // An upgraded high-pressure turbo is no longer a factory tune.
+            assert_eq!(d.induction_service_surcharge(),2);
+
+            let (na_et,_)=pass(na);let (turbo_et,charge)=pass(turbo);
+            assert!(charge<75.,"{turbo:?} charge reached {charge}");
+            assert!(turbo_et<na_et,"{turbo:?} {turbo_et} vs {na:?} {na_et}");
+        }
+    }
     #[test] fn source_anchors_are_used_by_actual_powertrain(){
         for &id in &ModelId::ALL[7..]{
             let spec=id.model().factory_spec();
@@ -635,6 +685,27 @@ mod tests{
         let t=ModelId::Mazda3GtTurbo.model().factory_spec();
         let crank=|c,rpm|{let (t,g)=crate::race::dyno_third_uncapped(c,rpm,1.);t/g};
         assert!(crank(t,2000.)>1.6*crank(n,2000.));
+    }
+    #[test] fn every_source_backed_stock_curve_stays_inside_oem_peak_anchors(){
+        for &id in &ModelId::ALL[7..]{
+            let spec=id.model().factory_spec();let map=spec.engine_map.unwrap();
+            for rpm in (700..=spec.redline as u32).step_by(25){
+                let (axle,ratio)=crate::race::dyno_third_uncapped(spec,rpm as f32,1.);
+                let crank=axle/ratio;let hp=crank*rpm as f32*std::f32::consts::TAU/60./745.7;
+                assert!(crank<=map.peak_nm*1.02,"{id:?}: {rpm}: {crank} exceeds rated {}",map.peak_nm);
+                assert!(hp<=map.rated_hp*1.02,"{id:?}: {rpm}: {hp} exceeds rated {}",map.rated_hp);
+            }
+        }
+        let a=ModelId::Bmw323i11.model();let b=ModelId::Bmw328i11.model();
+        assert_eq!((a.fit.rim_inches,b.fit.rim_inches),(16,17));
+        assert_eq!((a.fit.rim_width_mm,b.fit.rim_width_mm),(178,203));
+        assert!((b.tire_radius_m-(17.*0.0254/2.+225.*0.45/1000.)).abs()<1e-5);
+        for (id,final_drive,third,redline) in [
+            (ModelId::Mazda3Gx,3.422,1.347,6500.),(ModelId::Mazda3GsAwd,3.626,1.347,6500.),
+            (ModelId::Mazda3SportGx,3.422,1.347,6500.),(ModelId::Mazda3SportGtManual,3.850,1.300,6500.),
+            (ModelId::Mazda3GtTurbo,3.583,1.449,6300.),(ModelId::Mazda3SportGtTurbo,3.583,1.449,6300.)
+        ]{let m=id.model();assert_eq!((m.final_drive,m.ratios[2],m.redline),(final_drive,third,redline));}
+
     }
     #[test] fn forte_seven_speed_has_both_final_drives_and_a_valid_reference_pass(){
         let id=ModelId::ForteGtLimited;let spec=id.model().factory_spec();

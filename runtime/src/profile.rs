@@ -47,7 +47,7 @@ impl Save {
         drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
-        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=104&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=6&&cmd&3<=2&&throttle<=100})
+        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=105&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=6&&cmd&3<=2&&throttle<=100})
     }
     pub fn restore_base(&self)->bool{
         if !self.valid()||de_f_configure_starter_route(self.seed,self.difficulty,self.assists,2,self.starter_model)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
@@ -86,7 +86,7 @@ impl Save {
         next
     }
     pub fn action(&mut self,op:u32,arg:u32)->bool{
-        if op>104||arg>65535||de_f_action(op,arg)==0{return false}
+        if op>105||arg>65535||de_f_action(op,arg)==0{return false}
         self.events.push(Event::Action(op,arg));self.finish_if_terminal();true
     }
     pub fn tick(&mut self,cmd:u32,throttle:u32)->bool{
@@ -206,17 +206,35 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         let old:Save=serde_json::from_str(r#"{"name":"Legacy","seed":450,"difficulty":0,"assists":3}"#).unwrap();
         assert_eq!(old.starter_model,1);
     }
+    #[test]fn paid_tcu_preset_journal_replays_wallet_time_and_actual_hardware(){
+        use drag_engine::vehicle_platform::ModelId;
+        let mut s=Save::new("TCU replay".into(),450,0,3);s.starter_model=ModelId::FocusTitanium16 as u32;
+        assert!(s.restore_new_run());assert_eq!(de_f_status(433,0),1);assert!(!s.action(105,2));
+        // Earn every token through actual day jobs; no state injection.
+        while de_f_status(18,0)<80{if de_f_status(70,0)==0{assert!(s.action(11,0));}assert!(s.action(20,0));}
+        assert!(s.action(97,162));assert!(s.action(11,0));assert!(s.action(11,0));
+        let i=(0..de_f_status(406,0)).find(|&i|de_f_status(408,i)==162).unwrap();let id=de_f_status(407,i);
+        assert!(s.action(98,id));assert!(s.action(50,0));assert_eq!(de_f_status(433,0),2);
+        let cash=de_f_status(18,0);let time=de_f_status(19,0);assert!(s.action(105,2));
+        assert_eq!(de_f_status(434,0),2);assert_eq!(de_f_status(18,0),cash-de_f_status(435,0));assert_eq!(de_f_status(19,0),time+de_f_status(436,0));
+        let expected=(de_f_status(18,0),de_f_status(19,0),de_f_status(434,0),de_f_status(37,0));
+        assert!(s.restore());assert_eq!(expected,(de_f_status(18,0),de_f_status(19,0),de_f_status(434,0),de_f_status(37,0)));
+    }
     #[test]fn named_starter_new_journal_replays_actual_race_and_seed_prizes(){
         use drag_engine::vehicle_platform::{ModelId,starter_offers};
         let seed=450;let offers=starter_offers(seed);
         for offer in offers.into_iter().skip(1){
-            assert_eq!(de_f_starter_preview(offer.model as u32,0),1);
+            // Factory reference can be E after the corrected converter
+            // ratios/shift logic; the actual worn starter remains F pace
+            // and acquisition class 1 (checked below).
+            assert!((1..=2).contains(&de_f_starter_preview(offer.model as u32,0)));
+            assert!(de_f_starter_preview(offer.model as u32,2)>16_150);
             let mut s=Save::new("Named starter".into(),seed,0,3);s.starter_model=offer.model as u32;
             assert!(s.restore_new_run());assert_eq!(de_f_status(400,0),offer.model as u32);assert_eq!(de_f_status(402,0),1);
             assert_eq!(de_f_status(18,0),offer.remaining_credits());assert_eq!(de_f_status(429,0),1);
             let prize=(de_f_status(431,2),de_f_status(431,5));
             assert!(ModelId::from_id(prize.0 as u16).is_some_and(|m|m.is_daily_roster()&&m.factory_class()==2));
-            assert!(ModelId::from_id(prize.1 as u16).is_some_and(|m|m.is_daily_roster()&&m.factory_class()==3));
+            assert!(ModelId::from_id(prize.1 as u16).is_some_and(|m|m.is_daily_roster()&&m.factory_class()==4));
             assert_ne!(prize.0,offer.model as u32);
             assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));
             for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}

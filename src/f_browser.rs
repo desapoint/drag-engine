@@ -75,7 +75,7 @@ struct Session {
     tier:u32, tree_number:u32, highest_tier:u32, rank_preference:u32, race_tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
     mystery_awards:Vec<(u32,u32,u16,u32)>,
     second:bool, modified:bool, parked_health:[u8;5], rating:Option<Rating>, pit_ticks:u32, runoff:Runoff, runoff_profile:[f32;5],
-    revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, cumulative:Collection, reward_cash:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool, inspection:[Inspection;2],
+    revised_launch:bool, strict_launch:bool, two_step:[u32;2], reward_model:u32, cumulative:Collection, reward_cash:u32, perks:[[u16;3];2], kits:u8, offers:u32, job_available:bool,last_regular_job_day:Option<u64>, inspection:[Inspection;2],
 }
 fn state(s:State)->u32 { match s { State::Free=>0,State::TreePass=>1,State::Championship{..}=>2,
     State::ChampionshipTie=>3,State::Qualified(_)=>4,State::RunLost=>5,State::Final{..}=>2,State::Completed=>6 } }
@@ -109,7 +109,7 @@ impl Session {
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
             standings:vec![],reward:0,result:0,reputation:0,tier:1,tree_number:1,highest_tier:1,rank_preference:0,race_tier:1,edition:1,medals:0,exhaust:0,cards:[0;2],market:Market::new(seed),
-            mystery_awards:Vec::new(),second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,cumulative:Collection::default(),reward_cash:0,perks:[[0;3];2],kits:0,offers:0,job_available:true,inspection:[Inspection::default();2],
+            mystery_awards:Vec::new(),second:false,modified:false,parked_health:[100;5],rating:None,pit_ticks:0,runoff:Runoff::default(),runoff_profile:[0.;5],revised_launch:true,strict_launch:false,two_step:[0;2],reward_model:1,cumulative:Collection::default(),reward_cash:0,perks:[[0;3];2],kits:0,offers:0,job_available:true,last_regular_job_day:None,inspection:[Inspection::default();2],
         };
         s.rate(); s
     }
@@ -295,17 +295,17 @@ impl Session {
             6=>brake.bite,
             7=>brake.fade,
             8=>brake.cooling,
-            9=>adjusted(self.garage.fitted_running(false).kind.tire_wear(FIXTURE.wear_per_pass[3]),3),
+            9=>adjusted(self.garage.fitted_running(false).kind.tire_wear(self.garage.service_wear()[3]),3),
             10=>adjusted(self.garage.clutch_wear(),2),
             11=>condition(Component::Tires),
             12=>condition(Component::Clutch),
-            13=>adjusted(FIXTURE.wear_per_pass[0].saturating_add(self.garage.fitted_induction().kind.engine_wear() as u8),0),
-            14=>adjusted(FIXTURE.wear_per_pass[1],1),
+            13=>adjusted(self.garage.service_wear()[0].saturating_add(self.garage.fitted_induction().kind.engine_wear() as u8),0),
+            14=>adjusted(self.garage.service_wear()[1],1),
             15=>100.*healthy.spread/STOCK.spread,
             16=>self.kits.saturating_add(u8::from(id==REPAIR_KIT)).min(2).into(),
             18=>healthy.shift_lag,
             19=>healthy.launch,
-            20=>adjusted(FIXTURE.wear_per_pass[4],4),
+            20=>adjusted(self.garage.service_wear()[4],4),
             21=>effect.grip,
             22=>current.map_or(-1.,|c|c.boost_psi),
             23=>healthy.fuel_pump.min(healthy.fuel_injectors)*100.,
@@ -640,9 +640,13 @@ impl Session {
         +(3..=5).chain([8,10]).filter(|&i|self.garage.fitted_family(i).health==0).map(|i|{let q=workshop::running_quote(self.garage.fitted_family(i).kind);if q.self_available(self.mechanic_xp){0}else{q.labor}}).sum::<u32>();
         self.garage.credits()<missing_cost.saturating_add(if self.workshop_enabled{labor}else{0})
     }
+    fn regular_job_day(&self)->u64{self.garage.time()/u64::from(FIXTURE.ticks_per_day)}
+    fn regular_job_available(&self)->bool{
+        if self.acquisition_model{self.last_regular_job_day!=Some(self.regular_job_day())}else{self.job_available}
+    }
     fn limited_job_available(&self)->bool {
         self.active.is_none()&&self.draft.visible().is_none()&&self.run.state()==State::Free
-            &&(self.job_available||self.recovery_job())
+            &&(self.regular_job_available()||self.recovery_job())
     }
     fn inspection(&self)->Inspection {self.inspection[usize::from(self.modified)]}
     fn inspection_mut(&mut self)->&mut Inspection {&mut self.inspection[usize::from(self.modified)]}
@@ -674,6 +678,10 @@ impl Session {
     }
     fn vehicle_unlock(&self,model:crate::vehicle_platform::ModelId)->bool{
         if model==crate::vehicle_platform::ModelId::CivicLegacy{return false}
+        // The current roster consists of source-backed production trims.
+        // Six topology fixtures stay addressable for old journals and tests,
+        // but they are not ordinary showroom acquisitions in new careers.
+        if self.acquisition_model&&!model.is_daily_roster(){return false}
         if !self.vehicle_progression{return true}
         match model.factory_class(){
             2=>self.medals!=0,
@@ -694,8 +702,14 @@ impl Session {
         // the used starter. Availability can change while the market is open,
         // but the prize is frozen as soon as championship entry is accepted.
         let pool:&[crate::vehicle_platform::ModelId]=if edition==2{
-            &[Mazda3Gx,Mazda3GsAwd,ForteEx,CivicSport,SentraSr,CorollaSeUpgrade,ElantraPreferred,FocusTitanium16,JettaComfortline19,ImprezaBase24,LancerEsMt17,CamryLe17]
-        }else{&[Mazda3GtTurbo,ForteGtLimited,CivicSi,ElantraNLine,Accord18Sport20Manual,GolfGtiRabbit19,BrzTs24,Gr86Base24,WrxBase21,MustangV615,CamaroLtV616,AltimaSlV616]};
+            // Source-backed class-2 models with healthy stock E-or-better
+            // reference pace in the measured showroom audit.
+            &[Mazda3Gx,Mazda3GsAwd,Mazda3SportGx,ForteLx,CivicTouring,Accord24Ex,Mx5Sport19,Mx5Club19,Mx5RfGt19,ImprezaRs24,Bmw328i11,AltimaS16]
+        }else{
+            // B is the tier that unlocks the next actual acquisition class.
+            // Preserve the entitlement if class-3 ownership is still needed.
+            &[GolfR19,MustangGt15,ChallengerRt15,ChallengerScat15]
+        };
         let offset=(self.seed.wrapping_mul(0x9e3779b9)^edition.wrapping_mul(0x85ebca6b))as usize%pool.len();
         (0..pool.len()).map(|i|pool[(offset+i)%pool.len()]).find(|m|!self.fleet.cars().iter().any(|c|c.model==*m))
     }
@@ -712,14 +726,46 @@ impl Session {
     fn action(&mut self,op:u32,arg:u32)->bool{
         let now=self.garage.time();
         let accepted=self.action_inner(op,arg);
-        if accepted{let ticks=(self.garage.time()-now)as u32;if op!=96{self.fleet.cool_all(self.garage.elapsed_seconds(ticks));}self.finish_due_work();}
+        if accepted{
+            let ticks=(self.garage.time()-now)as u32;
+            // The new-roster pit action cools before snapshotting the race;
+            // do not cool the persisted fleet a second time afterward.
+            if op!=96&&!(op==3&&self.acquisition_model){self.fleet.cool_all(self.garage.elapsed_seconds(ticks));}
+            self.finish_due_work();
+            // Idle/workshop cooling affects the visible current ET even when
+            // no new part has arrived; the healthy class stays unchanged.
+            if self.acquisition_model&&ticks>0&&self.active.is_none()&&self.platform_drive().is_some(){self.rate();}
+        }
         accepted
+    }
+    fn apply_tcu_preset(&mut self,arg:u32)->bool{
+        use crate::powertrain_transmission::{TcuTune,TCU_DIY_XP,TCU_DIY_TICKS,TCU_PRESET_FEE,TCU_PRESET_TICKS};
+        if !self.acquisition_model||self.run.state()!=State::Free||!self.active_ready()||arg&!0x103!=0{return false}
+        let diy=arg&0x100!=0;let Some(tune)=TcuTune::from_id(arg&0xff)else{return false};
+        let Some(d)=self.platform_drive()else{return false};
+        let current=d.gears().transmission;
+        if !current.electronically_controlled()||!current.controller.programmable||current.controller.tune==tune{return false}
+        let Some(new)=current.controller.tune(tune)else{return false};
+        if diy&&self.mechanic_xp<TCU_DIY_XP{return false}
+        if !diy&&self.garage.debit(TCU_PRESET_FEE).is_err(){return false}
+        self.garage.workshop_elapsed(if diy{TCU_DIY_TICKS}else{TCU_PRESET_TICKS});
+        // Installed physical controller is still the same component. No
+        // repeated tune/untune expertise reward and no race-control assist.
+        self.fleet.active_drive_mut().unwrap().gears_mut().transmission.controller=new;
+        self.rate();true
+    }
+    fn advance_pit_before_snapshot(&mut self){
+        let ticks=self.pit_ticks;
+        let seconds=self.garage.elapsed_seconds(ticks);
+        self.garage.idle_pit(ticks);self.pit_ticks=0;
+        if self.acquisition_model&&ticks>0{self.fleet.cool_all(seconds);}
     }
     fn action_inner(&mut self, op:u32,arg:u32)->bool {
         if self.active.is_some() { return false; }
+        if op==105{return self.apply_tcu_preset(arg)}
         // Explicit journal opt-in for new careers; replayed older saves
         // retain their original eligibility and payouts.
-        if op==104{return if arg==0&&self.vehicle_progression&&!self.acquisition_model&&self.garage.time()==0&&self.medals==0&&self.run.stages_done()==0&&self.fleet.cars().len()==1&&(!self.fleet.active().model.is_daily_roster()||crate::vehicle_platform::starter_offers(self.seed).iter().any(|o|o.model==self.fleet.active().model)){self.acquisition_model=true;self.rate();true}else{false}}
+        if op==104{return if arg==0&&self.vehicle_progression&&!self.acquisition_model&&self.garage.time()==0&&self.medals==0&&self.run.stages_done()==0&&self.fleet.cars().len()==1&&(!self.fleet.active().model.is_daily_roster()||crate::vehicle_platform::starter_offers(self.seed).iter().any(|o|o.model==self.fleet.active().model)){self.acquisition_model=true;self.garage.set_roster_service_wear();self.rate();true}else{false}}
         if op==102{return if arg==0&&!self.vehicle_progression&&self.garage.time()==0&&self.medals==0&&self.run.stages_done()==0&&self.fleet.cars().len()==1{self.vehicle_progression=true;true}else{false}}
         if matches!(op,8..=10) {
             if matches!(op,8..=9) && arg>u16::MAX as u32{return false;}
@@ -748,7 +794,7 @@ impl Session {
             if !free||!self.workshop_enabled||self.reward_model!=3||arg>65535{return false}
             if matches!(op,98..=101)&&self.workshop_jobs.iter().flatten().any(|j|j.self_install){return false}
             let accepted=match op{
-                94 if crate::vehicle_platform::ModelId::from_id(arg as u16).is_some_and(|m|self.vehicle_unlock(m))=>self.fleet.buy(&mut self.garage,arg as u16).is_ok_and(|id|self.platform_shop.register(&self.fleet,id).is_ok()),
+                94 if crate::vehicle_platform::ModelId::from_id(arg as u16).is_some_and(|m|self.vehicle_unlock(m)&&(!self.acquisition_model||m.prize_bit().is_none_or(|bit|self.vehicle_prizes&bit==0)))=>self.fleet.buy(&mut self.garage,arg as u16).is_ok_and(|id|self.platform_shop.register(&self.fleet,id).is_ok()),
                 95=>self.fleet.switch(&mut self.garage,arg as u16).is_ok(),
                 96 if arg==0=>self.platform_shop.available_for_race(self.fleet.active().id)&&self.fleet.refuel_active(&mut self.garage).is_ok(),
                 97=>self.platform_shop.order(&mut self.garage,self.fleet.active().model,(arg&32767)as u16,arg&32768!=0).is_ok(),
@@ -757,6 +803,7 @@ impl Session {
                     let Some(m)=crate::vehicle_platform::ModelId::from_id(arg as u16)else{return false};
                     let Some(bit)=m.prize_bit()else{return false};
                     if self.vehicle_prizes&bit==0||!self.vehicle_unlock(m){return false}
+                    if self.acquisition_model&&self.fleet.cars().iter().any(|v|v.model==m){return false}
                     let Ok(id)=self.fleet.claim_prize(m)else{return false};
                     if self.platform_shop.register(&self.fleet,id).is_err(){return false}
                     self.vehicle_prizes&=!bit;true
@@ -883,7 +930,10 @@ impl Session {
                 self.kits-=1;self.rate();true
             },
             20 if arg==0 && self.limited_job_available()=>{
+                let day=self.regular_job_day();
+                let regular=self.regular_job_available();
                 if self.garage.shop_job().is_err(){return false;}
+                if self.acquisition_model&&regular{self.last_regular_job_day=Some(day);}
                 self.job_available=false;true
             },
             18 if self.kits>0 && (free||state(self.run.state())==2) && arg<=4=>{
@@ -928,6 +978,11 @@ impl Session {
                 if self.run.start_rank_edition(rank,car,self.safety_missing(edition)==0).is_err() {return false;}
                 if self.acquisition_model{if let Some(slot)=Self::prize_slot(edition){self.locked_prizes[slot]=prize;}}
                 self.edition=edition;self.driver_times=times.map(|t|t*self.rival_scale(edition));
+                if self.acquisition_model&&self.reward_model==3{
+                    if let Some(target)=campaign::prize_hard_opponent(edition,self.difficulty){
+                        self.driver_times[2]=target*if self.progression.meta{campaign::META_RIVAL_FACTOR}else{1.};
+                    }
+                }
                 self.garage.set_in_event(true); self.result=0; self.reward=0;self.pit_ticks=0;
                 self.drain_ai(); true
             },
@@ -946,15 +1001,14 @@ impl Session {
                 self.garage.set_in_event(true);self.pit_ticks=0;self.result=0;self.reward=0;true
             },
             3 if matches!(self.run.state(),State::Final{..})=>{
-                self.garage.idle_pit(self.pit_ticks);self.pit_ticks=0;
+                self.advance_pit_before_snapshot();
                 if ready&&self.safety_missing(7)==0{self.prepare(Active::Final,(if self.reward_model==3{campaign::WHEEL_FINAL_ET}else{campaign::FINAL_ET})*campaign::final_time_multiplier(self.reward_model==3,self.difficulty)*if self.progression.meta{campaign::META_RIVAL_FACTOR}else{1.});}
                 else{self.result=3;self.finish_final(false);}
                 true
             },
             3 => {
                 let Some((0,b))=self.run.next_pairing() else {return false;};
-                self.garage.idle_pit(self.pit_ticks);
-                self.pit_ticks=0;
+                self.advance_pit_before_snapshot();
                 if ready&&self.safety_missing(self.edition)==0 {self.prepare(Active::Heat(b),self.driver_times[b]);}
                 else {self.run.report_next_heat(PassTime::NoTime,time(self.driver_times[b])).unwrap();
                     self.result=3; self.drain_ai();}
@@ -962,7 +1016,7 @@ impl Session {
             },
             4 if free && arg<2&&!self.garage.airpath_enabled() => {self.exhaust=arg;true},
             // Kept for event-log replay; new actions are recorded as opcode 20.
-            5 if free => {
+            5 if free&&!self.acquisition_model => {
                 if self.garage.shop_job().is_err(){return false;}
                 self.job_available=false;true
             },
@@ -1042,7 +1096,7 @@ impl Session {
         let platform_effect=self.current_card_effects();let platform_wear=platform_effect.wear_points();
         if let Some(d)=self.fleet.active_drive_mut(){
             self.runoff=d.complete_pass_with_effects(&self.race,self.race_tier,platform_effect).expect("matching fleet race");
-            if slip.foul==0||slip.foul==4{let mut base=FIXTURE.wear_per_pass;base[0]+=match d.race_spec().induction_kind{1=>2,2=>1,_=>0};d.apply_career_wear(base,platform_wear,self.race.peak_temperatures(),slip.foul==0);}
+            if slip.foul==0||slip.foul==4{let mut base=self.garage.service_wear();base[0]+=d.induction_service_surcharge();d.apply_career_wear(base,platform_wear,self.race.peak_temperatures(),slip.foul==0);}
             let a=d.brake_axles(platform_effect);self.runoff_profile=[0.88,0.7*a[0].bite*a[0].clamp+0.3*a[1].bite*a[1].clamp,0.7*a[0].fade+0.3*a[1].fade,0.7*a[0].cooling+0.3*a[1].cooling,1.];self.active=None;self.job_available=true;self.garage.no_launch();
         }else{
         let [grip,bite,fade,cooling]=[4,6,7,8].map(|key|self.vehicle_stat(0,key));
@@ -1175,6 +1229,13 @@ impl Session {
             429=>self.fleet.active_class(),
             430=>self.fleet.highest_class(),
             431=>self.vehicle_prize_offer(i).map_or(0,|m|m as u32),
+            432=>u32::from(self.acquisition_model), // daily job schedule indicator
+            433=>if !self.acquisition_model{0}else{self.platform_drive().map_or(0,|d|{let t=d.gears().transmission;if !t.electronically_controlled(){0}else if t.controller.programmable{2}else{1}})},
+            434=>self.platform_drive().map_or(0,|d|d.gears().transmission.controller.tune.id()),
+            435=>crate::powertrain_transmission::TCU_PRESET_FEE,
+            436=>crate::powertrain_transmission::TCU_PRESET_TICKS,
+            437=>crate::powertrain_transmission::TCU_DIY_XP,
+            438=>crate::powertrain_transmission::TCU_DIY_TICKS,
             0=>state(self.run.state()),1=>self.active.is_some().into(),
             2=>if cards.is_empty(){options.len() as u32}else{0},3=>options.get(j).map_or(0,|n|n.id.into()),
             4=>options.get(j).map_or(0,|n|prize(n.reward_kind)),5=>self.run.stages_done() as u32,
@@ -1247,7 +1308,7 @@ impl Session {
             91=>self.garage.clutch_quote(self.garage.fitted_clutch().kind,false).0,
             92=>self.garage.clutch_quote(self.garage.fitted_clutch().kind,true).0,
             93=>self.garage.service_ticks(),
-            94=>ClutchKind::from_id(i).filter(|k|k.compatible()).map_or(0,|k|FIXTURE.wear_per_pass[2].saturating_sub(k.wear_reduction()).into()),
+            94=>ClutchKind::from_id(i).filter(|k|k.compatible()).map_or(0,|k|self.garage.service_wear()[2].saturating_sub(k.wear_reduction()).into()),
             95=>ClutchKind::from_id(i).map_or(0,|k|(k.engagement_lag()*1000.).round() as u32),
             96|97=>ClutchKind::from_id(i).filter(|kind|kind.compatible()).map_or(0,|kind|self.garage.clutch_quote(kind,k==97).0),
             98=>ClutchKind::from_id(i).map_or(0,|kind|(kind.profile().assembly_kg*10.).round() as u32),
@@ -1463,7 +1524,7 @@ impl Session {
             117=>((self.inspection().known>>6)&1).into(),
             118..=123=>RunningPartKind::from_id(i).map_or(0,|kind|{
                 let (bite,fade,cooling)=kind.brake_profile();
-                match k{118=>(kind.grip_factor()*1000.).round() as u32,119=>kind.tire_wear(FIXTURE.wear_per_pass[3]).into(),
+                match k{118=>(kind.grip_factor()*1000.).round() as u32,119=>kind.tire_wear(self.garage.service_wear()[3]).into(),
                 120=>(bite*1000.).round() as u32,121=>(fade*1000.).round() as u32,122=>(cooling*1000.).round() as u32,_=>kind.brake_wear().into()}
             }),
             124=>1,
@@ -3203,6 +3264,213 @@ mod staged_vehicle_progression_tests {
     use super::*;
     use crate::vehicle_platform::{ModelId,Fleet,STARTERS};
     #[test]
+    fn named_factory_turbo_upgrade_requires_actual_paid_order_and_fit(){
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::FocusTitanium16).unwrap();
+        s.reward_model=3;assert!(s.action(102,0));assert!(s.action(104,0));s.garage.award(3000);s.medals=7;
+        assert!(s.action(94,ModelId::ForteLx as u32));assert!(s.action(94,ModelId::Mazda3GtTurbo as u32));
+        let owned=s.fleet.cars().last().unwrap().id as u32;assert!(s.action(95,owned));
+        let stock=s.platform_drive().unwrap().race_spec();assert_eq!(stock.boost_psi,14.);
+        for (catalog,extra) in [(358,2.),(359,5.)]{
+            let before=s.garage.credits();
+            let (material,q)=crate::platform_workshop::SpecialistWorkshop::quote(ModelId::Mazda3GtTurbo,catalog).unwrap();
+            assert!(s.action(97,u32::from(catalog)));assert_eq!(s.garage.credits(),before-material);
+            // An ordered but uninstalled part cannot change the engine.
+            assert_eq!(s.platform_drive().unwrap().race_spec().boost_psi,if catalog==358{14.}else{16.});
+            assert!(s.action(11,0));assert!(s.action(11,0));
+            let spare=s.platform_shop.spares().iter().find(|p|p.catalog==catalog&&p.fit==ModelId::Mazda3GtTurbo).unwrap().id;
+            assert!(s.action(98,u32::from(spare)));assert_eq!(s.garage.credits(),before-material-q.labor);
+            assert!(s.action(50,0));let spec=s.platform_drive().unwrap().race_spec();
+            assert!((spec.boost_psi-stock.boost_psi-extra).abs()<1e-5);assert_eq!(spec.fuel_pump,stock.fuel_pump);assert_eq!(spec.cooling,stock.cooling);
+        }
+    }
+    #[test]
+    fn paid_tcu_presets_change_actual_converter_dct_and_cvt_passes_and_reject_race_tuning(){
+        use crate::powertrain_transmission::{TcuTune,TCU_PRESET_FEE,TCU_PRESET_TICKS,TCU_DIY_XP,TCU_DIY_TICKS};
+        for (seed,model) in [(450,ModelId::FocusTitanium16),(451,ModelId::SentraSv),(450,ModelId::Mazda3Gx)]{
+            let mut s=Session::configured_starter(seed,0,3,2,model).unwrap();
+            s.reward_model=3;assert!(s.action(102,0));assert!(s.action(104,0));
+            s.garage.award(500); // isolated hardware fixture, no outcomes granted
+            let initial=s.garage.credits();assert_eq!(s.status(433,0),1);
+            assert!(!s.action(105,2));assert_eq!(initial,s.garage.credits());
+            assert!(s.action(97,162));assert!(s.action(11,0));assert!(s.action(11,0));
+            let spare=s.platform_shop.spares().iter().find(|p|p.catalog==162&&p.fit==model).unwrap().id;
+            assert!(s.action(98,u32::from(spare)));assert!(s.action(50,0));
+            assert_eq!(s.status(433,0),2);assert_eq!(s.status(434,0),0);
+            let baseline=s.build();let g=s.platform_drive().unwrap().gears().transmission.forward_gears as u32;
+            let stock=crate::civic::reference_result_model_shift(crate::civic::SEED,baseline,g,true).unwrap();
+            let before=s.garage.credits();let time=s.garage.time();
+            assert!(s.action(105,1));assert_eq!(s.garage.credits(),before-TCU_PRESET_FEE);assert_eq!(s.garage.time(),time+u64::from(TCU_PRESET_TICKS));
+            assert_eq!(s.status(434,0),1);let street=s.build();
+            assert_eq!(street.gears.transmission.controller.tune,TcuTune::Street);
+            let sr=crate::civic::reference_result_model_shift(crate::civic::SEED,street,g,true).unwrap();
+            let before=s.garage.credits();let time=s.garage.time();
+            assert!(s.action(105,2));assert_eq!(s.garage.credits(),before-TCU_PRESET_FEE);assert_eq!(s.garage.time(),time+u64::from(TCU_PRESET_TICKS));
+            let drag=s.build();assert_eq!(drag.gears.transmission.controller.tune,TcuTune::Drag);
+            let dr=crate::civic::reference_result_model_shift(crate::civic::SEED,drag,g,true).unwrap();
+            eprintln!("{model:?} TCU actual ET: stock {:.3} street {:.3} drag {:.3}",stock.et,sr.et,dr.et);
+            assert!((sr.et-dr.et).abs()>0.005);assert_ne!(stock.et,dr.et);
+            assert_eq!(stock.foul,0);assert_eq!(sr.foul,0);assert_eq!(dr.foul,0);
+            let rpm=baseline.redline*0.8;
+            let peak=|c|{let(n,r)=crate::race::dyno_third_uncapped(c,rpm,1.);n/r};
+            assert!((peak(street)-peak(drag)).abs()<0.001,"TCU must not create engine torque");
+            let before=s.garage.credits();let time=s.garage.time();
+            assert!(!s.action(105,2));assert!(!s.action(105,0x100));assert_eq!(s.garage.credits(),before);assert_eq!(s.garage.time(),time);
+            s.mechanic_xp=TCU_DIY_XP;assert!(s.action(105,0x100));assert_eq!(s.garage.credits(),before);assert_eq!(s.garage.time(),time+u64::from(TCU_DIY_TICKS));assert_eq!(s.mechanic_xp,TCU_DIY_XP);
+            assert!(s.action(1,s.status(3,0)));assert!(!s.action(105,1));assert_eq!(s.status(434,0),0);
+        }
+    }
+    #[test]
+    fn first_place_prize_bracket_can_be_won_in_an_actual_eligible_race(){
+        // Focused championship fixture: starting cash and previous medals
+        // isolate E/B entry; no result/standing/prize is injected. Actual
+        // purchases, installations, race ticks, qualification and claim.
+        use crate::vehicle_platform::ModelId::*;
+        for (model,edition) in [(Accord24Ex,2),(WrxPremium21,5)]{
+            let mut s=Session::configured_starter(450,0,2,2,CivicLegacy).unwrap();
+            s.reward_model=3;assert!(s.action(45,0));assert!(s.action(77,0));assert!(s.action(102,0));assert!(s.action(104,0));
+            s.garage.award(5000);s.medals=if edition==2{1}else{7};
+            if edition==5{assert!(s.action(94,ForteLx as u32));}
+            assert!(s.action(94,model as u32));let owned=s.fleet.cars().last().unwrap().id as u32;
+            assert!(s.action(95,owned));
+            if edition==5{
+                for part in [188,190,192,307,310]{
+                    assert!(s.action(97,part));assert!(s.action(11,0));assert!(s.action(11,0));
+                    let spare=s.platform_shop.spares().iter().find(|p|p.catalog==part as u16&&p.fit==model).unwrap().id;
+                    assert!(s.action(98,u32::from(spare)));assert!(s.action(50,0));
+                }
+            }
+            assert_eq!(s.status(35,0),edition);assert!(s.action(2,edition));
+            let prize=s.locked_prizes[if edition==2{0}else{1}].unwrap();
+            assert!(prize.is_daily_roster());assert_eq!(s.driver_times[2],campaign::prize_hard_opponent(edition,0).unwrap());
+            for _ in 0..3{
+                assert!(s.action(3,0));s.step(1,1.);
+                let mut green_wait=0;
+                for _ in 0..12000{
+                    if s.active.is_none(){break}
+                    let f=s.race.frame();let cmd=if f.green&&f.gear==0 {green_wait+=1;if green_wait==8{2}else{0}}else{0};
+                    s.step(cmd,1.);
+                }
+                assert!(s.active.is_none());eprintln!("edition={edition} actual slip={:?}",s.race.frame().result);
+            }
+            let place=s.standings.iter().find(|x|x.driver==0).unwrap().place;
+            eprintln!("edition={edition} place={place} prize={prize:?}");
+            assert_eq!(place,1);assert_eq!(s.status(427,prize as u32),1);
+            assert!(s.action(16,0));let before=s.garage.credits();assert!(s.action(103,prize as u32));
+            assert_eq!(before,s.garage.credits());assert_eq!(s.fleet.cars().last().unwrap().model,prize);
+            assert_eq!(s.fleet.cars().last().unwrap().paid_price,0);
+        }
+    }
+    #[test]
+    fn prize_pace_is_fixed_and_achievable_relative_to_eligibility(){
+        for tier in 1..=7{
+            let targets=(0..3).map(|d|campaign::prize_hard_opponent(tier,d)).collect::<Vec<_>>();
+            if matches!(tier,2|5){
+                let t=targets.into_iter().map(Option::unwrap).collect::<Vec<_>>();
+                assert!(t[0]>t[1]&&t[1]>t[2]);
+                let fastest=campaign::WHEEL_THRESHOLDS[tier as usize-1];
+                assert!(t[2]*campaign::META_RIVAL_FACTOR>fastest+0.12);
+                for d in 0..3{
+                    let normal=campaign::wheel_tier(tier).opponents[1]*campaign::rival_time_multiplier(true,d,tier);
+                    assert!(t[d as usize]<normal);
+                }
+            }else{assert!(targets.iter().all(Option::is_none));}
+        }
+    }
+    #[test]
+    fn current_showroom_excludes_six_legacy_fixtures_without_removing_owned_models(){
+        use crate::driveline::{DriveLayout,GearboxFamily};
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::FocusTitanium16).unwrap();
+        s.reward_model=3;assert!(s.action(102,0));assert!(s.action(104,0));
+        s.garage.award(4000);s.medals=127;
+        // All six IDs remain defined, but never purchasable in current careers.
+        for model in &ModelId::ALL[1..7]{assert!(!s.vehicle_unlock(*model));assert!(!s.action(94,*model as u32));}
+        assert_eq!(s.fleet.cars().len(),1);
+        let class2=ModelId::ALL.into_iter().filter(|m|s.vehicle_unlock(*m)).collect::<Vec<_>>();
+        assert_eq!(class2.len(),41);assert!(class2.iter().all(|m|m.is_daily_roster()&&m.factory_class()==2));
+        for layout in [DriveLayout::Front,DriveLayout::Rear,DriveLayout::AllWheel]{assert!(class2.iter().any(|m|m.model().drive==layout));}
+        for family in [GearboxFamily::Manual,GearboxFamily::ConverterAutomatic,GearboxFamily::DualClutch,GearboxFamily::Cvt]{assert!(class2.iter().any(|m|m.model().gearbox==family));}
+        // Actually buy a named class-2 model and verify the 19 named class-3 options.
+        assert!(s.action(94,ModelId::Mazda3Gx as u32));
+        assert_eq!(ModelId::ALL.into_iter().filter(|m|s.vehicle_unlock(*m)&&m.factory_class()==3).count(),19);
+        assert!(s.action(94,ModelId::WrxBase21 as u32));
+        assert_eq!(ModelId::ALL.into_iter().filter(|m|s.vehicle_unlock(*m)&&m.factory_class()==4).count(),4);
+        assert!(s.action(94,ModelId::MustangGt15 as u32));
+        // Old mode still buys and switches the same stable fixture IDs; gate
+        // only applies upon new acquisition opt-in, never to ownership.
+        let mut old=Session::configured_starter(450,0,3,2,ModelId::RearCoupe).unwrap();
+        old.reward_model=3;assert!(old.action(102,0));old.garage.award(1000);old.medals=127;
+        assert!(old.action(94,ModelId::CvtCompact as u32));
+        let id=old.fleet.cars().last().unwrap().id as u32;
+        assert!(old.action(95,id));assert_eq!(old.fleet.active().model,ModelId::CvtCompact);
+        assert!(!old.action(104,0));assert_eq!(old.fleet.cars().len(),2);
+    }
+    #[test]
+    fn roster_regular_jobs_replenish_each_calendar_day_without_same_day_repeat(){
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::FocusTitanium16).unwrap();
+        s.reward_model=3;assert!(s.action(102,0));assert!(s.action(104,0));
+        let initial=s.garage.credits();
+        assert!(s.status(70,0)>0);assert!(s.action(20,0));
+        assert_eq!(s.garage.credits(),initial+FIXTURE.job_credits);
+        assert_eq!(s.garage.time(),u64::from(FIXTURE.job_ticks));
+        assert!(!s.action(20,0));assert!(!s.action(5,0));
+        s.job_available=true;assert!(!s.action(20,0)); // race cannot double a regular day's pay
+        assert!(s.action(11,0));assert!(s.status(70,0)>0);
+        let time=s.garage.time();assert!(s.action(20,0));
+        assert_eq!(s.garage.credits(),initial+2*FIXTURE.job_credits);
+        assert_eq!(s.garage.time(),time+u64::from(FIXTURE.job_ticks));
+        assert!(!s.action(20,0));
+        // Emergency recovery remains possible even if the normal daily job
+        // is already consumed and all owned cars are immobilized.
+        let cash=s.garage.credits();s.garage.debit(cash).unwrap();
+        let cold=crate::powertrain_thermal::State{coolant:22.,oil:22.,intake:22.};
+        s.fleet.active_drive_mut().unwrap().apply_career_wear([100;5],[0;5],cold,true);
+        assert!(s.recovery_job());assert!(s.action(20,0));
+        assert_eq!(s.garage.credits(),FIXTURE.job_credits);
+        let mut old=Session::configured_starter(450,0,3,2,ModelId::CivicLegacy).unwrap();
+        old.reward_model=3;assert!(old.action(102,0));assert!(old.action(20,0));assert!(old.action(11,0));
+        assert!(!old.action(20,0)); // old unopted journal retains prior rule
+    }
+    #[test]
+    fn roster_pit_cools_before_race_snapshot_and_wait_refreshes_et(){
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::FocusTitanium16).unwrap();
+        s.reward_model=3;assert!(s.action(102,0));assert!(s.action(104,0));
+        // A hot transmission after a pass must actually receive the credited
+        // pit cooldown before Race::new clones the hardware.
+        let tier=s.status(35,0);assert!(s.action(2,tier));
+        s.fleet.active_drive_mut().unwrap().gears_mut().gearbox_temp=180.;
+        s.pit_ticks=4;
+        assert!(s.action(3,0));assert!(s.active.is_some());
+        let expected=crate::powertrain_gears::cool(180.,160.);
+        assert!((s.race.gear_state().gearbox_temp-expected).abs()<0.01);
+        assert!((s.platform_drive().unwrap().gears().gearbox_temp-expected).abs()<0.01);
+        // A second independent fixture checks the displayed current reference
+        // is recomputed after waiting, not before cooling the active car.
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::FocusTitanium16).unwrap();
+        s.reward_model=3;assert!(s.action(102,0));assert!(s.action(104,0));
+        s.fleet.active_drive_mut().unwrap().gears_mut().transmission.dual.temperature=[230.;2];
+        s.rate();let healthy=s.status(36,0);
+        assert!(s.action(11,0));let observed=s.status(37,0);
+        s.rate();assert_eq!(observed,s.status(37,0));assert_eq!(healthy,s.status(36,0));
+        assert!(s.platform_drive().unwrap().gears().transmission.dual.temperature.iter().all(|&t|t<23.));
+    }
+    #[test]
+    fn roster_service_cadence_is_consistent_and_old_unopted_rule_kept(){
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::CivicLegacy).unwrap();
+        assert_eq!(s.garage.service_wear(),FIXTURE.wear_per_pass);
+        assert!(s.action(102,0));
+        assert_eq!(s.garage.service_wear(),FIXTURE.wear_per_pass);
+        assert!(s.action(104,0));
+        assert_eq!(s.garage.service_wear(),crate::campaign::ROSTER_SERVICE_WEAR);
+        assert_eq!(s.garage.clutch_wear(),crate::campaign::ROSTER_SERVICE_WEAR[2]);
+        assert!(s.garage.service_wear().into_iter().zip(FIXTURE.wear_per_pass).all(|(a,b)|a>0&&a<b));
+        // Physical fatigue remains in addition to the new routine floor.
+        let mut d=crate::vehicle_platform::PlatformDrive::new(ModelId::ForteEx).unwrap();
+        let before=d.condition().engine_health;
+        let hot=crate::powertrain_thermal::State{coolant:140.,oil:148.,intake:110.};
+        d.apply_career_wear(crate::campaign::ROSTER_SERVICE_WEAR,[0;5],hot,true);
+        assert!(before-d.condition().engine_health>f32::from(crate::campaign::ROSTER_SERVICE_WEAR[0])/100.);
+    }
+    #[test]
     fn model_aware_acquisition_rank_keeps_legacy_rule_and_uses_real_s_entry(){
         use crate::card_rewards::{promotion_id,Rarity,KIT};
         fn ready(new_rule:bool)->Session{
@@ -3260,11 +3528,25 @@ mod staged_vehicle_progression_tests {
             assert_eq!(s.status(406,0),0);
             let rank=s.status(35,0);let et=s.status(37,0);assert!(et>0);
             eprintln!("named starter {:?}: rank={rank} healthy={}ms current={et}ms cash={}",offer.model,s.status(36,0),s.status(18,0));
-            assert_eq!(rank,1,"starter not weak enough: {:?}",offer.model);
+            assert_eq!(Fleet::vehicle_class(s.fleet.active()),1,"starter must remain acquisition class 1");
+            assert!((1..=2).contains(&rank),"starter exceeded E reference pace: {:?}",offer.model);
             assert!(s.action(1,s.status(3,0)));s.step(1,1.);for _ in 0..8000{if s.active.is_none(){break;}s.step(0,1.);}
             assert!(s.active.is_none());assert_eq!(s.fleet.cars().len(),1);
         }
         assert!(USED_STARTERS.iter().all(|o|seen.contains(&o.model)));
+    }
+    #[test]
+    fn new_prize_pools_are_deterministic_varied_and_rank_scaled(){
+        let mut e=std::collections::HashSet::new();let mut b=std::collections::HashSet::new();
+        for seed in 0..128{
+            let mut s=Session::configured_starter(seed,0,3,2,ModelId::CivicLegacy).unwrap();
+            s.reward_model=3;assert!(s.action(102,0));assert!(s.action(104,0));
+            let x=s.vehicle_prize_offer(2).unwrap();let y=s.vehicle_prize_offer(5).unwrap();
+            assert_eq!(s.vehicle_prize_offer(2),Some(x));assert_eq!(s.vehicle_prize_offer(5),Some(y));
+            assert_eq!(x.factory_class(),2);assert_eq!(y.factory_class(),4);
+            assert!(x.is_daily_roster()&&y.is_daily_roster());e.insert(x);b.insert(y);
+        }
+        assert_eq!(e.len(),12);assert_eq!(b.len(),4);
     }
     #[test]
     fn named_prizes_keep_old_policy_and_no_repeated_or_owned_model(){
@@ -3272,14 +3554,19 @@ mod staged_vehicle_progression_tests {
         s.reward_model=3;assert!(s.action(102,0));
         let old=s.status(431,2);assert_eq!(old,[6,2,3][450%3]);assert!(s.action(104,0));
         let e=ModelId::from_id(s.status(431,2)as u16).unwrap();assert!(e.is_daily_roster()&&e.factory_class()==2);
-        let b=ModelId::from_id(s.status(431,5)as u16).unwrap();assert!(b.is_daily_roster()&&b.factory_class()==3);
+        let b=ModelId::from_id(s.status(431,5)as u16).unwrap();assert!(b.is_daily_roster()&&b.factory_class()==4);
         s.garage.award(1000);s.medals=1;assert!(s.action(94,e as u32));let chosen=s.status(431,2);assert_ne!(chosen,e as u32);
         s.award_vehicle_prize(2,2);assert_eq!(s.status(427,chosen),0);
         s.medals|=2;s.award_vehicle_prize(2,1);assert_eq!(s.status(427,chosen),1);
         let cash=s.garage.credits();let count=s.fleet.cars().len();assert!(s.action(103,chosen));assert_eq!(cash,s.garage.credits());assert_eq!(s.fleet.cars().len(),count+1);assert_eq!(s.fleet.cars().last().unwrap().paid_price,0);
         assert!(!s.action(103,chosen));s.award_vehicle_prize(2,1);assert_eq!(s.status(427,chosen),0);
         s.medals|=16;let b=s.status(431,5);s.award_vehicle_prize(5,1);assert_eq!(s.status(427,b),1);
-        assert!(s.action(103,b));assert_eq!(s.fleet.highest_class(),3);assert!(!s.action(103,b));
+        // B first place is owned entitlement, not a class prerequisite bypass.
+        assert!(!s.action(103,b));assert_eq!(s.status(427,b),1);
+        assert!(s.action(94,ModelId::WrxBase21 as u32));assert_eq!(s.fleet.highest_class(),3);
+        let before=s.garage.credits();assert!(!s.action(94,b));assert_eq!(s.garage.credits(),before);assert_eq!(s.status(427,b),1);assert!(s.action(103,b));assert_eq!(s.garage.credits(),before);
+        assert_eq!(s.fleet.highest_class(),4);assert!(!s.action(103,b));
+        s.award_vehicle_prize(5,1);assert_eq!(s.status(427,b),0);
         assert!(s.action(95,s.fleet.cars().last().unwrap().id as u32));assert_eq!(s.status(428,0),1);
         assert!(!s.action(104,0));
         // A pre-M95 journal without op104 still gets exactly the former prize IDs.

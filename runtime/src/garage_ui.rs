@@ -87,7 +87,7 @@ impl Runtime{
             if small(ui,p,l,l.rect(68.,830.,270.,56.),"fleet-fuel","Carburant +5 L",free&&status(405)<status(415),false){self.run_action(frame,96,0);}
             if small(ui,p,l,l.rect(350.,830.,270.,56.),"fleet-wait","Jour suivant",free,false){self.run_action(frame,11,0);}
             if small(ui,p,l,l.rect(632.,830.,270.,56.),"fleet-kit","Kit de réparation",status(69)>0&&free,false){self.run_action(frame,19,0);}
-            if small(ui,p,l,l.rect(68.,902.,360.,55.),"fleet-job","Contrat",free&&status(70)!=0,false){self.run_action(frame,20,0);}
+            if small(ui,p,l,l.rect(68.,902.,360.,55.),"fleet-job",if status(70)==0&&status(432)!=0{"Contrat demain"}else{"Contrat"},free&&status(70)!=0,false){self.run_action(frame,20,0);}
         }
         txt(p,l,1270.,205.,16.,"VÉHICULES",GREEN,TextRole::Kicker);
         let names=(0..status(402)).map(|i|{let m=ModelId::from_id(de_f_status(404,i)as u16).unwrap();format!("#{} · {}",de_f_status(403,i),m.model().name)}).collect::<Vec<_>>();
@@ -102,7 +102,7 @@ impl Runtime{
         if active==1&&small(ui,p,l,l.rect(1270.,950.,560.,58.),"fleet-return","Retour aux Civic",true,false){self.garage_tab=1;}
         txt(p,l,1270.,378.,16.,"ACHETER UNE PLATEFORME",GREEN,TextRole::Kicker);
         const PAGE_SIZE:usize=6;
-        let catalog=&ModelId::ALL[1..];
+        let catalog=if status(432)!=0{&ModelId::ALL[7..]}else{&ModelId::ALL[1..]};
         let page_count=catalog.len().div_ceil(PAGE_SIZE);
         let page_id=Id::new("fleet-market-page");
         let mut page=ctx.data(|d|d.get_temp::<usize>(page_id)).unwrap_or(0).min(page_count-1);
@@ -112,13 +112,16 @@ impl Runtime{
         txt(p,l,1503.,820.,16.,format!("{} / {}",page+1,page_count),DIM,TextRole::Body);
         for(i,&id)in catalog.iter().skip(page*PAGE_SIZE).take(PAGE_SIZE).enumerate(){
             let m=id.model();let unlocked=de_f_status(426,id as u32)!=0;
-            let label=if unlocked{format!("{} · {} cr",m.name,m.base_price)}else{format!("{} · Classe {}",m.name,id.factory_class())};
-            if small(ui,p,l,l.rect(1270.,413.+i as f32*62.,560.,53.),("fleet-buy",id as u16),&label,free&&unlocked&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
+            let pending=status(432)!=0&&de_f_status(427,id as u32)!=0;
+            let label=if pending{format!("{} · Récompense",m.name)}else if unlocked{format!("{} · {} cr",m.name,m.base_price)}else{format!("{} · Classe {}",m.name,id.factory_class())};
+            if small(ui,p,l,l.rect(1270.,413.+i as f32*62.,560.,53.),("fleet-buy",id as u16),&label,free&&unlocked&&!pending&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
         }
         if status(424)!=0{
             let prize=ModelId::ALL.into_iter().find(|id|de_f_status(427,*id as u32)!=0&&de_f_status(426,*id as u32)!=0);
             if let Some(id)=prize{
                 if small(ui,p,l,l.rect(1270.,850.,560.,54.),"fleet-prize",&format!("Réclamer · {}",id.model().name),free,false){self.run_action(frame,103,id as u32);}
+            }else if let Some(id)=ModelId::ALL.into_iter().find(|id|de_f_status(427,*id as u32)!=0){
+                txt(p,l,1270.,850.,16.,format!("Récompense en attente · {} · Classe 3 requise",id.model().name),DIM,TextRole::Body);
             }else{txt(p,l,1270.,850.,16.,match status(430){1=>"Classe 2 : premier championnat validé",2=>"Classe 3 : championnat D ou supérieur",3=>"Classe 4 : championnat B ou supérieur",_=>"Toutes les classes accessibles"},DIM,TextRole::Body);}
         }
     }
@@ -150,6 +153,22 @@ impl Runtime{
         }
         let pending=status(410);
         if small(ui,p,l,l.rect(1270.,650.,560.,58.),"fleet-service-wait",&format!("Attendre · {pending} unités"),status(73)!=0&&pending>0,false){self.run_action(frame,50,0);}
+        if status(433)!=0{
+            txt(p,l,1270.,735.,16.,"TCU / PRÉRÉGLAGES (INDÉPENDANTS DES AIDES)",GREEN,TextRole::Kicker);
+            if status(433)==1{txt(p,l,1270.,775.,16.,"Installer un TCU programmable pour ajuster la boîte.",DIM,TextRole::Body);}
+            else{
+                let key=Id::new(("fleet-tcu-preset",status(401)));
+                let current=status(434)as usize;
+                let mut selected=ctx.data(|d|d.get_temp::<usize>(key)).unwrap_or(current).min(2);
+                let options=["Origine","Sport","Drag"];
+                let layer=ctx.layer_painter(LayerId::new(Order::Foreground,Id::new("fleet-tcu-dropdown"))).with_clip_rect(l.full());
+                let free=status(73)!=0&&status(423)!=0;
+                if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1270.,770.,560.,50.),key,&options,selected,free){selected=i;ctx.data_mut(|d|d.insert_temp(key,i));}
+                let fee=status(435);let paid_ticks=status(436);let xp=status(437);let diy_ticks=status(438);
+                if small(ui,p,l,l.rect(1270.,840.,560.,53.),"fleet-tcu-paid",&format!("Garage · {fee} cr · {paid_ticks} unités"),free&&current!=selected&&status(18)>=fee,false){self.run_action(frame,105,selected as u32);}
+                if small(ui,p,l,l.rect(1270.,905.,560.,53.),"fleet-tcu-diy",&format!("Moi-même · {diy_ticks} unités · Expertise {xp}"),free&&current!=selected&&status(197)>=xp,false){self.run_action(frame,105,0x100|selected as u32);}
+            }
+        }
     }
     fn platform_parts(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         use drag_engine::{vehicle_platform::ModelId,platform_workshop::SpecialistWorkshop};
@@ -287,7 +306,7 @@ impl Runtime{
             let (job_w,wait_w,h)=if l.wide(){(550.,570.,58.)}else{(job_size.x,wait_size.x,ControlDensity::Standard.height())};
             if ui_style::content_button(ui,p,l,l.rect(68.,998.,job_w,h),"job",job,ControlSpec::new(ButtonRole::Primary).enabled(free&&status(70)!=0)){self.run_action(frame,20,0);}
             if ui_style::content_button(ui,p,l,l.rect(68.+job_w+10.,998.,wait_w,h),"wait",wait,ControlSpec::new(ButtonRole::Secondary).enabled(free)){self.run_action(frame,11,0);}
-            if !l.wide(){p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(12.48,TextRole::Body),DIM);}
+            if !l.wide(){p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else if status(432)!=0{"Nouveau contrat demain"}else{"Nouveau contrat après une passe"},l.font(12.48,TextRole::Body),DIM);}
         }else if self.garage_tab==2{ui_layout::divider(p,l,68.,1200.,982.,Color32::from_rgb(59,79,92));txt(p,l,68.,1019.,12.48,"La peinture ne change pas les performances.",DIM,TextRole::Body);}
         let right=p.with_clip_rect(ui_layout::garage_right().screen(l));
         match self.garage_tab{

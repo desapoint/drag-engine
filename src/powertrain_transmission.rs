@@ -5,6 +5,16 @@ use crate::powertrain_clutch::RPM_TO_RAD;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Default)]
 pub enum TcuTune { #[default] Stock, Street, Drag }
+impl TcuTune{
+ pub fn from_id(id:u32)->Option<Self>{match id{0=>Some(Self::Stock),1=>Some(Self::Street),2=>Some(Self::Drag),_=>None}}
+ pub const fn id(self)->u32{match self{Self::Stock=>0,Self::Street=>1,Self::Drag=>2}}
+}
+// Preset service uses the same initial economic cadence as ECU preset
+// service; not a free stat multiplier or the future individual TCU map.
+pub const TCU_PRESET_FEE:u32=12;
+pub const TCU_PRESET_TICKS:u32=2;
+pub const TCU_DIY_XP:u32=8;
+pub const TCU_DIY_TICKS:u32=3;
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub struct Controller {pub programmable:bool,pub tune:TcuTune}
 impl Controller {

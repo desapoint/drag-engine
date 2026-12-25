@@ -236,6 +236,8 @@ impl Garage {
             running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5,reserved_clutches:0,reserved_running:0,workshop_pricing:false,remembered_kits:Vec::new(),reserved_parts:Vec::new() })
     }
     pub fn credits(&self) -> u32 { self.credits }
+    pub(crate) fn set_roster_service_wear(&mut self){self.policy.wear_per_pass=crate::campaign::ROSTER_SERVICE_WEAR;}
+    pub(crate) fn service_wear(&self)->[u8;COMPONENTS]{self.policy.wear_per_pass}
     pub(crate) fn enable_internals(&mut self)->bool{if self.internal_enabled{return false}self.internal_enabled=true;true}
     pub fn internals_enabled(&self)->bool{self.internal_enabled}
     pub(crate) fn enable_crank(&mut self)->bool{if !self.internal_enabled||self.crank_enabled{return false}self.crank_enabled=true;true}

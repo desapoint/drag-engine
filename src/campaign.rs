@@ -32,6 +32,15 @@ pub fn rival_time_multiplier(physical:bool,difficulty:u32,tier:u32)->f32{
 pub fn final_time_multiplier(physical:bool,difficulty:u32)->f32{
     if physical{WHEEL_FINAL_TIME_MULTIPLIER[difficulty as usize]}else{FINAL_TIME_MULTIPLIER[difficulty as usize]}
 }
+/// Experimental first-place prize bracket paces, absolute total ET before
+/// the existing persistent-mode factor. A prize opponent should be within
+/// the physically achievable range of an eligible E/B car, not faster than
+/// the next rank's cutoff by construction. Other championship opponents,
+/// all other editions, and the actual qualifying/final rules remain fixed.
+pub fn prize_hard_opponent(tier:u32,difficulty:u32)->Option<f32>{
+    match tier{2=>[16.15,16.02,15.90].get(difficulty as usize).copied(),
+        5=>[14.45,14.26,14.12].get(difficulty as usize).copied(),_=>None}
+}
 pub const FINAL_TIER:u32=8;
 pub const EDITION_WIN:[u32;7]=[50,50,110,145,185,230,280];
 pub const EDITION_SECOND:[u32;7]=[35,35,80,110,140,175,215];
@@ -47,6 +56,10 @@ pub const CHALLENGE_CREDIT_BASE:u32=44;
 pub const MYSTERY_CREDIT_BASE:[u32;3]=[12,28,65];
 pub const TREE_CREDIT_FLAT:u32=4;
 pub const TREE_CREDIT_RANK_STEP:u32=12;
+/// Current roster economy's routine maintenance floor. Mechanical
+/// slip, thermal load, fatigue and risky parts/card effects are added
+/// separately. This is a gameplay cadence, not real component life.
+pub const ROSTER_SERVICE_WEAR:[u8;5]=[5,3,7,6,4];
 pub const AUTO_TOP_PERCENT:u32=70;
 pub const SECOND_CAR_WEIGHT_AFTER_MEDAL:usize=5;
 pub fn tree_credits(tier:u32,base:u32)->u32{base+TREE_CREDIT_FLAT+TREE_CREDIT_RANK_STEP*tier.saturating_sub(2)}

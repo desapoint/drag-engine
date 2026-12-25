@@ -75,7 +75,7 @@ fn run_reference(seed:u32,car:CarSpec,forward_gears:u32,traction:bool,model_shif
         let input = match prior.phase {
             Phase::Ready => Action::Stage,
             Phase::Staged if prior.gear==0&&green_tick.is_some_and(|g| prior.tick - g >= 14) => Action::Launch,
-            Phase::Racing if !model_shift&&prior.gear < forward_gears && prior.rpm >= car.redline * 0.858 && race.dct_shift_ready(car.redline * 0.858) => Action::Shift,
+            Phase::Racing if !model_shift&&prior.gear < forward_gears && prior.rpm >= car.redline * 0.858 && race.assisted_shift_ready(car.redline * 0.858) => Action::Shift,
             _ => Action::None,
         };
         let frame = if car.wheels.enabled{race.step_controlled(input,1.)}else{race.step(input)};

@@ -1050,7 +1050,7 @@ function garage(free) {
   ($('job-label')||$('job')).textContent = 'Contrat · +' + status(32) + ' cr · ' + status(31) + '/' + day + ' j';
   $('job').disabled = !free||!status(70);
   $('wait').disabled = !free;
-  if($('job-hint'))setText('job-hint',status(70)?'Contrat disponible':'Nouveau contrat après une passe');
+  if($('job-hint'))setText('job-hint',status(70)?'Contrat disponible':status(432)?'Nouveau contrat demain':'Nouveau contrat après une passe');
   const body = $('parts').tBodies[0]; body.replaceChildren();
   [...parts,'Freins'].forEach((part,i)=>{
     if(i===3||i===5){
