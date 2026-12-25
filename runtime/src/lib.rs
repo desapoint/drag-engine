@@ -409,6 +409,9 @@ impl Runtime {
                 if ui_style::toggle(ui,p,l,l.rect(x,y,480.,40.),Id::new(("reset-starter",j)),&label,self.starter_model==o.model as u32,true){self.starter_model=o.model as u32;}
                 txt(p,l,x+20.,y+43.,14.,format!("Reste {} cr · {:.2} s",o.remaining_credits(),de_f_starter_preview(o.model as u32,2)as f32/1000.),DIM,TextRole::Body);
             }
+            if let Some(o)=drag_engine::vehicle_platform::ModelId::from_id(self.starter_model as u16).and_then(drag_engine::vehicle_platform::StarterOffer::by_model){
+                txt(p,l,470.,704.,14.,format!("{} · reste {} cr",o.description,o.remaining_credits()),GREEN,TextRole::Body);
+            }
             if ui_style::button(ui,p,l,l.rect(800.,740.,290.,64.),"reset-confirm","Recommencer",ui_style::ControlSpec::new(ui_style::ButtonRole::Danger).density(ui_style::ControlDensity::Standard)){
                 self.pending_reset=None;
                 if self.current==Some(i)&&de_f_status(1,0)==0&&!self.fixture{
@@ -580,6 +583,14 @@ impl Runtime {
                     let label=format!("{} · {} cr · {} / {:.2} s",o.model.model().name,o.price,["—","F","E","D","C","B","A","S"].get(rank as usize).unwrap_or(&"—"),et as f32/1000.);
                     if ui_style::toggle(ui,&p,l,l.rect(960.,y,750.,45.),Id::new(("starter",i)),&label,self.starter_model==o.model as u32,true){self.starter_model=o.model as u32;}
                     txt(&p,l,982.,y+48.,15.,format!("{} · reste {} cr",o.description,o.remaining_credits()),DIM,TextRole::Body);
+                }
+                if let Some(o)=drag_engine::vehicle_platform::ModelId::from_id(self.starter_model as u16).and_then(drag_engine::vehicle_platform::StarterOffer::by_model){
+                    let pc=|h:f32|(h*100.).round() as u32;
+                    ui_layout::divider(&p,l,960.,1710.,803.,Color32::from_rgb(55,73,84));
+                    txt(&p,l,960.,817.,15.,format!("ÉTAT INITIAL · {} cr disponibles après achat",o.remaining_credits()),GREEN,TextRole::Strong);
+                    txt(&p,l,960.,844.,15.,format!("Moteur {} %  ·  Boîte {} %  ·  Fluides {} %  ·  Pneus {} %",pc(o.engine_health),pc(o.gearbox_health),pc(o.fluids_health),pc(o.tire_health)),WHITE,TextRole::Body);
+                    let coupling=match o.used_part{157=>format!("Convertisseur Street {} %",pc(o.part_health)),164=>format!("Double embrayage Street {} %",pc(o.part_health)),_=>match o.model.model().gearbox{drag_engine::driveline::GearboxFamily::Manual|drag_engine::driveline::GearboxFamily::Sequential=>format!("Embrayage {} %",pc(o.clutch_health)),_=>"Transmission d'origine".into()}};
+                    txt(&p,l,960.,870.,15.,format!("{}  ·  Plaquettes AV {} % / AR {} %",coupling,pc(o.pad_health[0]),pc(o.pad_health[1])),DIM,TextRole::Body);
                 }
                 if self.button(ui,&p,l,5,l.rect(125.,862.,170.,44.),"Créer et jouer",dt,enter){self.create(frame);}
                 txt(&p,l,125.,940.,25.,&self.message,Color32::LIGHT_RED,TextRole::Body);

@@ -138,15 +138,16 @@ pub const STARTER_BUDGET:u32=109;
 pub struct StarterOffer{
     pub model:ModelId,pub price:u32,pub drive:f32,pub boost_psi:f32,
     pub used_part:u16,pub part_health:f32,pub tire_health:f32,pub clutch_health:f32,
+    pub engine_health:f32,pub gearbox_health:f32,pub fluids_health:f32,pub pad_health:[f32;2],
     pub description:&'static str,
 }
 pub const STARTERS:[StarterOffer;6]=[
-    StarterOffer{model:ModelId::CivicLegacy,price:85,drive:0.51,boost_psi:0.,used_part:0,part_health:1.,tire_health:1.,clutch_health:1.,description:"Origine · entretien abordable"},
-    StarterOffer{model:ModelId::RearCoupe,price:89,drive:0.584,boost_psi:0.,used_part:181,part_health:1.,tire_health:0.89,clutch_health:0.93,description:"Habitacle allégé · pneus 89 %"},
-    StarterOffer{model:ModelId::RearAutomatic,price:92,drive:0.68,boost_psi:0.,used_part:157,part_health:0.84,tire_health:0.96,clutch_health:1.,description:"Convertisseur Street 84 %"},
-    StarterOffer{model:ModelId::AllWheelSport,price:88,drive:0.60,boost_psi:3.,used_part:0,part_health:1.,tire_health:0.94,clutch_health:0.95,description:"Origine · intégrale · turbo basse pression"},
-    StarterOffer{model:ModelId::DualClutchHatch,price:94,drive:0.62,boost_psi:3.,used_part:164,part_health:0.86,tire_health:0.95,clutch_health:1.,description:"Double embrayage Street 86 %"},
-    StarterOffer{model:ModelId::CvtCompact,price:81,drive:0.55,boost_psi:0.,used_part:0,part_health:1.,tire_health:0.96,clutch_health:1.,description:"Origine · budget de réserve"},
+    StarterOffer{model:ModelId::CivicLegacy,price:85,drive:0.51,boost_psi:0.,used_part:0,part_health:1.,tire_health:1.,clutch_health:1.,engine_health:1.,gearbox_health:1.,fluids_health:1.,pad_health:[1.;2],description:"Origine · état neuf · entretien abordable"},
+    StarterOffer{model:ModelId::RearCoupe,price:79,drive:0.584,boost_psi:0.,used_part:181,part_health:1.,tire_health:0.89,clutch_health:0.93,engine_health:0.94,gearbox_health:0.94,fluids_health:0.94,pad_health:[0.88,0.95],description:"Allégée · moteur 94 % · pneus 89 %"},
+    StarterOffer{model:ModelId::RearAutomatic,price:95,drive:0.68,boost_psi:0.,used_part:157,part_health:0.84,tire_health:0.96,clutch_health:1.,engine_health:1.,gearbox_health:1.,fluids_health:1.,pad_health:[1.,1.],description:"Convertisseur Street 84 % · moteur 100 %"},
+    StarterOffer{model:ModelId::AllWheelSport,price:89,drive:0.60,boost_psi:3.,used_part:0,part_health:1.,tire_health:0.94,clutch_health:0.95,engine_health:0.98,gearbox_health:0.96,fluids_health:0.93,pad_health:[0.94,0.96],description:"Intégrale turbo · moteur 98 % · fluides 93 %"},
+    StarterOffer{model:ModelId::DualClutchHatch,price:96,drive:0.62,boost_psi:3.,used_part:164,part_health:0.86,tire_health:0.95,clutch_health:1.,engine_health:1.,gearbox_health:1.,fluids_health:1.,pad_health:[1.,1.],description:"Double embrayage Street 86 % · moteur 100 %"},
+    StarterOffer{model:ModelId::CvtCompact,price:65,drive:0.55,boost_psi:0.,used_part:0,part_health:1.,tire_health:0.92,clutch_health:1.,engine_health:0.88,gearbox_health:0.91,fluids_health:0.80,pad_health:[0.85,0.95],description:"Origine · moteur 88 % · fluides 80 %"},
 ];
 impl StarterOffer{
     pub fn by_model(model:ModelId)->Option<Self>{STARTERS.into_iter().find(|o|o.model==model)}
@@ -236,6 +237,9 @@ impl PlatformDrive {
     pub fn starter(model:ModelId)->Option<Self>{
         let o=StarterOffer::by_model(model)?;let mut d=Self::new(model)?;d.starter_trim=true;
         d.condition.tire_health=o.tire_health;d.condition.clutch_health=o.clutch_health;
+        d.condition.engine_health=o.engine_health;d.condition.gearbox_service_health=o.gearbox_health;
+        d.gears.gearbox_health=o.gearbox_health;d.condition.fluids_health=o.fluids_health;
+        d.condition.brake_health[0]=o.pad_health[0];d.condition.brake_health[3]=o.pad_health[1];
         if o.used_part!=0{
             if let Some(kind)=crate::f_garage::RunningPartKind::from_id(o.used_part.into()).filter(|k|k.chassis_part()){
                 if !d.fit_chassis(kind){return None}

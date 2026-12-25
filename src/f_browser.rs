@@ -3035,6 +3035,11 @@ mod platform_session_tests {
             if o.model!=ModelId::CivicLegacy {
                 let d=s.platform_drive().unwrap();assert!(d.is_starter());
                 assert_eq!(d.condition().tire_health,o.tire_health);
+                assert_eq!(d.condition().engine_health,o.engine_health);
+                assert_eq!(d.condition().gearbox_service_health,o.gearbox_health);
+                assert_eq!(d.gears().gearbox_health,o.gearbox_health);
+                assert_eq!(d.condition().fluids_health,o.fluids_health);
+                assert_eq!([d.condition().brake_health[0],d.condition().brake_health[3]],o.pad_health);
                 if o.used_part!=0{
                     let i=s.platform_shop.installed(&s.fleet,1).into_iter().find(|p|p.catalog==o.used_part).expect("actual fitted catalog");
                     assert!((i.payload.condition()-o.part_health).abs()<0.0001);
@@ -3059,6 +3064,21 @@ mod platform_session_tests {
         assert_eq!(s.status(18,0),cash-price-q.labor);
         assert!(s.build().wheels.mass_kg<before);
         assert_eq!(s.status(402,0),1);
+
+        // A different player can spend the cheap starter's entire reserve on
+        // sport tires; initial engine/fluids wear remains and upkeep still costs.
+        let mut tires=Session::configured_starter(450,0,3,2,model).unwrap();tires.reward_model=3;
+        let (price,q)=SpecialistWorkshop::quote(model,310).unwrap();
+        assert_eq!(cash,price+q.labor);
+        let grip=tires.build().wheels.peak_mu;
+        assert!(tires.action(97,310));assert!(tires.action(50,0));
+        let id=(0..tires.status(406,0)).find(|&i|tires.status(408,i)==310).map(|i|tires.status(407,i)).unwrap();
+        assert!(tires.action(98,id));assert!(tires.action(50,0));
+        assert_eq!(tires.status(18,0),0);
+        assert!(tires.build().wheels.peak_mu>grip);
+        assert_eq!(tires.platform_drive().unwrap().condition().engine_health,offer.engine_health);
+        assert_eq!(tires.platform_drive().unwrap().condition().fluids_health,offer.fluids_health);
+        assert!(!tires.action(97,181));
     }
     #[test]
     fn every_new_model_in_real_career_session() {
