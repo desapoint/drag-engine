@@ -58,6 +58,14 @@ impl EngineMap{
         }else{
             high*(1.-0.21*linear(rpm,self.power_rpm,self.reference_redline))
         };
+        // Interpolating torque linearly can create more *power* than the
+        // published maximum, particularly near the limiter of engines with
+        // broad torque plateaus. Keep the factory curve inside both measured
+        // anchors. The ceiling is on the reference naturally settled curve,
+        // not on actual tuned torque: boost, wear and hardware changes still
+        // act after this normalization.
+        let power_limit=power_nm*self.power_rpm/(self.peak_nm*rpm.max(1.));
+        let stock=stock.min(power_limit);
         // Separate the rated boosted output from the actual air-path model;
         // stock settled boost must not be counted a second time. Reduced boost
         // or later turbo lag still reduces torque, while tuning may add torque.
@@ -435,16 +443,21 @@ impl Race {
         self.driveline_rpm()
     }
 
-    /// In a DCT a flaring engine is not evidence that the currently
-    /// selected ratio has accelerated the input shaft to shift speed.
-    /// Manual shifts remain legal; automatic/reference drivers wait for the
-    /// mechanically coupled speed instead of upshifting through launch slip.
-    pub(crate) fn dct_shift_ready(&self,target:f32)->bool{
-        if self.car.gears.transmission.family!=crate::driveline::GearboxFamily::DualClutch{return true}
+    /// Flared RPM (converter or dry clutch slip, or wheelspin) is not
+    /// evidence that the current gear has accelerated the vehicle to the
+    /// scheduled upshift. Manual inputs remain legal; the reference assist
+    /// checks mechanically coupled road speed for modern transmissions.
+    pub(crate) fn assisted_shift_ready(&self,target:f32)->bool{
+        use crate::driveline::GearboxFamily;
+        let family=self.car.gears.transmission.family;
+        if family!=GearboxFamily::DualClutch&&!(family==GearboxFamily::ConverterAutomatic&&self.car.engine_map.is_some()){return true}
         let ratio=axle_reduction(self.car,self.gear);
-        let coupled=self.wheels.shaft_omega(ratio)/crate::powertrain_clutch::RPM_TO_RAD;
+        let coupled=if family==GearboxFamily::ConverterAutomatic{self.transmission.turbine_omega}else{self.wheels.shaft_omega(ratio)}/crate::powertrain_clutch::RPM_TO_RAD;
         let road_rpm=self.speed.max(0.)/self.car.wheels.radius_m*ratio/crate::powertrain_clutch::RPM_TO_RAD;
-        coupled.min(road_rpm)>=target*0.90
+        // Torque converters normally retain some slip under full load.
+        // Do not demand complete lockup before allowing a legitimate shift.
+        let threshold=if family==GearboxFamily::ConverterAutomatic{0.85}else{0.90};
+        coupled.min(road_rpm)>=target*threshold
     }
     // Optimum within the existing game-model clean shift window: first
     // crossover of settled tractive pull, or latest clean RPM if no crossover
@@ -548,7 +561,7 @@ impl Race {
                     return self.frame();
                 }
                 let hardware=self.car.gears.transmission;
-                let assisted=self.shift_assist&&self.gear>0&&self.gear<hardware.forward_gears&&{let target=self.driver_shift_optimum(self.gear);self.rpm()>=target&&self.dct_shift_ready(target)};
+                let assisted=self.shift_assist&&self.gear>0&&self.gear<hardware.forward_gears&&{let target=self.driver_shift_optimum(self.gear);self.rpm()>=target&&self.assisted_shift_ready(target)};
                 if (action == Action::Shift||assisted) && self.gear < hardware.forward_gears && self.cut == 0 {
                     let rpm = self.rpm();
                     let (low, high) = self.band();

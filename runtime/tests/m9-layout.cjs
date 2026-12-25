@@ -2,7 +2,7 @@ const {chromium}=require('playwright'),{pathToFileURL}=require('node:url'),path=
 const [file,out]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});const url=pathToFileURL(path.resolve(file)).href;
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--enable-webgl']});
  const A=(a,b)=>({Action:[a,b]}),T=(n,c,g)=>({Ticks:[n,c,g]});
- const failed={name:'Non qualifié',seed:450,difficulty:0,assists:3,events:[A(2,1),A(3,0),T(1,1,0),T(646,0,0),A(3,0),T(1,1,0),T(632,0,0),A(3,0),T(1,1,0),T(650,0,0)]};
+ const failed={rules_version:29,name:'Non qualifié',seed:450,difficulty:0,assists:3,events:[A(2,1),A(3,0),T(1,1,0),T(646,0,0),A(3,0),T(1,1,0),T(632,0,0),A(3,0),T(1,1,0),T(650,0,0)]};
  const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});let errors=[];p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(save=>{if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([save]));},failed);
  const click=async(x,y,ms=650)=>{let v=p.viewportSize(),s=Math.min(v.width/1920,v.height/1080),sx=v.width/v.height>=1.90?Math.min(v.width/1920,s*1.5):s,ox=(v.width-sx*1920)/2,oy=(v.height-s*1080)/2;await p.mouse.click(ox+x*sx,oy+y*s,{delay:90});await p.waitForTimeout(ms)};
  const shot=n=>p.screenshot({path:path.join(out,n+'.png')});

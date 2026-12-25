@@ -2,10 +2,10 @@
 #[cfg(not(target_arch="wasm32"))]
 fn main()->eframe::Result<()>{
     let args:Vec<_>=std::env::args().collect();
-    if args.len()==4&&matches!(args[1].as_str(),"--capture-offscreen"|"--capture-offscreen-s24")&&drag_runtime::PARITY_SCENES.contains(&args[2].as_str()){
+    if args.len()==4&&matches!(args[1].as_str(),"--capture-offscreen"|"--capture-offscreen-s24")&&drag_runtime::is_parity_scene(&args[2]){
         let path=std::path::Path::new(&args[3]);let result=if args[1]=="--capture-offscreen-s24"{drag_runtime::offscreen::capture_size(&args[2],path,1560,720)}else{drag_runtime::offscreen::capture(&args[2],path)};if let Err(e)=result{let _=std::fs::write(format!("{}.error.txt",path.display()),format!("{e:?}"));eprintln!("Offscreen capture: {e}");std::process::exit(4);}return Ok(());
     }
-    let capture=if args.len()==4&&args[1]=="--capture-parity"&&drag_runtime::PARITY_SCENES.contains(&args[2].as_str()){Some((args[2].clone(),std::path::PathBuf::from(&args[3])))}else{None};
+    let capture=if args.len()==4&&args[1]=="--capture-parity"&&drag_runtime::is_parity_scene(&args[2]){Some((args[2].clone(),std::path::PathBuf::from(&args[3])))}else{None};
     let mut options=eframe::NativeOptions {
         renderer:eframe::Renderer::Wgpu,
         viewport:eframe::egui::ViewportBuilder::default().with_inner_size([1280.,720.]).with_min_inner_size([800.,450.]).with_app_id("drag-engine-rust-preview"),

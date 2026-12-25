@@ -15,9 +15,16 @@ witness.events = witness.events.slice(0,6);
   const p=await b.newPage({viewport:{width:W,height:H},deviceScaleFactor:2,hasTouch:true,isMobile:true,offline:true});
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.addInitScript(save=>{
-   if(!sessionStorage.getItem('m95-reward-seeded')){
+   const navigation=performance.getEntriesByType('navigation')[0]?.type??(performance.navigation?.type===1?'reload':'unknown');
+   const marker=sessionStorage.getItem('m95-reward-seeded');
+   const before=localStorage.getItem('drag-runtime-preview-v1');
+   window.m95RewardInit={navigation,marker,before,injected:false};
+   // Never silently restore the synthetic starting witness during reload,
+   // even when Chromium loses a file-origin marker or the journal.
+   if(navigation!=='reload'&&!marker&&before===null){
     sessionStorage.setItem('m95-reward-seeded','1');
     localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([save]));
+    window.m95RewardInit.injected=true;
    }
    Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});
   },witness);
@@ -30,7 +37,18 @@ witness.events = witness.events.slice(0,6);
   const tap=async(x,y,ms=850)=>{await p.touchscreen.tap(x0+x*s,y*s);await p.waitForTimeout(ms)};
   const journal=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
   const shot=n=>p.screenshot({path:path.join(out,n+'.png')});
-  await boot();assert((await p.evaluate(()=>navigator.maxTouchPoints))>0);
+  const storageSnapshot=()=>p.evaluate(()=>({
+   navigation:performance.getEntriesByType('navigation')[0]?.type,
+   origin:location.origin,
+   marker:sessionStorage.getItem('m95-reward-seeded'),
+   journal:localStorage.getItem('drag-runtime-preview-v1'),
+   init:window.m95RewardInit
+  }));
+  const evidence={};
+  const record=async name=>{evidence[name]=await storageSnapshot();fs.writeFileSync(path.join(out,'reward-reload-storage.json'),JSON.stringify(evidence,null,2));return evidence[name];};
+  await boot();const initial=await record('initialBoot');
+  assert.equal(initial.init?.injected,true,'Fresh isolated reward fixture seeded exactly once');
+  assert((await p.evaluate(()=>navigator.maxTouchPoints))>0);
   await tap(350,750);await tap(350,310,1200);
   assert.deepEqual(await journal(),witness.events);
   let ready=false;
@@ -51,7 +69,14 @@ witness.events = witness.events.slice(0,6);
   await p.waitForFunction(n=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.length===n,expected.length,{timeout:20000});
   assert.deepEqual(await journal(),expected,'Exactly the chosen card is applied once');
   await shot('returned-map');
-  await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);
+  const beforeReload=await record('beforeReload');
+  assert.deepEqual(JSON.parse(beforeReload.journal)[0].events,expected,'Exact durable reward journal immediately before reload');
+  await p.reload();await record('afterReloadNavigation');
+  await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);
+  const afterReload=await record('afterReloadBoot');
+  assert.equal(afterReload.init?.injected,false,'Reload must never re-inject reward fixture');
+  assert.notEqual(afterReload.init.before,null,'Durable reward journal absent before WASM startup on reload');
+  assert.deepEqual(JSON.parse(afterReload.init.before)[0].events,expected,'Exact reward journal before WASM startup on reload');
   assert.deepEqual(await journal(),expected,'Reload cannot re-inject or lose reward journal');
   await tap(350,750);await tap(350,310,1000);
   assert.deepEqual(await journal(),expected);assert.deepEqual(errors,[]);

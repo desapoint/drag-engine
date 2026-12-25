@@ -16,6 +16,34 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings get secure immersive_mode_confirmations
 adb shell am force-stop com.google.android.apps.nexuslauncher || true
 adb shell am force-stop com.android.launcher3 || true
+# wm size/density/rotation are asynchronous; launching NativeActivity during
+# the emulator's display reconfiguration can leave the first window stuck in
+# DRAW_PENDING/relaunching. Wait for the observable effective display config
+# to be stable before opening the real APK (portrait launcher is acceptable).
+wait_for_stable_display() {
+  local prior="" stable=0 fingerprint size density rotation
+  for attempt in $(seq 1 20); do
+    adb shell dumpsys activity activities > android-evidence/display-before-launch.txt
+    fingerprint=$(grep -m1 -E 'cur=(720x1560|1560x720) app=' android-evidence/display-before-launch.txt || true)
+    size=$(adb shell wm size | tr -d '\r')
+    density=$(adb shell wm density | tr -d '\r')
+    rotation=$(adb shell settings get system user_rotation | tr -d '\r')
+    if [[ -n "$fingerprint" && "$size" == *"Override size: 720x1560"* && "$density" == *"Override density: 320"* && "$rotation" == 1 ]]; then
+      if [[ "$fingerprint" == "$prior" ]]; then stable=$((stable+1)); else stable=1; fi
+      prior="$fingerprint"
+      if [[ "$stable" -ge 4 ]]; then
+        echo "Stable emulator display configuration: $fingerprint"
+        return 0
+      fi
+    else
+      prior=""; stable=0
+    fi
+    sleep 2
+  done
+  echo 'Emulator display configuration did not settle before APK launch.' >&2
+  return 1
+}
+wait_for_stable_display
 adb shell am start -W -n "$act"
 sleep 18
 # Clear only OS educational or launcher-specific dialogs; never hide a game ANR.
@@ -38,7 +66,47 @@ PYUI
   )
   if [[ "$px" -gt 0 ]]; then adb shell input tap "$px" "$py"; sleep 4; fi
 }
+# PID/activity presence is not proof that NativeActivity has rendered. Probe
+# the actual white DRAG and green ENGINE artwork in the real framebuffer
+# before any coordinates are tapped. Never treat Android's splash as Title.
+wait_for_painted_title() {
+  local label="$1" raw
+  raw="$(mktemp)"
+  for attempt in $(seq 1 30); do
+    if ! adb shell pidof "$pkg" >/dev/null; then break; fi
+    if adb exec-out screencap > "$raw" && python3 - "$raw" <<'PYTITLE'
+import struct,sys
+raw=open(sys.argv[1],'rb').read()
+if len(raw)<16: sys.exit(1)
+w,h,fmt=struct.unpack_from('<III',raw)
+offset=len(raw)-w*h*4
+if w<=h or w!=1560 or h!=720 or fmt not in (1,2) or offset not in (12,16): sys.exit(1)
+def count(x0,y0,x1,y1,green):
+    n=0
+    for y in range(round(h*y0),round(h*y1),4):
+        for x in range(round(w*x0),round(w*x1),4):
+            r,g,b=raw[offset+4*(y*w+x):offset+4*(y*w+x)+3]
+            n+=((r>110 and g>145 and 65<b<175 and g>r+8 and r>b+15) if green else (r>170 and g>170 and b>170))
+    return n
+g=count(.13,.42,.47,.61,True); white=count(.13,.29,.39,.45,False)
+print(f'Painted title probe: green={g}, white={white}')
+sys.exit(0 if g>500 and white>350 else 1)
+PYTITLE
+    then
+      rm -f "$raw"
+      echo "Actual native Title painted ($label), probe $attempt."
+      return 0
+    fi
+    sleep 2
+  done
+  rm -f "$raw"
+  adb exec-out screencap -p > "android-evidence/$label-title-missing.png" || true
+  adb shell dumpsys activity activities > "android-evidence/$label-activity.txt" || true
+  echo "Native Title not painted ($label); refusing blind input." >&2
+  return 1
+}
 dismiss_system_prompts
+wait_for_painted_title initial
 adb shell dumpsys activity activities > android-evidence/activity.txt
 adb exec-out screencap -p > android-evidence/00-launch.png
 adb shell pidof "$pkg"
@@ -83,11 +151,43 @@ PY
 adb shell am force-stop "$pkg"
 adb shell am start -W -n "$act"
 sleep 10
+wait_for_painted_title reopened
 adb shell pidof "$pkg"
 adb exec-out screencap -p > android-evidence/04-reopened.png
 adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/run-after.json
 cmp android-evidence/run-before.json android-evidence/run-after.json
 echo "Native APK boot, touch create, private save, process restart passed."
+# Upgrade an actual private app journal on the disposable device. The
+# unsupported run is never replayed and its exact bytes are backed up.
+adb shell am force-stop "$pkg"
+python3 - <<'PYARCHIVE'
+import json
+rows=json.load(open('android-evidence/run-before.json'))
+rows.append({"rules_version":28,"name":"Archive bank","seed":450,"difficulty":0,"assists":3,"meta":True,"start_xp":[0,0,20,30],"start_progression_points":4,"start_progression_levels":1,"events":[{"Action":[20,0]}]})
+open('android-evidence/v28-source.json','w').write(json.dumps(rows,indent=2))
+PYARCHIVE
+# Transport the exact fixture as ASCII to avoid adb exec-in/sh quoting
+# swallowing stdin without an exit error. Verify actual app-private bytes
+# before launching; this distinguishes injection failure from migration.
+payload=$(base64 -w0 android-evidence/v28-source.json)
+adb shell -T "run-as $pkg sh -c 'printf %s $payload | base64 -d > files/runs.json'"
+adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/v28-injected.json
+cmp android-evidence/v28-source.json android-evidence/v28-injected.json
+adb shell am start -W -n "$act"
+sleep 12
+adb shell run-as "$pkg" ls -la files | tee android-evidence/v28-postlaunch-files.txt
+adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/v28-postlaunch.json
+adb exec-out screencap -p > android-evidence/v28-postlaunch.png
+adb shell run-as "$pkg" test -f files/runs-archive-v29-0.json
+adb exec-out run-as "$pkg" cat files/runs-archive-v29-0.json > android-evidence/v28-archive.json
+cmp android-evidence/v28-injected.json android-evidence/v28-archive.json
+adb shell am force-stop "$pkg"
+adb shell am start -W -n "$act"
+sleep 10
+adb exec-out run-as "$pkg" cat files/runs-archive-v29-0.json > android-evidence/v28-archive-reloaded.json
+cmp android-evidence/v28-archive.json android-evidence/v28-archive-reloaded.json
+echo "Android app-private exact-byte v28 archive survives process recreation."
+
 
 # The first launch above validates ordinary APK entry and persistence. Then
 # use a clean disposable emulator save for genuine two-finger Android input.
@@ -98,6 +198,7 @@ if [[ -f "$test_apk" ]]; then
   adb shell am start -W -n "$act"
   sleep 16
   dismiss_system_prompts
+  wait_for_painted_title manual-touch
   adb shell am instrument -r -w -e wide "${DRAG_SMOKE_WIDE:-false}" com.desapoint.dragengine.smoke/.TouchSmoke | tee android-evidence/instrumentation.txt
   for name in 05-touch-title 06-touch-create 07-touch-garage 08-touch-map 09-touch-race 10-touch-staged 11-touch-released; do
     adb exec-out run-as com.desapoint.dragengine.smoke cat "files/$name.png" > "android-evidence/$name.png" || true
@@ -120,6 +221,7 @@ adb shell pm clear com.desapoint.dragengine.smoke
 adb shell am start -W -n "$act"
 sleep 16
 dismiss_system_prompts
+wait_for_painted_title assisted-shift
 adb shell am instrument -r -w -e wide "${DRAG_SMOKE_WIDE:-false}" -e shift true com.desapoint.dragengine.smoke/.TouchSmoke | tee android-evidence/instrumentation-shift.txt
 for name in 05-touch-title 06-touch-create 06-assist-selected 07-touch-garage 08-touch-map 09-touch-race 10-touch-staged 12-gear1-held 13-gear2-held 14-throttle-release; do
   adb exec-out run-as com.desapoint.dragengine.smoke cat "files/shift-$name.png" > "android-evidence/shift-$name.png" || true

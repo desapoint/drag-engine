@@ -1,9 +1,13 @@
 name: Native Android preview APK
 on:
-  push:
-    branches: [main, gameplay-dev, main-integration-preview]
-  pull_request:
-    branches: [main]
+  workflow_call:
+    secrets:
+      ANDROID_PREVIEW_KEYSTORE_B64:
+        required: false
+      ANDROID_PREVIEW_STOREPASS:
+        required: false
+      ANDROID_PREVIEW_KEYPASS:
+        required: false
   workflow_dispatch:
 permissions:
   contents: read

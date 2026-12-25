@@ -39,8 +39,14 @@ fn condition_meter(p:&Painter,l:Layout,x:f32,right:f32,y:f32,w:f32,health:Option
 /// The studio floor fades back into the workshop background without a box.
 pub(super) fn studio_floor(p:&Painter,l:Layout,art:&sprite::CarArt,car:Rect){
     let clip=p.with_clip_rect(l.rect(68.,410.,1132.,566.));
-    let s=car.width()/963.;
-    let floor_y=car.min.y+346.*s;
+    // Use the exact same fit and contact centers as the rendered EK. The
+    // floor/shadow dimensions retain the previous visual scale independently
+    // of the source canvas, whose pixel dimensions are now different.
+    let geometry=super::roster_sprite::geometry(1);
+    let fit=super::roster_sprite::fit(car,1).unwrap_or(car);
+    let s=fit.width()/963.;
+    let source_scale=geometry.map_or(s,|g|fit.width()/g.canvas[0]);
+    let floor_y=geometry.map_or(car.min.y+346.*s,|g|fit.min.y+g.ground_y*source_scale);
     let clear=Color32::TRANSPARENT;
     let tint=Color32::from_rgba_unmultiplied(111,141,154,15);
     let mut m=Mesh::default();
@@ -53,10 +59,11 @@ pub(super) fn studio_floor(p:&Painter,l:Layout,art:&sprite::CarArt,car:Rect){
     clip.add(Shape::mesh(m));
     // Broad, soft chassis shadow behind the smaller tire contact patches.
     art.shadow(&clip,Rect::from_center_size(pos2(car.center().x,floor_y-4.*s),vec2(920.*s,66.*s)));
-    for (x,y,r) in [(156.,270.,75.),(774.,269.,78.)]{
-        let contact=car.min+vec2(x,y+r)*s;
-        art.shadow(&clip,Rect::from_center_size(contact+vec2(0.,2.*s),vec2(r*1.65*s,22.*s)));
-        art.shadow(&clip,Rect::from_center_size(contact,vec2(r*1.08*s,8.*s)));
+    let axles=geometry.map_or([(156.,270.,75.),(774.,269.,78.)],|g|std::array::from_fn(|i|(g.axles[i][0],g.axles[i][1],g.radii[i])));
+    for (x,y,r) in axles{
+        let contact=fit.min+vec2(x,y+r)*source_scale;
+        art.shadow(&clip,Rect::from_center_size(contact+vec2(0.,2.*s),vec2(r*1.65*source_scale,22.*s)));
+        art.shadow(&clip,Rect::from_center_size(contact,vec2(r*1.08*source_scale,8.*s)));
     }
 }
 fn diagnostic_pill(p:&Painter,l:Layout,r:Rect,status:&str,color:Color32){ui_style::pill(p,l,r,status,color);}
@@ -87,7 +94,7 @@ impl Runtime{
             if small(ui,p,l,l.rect(68.,830.,270.,56.),"fleet-fuel","Carburant +5 L",free&&status(405)<status(415),false){self.run_action(frame,96,0);}
             if small(ui,p,l,l.rect(350.,830.,270.,56.),"fleet-wait","Jour suivant",free,false){self.run_action(frame,11,0);}
             if small(ui,p,l,l.rect(632.,830.,270.,56.),"fleet-kit","Kit de réparation",status(69)>0&&free,false){self.run_action(frame,19,0);}
-            if small(ui,p,l,l.rect(68.,902.,360.,55.),"fleet-job","Contrat",free&&status(70)!=0,false){self.run_action(frame,20,0);}
+            if small(ui,p,l,l.rect(68.,902.,360.,55.),"fleet-job",if status(70)==0&&status(432)!=0{"Contrat demain"}else{"Contrat"},free&&status(70)!=0,false){self.run_action(frame,20,0);}
         }
         txt(p,l,1270.,205.,16.,"VÉHICULES",GREEN,TextRole::Kicker);
         let names=(0..status(402)).map(|i|{let m=ModelId::from_id(de_f_status(404,i)as u16).unwrap();format!("#{} · {}",de_f_status(403,i),m.model().name)}).collect::<Vec<_>>();
@@ -102,7 +109,7 @@ impl Runtime{
         if active==1&&small(ui,p,l,l.rect(1270.,950.,560.,58.),"fleet-return","Retour aux Civic",true,false){self.garage_tab=1;}
         txt(p,l,1270.,378.,16.,"ACHETER UNE PLATEFORME",GREEN,TextRole::Kicker);
         const PAGE_SIZE:usize=6;
-        let catalog=&ModelId::ALL[1..];
+        let catalog=if status(432)!=0{&ModelId::ALL[7..]}else{&ModelId::ALL[1..]};
         let page_count=catalog.len().div_ceil(PAGE_SIZE);
         let page_id=Id::new("fleet-market-page");
         let mut page=ctx.data(|d|d.get_temp::<usize>(page_id)).unwrap_or(0).min(page_count-1);
@@ -112,13 +119,16 @@ impl Runtime{
         txt(p,l,1503.,820.,16.,format!("{} / {}",page+1,page_count),DIM,TextRole::Body);
         for(i,&id)in catalog.iter().skip(page*PAGE_SIZE).take(PAGE_SIZE).enumerate(){
             let m=id.model();let unlocked=de_f_status(426,id as u32)!=0;
-            let label=if unlocked{format!("{} · {} cr",m.name,m.base_price)}else{format!("{} · Classe {}",m.name,id.factory_class())};
-            if small(ui,p,l,l.rect(1270.,413.+i as f32*62.,560.,53.),("fleet-buy",id as u16),&label,free&&unlocked&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
+            let pending=status(432)!=0&&de_f_status(427,id as u32)!=0;
+            let label=if pending{format!("{} · Récompense",m.name)}else if unlocked{format!("{} · {} cr",m.name,m.base_price)}else{format!("{} · Classe {}",m.name,id.factory_class())};
+            if small(ui,p,l,l.rect(1270.,413.+i as f32*62.,560.,53.),("fleet-buy",id as u16),&label,free&&unlocked&&!pending&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
         }
         if status(424)!=0{
             let prize=ModelId::ALL.into_iter().find(|id|de_f_status(427,*id as u32)!=0&&de_f_status(426,*id as u32)!=0);
             if let Some(id)=prize{
                 if small(ui,p,l,l.rect(1270.,850.,560.,54.),"fleet-prize",&format!("Réclamer · {}",id.model().name),free,false){self.run_action(frame,103,id as u32);}
+            }else if let Some(id)=ModelId::ALL.into_iter().find(|id|de_f_status(427,*id as u32)!=0){
+                txt(p,l,1270.,850.,16.,format!("Récompense en attente · {} · Classe 3 requise",id.model().name),DIM,TextRole::Body);
             }else{txt(p,l,1270.,850.,16.,match status(430){1=>"Classe 2 : premier championnat validé",2=>"Classe 3 : championnat D ou supérieur",3=>"Classe 4 : championnat B ou supérieur",_=>"Toutes les classes accessibles"},DIM,TextRole::Body);}
         }
     }
@@ -147,9 +157,29 @@ impl Runtime{
             txt(p,l,1270.,420.,19.,format!("Expertise · {xp} requise"),DIM,TextRole::Body);
             if small(ui,p,l,l.rect(1270.,480.,560.,58.),"fleet-service-paid",&format!("Garage · {} cr · {ticks} unités",material+labor),free&&status(18)>=material+labor,false){self.run_action(frame,100,i);}
             if small(ui,p,l,l.rect(1270.,550.,560.,58.),"fleet-service-diy",&format!("Moi-même · {material} cr · {diy} unités"),free&&status(18)>=material&&status(197)>=xp,false){self.run_action(frame,101,i);}
+            if i==4&&status(429)!=0{
+                let cost=de_f_status(22,4);let labor=status(439);
+                if small(ui,p,l,l.rect(1270.,610.,560.,34.),"fleet-order-pit-fluid",&format!("Réserve aux puits : {} · achat {cost} cr · montage {labor} cr",de_f_status(21,4)),status(73)!=0&&status(18)>=cost,false){self.run_action(frame,6,4);}
+            }
         }
         let pending=status(410);
         if small(ui,p,l,l.rect(1270.,650.,560.,58.),"fleet-service-wait",&format!("Attendre · {pending} unités"),status(73)!=0&&pending>0,false){self.run_action(frame,50,0);}
+        if status(433)!=0{
+            txt(p,l,1270.,735.,16.,"TCU / PRÉRÉGLAGES (INDÉPENDANTS DES AIDES)",GREEN,TextRole::Kicker);
+            if status(433)==1{txt(p,l,1270.,775.,16.,"Installer un TCU programmable pour ajuster la boîte.",DIM,TextRole::Body);}
+            else{
+                let key=Id::new(("fleet-tcu-preset",status(401)));
+                let current=status(434)as usize;
+                let mut selected=ctx.data(|d|d.get_temp::<usize>(key)).unwrap_or(current).min(2);
+                let options=["Origine","Sport","Drag"];
+                let layer=ctx.layer_painter(LayerId::new(Order::Foreground,Id::new("fleet-tcu-dropdown"))).with_clip_rect(l.full());
+                let free=status(73)!=0&&status(423)!=0;
+                if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1270.,770.,560.,50.),key,&options,selected,free){selected=i;ctx.data_mut(|d|d.insert_temp(key,i));}
+                let fee=status(435);let paid_ticks=status(436);let xp=status(437);let diy_ticks=status(438);
+                if small(ui,p,l,l.rect(1270.,840.,560.,53.),"fleet-tcu-paid",&format!("Garage · {fee} cr · {paid_ticks} unités"),free&&current!=selected&&status(18)>=fee,false){self.run_action(frame,105,selected as u32);}
+                if small(ui,p,l,l.rect(1270.,905.,560.,53.),"fleet-tcu-diy",&format!("Moi-même · {diy_ticks} unités · Expertise {xp}"),free&&current!=selected&&status(197)>=xp,false){self.run_action(frame,105,0x100|selected as u32);}
+            }
+        }
     }
     fn platform_parts(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         use drag_engine::{vehicle_platform::ModelId,platform_workshop::SpecialistWorkshop};
@@ -190,7 +220,8 @@ impl Runtime{
             let quote=SpecialistWorkshop::quote(model,if cat==0{162}else{cat});
             txt(p,l,1270.,y,16.,format!("{} · {} %",part_name(cat),de_f_status(414,i)),WHITE,TextRole::Body);
             if let Some((_,q))=quote {
-                if small(ui,p,l,l.rect(1270.,y+27.,270.,45.),("fleet-fit",id),&format!("Garage · {} cr",q.labor),free&&status(18)>=q.labor,false){self.run_action(frame,98,id);}
+                let pit_tire=status(43)>0&&drag_engine::platform_upgrade::Upgrade::from_id(cat).is_some_and(|p|p.target==3);
+                if small(ui,p,l,l.rect(1270.,y+27.,270.,45.),("fleet-fit",id),&format!("{} · {} cr",if pit_tire{"Aux puits"}else{"Garage"},q.labor),(free||pit_tire)&&status(18)>=q.labor,false){self.run_action(frame,if pit_tire{30}else{98},id);}
                 if small(ui,p,l,l.rect(1558.,y+27.,270.,45.),("fleet-diy",id),"Installer soi-même",free&&q.self_available(status(197)),false){self.run_action(frame,99,id);}
             }
         }
@@ -287,7 +318,7 @@ impl Runtime{
             let (job_w,wait_w,h)=if l.wide(){(550.,570.,58.)}else{(job_size.x,wait_size.x,ControlDensity::Standard.height())};
             if ui_style::content_button(ui,p,l,l.rect(68.,998.,job_w,h),"job",job,ControlSpec::new(ButtonRole::Primary).enabled(free&&status(70)!=0)){self.run_action(frame,20,0);}
             if ui_style::content_button(ui,p,l,l.rect(68.+job_w+10.,998.,wait_w,h),"wait",wait,ControlSpec::new(ButtonRole::Secondary).enabled(free)){self.run_action(frame,11,0);}
-            if !l.wide(){p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(12.48,TextRole::Body),DIM);}
+            if !l.wide(){p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else if status(432)!=0{"Nouveau contrat demain"}else{"Nouveau contrat après une passe"},l.font(12.48,TextRole::Body),DIM);}
         }else if self.garage_tab==2{ui_layout::divider(p,l,68.,1200.,982.,Color32::from_rgb(59,79,92));txt(p,l,68.,1019.,12.48,"La peinture ne change pas les performances.",DIM,TextRole::Body);}
         let right=p.with_clip_rect(ui_layout::garage_right().screen(l));
         match self.garage_tab{

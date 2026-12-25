@@ -3,7 +3,7 @@
 const {chromium}=require('playwright'),{pathToFileURL}=require('url'),path=require('path'),assert=require('assert/strict');
 const [file]=process.argv.slice(2);
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--enable-webgl']});try{
- const p=await b.newPage({viewport:{width:1920,height:1080},offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(()=>localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{name:'Navigation',seed:450,difficulty:1,assists:0,events:[]}])));
+ const p=await b.newPage({viewport:{width:1920,height:1080},offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(()=>localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{rules_version:29,name:'Navigation',seed:450,difficulty:1,assists:0,events:[]}])));
  await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'));await p.waitForTimeout(1800);
  const click=async(x,y)=>{await p.mouse.move(x,y);await p.waitForTimeout(100);await p.mouse.down();await p.waitForTimeout(150);await p.mouse.up();await p.waitForTimeout(1000)};
  const neutral=async()=>{await p.mouse.move(350,330);await p.waitForTimeout(700)};

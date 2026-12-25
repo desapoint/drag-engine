@@ -279,7 +279,19 @@ impl Model {
             rear:if all{RearAxle{ring_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,..if self.id.is_daily_roster(){RearAxle::REFERENCE}else{RearAxle::SPORT}}}else{RearAxle::REFERENCE},
             prop:if rear{self.prop_hardware(crate::driveline::PropShaftPart::Stock)}else{PropShaft::NONE},..crate::powertrain_gears::Hardware::REFERENCE
         };
-        CarSpec{id:self.key,name:self.name,redline:self.redline,drive:self.engine_drive,engine_map:self.id.identity().map(|i|i.engine),spread:1.,boost_psi:self.boost_psi,induction_kind:u8::from(self.boost_psi>0.),
+        // Every named production turbo has a factory charge-cooling path;
+        // it is not the uncooled aftermarket reference fitted to the old EK.
+        // The thermal model's 5 C/psi target is divided by a normalized
+        // hardware coefficient. Estimate that coefficient from compression
+        // heating at ambient, 72% compressor efficiency and 72% intercooler
+        // effectiveness (explicit model assumptions, not OEM measurements).
+        let mut cooling=crate::powertrain_thermal::Hardware::STOCK;
+        if self.id.is_daily_roster()&&self.boost_psi>0. {
+            let pressure_ratio=1.+self.boost_psi/14.7;
+            let charge_rise=(273.15+crate::powertrain_thermal::AMBIENT)*(pressure_ratio.powf(2./7.)-1.)/0.72*(1.-0.72);
+            cooling.charge=(5.*self.boost_psi/charge_rise.max(1.)).clamp(1.,4.);
+        }
+        CarSpec{id:self.key,name:self.name,redline:self.redline,drive:self.engine_drive,engine_map:self.id.identity().map(|i|i.engine),spread:1.,boost_psi:self.boost_psi,induction_kind:u8::from(self.boost_psi>0.),cooling,
             fuel_pump:if self.id.is_daily_roster()&&self.boost_psi>0.{3.0}else if self.boost_psi>0.{2.0}else{1.34},
             fuel_injectors:if self.id.is_daily_roster()&&self.boost_psi>0.{3.0}else if self.boost_psi>0.{2.0}else{1.29},clutch:crate::powertrain_clutch::Hardware{nominal_nm:self.clutch_nm,inertia:self.id.engine_inertia(),..crate::powertrain_clutch::Hardware::UNLIMITED},wheels,gears:gear,..civic::STOCK}
     }
@@ -502,11 +514,16 @@ impl PlatformDrive {
         let health=|i:usize|self.engine_parts[i-19];
         if gr(19)>0{
             factory.induction_kind=1;
-            let pressure=if matches!(self.model,ModelId::CivicTouring|ModelId::CivicSi|ModelId::Accord18LxManual|ModelId::Accord18SportManual|ModelId::Accord18Sport20Manual|ModelId::Accord24Ex|ModelId::GolfGtiRabbit19|ModelId::GolfR19|ModelId::WrxBase21|ModelId::WrxPremium21|ModelId::MustangEco15|ModelId::CamaroLtTurbo16){
-                // New high-boost stock turbo platforms need a genuine upgrade,
-                // not a nominal Street/Drag package below factory pressure.
+            let pressure=if self.model.identity().is_some_and(|i|i.engine.stock_boost_psi>0.){
+                // Every source-backed turbo engine uses the same existing
+                // incremental package semantics; the former model whitelist
+                // accidentally sold some Street upgrades with no added boost.
                 factory.boost_psi+[0.,2.,5.][gr(19)]
-            }else{factory.boost_psi.max([0.,9.,17.][gr(19)])};
+            }else{
+                // Explicitly installed compatible NA-to-turbo conversion
+                // package (or prior generic fixture), never stock behavior.
+                factory.boost_psi.max([0.,9.,17.][gr(19)])
+            };
             factory.boost_psi=pressure*(0.65+0.35*health(19));
         }
         factory.fuel_pump=if gr(20)>0{factory.fuel_pump.max([0.,2.7,4.0][gr(20)])}else{factory.fuel_pump};factory.fuel_pump*=0.65+0.35*health(20);
@@ -607,26 +624,44 @@ impl PlatformDrive {
         }
         Some(runoff)
     }
+    /// An OEM forced-induction package is rated at its stock boost. The
+    /// existing induction surcharge is a game maintenance penalty for
+    /// aftermarket preparation, not for the factory turbo's advertised output.
+    /// Heat and solver overload still increase wear independently.
+    pub fn induction_service_surcharge(self)->u8{
+        let spec=self.race_spec();
+        if self.model.identity().is_some_and(|i|i.engine.stock_boost_psi>0.&&spec.induction_kind==1&&spec.boost_psi<=i.engine.stock_boost_psi+0.01){return 0}
+        match spec.induction_kind{1=>2,2=>1,_=>0}
+    }
     /// Career service wear is separate from solver-derived component overload,
     /// slip and heat. Use the very same policy/card values as the Civic;
     /// only the coupling's maintenance interval varies by actual architecture.
-    pub fn apply_career_wear(&mut self,base:[u8;5],extra:[i16;5],peak:crate::powertrain_thermal::State,completed:bool){
-        let wear=|b:u8,i:usize|(f32::from((i16::from(b)+extra[i]).clamp(0,100)))/100.;
+    /// Predict the exact non-thermal per-pass wear from the installed
+    /// architecture/grade and the offered card's real cumulative effects.
+    /// The independent thermal and component overload solvers remain active.
+    pub fn career_service_wear(self,base:[u8;5],extra:[i16;5])->[u8;5]{
         let clutch_grade=[crate::f_garage::ClutchKind::Standard,crate::f_garage::ClutchKind::Reinforced,crate::f_garage::ClutchKind::Drag][self.grades[2]as usize];
-        let drag_tires=self.grades[3]==2;
+        let coupling=match self.gears.transmission.family{
+            GearboxFamily::Manual|GearboxFamily::Sequential=>base[2].saturating_sub(clutch_grade.wear_reduction()),
+            GearboxFamily::ConverterAutomatic|GearboxFamily::Cvt=>base[2].div_ceil(3),
+            GearboxFamily::DualClutch=>base[2].div_ceil(2),
+        };
+        let routine=[base[0],base[1],coupling,base[3].saturating_add(if self.grades[3]==2{3}else{0}),base[4]];
+        std::array::from_fn(|i|(i16::from(routine[i])+extra[i]).clamp(0,100)as u8)
+    }
+    pub fn apply_career_wear(&mut self,base:[u8;5],extra:[i16;5],peak:crate::powertrain_thermal::State,completed:bool){
+        let wear=self.career_service_wear(base,extra).map(|x|f32::from(x)/100.);
         let c=&mut self.condition;
-        c.engine_health=(c.engine_health-wear(base[0],0)-if completed{f32::from(peak.wear())/100.}else{0.}).max(0.);
-        c.fluids_health=(c.fluids_health-wear(base[4],4)).max(0.);
-        c.gearbox_service_health=(c.gearbox_service_health-wear(base[1],1)).max(0.);
-        c.tire_health=(c.tire_health-wear(base[3].saturating_add(if drag_tires{3}else{0}),3)).max(0.);
+        c.engine_health=(c.engine_health-wear[0]-if completed{f32::from(peak.wear())/100.}else{0.}).max(0.);
+        c.fluids_health=(c.fluids_health-wear[4]).max(0.);
+        c.gearbox_service_health=(c.gearbox_service_health-wear[1]).max(0.);
+        c.tire_health=(c.tire_health-wear[3]).max(0.);
         let t=&mut self.gears.transmission;
         match t.family{
-            GearboxFamily::Manual|GearboxFamily::Sequential=>c.clutch_health=(c.clutch_health-wear(base[2].saturating_sub(clutch_grade.wear_reduction()),2)).max(0.),
-            // Wet clutch packs/variators have their own service interval.
-            // The solver's additional overload damage is not charged twice.
-            GearboxFamily::ConverterAutomatic=>t.internal_health=(t.internal_health-wear(base[2].div_ceil(3),2)).max(0.),
-            GearboxFamily::DualClutch=>for h in &mut t.dual.health{*h=(*h-wear(base[2].div_ceil(2),2)).max(0.);},
-            GearboxFamily::Cvt=>t.variator.health=(t.variator.health-wear(base[2].div_ceil(3),2)).max(0.),
+            GearboxFamily::Manual|GearboxFamily::Sequential=>c.clutch_health=(c.clutch_health-wear[2]).max(0.),
+            GearboxFamily::ConverterAutomatic=>t.internal_health=(t.internal_health-wear[2]).max(0.),
+            GearboxFamily::DualClutch=>for h in &mut t.dual.health{*h=(*h-wear[2]).max(0.);},
+            GearboxFamily::Cvt=>t.variator.health=(t.variator.health-wear[2]).max(0.),
         }
     }
     pub fn service_health(self,target:u32)->Option<f32>{
@@ -853,6 +888,30 @@ impl Fleet{
 mod tests {
     use super::*;
     use crate::race::{Race,Phase,Action};
+    #[test] fn named_turbo_packages_are_monotonic_and_do_not_grant_free_support_hardware(){
+        use crate::platform_upgrade::Upgrade;
+        let mut checked=0;
+        for model in ModelId::ALL.into_iter().filter(|&m|m.identity().is_some_and(|i|i.engine.stock_boost_psi>0.)){
+            let mut d=PlatformDrive::new(model).unwrap();let stock=d.race_spec();
+            let stock_boost=model.identity().unwrap().engine.stock_boost_psi;
+            assert!((stock.boost_psi-stock_boost).abs()<1e-5);
+            for (grade,extra) in [(1,2.),(2,5.)]{
+                let part=Upgrade{target:19,grade};assert!(part.quote(model).is_some_and(|(price,_)|price>0));
+                assert!(d.fit_upgrade(part,1.));
+                let upgraded=d.race_spec();assert!((upgraded.boost_psi-stock_boost-extra).abs()<1e-5);
+                assert_eq!(upgraded.fuel_pump,stock.fuel_pump);assert_eq!(upgraded.fuel_injectors,stock.fuel_injectors);
+                assert_eq!(upgraded.cooling,stock.cooling);assert_eq!(upgraded.gears.gearbox_nm,stock.gears.gearbox_nm);
+                assert_eq!(upgraded.clutch.nominal_nm,stock.clutch.nominal_nm);
+                // Fuel and heat restrictions remain in actual torque path.
+                let (fuel_demand,ratio,pressure)=crate::race::fuel_delivery(upgraded,0.8,upgraded.boost_psi,1.);
+                assert!(fuel_demand>0.&&ratio>=0.&&ratio<=1.&&pressure>=0.&&pressure<=1.);
+            }
+            assert!(d.fit_upgrade(Upgrade{target:19,grade:2},0.5));assert!(d.race_spec().boost_psi<stock_boost+5.);
+            assert_eq!(PlatformDrive::new(model).unwrap().race_spec(),stock);checked+=1;
+        }
+        assert!(checked>=10);
+        let na=PlatformDrive::new(ModelId::ForteEx).unwrap().race_spec();assert_eq!(na.boost_psi,0.);assert_eq!(na.induction_kind,0);
+    }
     #[test] fn performance_catalog_uses_physical_limits_and_model_fitment(){
         use crate::platform_upgrade::Upgrade;
         for model in ModelId::ALL.into_iter().skip(1){

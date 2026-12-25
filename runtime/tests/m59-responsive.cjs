@@ -6,7 +6,7 @@ const [file,out]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});
  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--enable-webgl']});
  try{
  const W=780,H=360;const p=await b.newPage({viewport:{width:W,height:H},deviceScaleFactor:2,hasTouch:true,isMobile:true,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));
- await p.addInitScript(()=>{if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{name:'Responsive UI',seed:450,difficulty:1,assists:0,events:[]}]))});
+ await p.addInitScript(()=>{if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{rules_version:29,name:'Responsive UI',seed:450,difficulty:1,assists:0,events:[]}]))});
  await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1700);
  const fit=async(x,y)=>{await p.touchscreen.tap((W-1920*H/1080)/2+x*H/1080,y*H/1080);await p.waitForTimeout(750)};
  const wide=async(x,y)=>{await p.touchscreen.tap(x*W/1920,y*H/1080);await p.waitForTimeout(750)};
