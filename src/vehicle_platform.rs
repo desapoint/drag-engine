@@ -68,6 +68,22 @@ impl ModelId {
     }
     pub fn identity(self)->Option<&'static daily_roster::TrimIdentity>{daily_roster::identity(self)}
     pub fn is_daily_roster(self)->bool{self.identity().is_some()}
+    /// Explicit layout, used by the common acoustic geometry. All currently
+    /// catalogued production models are four-cylinder inline engines.
+    pub fn engine_layout(self)->crate::audio::EngineLayout{crate::audio::EngineLayout::InlineFour}
+    pub fn engine_acoustics(self)->Option<crate::audio::EngineAcoustics>{
+        let trim=self.identity()?;let m=self.model();
+        let liters=trim.displacement_cc as f32/1000.;
+        let turbo=trim.engine.stock_boost_psi>0.;
+        // Approximate header dimensions from displacement per cylinder and
+        // exhaust layout, not a manufactured audio pitch difference.
+        let scale=(liters/2.).cbrt();
+        let primary=if turbo{[0.24,0.27,0.25,0.28]}else{[0.43,0.48,0.44,0.50]};
+        let mut runners=[0.5;8];for (target,v) in runners[..4].iter_mut().zip(primary){*target=v*scale;}
+        let collector=if turbo{0.30}else{0.39};
+        Some(crate::audio::EngineAcoustics{layout:self.engine_layout(),liters,order:&[0,2,3,1],banks:[0;8],
+            primary_m:runners,collector_m:[collector*scale;2],exhaust_m:(m.wheelbase_m*0.64).clamp(0.2,2.5),turbocharged:turbo})
+    }
     pub fn market_family(self)->&'static str{self.identity().map_or("Legacy platform",|i|i.family)}
     pub fn stock_center_id(self)->u16{if self.is_daily_roster()&&self.model().drive==DriveLayout::AllWheel{174}else{172}}
     pub fn prize_bit(self)->Option<u8>{if (1..=7).contains(&(self as u16)){Some(1u8<<(self as u16-1))}else{None}}

@@ -9,6 +9,33 @@ use audio_tire::TireVoice;
 
 const MAX_RATE: u32 = 192_000;
 const RING: usize = 8192; // Covers the longest permitted reflected path at 192 kHz.
+/// Physical cylinder layout used for pulse cadence and exhaust routing.
+/// Existing legacy audio presets remain byte-for-byte independent of this.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EngineLayout { InlineFour, BoxerFour, EvenFireV6, CrossPlaneV8 }
+impl EngineLayout {
+    pub const fn cylinders(self)->usize{match self{Self::InlineFour|Self::BoxerFour=>4,Self::EvenFireV6=>6,Self::CrossPlaneV8=>8}}
+    pub const fn pulses_per_rev(self)->f32{self.cylinders() as f32/2.}
+    pub const fn banks(self)->usize{match self{Self::InlineFour=>1,_=>2}}
+}
+/// Explicit cylinder order and routing must be supplied for each new engine.
+/// Numbering follows the physical cylinders, not the event's sequence.
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct EngineAcoustics {
+    pub layout:EngineLayout,pub liters:f32,pub order:&'static [usize],pub banks:[usize;8],
+    pub primary_m:[f32;8],pub collector_m:[f32;2],pub exhaust_m:f32,pub turbocharged:bool,
+}
+impl EngineAcoustics {
+    pub fn valid(self)->bool{
+        let n=self.layout.cylinders();
+        self.order.len()==n&&self.liters.is_finite()&&(0.5..=10.).contains(&self.liters)&&
+        self.order.iter().enumerate().all(|(i,&id)|id<n&&!self.order[..i].contains(&id))&&
+        self.banks[..n].iter().all(|&b|b<self.layout.banks())&&
+        (0..self.layout.banks()).all(|b|self.banks[..n].iter().filter(|&&x|x==b).count()==n/self.layout.banks())&&
+        self.primary_m[..n].iter().chain(&self.collector_m[..self.layout.banks()]).all(|x|x.is_finite()&&(0.15..=2.5).contains(x))&&
+        self.exhaust_m.is_finite()&&(0.2..=2.5).contains(&self.exhaust_m)
+    }
+}
 const GEOMETRIES: [Geometry; 5] = [
     Geometry { order: &[0, 2, 3, 1], banks: [0; 8], runner: [0.46,0.57,0.52,0.50,0.5,0.5,0.5,0.5],
         collector: [0.36,0.36], per_rev: 2., turbo: true, liters: 2.0, port_angle: 0., front: 0.64 },
@@ -57,6 +84,7 @@ fn wave_speed(load: f32) -> f32 { (1.34 * 287.0 * (380.0 + 420.0 * load)).sqrt()
 pub struct Audio {
     sr: f32,
     geom: Geometry,
+    explicit_pressure:bool,
     exhaust: Option<Exhaust>,
     rpm: f32,
     load: f32,
@@ -92,9 +120,12 @@ pub struct Audio {
 impl Audio {
     pub fn new(sample_rate: u32, kind: u32) -> Self {
         let geom = GEOMETRIES.get(kind as usize).copied().unwrap_or(GEOMETRIES[0]);
+        Self::with_geometry(sample_rate,geom,false)
+    }
+    fn with_geometry(sample_rate:u32,geom:Geometry,explicit_pressure:bool)->Self{
         let sr = sample_rate.clamp(8_000, MAX_RATE) as f32;
         Self {
-            sr, geom, exhaust: None, rpm: 0., load: 0., on: false, rev_phase: -(geom.port_angle as f64 * geom.per_rev as f64 / 360.), slot: 0,
+            sr, geom, explicit_pressure,exhaust: None, rpm: 0., load: 0., on: false, rev_phase: -(geom.port_angle as f64 * geom.per_rev as f64 / 360.), slot: 0,
             ring: [vec![0.; RING], vec![0.; RING]], head: 0, pressure: [0.; 2], low: [0.; 2],
             dc: 0., smooth: 1. - (-1. / (sr * 0.028)).exp(),
             boost: 0., induction:0,induction_mix:1.,pressure_demand:0., boost_phase: 0., air_lp: 0., starter: 0., starter_phase: 0.,
@@ -105,9 +136,35 @@ impl Audio {
         }
     }
 
+    /// Dedicated constructor for real model sound, shared by native and WASM.
+    /// Historic fiction/legacy IDs use the identical existing Civic voice.
+    pub fn for_model(sample_rate:u32,model:u32,variant:u32)->Self{
+        let profile=u16::try_from(model).ok().and_then(crate::vehicle_platform::ModelId::from_id).and_then(|m|m.engine_acoustics());
+        if let Some(p)=profile.and_then(|p|Self::for_engine(sample_rate,p,variant)){
+            return p
+        }
+        let mut a=Self::new(sample_rate,4);
+        a.set_exhaust(if variant==1{crate::civic::FREER_FLOW}else{crate::civic::FACTORY_STYLE});
+        a
+    }
+    /// Manufacturer layout/order are explicit; primary/collector/line dimensions
+    /// can be estimated until validated acoustic measurements are available.
+    /// No synthetic pitch scaling is performed: RPM and firing cadence drive it.
+    pub fn for_engine(sample_rate:u32,p:EngineAcoustics,variant:u32)->Option<Self>{
+        if !p.valid(){return None}
+        let geom=Geometry{order:p.order,banks:p.banks,runner:p.primary_m,collector:p.collector_m,
+            per_rev:p.layout.pulses_per_rev(),turbo:p.turbocharged,liters:p.liters,port_angle:0.,front:0.65};
+        let mut a=Self::with_geometry(sample_rate,geom,true);
+        let reference=if variant==1{crate::civic::FREER_FLOW}else{crate::civic::FACTORY_STYLE};
+        a.set_exhaust(Exhaust{length_m:p.exhaust_m,
+            attenuation_hz:if p.turbocharged{reference.attenuation_hz*0.83}else{reference.attenuation_hz},
+            ..reference});
+        Some(a)
+    }
+
     /// The simulation supplies mechanical input at its own fixed tick rate.
     /// Slip is normalized, not a relative speed. Discrete events should be sent once, not repeated on subsequent ticks.
-    pub fn set_induction(&mut self,kind:u32,pressure_psi:f32){self.induction=kind.min(2);self.pressure_demand=if pressure_psi.is_finite(){(pressure_psi/14.7).clamp(0.,1.3)}else{0.};}
+    pub fn set_induction(&mut self,kind:u32,pressure_psi:f32){self.induction=kind.min(2);self.pressure_demand=if pressure_psi.is_finite(){(pressure_psi/14.7).clamp(0.,if self.explicit_pressure{30./14.7}else{1.3})}else{0.};}
     pub fn set_induction_mix(&mut self,gain:f32){self.induction_mix=if gain.is_finite(){gain.clamp(1.,2.)}else{1.};}
     pub fn update(&mut self, rpm: f32, load: f32, slip: f32, engine_on: bool, event: u32) {
         self.update_with_speed(rpm, load, slip, engine_on, event, 0.);
@@ -230,7 +287,7 @@ impl Audio {
         self.rng ^= self.rng << 5;
         let noise = self.rng as f32 * (2. / u32::MAX as f32) - 1.;
         self.air_lp += 0.13 * (noise - self.air_lp);
-        let demand = if self.on&&self.induction!=0 {self.pressure_demand} else if self.on && self.geom.turbo {
+        let demand = if self.on&&self.induction!=0 {self.pressure_demand} else if self.on && self.geom.turbo && !self.explicit_pressure {
             self.load * ((self.rpm - 900.) / 4500.).clamp(0., 1.)
         } else { 0. };
         self.boost += self.smooth * (demand - self.boost);
@@ -259,6 +316,44 @@ impl Audio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn model_audio_preserves_legacy_and_uses_explicit_mechanical_inputs(){
+        use crate::vehicle_platform::ModelId;
+        let render=|a:&mut Audio|{a.set_mix(0.84,0.83);a.update(3000.,0.8,0.,true,0);(0..24000).map(|_|a.sample()).collect::<Vec<_>>()};
+        for variant in 0..=1{
+            let mut old=Audio::new(24000,4);old.set_exhaust(if variant==1{crate::civic::FREER_FLOW}else{crate::civic::FACTORY_STYLE});
+            let reference=render(&mut old);
+            for id in 1..=7{assert_eq!(reference,render(&mut Audio::for_model(24000,id,variant)));}
+        }
+        for id in ModelId::ALL.into_iter().skip(7){
+            let p=id.engine_acoustics().unwrap();assert!(p.valid());
+            assert_eq!(p.liters,id.identity().unwrap().displacement_cc as f32/1000.);
+            let mut a=Audio::for_model(24000,id as u32,0);assert_eq!(a.geom.per_rev,2.);
+            let _=render(&mut a);assert!((99..=101).contains(&a.firing_count));
+            assert_eq!(a.boost,0.); // even stock turbo receives no fake demand
+            a.set_induction(1,25.);assert!((a.pressure_demand-25./14.7).abs()<1e-6);
+        }
+        let mut mazda=Audio::for_model(24000,ModelId::Mazda3Gx as u32,0);
+        let mut civic=Audio::for_model(24000,ModelId::CivicLxB as u32,0);
+        assert_ne!(render(&mut mazda),render(&mut civic));
+        assert_eq!(mazda.firing_count,civic.firing_count);
+    }
+    #[test]
+    fn explicit_layout_pulses_and_banks_are_validated(){
+        let make=|layout,liters,order,banks|EngineAcoustics{layout,liters,order,banks,primary_m:[0.55;8],collector_m:[0.40,0.55],exhaust_m:1.6,turbocharged:false};
+        let boxer=make(EngineLayout::BoxerFour,2.0,&[0,2,1,3],[0,1,0,1,0,0,0,0]);
+        let v6=make(EngineLayout::EvenFireV6,3.5,&[0,3,1,4,2,5],[0,0,0,1,1,1,0,0]);
+        let v8=make(EngineLayout::CrossPlaneV8,5.0,&[0,4,3,7,5,2,6,1],[0,0,0,0,1,1,1,1]);
+        for (profile,expected) in [(boxer,100),(v6,150),(v8,200)]{
+            let mut a=Audio::for_engine(24000,profile,0).unwrap();
+            a.update(3000.,0.8,0.,true,0);
+            let sound=(0..24000).map(|_|a.sample()).collect::<Vec<_>>();
+            assert!(sound.iter().all(|s|s.is_finite()&&s.abs()<1.));
+            assert!((expected-1..=expected+1).contains(&a.firing_count));assert!(a.pressure[0].abs()+a.pressure[1].abs()>0.);
+        }
+        let mut malformed=v6;malformed.order=&[0,0,1,2,3,4];assert!(Audio::for_engine(24000,malformed,0).is_none());
+        let mut malformed=boxer;malformed.banks=[0;8];assert!(Audio::for_engine(24000,malformed,0).is_none());
+    }
     #[test]
     fn pressure_driven_induction_changes_audio_without_replacing_engine(){
         let render=|kind,pressure|{

@@ -132,3 +132,27 @@ Unmodeled transmissions remain unimplemented: Golf/Jetta eight-speed
 converter automatics, GTI/R DSG until correct 7-speed final-shaft mapping,
 Ford Focus ST dual-final manual until complete second-final data is found.
 The exact six-speed extension leaves legacy and seven-speed validation intact.
+
+## Model-linked acoustic foundation
+
+Native and browser runtime now construct the same Rust DSP from the active
+model ID and exhaust variant; switching cars is no longer silently routed
+to Civic sound, even if the exhaust selector is unchanged. The legacy
+Civic and placeholder IDs 1–7 remain precisely the old renderer, verified
+sample-for-sample. All actual source-backed production trims currently
+have inline-four engine data. Their true displacement, cylinder cadence
+and physical cylinder order determine pulse generation; header/collector
+lengths and downstream line length are transparent game estimates based
+on architecture, displacement, turbo and wheelbase, not claims of measured
+OEM exhaust traces. Induction sound follows real pressure data and does
+not make turbo noise without requested pressure.
+
+The profile contract validates explicit number of cylinders, physical
+firing order, balanced bank routing, positive path lengths and displacement.
+It supports inline four, flat/boxer four, even-fire V6 and cross-plane V8
+pulse counts in deterministic tests. New non-I4 models still need their
+individual OEM engine geometry, crank output maps, firing order, bank
+routing and fitment data (no fictitious I4 substitution). The engine core
+remains a lumped torque-envelope model rather than measured cylinder
+pressure/crank torsional dynamics. More advanced model-specific exhaust
+dimensions and crank inertias are separate calibration inputs.

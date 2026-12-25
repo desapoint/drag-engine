@@ -3,7 +3,8 @@ class DragDsp extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.x = new WebAssembly.Instance(options.processorOptions.module).exports;
-    if (options.processorOptions.civic) this.x.de_audio_civic(sampleRate, options.processorOptions.exhaust);
+    if (options.processorOptions.model !== undefined) this.x.de_audio_model(sampleRate, options.processorOptions.model, options.processorOptions.exhaust);
+    else if (options.processorOptions.civic) this.x.de_audio_civic(sampleRate, options.processorOptions.exhaust);
     else this.x.de_audio_init(sampleRate, options.processorOptions.kind);
     this.mix=options.processorOptions.mix??null;
     if(this.mix)this.x.de_audio_mix(...this.mix);
@@ -11,7 +12,7 @@ class DragDsp extends AudioWorkletProcessor {
     this.port.onmessage = ({data}) => {
       if (data.mix){this.mix=data.mix;this.x.de_audio_mix(...this.mix);}
       if (data.kind !== undefined) this.x.de_audio_init(sampleRate,data.kind);
-      if (data.civicExhaust !== undefined) { this.pending.length=0; this.x.de_audio_civic(sampleRate,data.civicExhaust);if(this.mix)this.x.de_audio_mix(...this.mix); }
+      if (data.civicExhaust !== undefined) { this.pending.length=0; if(data.model !== undefined)this.x.de_audio_model(sampleRate,data.model,data.civicExhaust);else this.x.de_audio_civic(sampleRate,data.civicExhaust);if(this.mix)this.x.de_audio_mix(...this.mix); }
       if (data.frame) {
         if (this.pending.length >= 32) this.pending.shift();
         this.pending.push(data.frame);

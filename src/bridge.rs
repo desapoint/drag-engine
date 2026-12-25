@@ -191,6 +191,11 @@ pub extern "C" fn de_text(group:u32,index:u32,i:u32)->u32 {
 }
 
 #[no_mangle]
+pub extern "C" fn de_audio_model(rate:u32,model:u32,variant:u32){
+    HOST.with(|h|h.borrow_mut().audio=Some(Audio::for_model(rate,model,variant)));
+    de_audio_mix(0.84,0.);
+}
+#[no_mangle]
 pub extern "C" fn de_audio_civic(rate:u32, variant:u32) {
     de_audio_init(rate,4);
     de_audio_civic_exhaust(variant);

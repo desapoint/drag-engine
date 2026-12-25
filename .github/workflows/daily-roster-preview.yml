@@ -1,7 +1,7 @@
 name: Daily driver roster preview
 on:
   push:
-    branches: [daily-roster-preview, dct7-preview, daily-roster-wave2-preview, daily-roster-wave3-preview, daily-roster-wave4-preview]
+    branches: [daily-roster-preview, dct7-preview, daily-roster-wave2-preview, daily-roster-wave3-preview, daily-roster-wave4-preview, model-audio-preview]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,3 +25,21 @@ jobs:
       - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib daily_forte_seven_speed_replay
       - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib seven_speed_touch_can_shift_to_six_and_seven_but_not_eight
       - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib fresh_civic_uses_real_workshop_and_preserves_old_journal
+
+  model-audio-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: cargo build --locked --release --target wasm32-unknown-unknown --lib
+      - run: node scripts/test-model-audio.mjs
+      - run: cargo check --locked --manifest-path runtime/Cargo.toml --target wasm32-unknown-unknown --lib
+  model-audio-native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib native_dsp
+      - run: cargo check --locked --manifest-path runtime/Cargo.toml --lib

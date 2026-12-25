@@ -269,13 +269,13 @@ impl Runtime {
         if self.scene==Scene::Race&&scene!=Scene::Race{self.sound.silence();}if self.scene==Scene::Garage&&scene!=Scene::Garage&&self.garage_tab==3{self.leave_dyno();}if scene==Scene::Title&&!matches!(self.scene,Scene::Title|Scene::Slots|Scene::Create|Scene::History){self.resume_scene=self.scene;}self.parts.close_modal();self.paint.close_modal();self.front_from=self.scene;self.scene=scene;self.scene_time=0.;self.nav=None;self.drive=None;self.mystery_reveal=false;self.message.clear();self.delete=None;self.pending_reset=None;self.slot_summary_page=None;self.slot_summaries.clear();self.slot_page=0;self.motion.clear();
         if scene==Scene::Create{self.name=default_name(&self.saves);self.seed=random_seed().to_string();self.difficulty=1;self.assists=0;self.meta=false;self.starter_model=1;}
     }
-    fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.parts.reset(parts_ui::View::Inventory);self.current=Some(index);self.garage_tab=0;if de_f_status(1,0)!=0||de_f_status(23,0)!=0||de_f_status(0,0)==5{self.race_origin=Self::origin(s);self.race=if de_f_status(1,0)==0{race_ui::RaceView::restored()}else{race_ui::RaceView::default()};self.change(Scene::Race);}else if de_f_status(0,0)==6{self.change(Scene::Champ);}else{self.change(Scene::Garage);}}else{if let Some(previous)=self.current.and_then(|i|self.saves.get(i)){let _=previous.restore();}self.message="Sauvegarde incompatible".into();}}}
+    fn open(&mut self,index:usize){if let Some(s)=self.saves.get(index){if start_save(s){self.sound.vehicle(de_f_status(400,0),de_f_status(15,0));self.sound.silence();self.parts.reset(parts_ui::View::Inventory);self.current=Some(index);self.garage_tab=0;if de_f_status(1,0)!=0||de_f_status(23,0)!=0||de_f_status(0,0)==5{self.race_origin=Self::origin(s);self.race=if de_f_status(1,0)==0{race_ui::RaceView::restored()}else{race_ui::RaceView::default()};self.change(Scene::Race);}else if de_f_status(0,0)==6{self.change(Scene::Champ);}else{self.change(Scene::Garage);}}else{if let Some(previous)=self.current.and_then(|i|self.saves.get(i)){let _=previous.restore();}self.message="Sauvegarde incompatible".into();}}}
     fn origin(s:&Save)->Scene{if s.events.iter().rev().find_map(|e|match e{profile::Event::Action(op,_) if matches!(op,1|3)=>Some(*op),_=>None})==Some(3){Scene::Champ}else{Scene::Map}}
     fn return_from_race(&mut self){if self.race_origin==Scene::Map{self.route=Some(std::sync::Arc::new(route_ui::Route::read()));}self.change(self.race_origin);}
     fn run_action(&mut self,frame:&mut eframe::Frame,op:u32,arg:u32)->bool{
         if self.fixture{return false}
         if self.current.and_then(|i|self.saves.get_mut(i)).is_some_and(|s|s.action(op,arg)){
-            self.sound.vehicle(de_f_status(15,0));self.store(frame);self.message.clear();true
+            self.sound.vehicle(de_f_status(400,0),de_f_status(15,0));self.store(frame);self.message.clear();true
         }else{self.message="Action non disponible.".into();false}
     }
     fn leave_dyno(&mut self){if let Some(v)=self.dyno.as_mut(){v.leave();}self.sound.silence();}
@@ -371,7 +371,7 @@ impl Runtime {
         for (j,label) in ["Boule","Cylindre","Ergonomique"].into_iter().enumerate(){if ui_style::button(ui,p,l,l.row(950.,732.,138.,46.,8.,j),("touch-knob",j),label,ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).density(ui_style::ControlDensity::Large).skin(ui_style::ButtonSkin::FlatSegment).selected(self.units.touch_knob==j as u8)){self.units.touch_knob=j as u8;}}
         for (j,label) in ["Plancher","Suspendue"].into_iter().enumerate(){if ui_style::button(ui,p,l,l.row(1400.,732.,175.,46.,10.,j),("touch-pedal",j),label,ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).density(ui_style::ControlDensity::Large).skin(ui_style::ButtonSkin::FlatSegment).selected(self.units.touch_pedal==j as u8)){self.units.touch_pedal=j as u8;}}
         }
-        if changed{self.sound.prefs_changed();self.sound.unlock(if self.current.is_some(){de_f_status(15,0)}else{0});}
+        if changed{self.sound.prefs_changed();self.sound.unlock(if self.current.is_some(){de_f_status(400,0)}else{1},if self.current.is_some(){de_f_status(15,0)}else{0});}
         if changed||prior!=self.units{if let Some(s)=frame.storage_mut(){self.sound.prefs.save(s);self.units.save(s);s.flush();}ctx.request_repaint();}
         if !wide||tab==3{
         if self.journal.failure()==Some(journal_storage::Failure::Write)&&self.pending_reset.is_none()&&garage_ui::small(ui,p,l,l.rect(950.,948.,425.,46.),"retry-save","Réessayer la sauvegarde",true,false){self.store(frame);ctx.request_repaint();}
@@ -417,7 +417,7 @@ impl Runtime {
                 if self.current==Some(i)&&de_f_status(1,0)==0&&!self.fixture{
                     if let Some(s)=self.saves.get(i){
                         let mut next=s.next_run(seed);next.starter_model=self.starter_model;
-                        if next.restore_new_run(){self.saves[i]=next;self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.route=None;self.parts.reset(parts_ui::View::Inventory);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);}
+                        if next.restore_new_run(){self.saves[i]=next;self.sound.vehicle(de_f_status(400,0),de_f_status(15,0));self.sound.silence();self.route=None;self.parts.reset(parts_ui::View::Inventory);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);}
                         else{let _=self.saves[i].restore();self.message="Impossible de recommencer.".into();}
                     }
                 }
@@ -437,7 +437,7 @@ impl Runtime {
         let name=self.name.trim();if name.is_empty() || name.chars().count()>32 {self.message="Nom requis (32 caractères maximum)".into();return}
         let mut s=Save::new(name.into(),seed,self.difficulty,self.assists);s.meta=self.meta;s.starter_model=self.starter_model;
         if !s.restore_new_run(){self.message="Impossible de créer la sauvegarde".into();return}
-        self.sound.vehicle(de_f_status(15,0));self.saves.push(s);self.current=Some(self.saves.len()-1);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);
+        self.sound.vehicle(de_f_status(400,0),de_f_status(15,0));self.saves.push(s);self.current=Some(self.saves.len()-1);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);
     }
     fn button(&mut self,ui:&mut Ui,p:&Painter,l:Layout,id:usize,r:Rect,label:&str,dt:f32,_keyboard:bool)->bool {
         self.button_enabled(ui,p,l,id,r,label,dt,true)
@@ -689,7 +689,7 @@ impl eframe::App for Runtime {
         }
         self.pad_frame=if self.fixture{input::PadFrame::default()}else{self.pad.poll(self.scene==Scene::Race,ctx.input(|i|i.focused))};
         if !self.fixture{ctx.request_repaint_after(std::time::Duration::from_millis(16));}
-        if !self.fixture&&(self.pad_frame.used()||ctx.input(|i|i.pointer.any_pressed()||i.events.iter().any(|e|matches!(e,Event::Key{pressed:true,..}|Event::Touch{phase:TouchPhase::Start,..})))){self.sound.unlock(if self.current.is_some(){de_f_status(15,0)}else{0});}
+        if !self.fixture&&(self.pad_frame.used()||ctx.input(|i|i.pointer.any_pressed()||i.events.iter().any(|e|matches!(e,Event::Key{pressed:true,..}|Event::Touch{phase:TouchPhase::Start,..})))){self.sound.unlock(if self.current.is_some(){de_f_status(400,0)}else{1},if self.current.is_some(){de_f_status(15,0)}else{0});}
         if !ctx.input(|i|i.focused){self.sound.silence();}
         CentralPanel::default().frame(Frame::NONE.fill(Color32::BLACK)).show(ctx,|ui|self.draw(ctx,frame,ui));nav_ui::finish(ctx);
         #[cfg(not(target_arch="wasm32"))]
