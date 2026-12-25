@@ -7,25 +7,39 @@ pub(super) const SESSION_LOGO_X:f32=125.;
 pub(super) const COMPACT_BACK_Y:f32=16.;
 pub(super) const SPACE:f32=8.;
 #[derive(Copy,Clone)]
-pub(super) struct Layout { pub origin:Pos2,pub scale:f32,pub x_scale:f32 }
+pub(super) struct Layout { pub origin:Pos2,pub scale:f32,pub x_scale:f32,pub(super) touch:bool }
 impl Layout {
-    pub fn uniform(origin:Pos2,scale:f32)->Self{Self{origin,scale,x_scale:scale}}
+    pub fn uniform(origin:Pos2,scale:f32)->Self{Self{origin,scale,x_scale:scale,touch:false}}
     pub fn new(r:Rect)->Self {let scale=(r.width()/DESIGN.x).min(r.height()/DESIGN.y).max(0.001);Self::uniform(r.center()-DESIGN*scale/2.,scale)}
     /// Session workspaces reallocate extra landscape width to data columns.
     /// Fonts, square icons and actual vehicle art retain a uniform scale.
     /// The accepted race projection and front menus retain their own fit.
-    pub fn responsive(r:Rect)->Self{
+    pub fn session(r:Rect,touch:bool)->Self{
         let mut l=Self::new(r);
         if r.width()/r.height().max(1.)>=1.90 {
             l.x_scale=(r.width()/DESIGN.x).min(l.scale*1.5);
             l.origin.x=r.center().x-DESIGN.x*l.x_scale/2.;
         }
+        l.touch=touch;
         l
     }
-    pub fn wide(self)->bool{self.x_scale>self.scale*1.05}
+    /// Race artwork remains uniformly scaled; instruments anchor at the top
+    /// and tactile controls at the bottom of the safe landscape viewport.
+    /// Unlike the former 1.6 cutoff, a 4:3 landscape tablet still has controls.
+    pub fn race_touch(r:Rect)->Option<(Self,Self)>{
+        if r.width()<r.height()||r.height()<=0. {return None}
+        let scale=(r.width()/DESIGN.x).min(r.height()/850.);
+        let hud=Self::uniform(pos2(r.center().x-960.*scale,r.top()),scale);
+        let world=Self::uniform(pos2(hud.origin.x,r.bottom()-1080.*scale),scale);
+        Some((world,hud))
+    }
+    /// Presentation/input and horizontal space are independent. A 16:9
+    /// phone uses touch tabs; a 21:9 mouse display keeps desktop controls.
+    pub fn compact(self)->bool{self.touch}
+    #[cfg(test)] pub fn wide(self)->bool{self.x_scale>self.scale*1.05}
     pub fn remap_x(self,from:f32,to:f32,left:f32,right:f32)->Self{
         let x_scale=(self.pos(right,0.).x-self.pos(left,0.).x)/(to-from);
-        Self{origin:pos2(self.pos(left,0.).x-from*x_scale,self.origin.y),scale:self.scale,x_scale}
+        Self{origin:pos2(self.pos(left,0.).x-from*x_scale,self.origin.y),scale:self.scale,x_scale,touch:self.touch}
     }
     pub fn art_rect(self,x:f32,y:f32,w:f32,h:f32)->Rect{
         let r=self.rect(x,y,w,h);
@@ -38,6 +52,13 @@ impl Layout {
     pub fn row(self,x:f32,y:f32,w:f32,h:f32,gap:f32,index:usize)->Rect{self.rect(x+(w+gap)*index as f32,y,w,h)}
     pub fn stack(self,x:f32,y:f32,w:f32,h:f32,gap:f32,index:usize)->Rect{self.rect(x,y+(h+gap)*index as f32,w,h)}
     pub fn centered(self,cx:f32,cy:f32,w:f32,h:f32)->Rect{Rect::from_center_size(self.pos(cx,cy),vec2(w,h)*self.scale)}
+}
+/// Track logical surface and DPI separately from input. A live touch should
+/// never be carried across a new mapping. The Android lifecycle independently
+/// resets on focus loss even when dimensions do not change.
+pub(super) fn viewport_changed(ctx:&Context)->bool{
+    let signature=(ctx.screen_rect(),ctx.pixels_per_point());
+    ctx.data_mut(|d|{let key=Id::new("ui-viewport-v1");let before=d.get_temp::<(Rect,f32)>(key);d.insert_temp(key,signature);before.is_some_and(|v|v!=signature)})
 }
 /// Reusable logical rectangle authoring primitives. These contain no GPU
 /// state, can be data-driven in the future, and compose without a per-screen
@@ -89,7 +110,7 @@ pub(super) fn scroll(ctx:&Context,ui:&Ui,l:Layout,view:Rect,offset:&mut f32,cont
     if enabled&&ui.rect_contains_pointer(view){*offset-=ctx.input(|i|i.smooth_scroll_delta.y)/l.scale;}
     // Touch pan over a bounded pane, never over another column. A move is
     // distinguished from a tap by egui's click threshold and uses real deltas.
-    if enabled&&l.wide(){
+    if enabled&&l.compact(){
         let drag=ctx.input(|i|i.pointer.press_origin().filter(|q|view.contains(*q)).filter(|_|i.pointer.is_decidedly_dragging()).map(|_|i.pointer.delta().y).unwrap_or(0.));
         *offset-=drag/l.scale;
     }
@@ -128,12 +149,42 @@ impl TransformedRect{
  use super::*;
  #[test]fn geometry_at_reference_and_letterboxed(){let l=Layout::new(Rect::from_min_size(Pos2::ZERO,vec2(1920.,1080.)));assert_eq!(l.scale,1.);assert_eq!(l.row(10.,20.,100.,40.,8.,2).min,pos2(226.,20.));assert_eq!(l.stack(10.,20.,100.,40.,8.,2).min,pos2(10.,116.));let wide=Layout::new(Rect::from_min_size(Pos2::ZERO,vec2(2560.,1080.)));assert_eq!(wide.origin,pos2(320.,0.));assert_eq!(wide.centered(960.,540.,80.,40.).center(),pos2(1280.,540.));}
  #[test]fn responsive_landscape_fills_s24_and_preserves_art_aspect(){
-    let r=Rect::from_min_size(Pos2::ZERO,vec2(1560.,720.));let l=Layout::responsive(r);
+    let r=Rect::from_min_size(Pos2::ZERO,vec2(1560.,720.));let l=Layout::session(r,true);
     assert!(l.wide());assert!((l.full().width()-1560.).abs()<0.001);
     let car=l.art_rect(30.,100.,963.,357.);assert!((car.width()/car.height()-963./357.).abs()<0.001);
     let list=l.remap_x(365.,1235.,68.,1200.);assert!((list.pos(365.,0.).x-l.pos(68.,0.).x).abs()<0.001);
     assert!((list.pos(1235.,0.).x-l.pos(1200.,0.).x).abs()<0.001);
-    let d=Layout::responsive(Rect::from_min_size(Pos2::ZERO,DESIGN));assert!(!d.wide());
+    let d=Layout::session(Rect::from_min_size(Pos2::ZERO,DESIGN),false);assert!(!d.wide());
+ }
+ #[test]fn viewport_matrix_separates_geometry_from_input(){
+    // Logical points, not framebuffer pixels. A nonzero origin also tests
+    // the contract expected from the host's safe-area inset.
+    for (w,h) in [(1280.,720.),(780.,360.),(800.,360.),(840.,360.),(2560.,1080.),(1024.,768.)]{
+        let safe=Rect::from_min_size(pos2(19.,11.),vec2(w,h));
+        let mouse=Layout::session(safe,false);let touch=Layout::session(safe,true);
+        assert!(!mouse.compact());assert!(touch.compact());
+        assert_eq!(mouse.full(),touch.full());
+        for l in [mouse,touch]{
+            assert!(safe.expand(0.002).contains_rect(l.full()));
+            assert!(l.full().center().distance(safe.center())<0.002);
+            let car=l.art_rect(141.,505.,987.,987.*357./963.);
+            assert!((car.width()/car.height()-963./357.).abs()<0.001);
+            assert!(l.full().contains_rect(car));
+            if w/h>=1.90&&w/h<=16./9.*1.5{assert!((l.full().width()-w).abs()<0.002);}
+            assert_eq!(l.remap_x(365.,1235.,68.,1200.).compact(),l.compact());
+            let (world,hud)=Layout::race_touch(safe).unwrap();
+            let g=touch_race::Geometry::new(world);
+            for target in [g.gas_hit,g.gear_hit,g.nitrous]{assert!(safe.expand(0.002).contains_rect(target));}
+            assert_eq!(hud.origin.y,safe.top());
+        }
+    }
+    assert!(Layout::race_touch(Rect::from_min_size(Pos2::ZERO,vec2(360.,780.))).is_none());
+ }
+ #[test]fn logical_viewport_reset_on_size_change_only(){
+    let ctx=Context::default();
+    for (w,h,expected) in [(780.,360.,false),(780.,360.,false),(640.,360.,true),(640.,360.,false)]{
+        let _=ctx.run(RawInput{screen_rect:Some(Rect::from_min_size(Pos2::ZERO,vec2(w,h))),..Default::default()},|ctx|assert_eq!(viewport_changed(ctx),expected));
+    }
  }
  #[test]fn rotated_card_hit_test_tracks_drawn_geometry(){let r=TransformedRect{center:pos2(300.,200.),half:vec2(104.,156.),angle:0.25,scale:1.095,corner:9.};assert!(r.contains(r.to_screen(vec2(101.,0.))));assert!(!r.contains(r.to_screen(vec2(105.,0.))));assert!(!r.contains(r.to_screen(vec2(104.,156.))));assert!(r.contains(r.center));}
  #[test]fn shared_panel_geometry(){let p=Box2::new(20.,20.,1000.,500.);let [left,right]=p.split_right(300.,20.);assert_eq!(left.w,680.);assert_eq!(right.x,720.);assert_eq!(right.inset(8.).w,284.);assert_eq!(left.row(2,40.,8.).y,116.);assert_eq!(p.bottom_right(100.,40.),Box2::new(920.,480.,100.,40.));}

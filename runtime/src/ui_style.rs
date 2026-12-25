@@ -197,6 +197,51 @@ pub(super) fn stat_row(p:&Painter,l:Layout,x:f32,right:f32,y:f32,label:&str,valu
 pub(super) fn modal(ctx:&Context,p:&Painter,l:Layout,r:Rect,accent:Color32,scrim:u8){
     nav_ui::overlay(ctx);p.rect_filled(l.full(),0.,Color32::from_black_alpha(scrim));dialog_panel(p,l,r,accent);
 }
+/// Persistent information surface for touch. Opening it has no gameplay
+/// action; optional confirmation is always a separate, labelled control.
+#[derive(Clone,Copy,PartialEq,Eq,Debug)]pub(super) enum InfoChoice{None,Close,Confirm}
+pub(super) fn info_dialog(ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,title:&str,subtitle:&str,rows:&[(&str,String,Color32)],hint:&str,confirm:Option<&str>)->InfoChoice{
+    let panel=l.rect(260.,140.,1400.,800.);
+    modal(ctx,p,l,panel,GREEN,185);
+    // Size from logical *and* available screen points; never stretch the
+    // inner type to match an ultrawide data column.
+    let heading=44_f32.max(16./l.scale).min(68.);
+    let body=31_f32.max(12./l.scale).min(48.);
+    let small=25_f32.max(11./l.scale).min(44.);
+    let fit=|text:&str,size:f32,role:TextRole,color:Color32,max:f32|{
+        let g=p.layout_no_wrap(text.to_owned(),l.font(size,role),color);
+        l.font(size*(max/g.size().x.max(1.)).min(1.),role)
+    };
+    p.text(l.pos(320.,190.),Align2::LEFT_TOP,title,fit(title,heading,TextRole::Strong,WHITE,l.rect(0.,0.,1280.,1.).width()),WHITE);
+    p.text(l.pos(320.,275.),Align2::LEFT_TOP,subtitle,fit(subtitle,small,TextRole::Body,DIM,l.rect(0.,0.,1280.,1.).width()),DIM);
+    ui_layout::divider(p,l,320.,1600.,337.,Color32::from_rgb(61,83,96));
+    for (i,(label,value,color)) in rows.iter().enumerate(){
+        let y=382.+i as f32*69.;
+        p.text(l.pos(320.,y),Align2::LEFT_CENTER,*label,fit(label,body,TextRole::Body,DIM,l.rect(0.,0.,540.,1.).width()),DIM);
+        p.text(l.pos(1600.,y),Align2::RIGHT_CENTER,value,fit(value,body,TextRole::Strong,*color,l.rect(0.,0.,700.,1.).width()),*color);
+        ui_layout::divider(p,l,320.,1600.,y+33.,Color32::from_rgb(46,66,79));
+    }
+    // 44 logical device points where the viewport allows; at 4:3 landscape
+    // this yields 176 authored units (larger than legacy tiny actions).
+    let h=(44./l.scale).clamp(110.,176.);
+    let y=900.-h;
+    if !hint.is_empty(){
+        let wrap=l.rect(0.,0.,1280.,1.).width();let available=((y-638.-12.)*l.scale).max(1.);
+        let original=p.layout(hint.to_owned(),l.font(small,TextRole::Body),DIM,wrap);
+        let size=small*(available/original.size().y.max(1.)).min(1.);
+        let g=p.layout(hint.to_owned(),l.font(size,TextRole::Body),DIM,wrap);p.galley(l.pos(320.,638.),g,DIM);
+    }
+    let r=l.rect(320.,y,if confirm.is_some(){620.}else{1280.},h);
+    let spec=ControlSpec::new(ButtonRole::Secondary).density(ControlDensity::Large);
+    let close=if let Some(c)=control(ui,p,r,Id::new("touch-info-close"),spec){let fg=button_frame(p,l,r,spec,c.state);control_text(p,l,r,if confirm.is_some(){"Annuler"}else{"Fermer"},body,TextRole::Strong,fg);c.clicked()}else{false};
+    if close{return InfoChoice::Close}
+    if let Some(label)=confirm{
+        let r=l.rect(980.,y,620.,h);let spec=ControlSpec::new(ButtonRole::Primary).density(ControlDensity::Large);
+        let hit=if let Some(c)=control(ui,p,r,Id::new("touch-info-confirm"),spec){let fg=button_frame(p,l,r,spec,c.state);control_text(p,l,r,label,body,TextRole::Strong,fg);c.clicked()}else{false};
+        if hit{return InfoChoice::Confirm}
+    }
+    InfoChoice::None
+}
 #[derive(Clone,Copy)]pub(super) enum Icon{Trash,Chevron,Map,Cup,Garage,Shop,Menu,Settings,Clock,Wrench,Triangle,Arrow,Copy,Check}
 pub(super) fn icon(p:&Painter,r:Rect,kind:Icon,c:Color32){
     let u=r.width().min(r.height())/24.;let o=r.center()-Vec2::splat(12.*u);
@@ -309,7 +354,7 @@ impl Runtime{
     /// remain intact, including the race resume gate and modal focus block.
     pub(super) fn session_header(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,back:Option<Scene>)->bool{
         p.rect_filled(l.rect(0.,0.,1920.,98.),0.,Color32::from_rgb(16,26,36));
-        let wide=l.wide();let x=if wide&&back.is_none(){52.}else{ui_layout::SESSION_LOGO_X};
+        let wide=l.compact();let x=if wide&&back.is_none(){52.}else{ui_layout::SESSION_LOGO_X};
         if let Some(dest)=back{if Self::back_at(ui,p,l,l.rect(ui_layout::HUD_GUTTER,26.,44.,44.),true){
             self.session_back(dest);return true
         }}
@@ -358,7 +403,7 @@ impl Runtime{
         self.change(dest);
     }
     pub(super) fn session_budget(&self,p:&Painter,l:Layout,y:f32){
-        if l.wide(){return}
+        if l.compact(){return}
         let day=garage_ui::status(30).max(1);let time=garage_ui::status(19);
         p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} crédits · {} pts · Jour {} · {}/{}",garage_ui::status(18),garage_ui::status(159),1+time/day,time%day,day),l.font(17.,TextRole::Body),GREEN);
     }

@@ -115,7 +115,9 @@ public final class TouchSmoke extends Instrumentation {
             if(shiftMode){tap(fit(200,665));snap("06-assist-selected");}
             tap(fit(210,884));waitMs(2000);snap("07-touch-garage");
             tap(session(wide?655:1250,49));waitMs(2500);snap("08-touch-map");
-            tap(session(448,572));waitMs(2500);snap("09-touch-race");
+            tap(session(448,572));waitMs(1200);snap("09-touch-race-preview");
+            // Confirmation stays centered within the dialog action at all supported scales.
+            tap(session(1290,828));waitMs(2500);snap("09-touch-race");
             tap(fit(950,660));waitMs(300);snap("10-touch-staged");
             float[] gas=race(175,815),gear=race(1700,880),shortSwipe=race(1700,850),shift=race(1700,792);
             if(shiftMode) {

@@ -39,6 +39,12 @@ impl Route{
     fn point(&self,l:Layout,i:usize)->Pos2{let n=&self.nodes[i];l.pos(64.+(n.col as f32+0.5)*1792./self.cols as f32,242.+6.6*n.y)}
 }
 #[derive(Clone,Copy)]pub(super) struct Drive{from:usize,to:usize,pub elapsed:f32,duration:f32}
+#[derive(Clone,Copy,PartialEq,Eq)]enum Info{Node(u32),Rank(u32)}
+fn info_key()->Id{Id::new("route-touch-info")}
+fn info(ctx:&Context)->Option<Info>{ctx.data(|d|d.get_temp(info_key()))}
+fn set_info(ctx:&Context,value:Info){ctx.data_mut(|d|d.insert_temp(info_key(),value));ctx.request_repaint();}
+pub(super) fn info_open(ctx:&Context)->bool{info(ctx).is_some()}
+pub(super) fn close_info(ctx:&Context)->bool{let open=info_open(ctx);ctx.data_mut(|d|d.remove::<Info>(info_key()));if open{ctx.request_repaint();}open}
 fn rgb(v:u32)->Color32{Color32::from_rgb((v>>16)as u8,(v>>8)as u8,v as u8)}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct NodeStyle{fg:Color32,edge:Color32,bg:Color32,label:Color32}
@@ -147,7 +153,7 @@ fn node_hit(c:Pos2,l:Layout)->Rect{
     Rect::from_center_size(c+vec2(0.,39.)*l.scale,vec2(140.,142.)*l.scale)
 }
 fn tooltip_rect(route:&Route,l:Layout,i:usize,w:f32,h:f32)->Rect{
-    let c=(route.point(l,i)-l.origin)/l.scale;
+    let point=route.point(l,i)-l.origin;let c=vec2(point.x/l.x_scale,point.y/l.scale);
     let candidates=[(c.x-w/2.,c.y-h-43.),(c.x-w/2.,c.y+124.),(c.x+85.,c.y-h/2.),(c.x-w-85.,c.y-h/2.)];
     let mut best=None::<(f32,Rect)>;
     for (k,(x,y)) in candidates.into_iter().enumerate(){
@@ -163,7 +169,7 @@ fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Di
     let reward_label=if n.reward==4&&n.state==NodeState::Done{let award=de_f_status(141,n.id);mystery_heading(award)}else{reward(n).to_owned()};
     let rows=(if n.reward==4{1}else if level.is_empty(){2}else{3})+u32::from(n.points>0);
     let hint=if n.rival{Some("Défaite : fin de run.")}else if n.reward==3{Some("Défi facultatif · adversaire plus rapide.")}else if n.reward==4{Some("Avance une étape sans temps de jeu.")}else{None};
-    let w=340.;let h=89.+rows as f32*34.+if hint.is_some(){31.}else{0.};let r=tooltip_rect(route,l,i,w,h);let x=(r.left()-l.origin.x)/l.scale;let y=(r.top()-l.origin.y)/l.scale;
+    let w=340.;let h=89.+rows as f32*34.+if hint.is_some(){31.}else{0.};let r=tooltip_rect(route,l,i,w,h);let x=(r.left()-l.origin.x)/l.x_scale;let y=(r.top()-l.origin.y)/l.scale;
     p.rect_filled(r.translate(vec2(3.,6.)*l.scale),5.*l.scale,Color32::from_black_alpha(76));
     p.rect_filled(r,4.*l.scale,rgb(0x101c27));p.rect_stroke(r,4.*l.scale,Stroke::new(l.scale,rgb(0x485d6c)),StrokeKind::Inside);
     p.rect_filled(Rect::from_min_size(r.min,vec2(r.width(),3.*l.scale)),1.*l.scale,style.edge);
@@ -240,6 +246,16 @@ fn credit_art(p:&Painter,c:Pos2,s:f32,award:u32){
 }
 fn mystery_tier(award:u32)->(&'static str,Color32){match award{3|4=>("JACKPOT",rgb(0xefc97e)),1001..=1420=>("BONUS DE RUN",rgb(0xc9b3ed)),2=>("RÉCOMPENSE",rgb(0xc9b3ed)),_=>("PETIT BUTIN",rgb(0xc9b3ed))}}
 impl Runtime{
+    // One action path is shared by the original desktop click and the
+    // separately confirmed touch preview. No journal entry on opening info.
+    fn start_route_node(&mut self,ctx:&Context,frame:&mut eframe::Frame,l:Layout,route:&Route,i:usize)->bool{
+        let n=&route.nodes[i];
+        if n.state!=NodeState::Open||self.drive.is_some()||self.mystery_reveal{return false}
+        if n.rival&&!route.links.contains(&(route.last,i)){
+            if self.run_action(frame,1,n.id){self.enter_race(ctx);return true}
+        }else{let span=(route.point(l,i)-route.point(l,route.last)).length()/l.scale;self.drive=Some(Drive{from:route.last,to:i,elapsed:0.,duration:(0.465+span*0.00093).clamp(0.55,0.92)});ctx.request_repaint();}
+        false
+    }
     pub(super) fn map(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         if self.route.is_none(){self.route=Some(std::sync::Arc::new(Route::read()));}
         let route=self.route.as_ref().unwrap().clone();
@@ -253,19 +269,19 @@ impl Runtime{
         if self.session_header(ctx,ui,p,l,None){return}
         txt(p,l,68.,113.,34.,"PARCOURS",WHITE,TextRole::Display);
         txt(p,l,68.,164.,18.,format!("Arbre {} · {} / {} étapes",rank(route.rank),status(5),status(48)),DIM,TextRole::Body);
-        if !l.wide(){self.session_budget(p,l,200.);}
+        if !l.compact(){self.session_budget(p,l,200.);}else{txt(p,l,560.,164.,22.,"Toucher une épreuve pour ses détails.",DIM,TextRole::Body);}
         let rank_label=ui_type::galley(p,l,&format!("RANG {}",rank(route.rank)),14.4,TextRole::Mono,-0.035,rgb(0xbdcad9));
-        p.galley(l.pos(1535.,142.)-vec2(rank_label.size().x,rank_label.size().y*0.5),rank_label,rgb(0xbdcad9));
+        p.galley(l.pos(if l.compact(){1100.}else{1535.},142.)-vec2(rank_label.size().x,rank_label.size().y*0.5),rank_label,rgb(0xbdcad9));
         for i in 0..8{
             let value=if i==7{0}else{i+1};let allowed=self.drive.is_none()&&!self.mystery_reveal&&status(0)==0&&(value==0||value<route.highest);
-            let r=l.rect(1560.+i as f32*35.,120.,if i==7{65.}else{44.},39.);
-            let hit=l.rect(1565.+i as f32*35.,120.,if i==7{60.}else{35.},39.);let res=nav_ui::interact(ui,hit,Id::new(("rank",i)),if allowed{Sense::click()}else{Sense::hover()});
+            let r=if l.compact(){l.rect(1120.+i as f32*96.,108.,88.,80.)}else{l.rect(1560.+i as f32*35.,120.,if i==7{65.}else{44.},39.)};
+            let hit=if l.compact(){r}else{l.rect(1565.+i as f32*35.,120.,if i==7{60.}else{35.},39.)};let preview=l.compact()&&self.drive.is_none()&&!self.mystery_reveal;let res=nav_ui::interact(ui,hit,Id::new(("rank",i)),if allowed||preview{Sense::click()}else{Sense::hover()});
             let active=route.preference==value;let (col,edge,fg)=if active{(0xd4e4a7,0xe5efc3,0x182329)}else if !allowed{(0x222c36,0x3b4853,0x667682)}else if res.hovered(){(0x3b505c,0xb4c3c9,0xffffff)}else{(0x263b49,0x617887,0xd5e0e7)};
             let verts=vec![r.left_top()+vec2(10.*l.scale,0.),r.right_top(),r.right_bottom()-vec2(if i==7{0.}else{10.*l.scale},0.),r.left_bottom()];
             p.add(Shape::convex_polygon(verts,rgb(col),Stroke::new(l.scale,rgb(edge))));
-            p.text(r.center(),Align2::CENTER_CENTER,if i==7{"Auto"}else{rank(value)},l.font(16.,TextRole::Mono),rgb(fg));
-            if res.hovered(){res.clone().on_hover_text(if value==0{format!("Prochain arbre : rang maximal {}",rank(route.highest))}else{format!("Prochain arbre : rang maximal {}",rank(value))});}
-            if res.clicked()&&allowed&&self.run_action(frame,33,value){self.route=Some(std::sync::Arc::new(Route::read()));}
+            p.text(r.center(),Align2::CENTER_CENTER,if i==7{"Auto"}else{rank(value)},l.font(if l.compact(){27.}else{16.},TextRole::Mono),rgb(fg));
+            if !l.compact()&&res.hovered(){res.clone().on_hover_text(if value==0{format!("Prochain arbre : rang maximal {}",rank(route.highest))}else{format!("Prochain arbre : rang maximal {}",rank(value))});}
+            if res.clicked(){if preview{set_info(ctx,Info::Rank(value));}else if allowed&&self.run_action(frame,33,value){self.route=Some(std::sync::Arc::new(Route::read()));}}
         }
         // Draw low-priority connections first, so the reachable and currently
         // driven edges stay distinct where they meet other links at a node.
@@ -303,9 +319,10 @@ impl Runtime{
             let c=route.point(l,i);let r=Rect::from_center_size(c,vec2(NODE_SIZE,NODE_SIZE)*l.scale);
             let touch=node_hit(c,l);
             let can=n.state==NodeState::Open&&self.drive.is_none()&&!self.mystery_reveal;
-            let response=nav_ui::preferred(ui,touch,Id::new(("route",n.id)),if can{Sense::click()}else{Sense::hover()});
+            let preview=l.compact()&&!n.start&&self.drive.is_none()&&!self.mystery_reveal;
+            let response=nav_ui::preferred(ui,touch,Id::new(("route",n.id)),if can||preview{Sense::click()}else{Sense::hover()});
             let hot=(response.hovered()||fixture_hover==Some(i))&&!n.start&&self.drive.is_none()&&!self.mystery_reveal;
-            if hot{hovered=Some(i);}
+            if hot&&!l.compact(){hovered=Some(i);}
             let style=node_style(n);
             let edge=if hot{rgb(0xf1e6bc)}else{style.edge};
             p.rect_filled(r,6.*l.scale,style.bg);
@@ -326,9 +343,44 @@ impl Runtime{
                     badge(p,l,c+vec2(0.,NODE_BADGE_Y*l.scale),label,cc);
                 }
             }
-            if response.clicked()&&can{if n.rival&&!route.links.contains(&(route.last,i)){if self.run_action(frame,1,n.id){self.enter_race(ctx);return}}else{let span=(route.point(l,i)-route.point(l,route.last)).length()/l.scale;self.drive=Some(Drive{from:route.last,to:i,elapsed:0.,duration:(0.465+span*0.00093).clamp(0.55,0.92)});ctx.request_repaint();}}
+            if response.clicked(){if preview{set_info(ctx,Info::Node(n.id));}else if can&&self.start_route_node(ctx,frame,l,&route,i){return;}}
         }
         if let Some(i)=hovered{node_tooltip(p,l,&route,i,self.units);}
+        if let Some(selection)=info(ctx){
+            use ui_style::InfoChoice;
+            match selection{
+                Info::Node(id)=>{if let Some(i)=route.nodes.iter().position(|n|n.id==id&&!n.start){
+                    let n=&route.nodes[i];let can=n.state==NodeState::Open&&self.drive.is_none()&&!self.mystery_reveal;
+                    let state=match n.state{NodeState::Open=>"Disponible",NodeState::Done=>"Terminé",NodeState::Skipped=>"Non choisie",NodeState::Locked=>"Verrouillé"};
+                    let level=difficulty(n.level);let mut rows=Vec::new();
+                    if n.reward!=4&&!level.0.is_empty(){rows.push(("Difficulté",level.0.to_owned(),level.1));}
+                    let reward_text=if n.reward==4&&n.state==NodeState::Done{mystery_heading(de_f_status(141,n.id))}else{reward(n).to_owned()};
+                    rows.push(("Récompense",reward_text,node_style(n).fg));
+                    if n.points>0{rows.push(("Progression",format!("+{} pts",n.points),GREEN));}
+                    if n.reward!=4{rows.push(("Distance",self.units.distance(402.336),WHITE));}
+                    let hint=if n.rival{"Défaite : fin de run."}else if n.reward==3{"Défi facultatif : adversaire plus rapide."}else if n.reward==4{"Avance une étape sans temps de jeu."}else{""};
+                    let subtitle=format!("Rang {} · {}",rank(route.rank),state);
+                    let confirm=can.then_some(if n.reward==4{"Révéler"}else{"Lancer la course"});
+                    match ui_style::info_dialog(ctx,ui,p,l,&n.title,&subtitle,&rows,hint,confirm){
+                        InfoChoice::Close=>{close_info(ctx);},
+                        InfoChoice::Confirm=>{close_info(ctx);if can&&self.start_route_node(ctx,frame,l,&route,i){return;}},
+                        InfoChoice::None=>{}
+                    }
+                }else{close_info(ctx);}},
+                Info::Rank(value)=>{
+                    let allowed=self.drive.is_none()&&!self.mystery_reveal&&status(0)==0&&(value==0||value<route.highest);
+                    let selected=value==route.preference;
+                    let title=if value==0{"Rang automatique".to_owned()}else{format!("Rang {}",rank(value))};
+                    let rows=[("Rang maximal",rank(if value==0{route.highest}else{value}).to_owned(),WHITE),("Rang débloqué",rank(route.highest).to_owned(),GREEN)];
+                    let hint=if allowed{"S’applique au prochain arbre. Des rangs inférieurs peuvent apparaître."}else{"Ce rang n’est pas disponible pour le prochain arbre."};
+                    match ui_style::info_dialog(ctx,ui,p,l,&title,if selected{"Choix actif"}else if allowed{"Disponible"}else{"Verrouillé"},&rows,hint,(allowed&&!selected).then_some("Appliquer")){
+                        InfoChoice::Close=>{close_info(ctx);},
+                        InfoChoice::Confirm=>{close_info(ctx);if allowed&&!selected&&self.run_action(frame,33,value){self.route=Some(std::sync::Arc::new(Route::read()));}},
+                        InfoChoice::None=>{}
+                    }
+                }
+            }
+        }
         if self.mystery_reveal{
             let award_id=self.route.as_ref().and_then(|r|r.nodes.get(r.last)).map(|n|de_f_status(141,n.id)).unwrap_or(0);
             let (tier,accent)=mystery_tier(award_id);
