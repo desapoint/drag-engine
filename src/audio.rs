@@ -328,8 +328,8 @@ mod tests {
         for id in ModelId::ALL.into_iter().skip(7){
             let p=id.engine_acoustics().unwrap();assert!(p.valid());
             assert_eq!(p.liters,id.identity().unwrap().displacement_cc as f32/1000.);
-            let mut a=Audio::for_model(24000,id as u32,0);assert_eq!(a.geom.per_rev,2.);
-            let _=render(&mut a);assert!((99..=101).contains(&a.firing_count));
+            let mut a=Audio::for_model(24000,id as u32,0);assert_eq!(a.geom.per_rev,p.layout.pulses_per_rev());
+            let expected=(p.layout.pulses_per_rev()*50.) as usize;let _=render(&mut a);assert!((expected-1..=expected+1).contains(&a.firing_count));
             assert_eq!(a.boost,0.); // even stock turbo receives no fake demand
             a.set_induction(1,25.);assert!((a.pressure_demand-25./14.7).abs()<1e-6);
         }

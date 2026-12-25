@@ -999,7 +999,7 @@ mod platform_journal {
     #[test]
     fn wave4_vw_manual_dual_final_replay(){
         use drag_engine::vehicle_platform::ModelId;
-        for id in [ModelId::GolfGtiRabbit19,ModelId::GolfR19,ModelId::Mx5Club19,ModelId::BrzTs24,ModelId::WrxBase21]{
+        for id in [ModelId::GolfGtiRabbit19,ModelId::GolfR19,ModelId::Mx5Club19,ModelId::BrzTs24,ModelId::WrxBase21,ModelId::MustangGt15,ModelId::ChallengerScat15,ModelId::CamaroLtV616]{
             let mut s=Save::new("VW six-speed fixture".into(),450,0,1);
             assert!(s.restore());while de_f_status(18,0)<800{assert!(s.action(5,0));}
             assert!(s.action(45,0));assert!(s.action(94,id as u32));assert!(s.action(95,2));

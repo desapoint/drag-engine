@@ -52,7 +52,7 @@ impl Hardware {
         self.gearbox_temp=f(self.gearbox_temp,22.,22.,300.);self.axle_temp=f(self.axle_temp,22.,22.,300.);self.center=self.center.finite();self.rear=self.rear.finite();self.transmission=self.transmission.finite();
         let exact_count=self.transmission.forward_gears;
         let family=self.transmission.family;
-        let exact_supported=matches!((family,exact_count),(crate::driveline::GearboxFamily::DualClutch,7)|(crate::driveline::GearboxFamily::Manual,6));
+        let exact_supported=matches!((family,exact_count),(crate::driveline::GearboxFamily::DualClutch,7)|(crate::driveline::GearboxFamily::Manual,6)|(crate::driveline::GearboxFamily::ConverterAutomatic,6));
         if !exact_supported||!self.exact_gearset.is_some_and(|s|s.valid_for_count(exact_count)){self.exact_gearset=None;self.transmission.forward_gears=self.transmission.forward_gears.min(6);}
         self.prop=self.prop.finite();self
     }

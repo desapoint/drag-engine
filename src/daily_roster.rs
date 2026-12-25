@@ -36,6 +36,10 @@ pub(crate) fn exact_gearset(id:ModelId)->Option<crate::powertrain_gears::Gearset
             internal:[3.36,2.09,1.48,1.09,1.1,0.91,0.],final_drive:[4.24,4.24,4.24,4.24,3.27,3.27,0.]}),
         ModelId::Mx5Sport19|ModelId::Mx5Club19=>Some(crate::powertrain_gears::Gearset7{
             internal:[5.087,2.991,2.035,1.594,1.286,1.,0.],final_drive:[2.866,2.866,2.866,2.866,2.866,2.866,0.]}),
+        id if (id as u16)>=54=>{
+            let m=id.model();let r=m.ratios;let f=m.final_drive;
+            Some(crate::powertrain_gears::Gearset7{internal:[r[0],r[1],r[2],r[3],r[4],r[5],0.],final_drive:[f,f,f,f,f,f,0.]})
+        },
         _=>None
     }
 }
@@ -248,7 +252,54 @@ const fn wrx(id:ModelId,key:&'static str,name:&'static str,curb:f32,large:bool,p
       fit:Fitment{engine_mount:EngineMount::SubaruFa20T,gearcase:Gearcase::WrxTy75,wheel_bolts:5,bolt_circle_mm:114,rim_inches:if large{18}else{17},rim_width_mm:if large{216}else{203},brake_diameter_mm:315}}
 }
 
-pub(super) const MODELS:[Model;46]=[
+const MUSTANG_SOURCE:&str="https://media.ford.com/content/dam/fordmedia/North%20America/US/2015_Specs/2015_Mustang_Specs.pdf";
+const CHALLENGER_SOURCE:&str="https://s3.amazonaws.com/chryslermedia.iconicweb.com/mediasite/specs/2015_DG_Challenger_SP.pdf";
+const CRUZE_SOURCE:&str="https://static.nhtsa.gov/odi/tsbs/2017/SB-10108622-9340.pdf";
+const CAMARO_SOURCE:&str="https://static.nhtsa.gov/odi/tsbs/2016/MC-10135252-9999.pdf";
+const MUSTANG_V6:EngineMap=EngineMap{peak_nm:280.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:300.,power_rpm:6500.,reference_redline:7000.,stock_boost_psi:0.};
+const MUSTANG_ECO:EngineMap=EngineMap{peak_nm:320.*1.3558179,peak_rpm:2500.,peak_end_rpm:4500.,rated_hp:310.,power_rpm:5500.,reference_redline:6500.,stock_boost_psi:18.};
+const MUSTANG_GT:EngineMap=EngineMap{peak_nm:400.*1.3558179,peak_rpm:4250.,peak_end_rpm:4250.,rated_hp:435.,power_rpm:6500.,reference_redline:7000.,stock_boost_psi:0.};
+const HEMI57:EngineMap=EngineMap{peak_nm:410.*1.3558179,peak_rpm:4300.,peak_end_rpm:4300.,rated_hp:375.,power_rpm:5150.,reference_redline:5800.,stock_boost_psi:0.};
+const HEMI64:EngineMap=EngineMap{peak_nm:475.*1.3558179,peak_rpm:4200.,peak_end_rpm:4200.,rated_hp:485.,power_rpm:6000.,reference_redline:6400.,stock_boost_psi:0.};
+const CRUZE:EngineMap=EngineMap{peak_nm:177.*1.3558179,peak_rpm:2000.,peak_end_rpm:4000.,rated_hp:153.,power_rpm:5600.,reference_redline:6200.,stock_boost_psi:14.};
+const CAMARO_T:EngineMap=EngineMap{peak_nm:295.*1.3558179,peak_rpm:3000.,peak_end_rpm:4500.,rated_hp:275.,power_rpm:5500.,reference_redline:6500.,stock_boost_psi:20.};
+const CAMARO_V6:EngineMap=EngineMap{peak_nm:284.*1.3558179,peak_rpm:5300.,peak_end_rpm:5300.,rated_hp:335.,power_rpm:6800.,reference_redline:7200.,stock_boost_psi:0.};
+const fn mustang(id:ModelId,key:&'static str,name:&'static str,curb:f32,variant:u8,price:u32)->Model{
+    let e=if variant==0{MUSTANG_V6}else if variant==1{MUSTANG_ECO}else{MUSTANG_GT};
+    let gt=variant==2;let turbo=variant==1;
+    Model{id,key,name,drive:DriveLayout::Rear,gearbox:GearboxFamily::Manual,forward_gears:6,
+      ratios:if gt{[3.657,2.430,1.686,1.315,1.,0.651]}else{[4.236,2.538,1.665,1.238,1.,0.704]},
+      final_drive:if variant==0{3.15}else{3.31},curb_kg:curb,wheelbase_m:2.72034,cg_height_m:0.50,front_weight:if gt{0.54}else{0.53},
+      tire_radius_m:if gt{0.3461}else{0.34515},wheel_inertia:if gt{1.40}else{1.34},grip:1.44,
+      engine_drive:e.drive(),redline:e.reference_redline,boost_psi:e.stock_boost_psi,tank_l:if turbo{58.7}else{60.6},fuel_position:0.20,
+      gearbox_nm:if gt{720.}else{610.},differential_nm:if gt{10500.}else{9000.},halfshaft_nm:if gt{4000.}else{3500.},clutch_nm:if gt{700.}else{540.},base_price:price,
+      fit:Fitment{engine_mount:if gt{EngineMount::FordCoyote50}else if turbo{EngineMount::FordEcoboost23Long}else{EngineMount::FordCyclone37},
+          gearcase:if gt{Gearcase::MustangMt82Gt}else if turbo{Gearcase::MustangMt82Eco}else{Gearcase::MustangMt82V6},wheel_bolts:5,bolt_circle_mm:114,rim_inches:if gt{18}else{17},rim_width_mm:if gt{203}else{190},brake_diameter_mm:if gt{352}else{320}}}
+}
+const fn challenger(id:ModelId,key:&'static str,name:&'static str,curb:f32,scat:bool,price:u32)->Model{
+    let e=if scat{HEMI64}else{HEMI57};
+    Model{id,key,name,drive:DriveLayout::Rear,gearbox:GearboxFamily::Manual,forward_gears:6,ratios:[2.97,2.10,1.46,1.,0.74,0.50],final_drive:3.90,
+      curb_kg:curb,wheelbase_m:2.9504,cg_height_m:0.54,front_weight:0.543,tire_radius_m:0.36425,wheel_inertia:if scat{1.62}else{1.56},grip:if scat{1.53}else{1.46},
+      engine_drive:e.drive(),redline:e.reference_redline,boost_psi:0.,tank_l:70.,fuel_position:0.20,
+      gearbox_nm:if scat{900.}else{780.},differential_nm:if scat{11500.}else{10200.},halfshaft_nm:if scat{4400.}else{4000.},clutch_nm:if scat{830.}else{720.},base_price:price,
+      fit:Fitment{engine_mount:if scat{EngineMount::Hemi64}else{EngineMount::Hemi57},gearcase:if scat{Gearcase::ChallengerTr6060Scat}else{Gearcase::ChallengerTr6060Rt},wheel_bolts:5,bolt_circle_mm:115,rim_inches:20,rim_width_mm:if scat{229}else{203},brake_diameter_mm:if scat{360}else{345}}}
+}
+const fn cruze(id:ModelId,key:&'static str,name:&'static str,curb:f32,manual:bool,price:u32)->Model{
+    Model{id,key,name,drive:DriveLayout::Front,gearbox:if manual{GearboxFamily::Manual}else{GearboxFamily::ConverterAutomatic},forward_gears:6,
+      ratios:if manual{[4.273,2.158,1.302,0.959,0.744,0.614]}else{[4.449,2.908,1.893,1.446,1.,0.742]},final_drive:if manual{3.833}else{3.140},
+      curb_kg:curb,wheelbase_m:2.70,cg_height_m:0.53,front_weight:0.61,tire_radius_m:0.31725,wheel_inertia:1.02,grip:1.40,engine_drive:CRUZE.drive(),redline:CRUZE.reference_redline,boost_psi:CRUZE.stock_boost_psi,
+      tank_l:46.,fuel_position:0.20,gearbox_nm:if manual{320.}else{250.},differential_nm:6200.,halfshaft_nm:2200.,clutch_nm:if manual{300.}else{250.},base_price:price,
+      fit:Fitment{engine_mount:EngineMount::ChevyLe2,gearcase:if manual{Gearcase::CruzeM32}else{Gearcase::Cruze6T35},wheel_bolts:5,bolt_circle_mm:105,rim_inches:15,rim_width_mm:165,brake_diameter_mm:276}}
+}
+const fn camaro(id:ModelId,key:&'static str,name:&'static str,curb:f32,turbo:bool,price:u32)->Model{
+    let e=if turbo{CAMARO_T}else{CAMARO_V6};
+    Model{id,key,name,drive:DriveLayout::Rear,gearbox:GearboxFamily::Manual,forward_gears:6,ratios:[4.40,2.59,1.80,1.34,1.,0.75],final_drive:3.27,
+      curb_kg:curb,wheelbase_m:2.81178,cg_height_m:0.49,front_weight:0.53,tire_radius_m:0.3511,wheel_inertia:1.38,grip:1.46,
+      engine_drive:e.drive(),redline:e.reference_redline,boost_psi:e.stock_boost_psi,tank_l:72.,fuel_position:0.20,gearbox_nm:570.,differential_nm:9200.,halfshaft_nm:3500.,clutch_nm:520.,base_price:price,
+      fit:Fitment{engine_mount:if turbo{EngineMount::ChevyLtg}else{EngineMount::ChevyLgx},gearcase:if turbo{Gearcase::CamaroTr3160Ltg}else{Gearcase::CamaroTr3160Lgx},wheel_bolts:5,bolt_circle_mm:120,rim_inches:18,rim_width_mm:216,brake_diameter_mm:320}}
+}
+
+pub(super) const MODELS:[Model;55]=[
     mazda(ModelId::Mazda3Gx,"mazda3-2025-sedan-gx","Mazda3 GX 2025 · 6AT",1389.,false,false,false,false,175),
     mazda(ModelId::Mazda3GsAwd,"mazda3-2025-sedan-gs-awd","Mazda3 GS 2025 · AWD",1480.,true,false,false,false,215),
     mazda(ModelId::Mazda3GtTurbo,"mazda3-2025-sedan-gt-t","Mazda3 GT Turbo 2025",1548.,true,true,false,true,285),
@@ -314,6 +365,15 @@ pub(super) const MODELS:[Model;46]=[
     impreza(ModelId::ImprezaRs24,"impreza-2024-rs-cvt","Impreza RS 2024 · AWD CVT",3275.*0.45359237,true,true,220),
     wrx(ModelId::WrxBase21,"wrx-2021-base-mt","WRX 2021 · AWD 6MT",3294.*0.45359237,false,285),
     wrx(ModelId::WrxPremium21,"wrx-2021-premium-mt","WRX Premium 2021 · AWD 6MT",3340.*0.45359237,true,300),
+    mustang(ModelId::MustangV615,"mustang-2015-v6-mt","Mustang V6 2015 · 6MT",3526.*0.45359237,0,310),
+    mustang(ModelId::MustangEco15,"mustang-2015-ecoboost-mt","Mustang EcoBoost 2015 · 6MT",3532.*0.45359237,1,325),
+    mustang(ModelId::MustangGt15,"mustang-2015-gt-mt","Mustang GT 2015 · 6MT",3705.*0.45359237,2,420),
+    challenger(ModelId::ChallengerRt15,"challenger-2015-rt-mt","Challenger R/T 2015 · 6MT",1852.,false,400),
+    challenger(ModelId::ChallengerScat15,"challenger-2015-scat-mt","Challenger Scat Pack 2015 · 6MT",1928.,true,450),
+    cruze(ModelId::CruzeL16,"cruze-2016-l-mt","Cruze L 2016 · 6MT",1285.,true,145),
+    cruze(ModelId::CruzeLs16,"cruze-2016-ls-at","Cruze LS 2016 · 6AT",1305.,false,160),
+    camaro(ModelId::CamaroLtTurbo16,"camaro-2016-lt-turbo-mt","Camaro LT 2.0T 2016 · 6MT",1515.,true,305),
+    camaro(ModelId::CamaroLtV616,"camaro-2016-lt-v6-mt","Camaro LT V6 2016 · 6MT",1565.,false,320),
 ];
 const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:&'static str)->TrimIdentity{
     TrimIdentity{family:"Mazda3 BP",year:2025,body,trim,displacement_cc:2488,engine,rear_brake_mm:265,source}
@@ -321,7 +381,7 @@ const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:
 const fn identity_k(trim:&'static str)->TrimIdentity{
     TrimIdentity{family:"Kia Forte BD",year:2024,body:"Sedan",trim,displacement_cc:1999,engine:FORTE_NA,rear_brake_mm:262,source:FORTE_SOURCE}
 }
-const IDENTITIES:[TrimIdentity;46]=[
+const IDENTITIES:[TrimIdentity;55]=[
     identity_m("Sedan","GX",MAZDA_NA,MAZDA_SOURCE),identity_m("Sedan","GS AWD",MAZDA_NA,MAZDA_SOURCE),
     identity_m("Sedan","GT Turbo AWD",MAZDA_TURBO,MAZDA_SOURCE),
     identity_m("Hatchback","GX",MAZDA_NA,SPORT_SOURCE),identity_m("Hatchback","GT 6MT",MAZDA_NA,SPORT_SOURCE),
@@ -354,6 +414,15 @@ const IDENTITIES:[TrimIdentity;46]=[
     TrimIdentity{family:"Subaru Impreza GU",year:2024,body:"Hatchback",trim:"RS CVT AWD",displacement_cc:2498,engine:FB25,rear_brake_mm:284,source:IMPREZA_SOURCE},
     TrimIdentity{family:"Subaru WRX VA",year:2021,body:"Sedan",trim:"Base 6MT AWD",displacement_cc:1998,engine:FA20T,rear_brake_mm:287,source:WRX_SOURCE},
     TrimIdentity{family:"Subaru WRX VA",year:2021,body:"Sedan",trim:"Premium 6MT AWD",displacement_cc:1998,engine:FA20T,rear_brake_mm:287,source:WRX_SOURCE},
+    TrimIdentity{family:"Ford Mustang S550",year:2015,body:"Fastback",trim:"V6 6MT",displacement_cc:3727,engine:MUSTANG_V6,rear_brake_mm:320,source:MUSTANG_SOURCE},
+    TrimIdentity{family:"Ford Mustang S550",year:2015,body:"Fastback",trim:"EcoBoost 6MT",displacement_cc:2300,engine:MUSTANG_ECO,rear_brake_mm:320,source:MUSTANG_SOURCE},
+    TrimIdentity{family:"Ford Mustang S550",year:2015,body:"Fastback",trim:"GT 6MT",displacement_cc:4951,engine:MUSTANG_GT,rear_brake_mm:330,source:MUSTANG_SOURCE},
+    TrimIdentity{family:"Dodge Challenger LA",year:2015,body:"Coupe",trim:"R/T 6MT",displacement_cc:5654,engine:HEMI57,rear_brake_mm:320,source:CHALLENGER_SOURCE},
+    TrimIdentity{family:"Dodge Challenger LA",year:2015,body:"Coupe",trim:"R/T Scat Pack 6MT",displacement_cc:6417,engine:HEMI64,rear_brake_mm:350,source:CHALLENGER_SOURCE},
+    TrimIdentity{family:"Chevrolet Cruze D2XX",year:2016,body:"Sedan",trim:"L 6MT",displacement_cc:1399,engine:CRUZE,rear_brake_mm:264,source:CRUZE_SOURCE},
+    TrimIdentity{family:"Chevrolet Cruze D2XX",year:2016,body:"Sedan",trim:"LS 6AT",displacement_cc:1399,engine:CRUZE,rear_brake_mm:264,source:CRUZE_SOURCE},
+    TrimIdentity{family:"Chevrolet Camaro Alpha",year:2016,body:"Coupe",trim:"1LT 2.0T 6MT",displacement_cc:1998,engine:CAMARO_T,rear_brake_mm:315,source:CAMARO_SOURCE},
+    TrimIdentity{family:"Chevrolet Camaro Alpha",year:2016,body:"Coupe",trim:"1LT V6 6MT",displacement_cc:3649,engine:CAMARO_V6,rear_brake_mm:315,source:CAMARO_SOURCE},
 ];
 pub(super) fn identity(id:ModelId)->Option<&'static TrimIdentity>{IDENTITIES.get((id as usize).checked_sub(8)?)}
 
@@ -363,7 +432,7 @@ mod tests{
     use crate::{platform_workshop::SpecialistWorkshop,vehicle_platform::PlatformDrive};
     #[test] fn wave5_real_gears_boxer_layout_and_awd_center(){
         use crate::{audio::EngineLayout,race::{Race,Action,Phase}};
-        for id in &ModelId::ALL[42..]{
+        for id in &ModelId::ALL[42..53]{
             let m=id.model();let c=m.factory_spec();
             assert_eq!(c.clutch.inertia,id.engine_inertia());
             assert_eq!(PlatformDrive::new(*id).unwrap().race_spec().clutch.inertia,c.clutch.inertia);
@@ -404,6 +473,47 @@ mod tests{
         assert_eq!(ModelId::Mx5Club19.model().factory_spec().gears.bias,2.5);
         assert_eq!(ModelId::BrzTs24.model().factory_spec().gears.bias,2.5);
         assert_ne!(ModelId::ImprezaBase24.model().fit.engine_mount,ModelId::ImprezaRs24.model().fit.engine_mount);
+    }
+    #[test] fn wave6_exact_acoustics_and_high_torque_driveline(){
+        use crate::{audio::EngineLayout,race::{Race,Action,Phase},driveline::PropShaftPart};
+        let mut times=Vec::new();
+        for id in &ModelId::ALL[53..]{
+            let m=id.model();let mut d=PlatformDrive::new(*id).unwrap();let c=d.race_spec();
+            let set=c.gears.exact_gearset.expect("real six ratios");
+            assert!(set.valid_for_count(6));assert_eq!(c.gears.finite().exact_gearset,Some(set));
+            for g in 1..=6{assert_eq!(crate::race::axle_reduction(c,g),m.ratios[g-1]*m.final_drive);}
+            let p=id.engine_acoustics().unwrap();assert!(p.valid());
+            match id {
+                ModelId::MustangV615=>{assert_eq!(p.layout,EngineLayout::EvenFireV6);assert_eq!(p.order,&[0,3,1,4,2,5]);}
+                ModelId::CamaroLtV616=>{assert_eq!(p.layout,EngineLayout::EvenFireV6);assert_eq!(p.order,&[0,1,2,3,4,5]);}
+                ModelId::MustangGt15=>{assert_eq!(p.layout,EngineLayout::CrossPlaneV8);assert_eq!(p.order,&[0,4,3,7,5,2,6,1]);}
+                ModelId::ChallengerRt15|ModelId::ChallengerScat15=>{assert_eq!(p.layout,EngineLayout::CrossPlaneV8);assert_eq!(p.order,&[0,7,3,2,5,4,6,1]);}
+                _=>assert_eq!(p.layout,EngineLayout::InlineFour)
+            }
+            assert_eq!(c.clutch.inertia,id.engine_inertia());
+            if m.drive==DriveLayout::Rear{
+                let stock=c.gears.prop;
+                assert!(stock.rating_nm>=m.clutch_nm*m.ratios[0]);
+                assert!(d.fit_new_specialist(PropShaftPart::Street as u16));assert!(d.gears().prop.rating_nm>stock.rating_nm);
+                assert!(d.fit_new_specialist(PropShaftPart::Stock as u16));assert_eq!(d.gears().prop,stock);
+            }
+            let mut r=Race::new(77,c,45.,1.);r.configure_launch(true,0);r.configure_strict_launch_motion(true);r.configure_traction_feedback();
+            let mut green=0;let mut result=None;
+            for _ in 0..12000{
+                let f=r.frame();let cmd=match f.phase{Phase::Ready=>Action::Stage,Phase::Staged if f.green&&f.gear==0=>{green+=1;if green>=14{Action::Launch}else{Action::None}},
+                    Phase::Racing if f.gear<6&&f.rpm>c.redline*0.90=>Action::Shift,_=>Action::None};
+                let f=r.step_controlled(cmd,1.);if f.result.is_some(){result=f.result;break}
+            }
+            let pass=result.expect("completed actual pass");assert_eq!(pass.foul,0,"{id:?} {pass:?}");assert!(pass.et>0.);times.push((*id,pass.et,r.fuel_used_l()));
+            let stress=r.gear_state();
+            if m.drive==DriveLayout::Rear{assert!(stress.prop_active&&stress.prop_peak_nm>100.,"{id:?}");assert_eq!(stress.prop_overload_s,0.,"{id:?} {stress:?}");}
+        }
+        let et=|id|times.iter().find(|x|x.0==id).unwrap().1;
+        let fuel=|id|times.iter().find(|x|x.0==id).unwrap().2;
+        assert!(et(ModelId::MustangGt15)<et(ModelId::MustangV615),"{times:?}");
+        assert!(et(ModelId::ChallengerScat15)<et(ModelId::ChallengerRt15),"{times:?}");
+        assert!(fuel(ModelId::MustangGt15)>fuel(ModelId::CruzeL16),"{times:?}");
+        eprintln!("wave 6 stock physical quarter-mile et/fuel: {times:?}");
     }
     #[test] fn source_anchors_are_used_by_actual_powertrain(){
         for &id in &ModelId::ALL[7..]{
