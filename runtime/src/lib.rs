@@ -387,26 +387,33 @@ impl Runtime {
             if ui_style::copy_button(ui,p,l,l.rect(640.,776.,50.,50.),Id::new("copy-reset-seed"),self.copied>0.){ctx.copy_text(self.reset_seed.clone());self.copied=1.5;}
             let seed=self.reset_seed.parse::<u32>().ok();
             if garage_ui::small(ui,p,l,l.rect(125.,851.,565.,54.),"new-run","Lancer une nouvelle tentative",seed.is_some()&&de_f_status(1,0)==0,false){
-                if let (Some(i),Some(seed))=(self.current,seed){self.pending_reset=Some((i,seed));ctx.memory_mut(|m|{if let Some(id)=m.focused(){m.surrender_focus(id)}});ctx.request_repaint();}
+                if let (Some(i),Some(seed))=(self.current,seed){self.starter_model=self.saves[i].starter_model;self.pending_reset=Some((i,seed));ctx.memory_mut(|m|{if let Some(id)=m.focused(){m.surrender_focus(id)}});ctx.request_repaint();}
             }
         }
         }
         if let Some((i,seed))=self.pending_reset{
-            let panel=l.rect(590.,340.,740.,360.);
+            let panel=l.rect(420.,238.,1080.,610.);
             let danger=Color32::from_rgb(219,134,125);ui_style::modal(ctx,p,l,panel,danger,184);
-            txt(p,l,640.,390.,32.,"RECOMMENCER LA RUN ?",WHITE,TextRole::Display);
-            txt(p,l,640.,451.,22.,"La progression de cette tentative sera effacée.",DIM,TextRole::Body);
-            txt(p,l,640.,487.,19.,format!("Nouvelle seed : {seed}"),WHITE,TextRole::Strong);
-            txt(p,l,640.,518.,18.,if self.saves.get(i).is_some_and(|s|s.meta){"Réglages et XP pilote conservés."}else{"Réglages conservés · XP pilote réinitialisée."},DIM,TextRole::Body);
-            let cancel=ui_style::button(ui,p,l,l.rect(970.,580.,290.,64.),"reset-cancel","Annuler",ui_style::ControlSpec::new(ui_style::ButtonRole::Secondary).density(ui_style::ControlDensity::Standard));
+            txt(p,l,470.,280.,32.,"RECOMMENCER LA RUN ?",WHITE,TextRole::Display);
+            txt(p,l,470.,335.,22.,"La progression de cette tentative sera effacée.",DIM,TextRole::Body);
+            txt(p,l,470.,370.,19.,format!("Nouvelle seed : {seed}"),WHITE,TextRole::Strong);
+            txt(p,l,470.,402.,18.,if self.saves.get(i).is_some_and(|s|s.meta){"Réglages et XP pilote conservés."}else{"Réglages conservés · XP pilote réinitialisée."},DIM,TextRole::Body);
+            let cancel=ui_style::button(ui,p,l,l.rect(1130.,740.,290.,64.),"reset-cancel","Annuler",ui_style::ControlSpec::new(ui_style::ButtonRole::Secondary).density(ui_style::ControlDensity::Standard));
             let close=ui_style::close_button(ui,p,l,panel,"reset-close");
             // Register Cancel first: keyboard/controller default is safe.
             if cancel||close{self.pending_reset=None;ctx.request_repaint();return;}
-            if ui_style::button(ui,p,l,l.rect(640.,580.,290.,64.),"reset-confirm","Recommencer",ui_style::ControlSpec::new(ui_style::ButtonRole::Danger).density(ui_style::ControlDensity::Standard)){
+            txt(p,l,470.,446.,18.,"Choisir la voiture de départ",GREEN,TextRole::Strong);
+            for (j,o) in drag_engine::vehicle_platform::STARTERS.into_iter().enumerate(){
+                let x=470.+(j%2)as f32*495.;let y=482.+(j/2)as f32*73.;
+                let label=format!("{} · {} cr",o.model.model().name,o.price);
+                if ui_style::toggle(ui,p,l,l.rect(x,y,480.,40.),Id::new(("reset-starter",j)),&label,self.starter_model==o.model as u32,true){self.starter_model=o.model as u32;}
+                txt(p,l,x+20.,y+43.,14.,format!("Reste {} cr · {:.2} s",o.remaining_credits(),de_f_starter_preview(o.model as u32,2)as f32/1000.),DIM,TextRole::Body);
+            }
+            if ui_style::button(ui,p,l,l.rect(800.,740.,290.,64.),"reset-confirm","Recommencer",ui_style::ControlSpec::new(ui_style::ButtonRole::Danger).density(ui_style::ControlDensity::Standard)){
                 self.pending_reset=None;
                 if self.current==Some(i)&&de_f_status(1,0)==0&&!self.fixture{
                     if let Some(s)=self.saves.get(i){
-                        let next=s.next_run(seed);
+                        let mut next=s.next_run(seed);next.starter_model=self.starter_model;
                         if next.restore(){self.saves[i]=next;self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.route=None;self.parts.reset(parts_ui::View::Inventory);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);}
                         else{let _=self.saves[i].restore();self.message="Impossible de recommencer.".into();}
                     }
