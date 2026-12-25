@@ -247,7 +247,7 @@ impl Session {
             return match key{
                 0=>self.rating_for(healthy).map_or(-1.,|r|r.rank as u32 as f32+1.),
                 2=>healthy.redline,
-                3=>vehicle_rank::estimate_for_rules(healthy,current,d.gears().transmission.forward_gears as u32,campaign::wheel_thresholds(),true).and_then(|r|r.current_et_seconds).unwrap_or(-1.),
+                3=>self.platform_reference(healthy,current,d.gears().transmission.forward_gears as u32).and_then(|r|r.current_et_seconds).unwrap_or(-1.),
                 4=>current.wheels.peak_mu,
                 6..=8=>{let a=d.brake_axles(self.preview_collection(id).unwrap_or(self.cumulative).effects(self.equipment()));
                     match key{6=>0.7*a[0].bite*a[0].clamp+0.3*a[1].bite*a[1].clamp,
@@ -318,9 +318,19 @@ impl Session {
             _=>-1.,
         }
     }
+    fn platform_reference(&self,healthy:crate::race::CarSpec,current:crate::race::CarSpec,forward_gears:u32)->Option<Rating>{
+        // New acquisition journals opt in to model-aware classification.
+        // The historical reference remains untouched for older journals,
+        // and the Civic's separate reference path is unchanged.
+        if self.acquisition_model {
+            vehicle_rank::estimate_model_aware(healthy,current,forward_gears,campaign::wheel_thresholds())
+        }else{
+            vehicle_rank::estimate_for_rules(healthy,current,forward_gears,campaign::wheel_thresholds(),true)
+        }
+    }
     fn rating_for(&self,healthy:crate::race::CarSpec)->Option<Rating> {
         if let Some(d)=self.platform_drive(){
-            let current=self.current_setup(healthy);let mut r=vehicle_rank::estimate_for_rules(healthy,current.unwrap_or(healthy),d.gears().transmission.forward_gears as u32,campaign::wheel_thresholds(),true)?;
+            let current=self.current_setup(healthy);let mut r=self.platform_reference(healthy,current.unwrap_or(healthy),d.gears().transmission.forward_gears as u32)?;
             if current.is_none(){r.current_et_seconds=None;}Some(r)
         }else{self.rating_on(&self.garage,healthy)}
     }
@@ -709,7 +719,7 @@ impl Session {
         if self.active.is_some() { return false; }
         // Explicit journal opt-in for new careers; replayed older saves
         // retain their original eligibility and payouts.
-        if op==104{return if arg==0&&self.vehicle_progression&&!self.acquisition_model&&self.garage.time()==0&&self.medals==0&&self.run.stages_done()==0&&self.fleet.cars().len()==1&&(!self.fleet.active().model.is_daily_roster()||crate::vehicle_platform::starter_offers(self.seed).iter().any(|o|o.model==self.fleet.active().model)){self.acquisition_model=true;true}else{false}}
+        if op==104{return if arg==0&&self.vehicle_progression&&!self.acquisition_model&&self.garage.time()==0&&self.medals==0&&self.run.stages_done()==0&&self.fleet.cars().len()==1&&(!self.fleet.active().model.is_daily_roster()||crate::vehicle_platform::starter_offers(self.seed).iter().any(|o|o.model==self.fleet.active().model)){self.acquisition_model=true;self.rate();true}else{false}}
         if op==102{return if arg==0&&!self.vehicle_progression&&self.garage.time()==0&&self.medals==0&&self.run.stages_done()==0&&self.fleet.cars().len()==1{self.vehicle_progression=true;true}else{false}}
         if matches!(op,8..=10) {
             if matches!(op,8..=9) && arg>u16::MAX as u32{return false;}
@@ -1546,7 +1556,7 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
     PREVIEWS.with(|p|{
         let row={let cached=p.borrow()[model as usize];cached.unwrap_or_else(||{
             let mut s=Session::configured_starter(450,1,0,2,id).expect("validated starter offer");
-            s.reward_model=3;s.rate();let row=(s.status(35,0),s.status(36,0),s.status(37,0));p.borrow_mut()[model as usize]=Some(row);row
+            s.reward_model=3;s.acquisition_model=id.is_daily_roster();s.rate();let row=(s.status(35,0),s.status(36,0),s.status(37,0));p.borrow_mut()[model as usize]=Some(row);row
         })};
         match key{0=>row.0,1=>row.1,2=>row.2,_=>0}
     })
@@ -3192,6 +3202,38 @@ mod platform_session_tests {
 mod staged_vehicle_progression_tests {
     use super::*;
     use crate::vehicle_platform::{ModelId,Fleet,STARTERS};
+    #[test]
+    fn model_aware_acquisition_rank_keeps_legacy_rule_and_uses_real_s_entry(){
+        use crate::card_rewards::{promotion_id,Rarity,KIT};
+        fn ready(new_rule:bool)->Session{
+            let mut s=Session::configured_starter(450,0,3,2,ModelId::CivicLegacy).unwrap();
+            s.reward_model=3;assert!(s.action(45,0));assert!(s.action(77,0));assert!(s.action(102,0));
+            if new_rule{assert!(s.action(104,0));}
+            // Seed the earned medals, budget and exact trace's card set for a
+            // focused eligibility fixture. Actual purchases/switch/fits and
+            // championship actions use the unmodified game entry points.
+            s.garage.award(5000);s.medals=31;
+            for id in 1..=20{if id==KIT{continue}for _ in 0..3{assert!(s.cumulative.obtain(id));}assert!(s.cumulative.obtain(promotion_id(id,Rarity::Legendary)));}
+            for id in [ModelId::ForteLx,ModelId::AltimaSlV616,ModelId::MustangGt15]{
+                assert!(s.action(94,id as u32));let car=s.fleet.cars().last().unwrap().id;assert!(s.action(95,car as u32));
+            }
+            s
+        }
+        let mut old=ready(false);let mut new=ready(true);
+        assert_eq!(old.status(35,0),1);assert_eq!(new.status(35,0),7);
+        assert!(old.status(36,0)>19000);assert!(new.status(36,0)<12450);
+        assert_eq!(old.garage.credits(),new.garage.credits());
+        assert_eq!(old.fleet.active(),new.fleet.active());
+        assert!(!old.action(2,7));assert!(!new.action(2,7)); // tech safety remains binding
+        for id in [188,190,192,185,196]{
+            assert!(new.action(97,id));assert!(new.action(50,0));
+            let part=new.platform_shop.spares().iter().find(|p|p.catalog==id as u16).unwrap().id;
+            assert!(new.action(98,part as u32));assert!(new.action(50,0));
+        }
+        eprintln!("S eligibility after safety fit: rank={} healthy={} current={} mask={}",new.status(35,0),new.status(36,0),new.status(37,0),new.status(280,7));
+        assert_eq!(new.status(280,7),0);
+        assert_eq!(new.status(35,0),7);assert!(new.action(2,7));
+    }
     #[test]
     fn named_seeded_starters_are_actual_used_class1_cars(){
         use crate::vehicle_platform::{starter_offers,USED_STARTERS,STARTER_BUDGET};
