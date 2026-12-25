@@ -72,16 +72,34 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32){
             if st(410)>0{if !act(50,0){result="blocked_order";break}continue}
             if st(69)>0&&(0..24).any(|t|de_f_status(417,t)<55){if act(19,0){continue}}
             let mut serviced=false;
-            for target in 0..if o.model==ModelId::CivicLegacy{5}else{24}{
-                let h=de_f_status(if o.model==ModelId::CivicLegacy{20}else{417},target);
-                if h>if cautious{55}else if random{30}else{40}{continue}
+            let health_key=if o.model==ModelId::CivicLegacy{20}else{417};
+            let mut targets=(0..if o.model==ModelId::CivicLegacy{5}else{24}).collect::<Vec<_>>();
+            if cautious{targets.sort_by_key(|&t|de_f_status(health_key,t).saturating_sub(if t==2{15}else{0}));}
+            for target in targets{
+                let h=de_f_status(health_key,target);
+                if h>if cautious{if target==2{55}else{40}}else if random{30}else{40}{continue}
                 if o.model==ModelId::CivicLegacy{
                     if de_f_status(21,target)>0&&act(7,target){services+=1;serviced=true;break}
                     if de_f_status(29,target)>0&&act(11,0){serviced=true;break}
                     if st(18)>=de_f_status(22,target)&&act(6,target){serviced=true;break}
                 }else{
-                    let cost=de_f_status(418,target)+de_f_status(419,target);
-                    if st(18)>=cost&&act(100,target){services+=1;serviced=true;break}
+                    let diy=st(197)>=de_f_status(422,target);
+                    let cost=de_f_status(418,target)+if diy{0}else{de_f_status(419,target)};
+                    // If a clutch already needs service, compare an actual
+                    // affordable Sport replacement before spending on stock.
+                    if cautious&&target==2&&matches!(o.model,ModelId::RearCoupe|ModelId::AllWheelSport){
+                        let ids=(0..st(411)).map(|i|de_f_status(412,i)).collect::<Vec<_>>();
+                        if !ids.contains(&307)&&!ids.contains(&308){
+                            if let Some((price,q))=SpecialistWorkshop::quote(o.model,307){
+                                if st(18)>=price+q.labor+12 {
+                                    if let Some(id)=(0..st(406)).find(|&i|de_f_status(408,i)==307&&de_f_status(409,i)==o.model as u32).map(|i|de_f_status(407,i)){
+                                        if act(98,id){purchases+=1;serviced=true;break}
+                                    }else if act(97,307){serviced=true;break}
+                                }
+                            }
+                        }
+                    }
+                    if st(18)>=cost&&act(if diy{101}else{100},target){services+=1;serviced=true;break}
                 }
             }
             if serviced{continue}
@@ -93,13 +111,12 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32){
                 for (mask,id) in [(1,188),(2,190),(4,192),(8,185),(16,196)]{if safety&mask!=0{choices.push(id);}}
                 let safety_pending=!choices.is_empty();
                 if !safety_pending{
-                if o.model==ModelId::AllWheelSport{choices.push(174);}
-                choices.extend([310,361,364,367,370,358]);
                 match o.model{ModelId::RearAutomatic=>choices.extend([158,161]),ModelId::DualClutchHatch=>choices.push(165),ModelId::CvtCompact=>choices.push(168),_=>choices.push(307)}
+                choices.extend([310,361,364,367,370,358]);
                 choices.extend([304,362,365,368,371,359]);
                 if st(137)>=3{choices.extend([305,311,338,341]);}
                 if matches!(o.model,ModelId::RearCoupe|ModelId::RearAutomatic|ModelId::AllWheelSport){choices.push(178);}
-                if o.model==ModelId::AllWheelSport{choices.extend([175,344,347]);}
+                if o.model==ModelId::AllWheelSport{choices.extend([174,175,344,347]);}
                 if random&&!choices.is_empty(){let k=pick(&mut rng,choices.len());choices.rotate_left(k);}
                 }
                 let installed_at_least=|id:u16|installed.contains(&u32::from(id))||(id>=300&&installed.iter().any(|&v|v>=300&&(v-300)/3==u32::from(id-300)/3&&v>=u32::from(id)));
@@ -122,7 +139,10 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32){
         // takes at least four ordinary passes, then uses the same eligibility.
         if st(46)&64!=0&&act(36,0){continue}
         let tier=st(35).clamp(1,7);
-        if tier!=last_tier||races>=last_attempt+if cautious{6}else{2}{
+        // A prepared driver need not enter a three-heat event with a
+        // nearly worn-out clutch, even if the car meets the entry rank.
+        let champ_ready=!cautious||(0..5).all(|t|de_f_status(if o.model==ModelId::CivicLegacy{20}else{417},t)>=if t==2{65}else{45});
+        if champ_ready&&(tier!=last_tier||races>=last_attempt+if cautious{6}else{2}){
             if act(2,tier){tries+=1;last_attempt=races;last_tier=tier;continue}
         }
         // Use the current reference ET and the published rival pace to

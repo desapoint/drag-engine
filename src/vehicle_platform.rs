@@ -315,7 +315,14 @@ impl PlatformDrive {
             h.block_health=health(23);h.rods_health=health(23);h.crank_health=health(23);
             h.stroke_ratio=[1.,1.10,1.23][gr(23)];h.rods_rpm=factory.redline*1.12;
         }
+        let clutch_grade=[crate::f_garage::ClutchKind::Standard,crate::f_garage::ClutchKind::Reinforced,crate::f_garage::ClutchKind::Drag][gr(2)];
+        let profile=clutch_grade.profile();
         factory.clutch.nominal_nm*= [1.,1.5,2.2][gr(2)];
+        // Material/thermal changes are as important as clamp capacity.
+        // Retain model-specific rated torque rather than importing Civic geometry.
+        factory.clutch.kinetic_ratio=profile.kinetic_ratio;
+        factory.clutch.fade_start=profile.fade_start;factory.clutch.fade_end=profile.fade_end;
+        factory.clutch.heat_capacity=profile.heat_capacity;factory.clutch.wear_energy_j=profile.wear_energy_j;
         factory.wheels.peak_mu*= [1.,1.12,1.26][gr(3)];factory.wheels.wear_energy_j*= [1.,0.88,0.72][gr(3)];
         let mut c=self.condition.apply(self.model,CarSpec{gears:self.gears,..factory});
         let h=&mut c.wheels;let mut x=h.mass_kg*h.front_weight;let mut z=h.mass_kg*h.cg_height_m;
@@ -372,14 +379,16 @@ impl PlatformDrive {
     /// only the coupling's maintenance interval varies by actual architecture.
     pub fn apply_career_wear(&mut self,base:[u8;5],extra:[i16;5],peak:crate::powertrain_thermal::State,completed:bool){
         let wear=|b:u8,i:usize|(f32::from((i16::from(b)+extra[i]).clamp(0,100)))/100.;
+        let clutch_grade=[crate::f_garage::ClutchKind::Standard,crate::f_garage::ClutchKind::Reinforced,crate::f_garage::ClutchKind::Drag][self.grades[2]as usize];
+        let drag_tires=self.grades[3]==2;
         let c=&mut self.condition;
         c.engine_health=(c.engine_health-wear(base[0],0)-if completed{f32::from(peak.wear())/100.}else{0.}).max(0.);
         c.fluids_health=(c.fluids_health-wear(base[4],4)).max(0.);
         c.gearbox_service_health=(c.gearbox_service_health-wear(base[1],1)).max(0.);
-        c.tire_health=(c.tire_health-wear(base[3],3)).max(0.);
+        c.tire_health=(c.tire_health-wear(base[3].saturating_add(if drag_tires{3}else{0}),3)).max(0.);
         let t=&mut self.gears.transmission;
         match t.family{
-            GearboxFamily::Manual|GearboxFamily::Sequential=>c.clutch_health=(c.clutch_health-wear(base[2],2)).max(0.),
+            GearboxFamily::Manual|GearboxFamily::Sequential=>c.clutch_health=(c.clutch_health-wear(base[2].saturating_sub(clutch_grade.wear_reduction()),2)).max(0.),
             // Wet clutch packs/variators have their own service interval.
             // The solver's additional overload damage is not charged twice.
             GearboxFamily::ConverterAutomatic=>t.internal_health=(t.internal_health-wear(base[2].div_ceil(3),2)).max(0.),
@@ -600,6 +609,25 @@ mod tests {
             d.restore();assert_eq!(d.upgrade_grade(20),2);
             if let (Some(a),Some(b))=(PlatformDrive::new(model).unwrap().rating(),d.rating()){eprintln!("{model:?}: baseline {:?}, upgraded {:?}",a.current_et_seconds,b.current_et_seconds);assert!(b.healthy_et_seconds<a.healthy_et_seconds);}
             else{panic!("missing rating for {model:?}")}
+        }
+    }
+    #[test] fn platform_clutch_grades_change_wear_and_thermal_material() {
+        use crate::platform_upgrade::Upgrade;
+        for model in [ModelId::RearCoupe,ModelId::AllWheelSport,ModelId::SequentialCoupe] {
+            let mut stock=PlatformDrive::new(model).unwrap();let mut sport=stock;let mut drag=stock;
+            assert!(sport.fit_upgrade(Upgrade{target:2,grade:1},1.));
+            assert!(drag.fit_upgrade(Upgrade{target:2,grade:2},1.));
+            let a=stock.race_spec().clutch;let b=sport.race_spec().clutch;let c=drag.race_spec().clutch;
+            assert!(a.nominal_nm<b.nominal_nm&&b.nominal_nm<c.nominal_nm);
+            assert!(a.wear_energy_j<b.wear_energy_j&&b.wear_energy_j<c.wear_energy_j);
+            assert!(a.fade_start<b.fade_start&&b.fade_start<c.fade_start);
+            for d in [&mut stock,&mut sport,&mut drag]{d.apply_career_wear([7,5,12,8,6],[0;5],crate::powertrain_thermal::State::COLD,false);}
+            assert!((stock.condition.clutch_health-0.88).abs()<1e-6);
+            assert!((sport.condition.clutch_health-0.93).abs()<1e-6);
+            assert!((drag.condition.clutch_health-0.96).abs()<1e-6);
+            let mut tire=stock;assert!(tire.fit_upgrade(Upgrade{target:3,grade:2},1.));
+            tire.apply_career_wear([7,5,12,8,6],[0;5],crate::powertrain_thermal::State::COLD,false);
+            assert!((tire.condition.tire_health-0.89).abs()<1e-6);
         }
     }
     #[test] fn ids_and_fitments_are_stable_and_distinct() {

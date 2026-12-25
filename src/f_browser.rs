@@ -117,11 +117,11 @@ impl Session {
         use crate::vehicle_platform::{Fleet,ModelId,StarterOffer};
         let offer=StarterOffer::by_model(model)?;
         let mut s=Self::configured_route(seed,difficulty,assists,route_model);
-        if model==ModelId::CivicLegacy{return Some(s)}
+        s.garage=Garage::new(Policy{starting_credits:offer.remaining_credits(),..FIXTURE}).ok()?;
+        if model==ModelId::CivicLegacy{s.rate();return Some(s)}
         // Exactly one financed starter. The inaccessible legacy Garage
         // remains only the shared wallet/calendar, not an owned spare car.
         s.fleet=Fleet::starter(model)?;
-        s.garage=Garage::new(Policy{starting_credits:offer.remaining_credits(),..FIXTURE}).ok()?;
         s.workshop_enabled=true;s.garage.enable_workshop_pricing();
         s.platform_shop.register(&s.fleet,1).ok()?;
         s.rate();Some(s)
@@ -3043,6 +3043,22 @@ mod platform_session_tests {
             }
         }
         assert!(Session::configured_starter(450,0,3,2,ModelId::SequentialCoupe).is_none());
+    }
+    #[test]
+    fn starter_budget_leftover_can_buy_an_actual_upgrade_before_racing(){
+        use crate::{vehicle_platform::{STARTER_BUDGET,StarterOffer,ModelId},platform_workshop::SpecialistWorkshop};
+        let model=ModelId::CvtCompact;let offer=StarterOffer::by_model(model).unwrap();
+        let mut s=Session::configured_starter(450,0,3,2,model).unwrap();s.reward_model=3;
+        let cash=STARTER_BUDGET-offer.price;assert_eq!(s.status(18,0),cash);
+        let (price,q)=SpecialistWorkshop::quote(model,181).unwrap();
+        assert!(cash>=price+q.labor);
+        let before=s.build().wheels.mass_kg;
+        assert!(s.action(97,181));assert!(s.action(50,0));
+        let id=(0..s.status(406,0)).find(|&i|s.status(408,i)==181).map(|i|s.status(407,i)).unwrap();
+        assert!(s.action(98,id));assert!(s.action(50,0));
+        assert_eq!(s.status(18,0),cash-price-q.labor);
+        assert!(s.build().wheels.mass_kg<before);
+        assert_eq!(s.status(402,0),1);
     }
     #[test]
     fn every_new_model_in_real_career_session() {
