@@ -1,0 +1,22 @@
+"""Report observed outcomes; measurement caps are not game losses."""
+import csv
+import collections
+import statistics
+import sys
+
+rows = [r for p in sys.argv[1:] for r in csv.DictReader(open(p, newline=""))]
+groups = collections.defaultdict(list)
+for r in rows:
+    groups[(int(r["model"]), int(r["difficulty"]), int(r["policy"]), int(r["opening_mode"]))].append(r)
+print("model difficulty policy opening n wins losses censored other medals_avg races_avg elapsed_avg cash_avg fits_avg services_avg spend_avg")
+for key, group in sorted(groups.items()):
+    count = collections.Counter(r["outcome"] for r in group)
+    avg = lambda name: statistics.mean(int(r[name]) for r in group)
+    medals = statistics.mean(int(r["medals"]).bit_count() for r in group)
+    other = len(group) - count["won"] - count["lost"] - count["censored"]
+    print(*key, len(group), count["won"], count["lost"], count["censored"], other,
+          f"{medals:.2f}", *(f"{avg(field):.1f}" for field in
+          ("races","elapsed_ticks","final_cash","part_fits","services","opening_spent")))
+print("Total observations:",len(rows))
+print("Opening decisions actually executed:",sum(int(r["opening_spent"])>0 for r in rows))
+print("Wins/losses/censors/other:",dict(collections.Counter(r["outcome"] for r in rows)))
