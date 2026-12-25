@@ -615,6 +615,34 @@ mod tests {
             else{panic!("missing rating for {model:?}")}
         }
     }
+    /// Diagnostic envelope, not a free upgrade in the career. Use actual
+    /// starter trim and legal top-grade catalog fitments. Report remaining
+    /// distance to S separately from the stochastic reward-card system.
+    #[test] fn starter_catalog_physical_envelope(){
+        use crate::platform_upgrade::Upgrade;
+        for offer in STARTERS.into_iter().filter(|o|o.model!=ModelId::CivicLegacy){
+            let model=offer.model;
+            let mut d=PlatformDrive::starter(model).unwrap();
+            let opening=d.rating().unwrap();
+            for part in match model.model().gearbox{
+                GearboxFamily::ConverterAutomatic=>vec![158,161,162],
+                GearboxFamily::DualClutch=>vec![165,162],
+                GearboxFamily::Cvt=>vec![168,162],_=>vec![]
+            }{assert!(d.fit_new_specialist(part));}
+            if model.model().drive!=DriveLayout::Front{assert!(d.fit_new_specialist(179));}
+            if model.model().drive==DriveLayout::AllWheel{assert!(d.fit_new_specialist(175));}
+            for target in 0..24{
+                let u=Upgrade{target,grade:2};
+                if u.supported(model){assert!(d.fit_upgrade(u,1.));}
+            }
+            assert!(d.fit_chassis(crate::f_garage::RunningPartKind::LightInterior));
+            d.restore();
+            let maximum=d.rating().unwrap();
+            eprintln!("starter envelope {model:?} opening {:.3}s, catalog {:.3}s rank {:?}",
+                opening.healthy_et_seconds,maximum.healthy_et_seconds,maximum.rank);
+            assert!(maximum.healthy_et_seconds<opening.healthy_et_seconds);
+        }
+    }
     #[test] fn platform_clutch_grades_change_wear_and_thermal_material() {
         use crate::platform_upgrade::Upgrade;
         for model in [ModelId::RearCoupe,ModelId::AllWheelSport,ModelId::SequentialCoupe] {

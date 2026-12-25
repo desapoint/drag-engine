@@ -5,6 +5,7 @@
 //! 3 competent rush with basic maintenance but no deliberate farming;
 //! 4 reserve-first preparation (paid service and lower-rank farming);
 //! 5 active job/repair and fleet acquisition; 6 matched single-car preparation.
+//! 7 preventive single-car preparation; 8 same preparation with fleet recovery.
 //! Args: seed count, model ID (0 all new starters), optional difficulty,
 //! optional policy, optional opening decision (0 reserve, 1 service, 2 part).
 //! Set BALANCE_OPENINGS=1 to include both extra opening choices with policy 1.
@@ -101,7 +102,8 @@ fn opening(o:StarterOffer,mode:u32)->(u32,u32,u32) {
 }
 fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32){
     let prepared=policy!=0;
-    let cautious=matches!(policy,1|4|5|6);let reserve_first=policy>=4;
+    let cautious=matches!(policy,1|4|5|6|7|8);let reserve_first=policy>=4;
+    let preventive=policy>=7;let fleet_policy=matches!(policy,5|8);
     let random=policy==2;
     let mut rng=seed^0x992381;
     assert_eq!(de_f_configure_starter_route(seed,d,a,2,o.model as u32),1);
@@ -117,7 +119,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
     let mut before_et=0;let mut before_health=String::new();let mut damages=String::new();
     let mut last_race_kind=0;let mut last_et=0.;let mut last_rival=0.;let mut last_foul=0.;
     let mut model:ModelId;
-    let mut fleet_buys=0u32;
+    let mut fleet_buys=0u32;let mut last_recovery_race=u32::MAX;
     let fleet_goal=ModelId::SequentialCoupe;
     macro_rules! race {($kind:expr,$node:expr,$reward:expr)=>{{
         last_race_kind=$kind;last_node=$node;last_reward=$reward;last_tree_rank=st(44);
@@ -167,7 +169,10 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             if cautious{targets.sort_by_key(|&t|de_f_status(health_key,t).saturating_sub(if t==2{15}else{0}));}
             for target in targets{
                 let h=de_f_status(health_key,target);
-                if h>if cautious{if target==2{55}else{40}}else if random{30}else{40}{continue}
+                let limit=if preventive {
+                    match target{0|2=>75,1|3|4=>65,5..=18=>40,_=>50}
+                }else if cautious{if target==2{55}else{40}}else if random{30}else{40};
+                if h>limit{continue}
                 if model==ModelId::CivicLegacy{
                     if policy>=5&&target==2 {
                         let current=st(85);
@@ -223,7 +228,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 }
             }
             if serviced{continue}
-            if policy==5&&fleet_buys==0&&st(46)!=0{
+            if fleet_policy&&fleet_buys==0&&st(46)!=0{
                 // Buy one factory-track platform only if the shared wallet
                 // can cover its list price plus a service reserve. Reassess
                 // the live reference ET after the actual purchase/switch.
@@ -238,14 +243,21 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             // The Civic has an actual, documented rank-unlocked preparation
             // menu and separately fitted clutch. Include these legal choices.
             if policy>=5&&model==ModelId::CivicLegacy {
-                if st(137)>=3&&st(35)<st(137){
-                    let desired=(st(35)+1).max(3).min(st(137));
+                if st(137)>=3&&(st(35)<st(137)||preventive){
+                    let desired=if preventive{(st(144)+1).max(3).min(st(137))}else{(st(35)+1).max(3).min(st(137))};
                     let price=de_f_status(145,desired);
                     if desired>st(144)&&price>0&&st(18)>=price+reserve&&act(35,desired){purchases+=1;continue}
                 }
             }
             if st(69)>0&&health(model,3)<75{act(19,0);}
             if model==ModelId::CivicLegacy {
+                if preventive {
+                    // Pay real inspection time before relying on hidden legacy part condition.
+                    for i in 0..10{act(31,i);}
+                    let mut worn=(0..39).map(|f|(de_f_status(106,f),de_f_status(105,f))).filter(|&(h,id)|h<=55&&id!=0).collect::<Vec<_>>();
+                    worn.sort_unstable();
+                    if worn.into_iter().any(|(_,id)|legacy_running_purchase(id,0,true)){services+=1;continue}
+                }
                 if st(131)<40&&st(18)>=st(132)&&act(32,0){services+=1;continue}
                 // Inspect and replace worn brakes. The baseline must not
                 // merely stop at a serviceable non-core component.
@@ -260,7 +272,10 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 let safety=de_f_status(280,st(35));
                 let mut choices=Vec::new();
                 for (mask,id) in [(1,188),(2,190),(4,192),(8,185),(16,196)]{if safety&mask!=0{choices.push(id);}}
-                if choices.is_empty(){choices.extend([181,2,20,22,6,29,33,38]);}
+                if choices.is_empty(){
+                    if preventive{choices.extend([181,20,22,14,17,38,33,29,2,194]);}
+                    else{choices.extend([181,2,20,22,6,29,33,38]);}
+                }
                 if random&&!choices.is_empty(){let k=pick(&mut rng,choices.len());choices.rotate_left(k);}
                 if choices.into_iter().any(|id|legacy_running_purchase(id,reserve,false)){purchases+=1;continue}
             }else{
@@ -279,6 +294,15 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 choices.extend([310,361,364,367,370,358]);
                 choices.extend([304,362,365,368,371,359]);
                 if st(137)>=3{choices.extend([305,311,338,341]);}
+                if preventive{
+                    match model{
+                        ModelId::RearAutomatic=>choices.extend([158,161,162]),
+                        ModelId::DualClutchHatch=>choices.extend([165,162]),
+                        ModelId::CvtCompact=>choices.extend([168,162]),
+                        _=>choices.push(308)
+                    }
+                    choices.extend([305,311,338,341,362,365,368,371,359]);
+                }
                 if matches!(model,ModelId::RearCoupe|ModelId::RearAutomatic|ModelId::AllWheelSport){choices.push(178);}
                 if model==ModelId::AllWheelSport{choices.extend([174,175,344,347]);}
                 if random&&!choices.is_empty(){let k=pick(&mut rng,choices.len());choices.rotate_left(k);}
@@ -301,10 +325,25 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         if fuel<5000 {
             if model==ModelId::CivicLegacy{act(78,0);}else{act(96,0);}
         }
-        if st(27)==0 {if prepared&&st(70)>0&&act(20,0){jobs+=1;continue}result="immobilized";break}
+        if st(27)==0 {
+            if policy==8&&last_recovery_race!=races{
+                let active=st(401);
+                let alternatives=(0..st(402)).map(|i|de_f_status(403,i)).filter(|&id|id!=active).collect::<Vec<_>>();
+                for id in alternatives{
+                    if act(95,id)&&st(27)!=0{break}
+                }
+                last_recovery_race=races;
+                if st(27)!=0{continue}
+                if st(401)!=active{assert!(act(95,active));}
+            }
+            if prepared&&st(70)>0&&act(20,0){jobs+=1;continue}result="immobilized";break
+        }
         // The rushed profile enters as soon as the rank allows. Preparation
         // takes at least four ordinary passes, then uses the same eligibility.
-        if st(46)&64!=0&&(policy<5||(0..5).all(|t|health(model,t)>=65))&&act(36,0){continue}
+        let margin=if preventive{0.85}else{0.45};
+        let final_et=drag_engine::campaign::WHEEL_FINAL_ET*drag_engine::campaign::final_time_multiplier(true,d)*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
+        if st(46)&64!=0&&(policy<5||(0..5).all(|t|health(model,t)>=65))
+            &&(!preventive||(st(37)>0&&st(37)as f32/1000.+margin<final_et))&&act(36,0){continue}
         let tier=st(35).clamp(1,7);
         // A prepared driver need not enter a three-heat event with a
         // nearly worn-out clutch, even if the car meets the entry rank.
@@ -313,7 +352,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             let pace=drag_engine::campaign::wheel_tier(tier);
             let scale=drag_engine::campaign::rival_time_multiplier(true,d,tier)*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
             let et=st(37)as f32/1000.;
-            et>0.&&pace.opponents[1..].iter().filter(|&&op|et+0.35<op*scale).count()>=2
+            et>0.&&pace.opponents[1..].iter().filter(|&&op|et+(if preventive{0.70}else{0.35})<op*scale).count()>=2
         }else{true};
         let champ_ready=champ_health&&champ_pace;
         if champ_ready&&(tier!=last_tier||races>=last_attempt+if cautious{6}else{2}){
@@ -326,7 +365,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             let safe=(1..=high).rev().find(|&r|{
                 let t=drag_engine::campaign::wheel_tier(r);
                 let scale=drag_engine::campaign::rival_time_multiplier(true,d,r)*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
-                et>0.&&et+0.45<(t.tree_et-8.*t.step)*scale
+                et>0.&&et+margin<(t.tree_et-8.*t.step)*scale
             }).unwrap_or(1);
             act(33,if safe==high{0}else{safe});
         }else{act(33,0);}
@@ -337,8 +376,8 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 if reward==4{return (0,0,0)}
                 let idx=(0..4).find(|&i|de_f_status(64,stage*4+i)==id).unwrap_or(0);
                 let target=de_f_status(140,stage*4+idx);
-                let risky=et==0||target<et.saturating_add(450);
-                (1+u32::from(risky),if risky{u32::MAX-target}else{if policy==5&&fleet_buys==0&&st(46)!=0{match reward{1=>0,2=>1,_=>2}}else{match reward{2=>0,1=>1,_=>2}}},u32::MAX-target)
+                let risky=et==0||target<et.saturating_add((margin*1000.)as u32);
+                (1+u32::from(risky),if risky{u32::MAX-target}else{if fleet_policy&&fleet_buys==0&&st(46)!=0{match reward{1=>0,2=>1,_=>2}}else{match reward{2=>0,1=>1,_=>2}}},u32::MAX-target)
             })
         }else{options.first()}{
             if reward==4{if act(34,node){continue}}
@@ -361,8 +400,8 @@ fn main(){
     let policy=std::env::args().nth(4).and_then(|s|s.parse::<u32>().ok());
     let opening_mode=std::env::args().nth(5).and_then(|s|s.parse::<u32>().ok());
     let extra=std::env::var_os("BALANCE_OPENINGS").is_some();
-    for o in STARTERS.into_iter().filter(|o|model==0||o.model as u32==model){for seed in 450..450+n{for d in 0..=2{if difficulty.is_some_and(|v|v!=d){continue}for a in [3]{for meta in [false,true]{for p in [0,1,2,3,4,5,6]{if policy.map_or(p<4,|v|v==p){
-        let modes=if extra&&matches!(p,1|4|5|6){&[0,1,2][..]}else{&[0][..]};
+    for o in STARTERS.into_iter().filter(|o|model==0||o.model as u32==model){for seed in 450..450+n{for d in 0..=2{if difficulty.is_some_and(|v|v!=d){continue}for a in [3]{for meta in [false,true]{for p in [0,1,2,3,4,5,6,7,8]{if policy.map_or(p<4,|v|v==p){
+        let modes=if extra&&matches!(p,1|4|5|6|7|8){&[0,1,2][..]}else{&[0][..]};
         if let Some(m)=opening_mode {run(o,seed,d,a,meta,p,m)}else{for &m in modes{run(o,seed,d,a,meta,p,m)}}
     }}}}}}}
 }
