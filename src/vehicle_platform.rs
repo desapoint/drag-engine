@@ -336,6 +336,7 @@ impl Fleet{
     pub fn cars(&self)->&[VehicleInstance]{&self.cars}
     pub fn car(&self,id:u16)->Option<&VehicleInstance>{self.cars.iter().find(|v|v.id==id)}
     pub(crate) fn drive_mut(&mut self,id:u16)->Option<&mut PlatformDrive>{self.cars.iter_mut().find(|v|v.id==id)?.drivetrain.as_mut()}
+    pub fn cool_parked(&mut self,seconds:f32){for v in &mut self.cars{if v.id!=self.active{if let Some(d)=v.drivetrain.as_mut(){d.cool(seconds);}}}}
     pub fn cool_all(&mut self,seconds:f32){for v in &mut self.cars{if let Some(d)=v.drivetrain.as_mut(){d.cool(seconds);}}}
     /// Same price and service tick as ordinary career refueling, paid out of
     /// the existing run wallet. Only the selected non-legacy car gets fuel.

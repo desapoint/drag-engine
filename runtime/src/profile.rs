@@ -44,7 +44,7 @@ impl Save {
         drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
-        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=93&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=6&&cmd&3<=2&&throttle<=100})
+        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=99&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=6&&cmd&3<=2&&throttle<=100})
     }
     pub fn restore_base(&self)->bool{
         if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
@@ -72,7 +72,7 @@ impl Save {
         next
     }
     pub fn action(&mut self,op:u32,arg:u32)->bool{
-        if op>93||arg>65535||de_f_action(op,arg)==0{return false}
+        if op>99||arg>65535||de_f_action(op,arg)==0{return false}
         self.events.push(Event::Action(op,arg));self.finish_if_terminal();true
     }
     pub fn tick(&mut self,cmd:u32,throttle:u32)->bool{
@@ -892,5 +892,31 @@ mod native_android_shift_replay {
         assert_eq!(de_f_frame(9),2.,"upward swipe must really engage second gear");
         assert!(s.events[index+1..].iter().any(|e|matches!(e,Event::Ticks(_,_,0))),"pedal release after shift");
         println!("ACTUAL ANDROID JOURNAL: gear 1 -> 2, speed {:.1} km/h, rpm {:.0}, one held-throttle command, subsequent release verified",speed*3.6,rpm);
+    }
+}
+
+#[cfg(test)]
+mod platform_journal {
+    use super::*;
+    #[test]
+    fn fleet_purchase_fit_and_actual_race_replay() {
+        let mut s=Save::new("Fleet fixture".into(),450,0,3);
+        assert!(s.restore());
+        while de_f_status(18,0)<600{assert!(s.action(5,0));}
+        assert!(s.action(45,0));
+        assert!(s.action(94,3));assert!(s.action(95,2));
+        assert!(s.action(97,157));assert!(s.action(50,0));
+        let part=(0..de_f_status(406,0)).find(|&i|de_f_status(408,i)==157).unwrap();
+        assert!(s.action(98,de_f_status(407,part)));
+        let before=(de_f_status(18,0),de_f_status(19,0),de_f_status(400,0),de_f_status(401,0));
+        assert!(s.restore());assert_eq!((de_f_status(18,0),de_f_status(19,0),de_f_status(400,0),de_f_status(401,0)),before);
+        assert!(s.action(50,0));assert!(s.action(1,de_f_status(3,0)));
+        assert!(s.tick(1,100));for _ in 0..6000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}
+        assert_eq!(de_f_status(1,0),0);
+        let snapshot=(de_f_status(18,0),de_f_status(19,0),de_f_status(400,0),de_f_status(405,0),de_f_status(8,0));
+        assert!(snapshot.3<30000);
+        let decoded:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(decoded.restore());
+        assert_eq!((de_f_status(18,0),de_f_status(19,0),de_f_status(400,0),de_f_status(405,0),de_f_status(8,0)),snapshot);
     }
 }

@@ -61,7 +61,91 @@ pub(super) fn studio_floor(p:&Painter,l:Layout,art:&sprite::CarArt,car:Rect){
 }
 fn diagnostic_pill(p:&Painter,l:Layout,r:Rect,status:&str,color:Color32){ui_style::pill(p,l,r,status,color);}
 fn symptom()->&'static str{match status(71){1=>"Comportement dégradé signalé.",2=>"Véhicule immobilisé.",3=>"Régime monte sans accélération correspondante.",_=>"Aucun symptôme notable rapporté."}}
+pub(super) fn placeholder(p:&Painter,r:Rect,model:u32){
+    let Some(m)=u16::try_from(model).ok().and_then(drag_engine::vehicle_platform::ModelId::from_id)else{return};
+    let body=Rect::from_min_max(r.min+vec2(r.width()*0.04,r.height()*0.20),r.max-vec2(r.width()*0.04,r.height()*0.05));
+    p.rect_filled(body,0.,Color32::from_rgb(57,75,87));
+    p.rect_stroke(body,0.,Stroke::new((r.height()*0.012).max(1.),DIM),StrokeKind::Inside);
+    p.text(body.center(),Align2::CENTER_CENTER,m.model().name,FontId::proportional((body.height()*0.16).clamp(10.,34.)),WHITE);
+}
 impl Runtime{
+    fn platform_panel(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
+        use drag_engine::vehicle_platform::ModelId;
+        let active=status(400);let current=status(401);let free=status(73)!=0;
+        let model=ModelId::from_id(active as u16).unwrap_or(ModelId::CivicLegacy).model();
+        if active>1&&self.garage_tab==6{
+            self.platform_parts(ctx,frame,ui,p,l);return
+        }
+        txt(p,l,68.,205.,16.,"GARAGE / PLATEFORMES",GREEN,TextRole::Kicker);
+        ui_type::draw(p,l,l.pos(68.,235.),model.name,50.,ui_type::Role::Display,-0.075,WHITE);
+        let r=l.art_rect(141.,360.,987.,365.);
+        if active==1{self.art.vehicle(p,r,status(41)!=0,0.,0.,WHITE);}else{placeholder(p,r,active);}
+        if active!=1{
+            txt(p,l,68.,753.,18.,format!("Rang {} · Carburant {:.2} L · Pneus {:.0} %",rank(status(35)),status(405)as f32/1000.,stat(11)),WHITE,TextRole::Body);
+            txt(p,l,68.,785.,16.,format!("{} tr/min · {} rapports",model.redline,model.forward_gears),DIM,TextRole::Body);
+            if small(ui,p,l,l.rect(68.,830.,270.,56.),"fleet-fuel","Carburant +5 L",free&&status(405)<(model.tank_l*1000.)as u32,false){self.run_action(frame,96,0);}
+            if small(ui,p,l,l.rect(350.,830.,270.,56.),"fleet-wait","Jour suivant",free,false){self.run_action(frame,11,0);}
+            if small(ui,p,l,l.rect(632.,830.,270.,56.),"fleet-kit","Kit de réparation",status(69)>0&&free,false){self.run_action(frame,19,0);}
+            if small(ui,p,l,l.rect(68.,902.,360.,55.),"fleet-job","Contrat",free&&status(70)!=0,false){self.run_action(frame,20,0);}
+        }
+        txt(p,l,1270.,205.,16.,"VÉHICULES",GREEN,TextRole::Kicker);
+        let names=(0..status(402)).map(|i|{let m=ModelId::from_id(de_f_status(404,i)as u16).unwrap();format!("#{} · {}",de_f_status(403,i),m.model().name)}).collect::<Vec<_>>();
+        let labels=names.iter().map(String::as_str).collect::<Vec<_>>();
+        let selected=(0..status(402)).find(|&i|de_f_status(403,i)==current).unwrap_or(0)as usize;
+        let layer=ctx.layer_painter(LayerId::new(Order::Foreground,Id::new("fleet-model-list"))).with_clip_rect(l.full());
+        if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1270.,250.,560.,54.),Id::new("fleet-active"),&labels,selected,free){self.run_action(frame,95,de_f_status(403,i as u32));}
+        if active==1&&status(40)!=0{
+            let title=if status(41)==0{"Choisir Civic bricolée"}else{"Choisir Civic d’origine"};
+            if small(ui,p,l,l.rect(1270.,312.,560.,48.),"fleet-civic",title,free,false){self.run_action(frame,14,1-status(41));}
+        }
+        if active==1&&small(ui,p,l,l.rect(1270.,950.,560.,58.),"fleet-return","Retour aux Civic",true,false){self.garage_tab=1;}
+        txt(p,l,1270.,378.,16.,"ACHETER UNE PLATEFORME",GREEN,TextRole::Kicker);
+        for(i,id)in ModelId::ALL.into_iter().skip(1).enumerate(){
+            let m=id.model();let label=format!("{} · {} cr",m.name,m.base_price);
+            if small(ui,p,l,l.rect(1270.,413.+i as f32*70.,560.,58.),("fleet-buy",id as u16),&label,free&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
+        }
+    }
+    fn platform_parts(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
+        use drag_engine::{vehicle_platform::ModelId,platform_workshop::SpecialistWorkshop};
+        let model=ModelId::from_id(status(400)as u16).unwrap();let m=model.model();let free=status(73)!=0;
+        txt(p,l,68.,205.,16.,"GARAGE / PIÈCES COMPATIBLES",GREEN,TextRole::Kicker);
+        ui_type::draw(p,l,l.pos(68.,235.),m.name,52.,ui_type::Role::Display,-0.075,WHITE);
+        placeholder(p,l.art_rect(145.,420.,985.,340.),model as u32);
+        let part_name=|id:u16|->String{
+            if let Some(p)=drag_engine::powertrain_transmission::Part::from_id(id){format!("{p:?}")}
+            else if let Some(p)=drag_engine::driveline::TransferPart::from_id(id){format!("{p:?} · transfert")}
+            else if let Some(p)=drag_engine::driveline::PropShaftPart::from_id(id){format!("{p:?} · arbre")}
+            else{"Origine".into()}
+        };
+        txt(p,l,1270.,205.,16.,"COMMANDES SPÉCIALISÉES",GREEN,TextRole::Kicker);
+        let parts=(156u16..=179).filter_map(|id|SpecialistWorkshop::quote(model,id).map(|(cost,quote)|(id,cost,quote))).collect::<Vec<_>>();
+        let labels=parts.iter().map(|(id,cost,_)|format!("{} · {} cr",part_name(*id),cost)).collect::<Vec<_>>();
+        let labels=labels.iter().map(String::as_str).collect::<Vec<_>>();
+        let key=Id::new(("fleet-part-selection",model as u16));
+        let mut index=ctx.data(|d|d.get_temp::<usize>(key)).unwrap_or(0).min(parts.len().saturating_sub(1));
+        let layer=ctx.layer_painter(LayerId::new(Order::Foreground,Id::new("fleet-parts-dropdown"))).with_clip_rect(l.full());
+        if !parts.is_empty(){
+            if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1270.,260.,560.,55.),key,&labels,index,free){index=i;ctx.data_mut(|d|d.insert_temp(key,i));}
+            let (id,cost,q)=parts[index];
+            txt(p,l,1270.,334.,16.,format!("Montage {} cr · {} unités · Expertise {}",q.labor,q.professional_ticks,q.expertise_required),DIM,TextRole::Body);
+            if small(ui,p,l,l.rect(1270.,376.,560.,55.),"fleet-order","Commander",free&&status(18)>=cost,false){self.run_action(frame,97,id as u32);}
+        }
+        txt(p,l,1270.,466.,16.,"PIÈCES EN INVENTAIRE",GREEN,TextRole::Kicker);
+        let spare=(0..status(406)).filter(|&i|de_f_status(409,i)==model as u32).take(4).collect::<Vec<_>>();
+        for (row,i) in spare.into_iter().enumerate(){
+            let id=de_f_status(407,i);let cat=de_f_status(408,i)as u16;let y=504.+row as f32*80.;
+            let quote=SpecialistWorkshop::quote(model,if cat==0{162}else{cat});
+            txt(p,l,1270.,y,16.,format!("{} · {} %",part_name(cat),de_f_status(414,i)),WHITE,TextRole::Body);
+            if let Some((_,q))=quote {
+                if small(ui,p,l,l.rect(1270.,y+27.,270.,45.),("fleet-fit",id),&format!("Garage · {} cr",q.labor),free&&status(18)>=q.labor,false){self.run_action(frame,98,id);}
+                if small(ui,p,l,l.rect(1558.,y+27.,270.,45.),("fleet-diy",id),"Installer soi-même",free&&q.self_available(status(197)),false){self.run_action(frame,99,id);}
+            }
+        }
+        let pending=status(410);
+        if small(ui,p,l,l.rect(1270.,970.,560.,55.),"fleet-complete", &format!("Attendre · {} unités",pending),free&&pending>0,false){self.run_action(frame,50,0);}
+        txt(p,l,68.,812.,16.,"PIÈCES INSTALLÉES",GREEN,TextRole::Kicker);
+        for i in 0..status(411).min(6){txt(p,l,68.+(i%2)as f32*550.,850.+(i/2)as f32*46.,19.,format!("{} · {} %",part_name(de_f_status(412,i)as u16),de_f_status(413,i)),WHITE,TextRole::Body);}
+    }
     pub(super) fn garage(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         // Same screen hierarchy as v9: fixed navigation and car area, right
         // detail pane only scrolls. All numerical rows come from shared Rust.
@@ -104,6 +188,7 @@ impl Runtime{
         let preview_palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[preview],|s|s.paint[preview]);
         self.art.set_paint(ctx,if self.garage_tab==2{self.paint.preview(trim,palette)}else{palette});
         if self.garage_tab==3{self.dyno_screen(ctx,ui,p,l,dt);return}
+        if self.garage_tab==12||status(400)>1&&!matches!(self.garage_tab,7|9|10){self.platform_panel(ctx,frame,ui,p,l);return}
         if self.garage_tab==6{self.parts_screen(ctx,frame,ui,p,l);return}
         if self.garage_tab==7{self.driver_screen(p,l);return}
         if self.garage_tab==8{self.preparation_screen(ctx,frame,ui,p,l);return}
@@ -203,6 +288,8 @@ impl Runtime{
                     if ui_style::content_button(ui,&right,l,r,("car",i),content,ControlSpec::new(ButtonRole::Segment).skin(ButtonSkin::ChoiceRow).enabled(free&&i!=trim).selected(i==trim)){self.run_action(frame,14,i as u32);}
                     ui_style::pill(&right,l,Rect::from_center_size(r.right_center()-vec2(55.*l.scale,0.),vec2(70.,27.)*l.scale),&format!("RANG {}",rank(ranks[i])),if i==trim{GREEN}else{DIM});
                 }
+                if small(ui,&right,l,l.rect(1270.,520.,560.,58.),"fleet-open","Autres plateformes",true,false){self.garage_tab=12;}
+
             }
             2=>{
                 txt(&right,l,1270.,197.,12.16,"CARROSSERIE",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Panneaux",48.,WHITE);

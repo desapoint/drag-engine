@@ -276,7 +276,7 @@ impl Dyno{
     pub(super) fn fixture_nitrous(ctx:&Context)->Self{let mut view=Self::new(ctx);view.bench.nitrous=true;view.bench.start();for _ in 0..14400{if view.bench.phase==Phase::Idle{break}view.bench.step(view.car);}view.hover=Some(4500.);view}
     pub(super) fn fixture_completed(ctx:&Context)->Self{Self::fixture_mode(ctx,false)}
     pub(super) fn fixture_mode(ctx:&Context,hub:bool)->Self{let mut view=Self::new(ctx);if hub{view.switch_kind(BenchType::Hub);}view.bench.start();for _ in 0..14400{if view.bench.phase==Phase::Idle{break}view.bench.step(view.car);}view.hover=Some(3720.);view}
-    fn signature(car:Car)->Vec<u32>{let mut s=vec![car.redline as u32,(car.gear as f32).to_bits(),status(41),car.operable as u32,car.engine as u32,car.clutch.nominal_nm.to_bits(),car.clutch.inertia.to_bits(),car.clutch.temperature.to_bits(),(car.gear_eff as f32).to_bits(),car.gears.gearbox_nm.to_bits(),car.gears.axle_nm.to_bits(),car.gears.gearbox_temp.to_bits(),car.gears.axle_temp.to_bits()];s.extend([car.boost_control.remaining_kg.to_bits(),car.boost_control.shot.to_bits(),car.boost_control.health[2].to_bits(),car.service.oil_flow.to_bits(),car.service.sump_l.to_bits(),car.service.water_flow.to_bits(),car.service.thermostat_c.to_bits(),car.service.hose_flow.to_bits(),car.inlet_delta.to_bits()]);s.extend(car.service.health.map(f32::to_bits));s.extend((0..41).map(|i|(torque(car.first+(car.redline-car.first)*i as f64/40.)as f32).to_bits()));s}
+    fn signature(car:Car)->Vec<u32>{let mut s=vec![car.redline as u32,(car.gear as f32).to_bits(),status(41),status(400),status(401),car.operable as u32,car.engine as u32,car.clutch.nominal_nm.to_bits(),car.clutch.inertia.to_bits(),car.clutch.temperature.to_bits(),(car.gear_eff as f32).to_bits(),car.gears.gearbox_nm.to_bits(),car.gears.axle_nm.to_bits(),car.gears.gearbox_temp.to_bits(),car.gears.axle_temp.to_bits()];s.extend([car.boost_control.remaining_kg.to_bits(),car.boost_control.shot.to_bits(),car.boost_control.health[2].to_bits(),car.service.oil_flow.to_bits(),car.service.sump_l.to_bits(),car.service.water_flow.to_bits(),car.service.thermostat_c.to_bits(),car.service.hose_flow.to_bits(),car.inlet_delta.to_bits()]);s.extend(car.service.health.map(f32::to_bits));s.extend((0..41).map(|i|(torque(car.first+(car.redline-car.first)*i as f64/40.)as f32).to_bits()));s}
     fn new(ctx:&Context)->Self{
         let car=Car::read();let rig=Rig::fit(&Geometry::civic()).expect("validated Civic axle manifest");
         let mut forecast=Bench::new(car);forecast.start();if car.operable{for _ in 0..7200{if forecast.phase!=Phase::Pull{break}forecast.step(car);}}
@@ -303,6 +303,7 @@ impl Dyno{
         let sl=Layout::uniform(scene.min,scene.width()/1920.);
         let rig=self.rig;
         let hub=self.bench.kind==BenchType::Hub;
+        if de_f_status(400,0)>1{super::garage_ui::placeholder(&clip,sl.rect(rig.x as f32,rig.y as f32,rig.w as f32,rig.h as f32),de_f_status(400,0));return}
         art.shadow(&clip,sl.rect(960.-rig.w as f32*0.5,rig.y as f32+rig.h as f32-55.,rig.w as f32,75.));
         for (i,a) in rig.axles.into_iter().enumerate(){
             if a.drums.is_some(){if hub{
@@ -356,7 +357,7 @@ impl Runtime{
         if self.dyno.as_ref().map_or(true,|v|!v.present&&v.signature!=Dyno::signature(Car::read())){self.dyno=Some(Dyno::new(ctx));}
         let view=self.dyno.as_mut().unwrap();view.present=true;
         let dt=dt as f64;view.advance(dt);
-        txt(p,l,68.,188.,12.16,"GARAGE / BANC D’ESSAI",GREEN,TextRole::Kicker);txt(p,l,68.,190.,76.8,"Dyno",WHITE,TextRole::Display);txt(p,l,68.,289.,15.2,if status(41)==1{"Civic EK bricolée · 3e rapport"}else{"Civic EK d’origine · 3e rapport"},DIM,TextRole::Body);
+        txt(p,l,68.,188.,12.16,"GARAGE / BANC D’ESSAI",GREEN,TextRole::Kicker);txt(p,l,68.,190.,76.8,"Dyno",WHITE,TextRole::Display);txt(p,l,68.,289.,15.2,if status(400)>1{drag_engine::vehicle_platform::ModelId::from_id(status(400)as u16).unwrap().model().name}else if status(41)==1{"Civic EK bricolée · 3e rapport"}else{"Civic EK d’origine · 3e rapport"},DIM,TextRole::Body);
         view.rig(p,l,l.rect(68.,337.,1100.,650.),&self.art,status(41)==1);
         ui_layout::divider(p,l,68.,1168.,989.,DYNO_DIVIDER);
         let idle=view.bench.phase==Phase::Idle;
@@ -372,7 +373,7 @@ impl Runtime{
                 }
             }
             txt(p,l,536.,1008.,12.,format!("Réserve simulée : {:.2} kg",(view.car.boost_control.remaining_kg-view.bench.nitrous_used).max(0.)),DIM,TextRole::Mono);
-        }else{txt(p,l,320.,1009.,12.16,"TRACTION AVANT",DIM,TextRole::Kicker);}
+        }else{txt(p,l,320.,1009.,12.16,if status(400)>1{"PLATEFORME PROVISOIRE"}else{"TRACTION AVANT"},DIM,TextRole::Kicker);}
         let size=ui_layout::ButtonSize{min_width:84.,height:42.,padding:17.,gap:0.,icon:0.};
         let start=size.measure(l,p,"Lancer la passe",l.font(15.2,TextRole::Strong));
         let stop=size.measure(l,p,"Arrêter",l.font(15.2,TextRole::Body));

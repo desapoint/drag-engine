@@ -66,6 +66,7 @@ enum Active { Tree(u16), Heat(usize), Final }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct WorkshopJob { part:Option<ReservedPart>, tune:Option<crate::powertrain_ecu::Tune>, differential:Option<u8>, manual_build:bool, suspension:Option<crate::chassis_tuning::SuspensionTune>, ready_at:u64, self_install:bool }
 struct Session {
+    fleet:crate::vehicle_platform::Fleet,platform_shop:crate::platform_workshop::SpecialistWorkshop,
     progression:crate::run_progression::Progression,progression_grant:u32,
     workshop_jobs:[Option<WorkshopJob>;2],ecu_diagnostic:Option<(u32,usize,u64)>,mechanic_xp:u32,workshop_enabled:bool,
     packages:[u32;2],final_score:[u32;2],final_race:bool,driver:DriverProgress,pass_skills:PassSkills,driver_targets:[f32;6],
@@ -102,6 +103,7 @@ impl Session {
         use RewardKind::{Credits as C,PartCards as P};
         let tree=if route_model==2 {seeded_tree(seed,0,50)}else{expanded_tree(0,[C,P],[C,P],50)};
         let mut s=Self {
+            fleet:Default::default(),platform_shop:Default::default(),
             workshop_jobs:[None;2],ecu_diagnostic:None,mechanic_xp:0,workshop_enabled:false,progression:Default::default(),progression_grant:0,packages:[0;2],final_score:[0;2],final_race:false,driver:DriverProgress::default(),pass_skills:PassSkills::default(),driver_targets:[0.;6],
             seed,difficulty,assists,route_model,green_wait:0,launch_delay:0,run:FRun::new(tree).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
@@ -162,8 +164,19 @@ impl Session {
         car
     }
     fn installed(&self)->[u16;3]{self.perks[usize::from(self.modified)]}
+    fn platform_drive(&self)->Option<crate::vehicle_platform::PlatformDrive>{self.fleet.active().drivetrain}
+    fn equipment(&self)->Equipment{
+        if let Some(d)=self.platform_drive(){
+            let c=d.race_spec();Equipment{turbo:c.induction_kind==1,supercharger:c.induction_kind==2,..Default::default()}
+        }else{Equipment::fitted(&self.garage)}
+    }
+    fn current_setup(&self,healthy:crate::race::CarSpec)->Option<crate::race::CarSpec>{
+        if let Some(d)=self.platform_drive(){d.can_race().then(||self.current_card_effects().apply(d.race_spec()))}
+        else{self.garage.current_setup(healthy)}
+    }
     fn build(&self)->crate::race::CarSpec {
-        if self.reward_model==3{let mut c=self.cumulative.effects(Equipment::fitted(&self.garage)).apply(self.build_for_points(self.tuning_points()));c.wheels.enabled=true;self.garage.ecu_calibration().apply(c)}
+        if let Some(d)=self.platform_drive(){return self.current_card_effects().apply(d.healthy_spec())}
+        if self.reward_model==3{let mut c=self.cumulative.effects(self.equipment()).apply(self.build_for_points(self.tuning_points()));c.wheels.enabled=true;self.garage.ecu_calibration().apply(c)}
         else{self.build_for_perks(self.installed())}
     }
     fn preview_collection(&self,id:u16)->Option<Collection>{
@@ -172,7 +185,7 @@ impl Session {
         Some(collection)
     }
     fn current_card_effects(&self)->Effects{
-        if self.reward_model==3{self.cumulative.effects(Equipment::fitted(&self.garage))}else{Effects::default()}
+        if self.reward_model==3{self.cumulative.effects(self.equipment())}else{Effects::default()}
     }
     fn open_cumulative_offer(&mut self)->bool{
         self.offers+=1;
@@ -200,6 +213,7 @@ impl Session {
     fn projected(&self,id:u16)->Option<([u16;3],crate::race::CarSpec)>{
         if self.reward_model==3{
             let collection=self.preview_collection(id)?;
+            if let Some(d)=self.platform_drive(){return Some(([0;3],collection.effects(self.equipment()).apply(d.healthy_spec())))}
             return Some(([0;3],self.garage.ecu_calibration().apply(collection.effects(Equipment::fitted(&self.garage)).apply(self.build_for_points(self.tuning_points())))))
         }
         let mut p=self.installed();
@@ -215,6 +229,20 @@ impl Session {
         if id!=0 && !self.draft.visible().is_some_and(|v|v.contains(&id)){return -1.;}
         let Some((p,mut healthy))=self.projected(id) else{return -1.;};healthy.wheels.enabled=self.reward_model==3;
         if id==0 && (30..35).contains(&key){return self.runoff_profile[(key-30) as usize];}
+        if let Some(d)=self.platform_drive(){
+            let c=d.condition();let current=self.preview_collection(id).unwrap_or(self.cumulative).effects(self.equipment()).apply(d.race_spec());
+            return match key{
+                0=>self.rating_for(healthy).map_or(-1.,|r|r.rank as u32 as f32+1.),
+                2=>healthy.redline,4=>current.wheels.peak_mu,6=>1.,7=>0.6,8=>1.,
+                11=>c.tire_health*100.,12=>c.clutch_health*100.,16=>self.kits.saturating_add(u8::from(id==REPAIR_KIT)).min(2).into(),
+                18=>healthy.shift_lag,19=>healthy.launch,22=>current.boost_psi,23=>current.fuel_pump.min(current.fuel_injectors)*100.,
+                25=>current.cooling.radiator*100.,26=>current.cooling.oil*100.,27=>current.cooling.charge*100.,
+                28=>(0..=40).map(|i|{let(n,r)=crate::race::dyno_third_uncapped(healthy,healthy.redline*i as f32/40.,1.);n/r}).fold(0.,f32::max),
+                29=>healthy.clutch.nominal_nm,35=>healthy.clutch.inertia,36=>healthy.gears.gearbox_nm,37=>healthy.gears.axle_nm,38=>healthy.gears.final_scale,
+                40..=41=>c.tire_temperature[(key-40)as usize],42=>healthy.wheels.inertia_kgm2,43..=44=>c.tire_temperature[(key-41)as usize],
+                _=>-1.
+            }
+        }
         let current=self.garage.current_setup(healthy);
         let hardware=self.garage.fitted_running(true).kind;
         let (bite,fade,cooling)=hardware.brake_profile();
@@ -273,7 +301,10 @@ impl Session {
         }
     }
     fn rating_for(&self,healthy:crate::race::CarSpec)->Option<Rating> {
-        self.rating_on(&self.garage,healthy)
+        if let Some(d)=self.platform_drive(){
+            let current=self.current_setup(healthy);let mut r=vehicle_rank::estimate_for_rules(healthy,current.unwrap_or(healthy),d.gears().transmission.forward_gears as u32,campaign::wheel_thresholds(),true)?;
+            if current.is_none(){r.current_et_seconds=None;}Some(r)
+        }else{self.rating_on(&self.garage,healthy)}
     }
     fn rating_on(&self,garage:&Garage,healthy:crate::race::CarSpec)->Option<Rating>{
         let mut healthy=healthy;healthy.wheels.enabled=self.reward_model==3;let current=garage.current_setup(healthy);
@@ -393,11 +424,12 @@ impl Session {
         self.final_race=matches!(a,Active::Final);
         self.race_tier=match a{Active::Tree(_)=>self.tier,Active::Heat(_)=>self.edition,Active::Final=>7};
         let healthy=self.build();
-        let tuning=self.garage.current_setup(healthy).expect("checked operability");
+        let tuning=self.current_setup(healthy).expect("checked operability");
         let i=match a {Active::Tree(id)=>u32::from(id),Active::Heat(other)=>32+other as u32,Active::Final=>0};
         let stage_seed=if self.final_race{campaign::FINAL_SEED}else{self.seed ^ i.wrapping_mul(6107)};
         self.race=Race::new(stage_seed,tuning,et,1.);
-        self.race.configure_launch(self.revised_launch,self.two_step[usize::from(self.modified)]);
+        self.race.configure_launch(self.revised_launch,if self.platform_drive().is_some(){0}else{self.two_step[usize::from(self.modified)]});
+        if self.platform_drive().is_some(){self.race.configure_shift_assist(self.assists&2!=0);}
         self.race.configure_strict_launch_motion(self.strict_launch);
         if self.reward_model>=2{self.race.configure_traction_feedback();}
         self.race.set_rival_reaction([0.22,0.13,0.075][self.difficulty as usize]);
@@ -415,8 +447,9 @@ impl Session {
         self.standings=self.run.standings().unwrap_or_default();
         if state(self.run.state()) != 2 { self.garage.set_in_event(false); }
     }
+    fn safety_missing(&self,tier:u32)->u32{if self.platform_drive().is_some(){if tier>=7{31}else if tier>=6{15}else if tier>=5{7}else{0}}else{self.garage.safety_missing(tier)}}
     fn busy(&self,car:usize)->bool{self.workshop_jobs[car].is_some()}
-    fn active_ready(&self)->bool{!self.busy(usize::from(self.modified))&&self.garage.can_start_pass()}
+    fn active_ready(&self)->bool{self.platform_shop.available_for_race(self.fleet.active().id)&&if let Some(d)=self.platform_drive(){d.can_race()&&!self.workshop_jobs.iter().flatten().any(|j|j.self_install)}else{!self.busy(usize::from(self.modified))&&self.garage.can_start_pass()}}
     fn work_due(&self,car:usize)->u32{
         self.workshop_jobs.get(car).copied().flatten().map_or(0,|j|
             j.ready_at.saturating_sub(self.garage.time()).min(u32::MAX as u64) as u32)
@@ -462,7 +495,7 @@ impl Session {
         true
     }
     fn ecu_candidate(&self,t:crate::powertrain_ecu::Tune)->crate::race::CarSpec{
-        let c=self.cumulative.effects(Equipment::fitted(&self.garage)).apply(self.build_for_points(self.tuning_points()));
+        let c=self.cumulative.effects(self.equipment()).apply(self.build_for_points(self.tuning_points()));
         let c=crate::powertrain_ecu::Calibration{enabled:true,tune:t}.apply(c);
         self.garage.current_setup(c).unwrap_or(c)
     }
@@ -531,6 +564,9 @@ impl Session {
         let original=self.modified;
         let now=self.garage.time();
         let mut changed=false;
+        if self.platform_shop.jobs().iter().any(|j|j.ready_at<=now){changed=true;}
+        self.mechanic_xp=self.mechanic_xp.saturating_add(self.platform_shop.jobs().iter().filter(|j|j.diy&&j.ready_at<=now).count()as u32);
+        self.platform_shop.settle(&mut self.fleet,now);
         for car in 0..2{
             if !self.workshop_jobs[car].is_some_and(|j|j.ready_at<=now){continue}
             let job=self.workshop_jobs[car].take().unwrap();
@@ -547,6 +583,7 @@ impl Session {
         if changed{self.rate();}
     }
     fn recovery_job(&self)->bool {
+        if let Some(d)=self.platform_drive(){return !self.active_ready()&&d.condition().fuel_l<0.25&&self.garage.credits()<2&&self.platform_shop.available_for_race(self.fleet.active().id);}
         if self.workshop_jobs.iter().any(Option::is_some)||self.active_ready() || (self.second && self.parked_health.iter().all(|&v|v>0) && self.garage.parked_brake_health()>0 && self.garage.parked_chassis()>0 && self.garage.parked_fuel_operable()) {return false;}
         let brakes=if self.garage.split_brakes(){11..=16}else{1..=1};
         let failed_internals=(19..=23).filter(|&i|self.garage.internal_family_enabled(i)&&self.garage.fitted_family(i).health==0);
@@ -602,8 +639,9 @@ impl Session {
         u32::from(degraded)
     }
     fn action(&mut self,op:u32,arg:u32)->bool{
+        let now=self.garage.time();
         let accepted=self.action_inner(op,arg);
-        if accepted{self.finish_due_work();}
+        if accepted{let ticks=(self.garage.time()-now)as u32;if op!=96{self.fleet.cool_all(self.garage.elapsed_seconds(ticks));}self.finish_due_work();}
         accepted
     }
     fn action_inner(&mut self, op:u32,arg:u32)->bool {
@@ -629,6 +667,27 @@ impl Session {
         if op==33 {return self.set_rank_preference(arg);}
         let free=self.run.state()==State::Free;
         let ready=self.active_ready();
+        // The fleet shares the wallet and calendar, but never writes hardware
+        // or repairs into the parked legacy Civic by accident.
+        if (94..=99).contains(&op){
+            if !free||!self.workshop_enabled||self.reward_model!=3||arg>65535{return false}
+            let accepted=match op{
+                94=>self.fleet.buy(&mut self.garage,arg as u16).is_ok_and(|id|self.platform_shop.register(&self.fleet,id).is_ok()),
+                95=>self.fleet.switch(&mut self.garage,arg as u16).is_ok(),
+                96 if arg==0=>self.platform_shop.available_for_race(self.fleet.active().id)&&self.fleet.refuel_active(&mut self.garage).is_ok(),
+                97=>self.platform_shop.order(&mut self.garage,self.fleet.active().model,(arg&32767)as u16,arg&32768!=0).is_ok(),
+                98|99=>self.platform_shop.start_fit(&self.fleet,&mut self.garage,self.fleet.active().id,arg as u16,op==99,self.mechanic_xp).is_ok(),
+                _=>false
+            };
+            if accepted{self.rate();}return accepted
+        }
+        if self.platform_drive().is_some(){
+            if op==19&&arg==0&&self.kits>0&&(free||state(self.run.state())==2)&&self.platform_shop.available_for_race(self.fleet.active().id){
+                let d=self.fleet.active_drive_mut().unwrap();let before=*d;d.restore();if before==*d{return false}self.kits-=1;self.rate();return true
+            }
+            if !matches!(op,1|2|3|5|11|12|20|34|36|37|38|50){return false}
+            if op==50 {let Some(t)=self.platform_shop.jobs().iter().map(|j|j.ready_at).chain(self.platform_shop.orders().iter().map(|o|o.ready_at)).min()else{return false};if !free||t<=self.garage.time(){return false}self.garage.workshop_elapsed((t-self.garage.time())as u32);return true}
+        }
         if self.busy(usize::from(self.modified))&&matches!(op,4|7|17|18|19|21|23|27|31|32|35|39..=44|52..=56|59..=62|72..=75|79..=82|90..=93){return false}
         // Developer rules gate while the cost-aware balance policies and UI
         // are being migrated. The gate and all workshop actions are journaled.
@@ -777,7 +836,7 @@ impl Session {
                 if self.medals&(1<<(edition-1))!=0{return false}
                 let times=self.pace_tier(edition).opponents;
                 let Some(car)=self.rating.map(|r|r.rank) else {return false;};
-                if self.run.start_rank_edition(rank,car,self.garage.safety_missing(edition)==0).is_err() {return false;}
+                if self.run.start_rank_edition(rank,car,self.safety_missing(edition)==0).is_err() {return false;}
                 self.edition=edition;self.driver_times=times.map(|t|t*self.rival_scale(edition));
                 self.garage.set_in_event(true); self.result=0; self.reward=0;self.pit_ticks=0;
                 self.drain_ai(); true
@@ -792,7 +851,7 @@ impl Session {
             37 if arg==0 && self.run.state()==State::ChampionshipTie=>{self.run.dismiss_tie().unwrap();self.standings.clear();self.result=0;true},
             36 if free && ready && arg==0=>{
                 let Some(rank)=self.rating.map(|r|r.rank)else{return false};
-                if self.garage.safety_missing(7)!=0{return false}if self.run.start_final(self.medals&64!=0,rank).is_err(){return false}
+                if self.safety_missing(7)!=0{return false}if self.run.start_final(self.medals&64!=0,rank).is_err(){return false}
                 self.edition=campaign::FINAL_TIER;self.final_score=[0;2];self.standings.clear();
                 self.garage.set_in_event(true);self.pit_ticks=0;self.result=0;self.reward=0;true
             },
@@ -860,7 +919,7 @@ impl Session {
     fn step(&mut self,cmd:u32,throttle:f32){
         let now=self.garage.time();
         self.step_inner(cmd,throttle);
-        if self.garage.time()!=now{self.finish_due_work();}
+        if self.garage.time()!=now{let seconds=self.garage.elapsed_seconds((self.garage.time()-now)as u32);self.fleet.cool_parked(seconds);self.finish_due_work();}
     }
     fn step_inner(&mut self, cmd:u32, throttle:f32) {
         let Some(active)=self.active else {return;};
@@ -875,6 +934,7 @@ impl Session {
                 } else {Action::None}
             },
             Phase::Staged if cmd==2=>Action::Launch,
+            Phase::Racing if self.platform_drive().is_some() => {if self.assists&2==0&&cmd==2{Action::Shift}else{Action::None}},
             Phase::Racing if self.assists&2!=0 => {
                 if f.gear<5 && f.rpm>=self.driver.assisted_shift_target(f.shift_low+(f.shift_high-f.shift_low)*0.65,self.driver_targets[f.gear as usize]) { Action::Shift }
                 else {Action::None}
@@ -889,6 +949,10 @@ impl Session {
         let Some(slip)=after.result else {return;};
         self.driver.finish(self.pass_skills,slip.foul==0,slip.reaction,self.assists);
         let pass=PassTime::from_slip(slip).unwrap_or(PassTime::NoTime);
+        if let Some(d)=self.fleet.active_drive_mut(){
+            self.runoff=d.complete_pass(&self.race,self.race_tier).expect("matching fleet race");
+            self.runoff_profile=[0.88,1.,0.60,1.,1.];self.active=None;self.job_available=true;self.garage.no_launch();
+        }else{
         let [grip,bite,fade,cooling]=[4,6,7,8].map(|key|self.vehicle_stat(0,key));
         let health=if self.garage.split_brakes(){1.}else{0.16+0.84*self.garage.brake_health() as f32/100.};
         self.runoff_profile=[grip,bite,fade,cooling,health];
@@ -926,6 +990,7 @@ impl Session {
         self.garage.apply_gear_wear(self.race.gear_state(),if self.runoff.physical{self.runoff.seconds}else{self.runoff.samples.len()as f32*f_shutdown::SAMPLE_EVERY as f32/120.});
         if self.race.physical_wheels(){self.garage.apply_shutdown_tires(&self.runoff,if slip.foul!=0&&slip.foul!=4{self.race.wheel_wear().saturating_add(self.runoff.tires)}else{0});}
         self.clear_inspection();
+        }
         self.rate();
         let won=slip.foul==0 && slip.et<slip.rival_et;
         self.result=if slip.foul!=0 {3} else if won {1} else {2};self.progression_grant=0;
@@ -989,6 +1054,21 @@ impl Session {
         let standing=self.standings.get(j);
         let part=PARTS.get(j).copied();
         match k {
+            400=>self.fleet.active().model as u32,
+            401=>self.fleet.active().id.into(),
+            402=>self.fleet.cars().len()as u32,
+            403=>self.fleet.cars().get(j).map_or(0,|v|v.id.into()),
+            404=>self.fleet.cars().get(j).map_or(0,|v|v.model as u32),
+            405=>self.platform_drive().map_or(0,|d|(d.condition().fuel_l*1000.)as u32),
+            406=>self.platform_shop.spares().len()as u32,
+            407=>self.platform_shop.spares().get(j).map_or(0,|p|p.id.into()),
+            408=>self.platform_shop.spares().get(j).map_or(0,|p|p.catalog.into()),
+            409=>self.platform_shop.spares().get(j).map_or(0,|p|p.fit as u32),
+            410=>self.platform_shop.jobs().iter().map(|j|j.ready_at).chain(self.platform_shop.orders().iter().map(|o|o.ready_at)).min().map_or(0,|t|t.saturating_sub(self.garage.time())as u32),
+            411=>self.platform_shop.installed(&self.fleet,self.fleet.active().id).len()as u32,
+            412=>self.platform_shop.installed(&self.fleet,self.fleet.active().id).get(j).map_or(0,|p|p.catalog.into()),
+            413=>self.platform_shop.installed(&self.fleet,self.fleet.active().id).get(j).map_or(0,|p|(p.payload.condition()*100.)as u32),
+            414=>self.platform_shop.spares().get(j).map_or(0,|p|(p.payload.condition()*100.)as u32),
             0=>state(self.run.state()),1=>self.active.is_some().into(),
             2=>if cards.is_empty(){options.len() as u32}else{0},3=>options.get(j).map_or(0,|n|n.id.into()),
             4=>options.get(j).map_or(0,|n|prize(n.reward_kind)),5=>self.run.stages_done() as u32,
@@ -999,6 +1079,7 @@ impl Session {
             14=>standing.and_then(|s|s.qualified).map_or(0,|b|if b {1}else{2}),
             15=>if self.garage.airpath_enabled(){self.garage.airpath_exhaust_variant()}else{self.exhaust},17=>self.reputation,
             18=>self.garage.credits(),19=>self.garage.time().min(u32::MAX as u64) as u32,
+            20 if self.platform_drive().is_some()=>{let d=self.platform_drive().unwrap();let c=d.condition();let g=d.gears();match i{1=>(100.*g.gearbox_health)as u32,2=>(100.*c.clutch_health)as u32,3=>(100.*c.tire_health)as u32,_=>101}},
             20=>part.map_or(0,|p|self.garage.condition(p).into()),21=>part.map_or(0,|p|self.garage.stock(p).into()),
             22=>part.map_or(0,|p|self.garage.quote_order(p,false).0),23=>cards.len() as u32,
             24=>cards.get(j).copied().unwrap_or(0).into(),25=>self.draft.bans_left().into(),
@@ -1137,7 +1218,7 @@ impl Session {
             277=>(self.garage.fuel_remaining_l()*1000.).round() as u32,
             278=>(self.garage.tank_capacity_l()*1000.).round() as u32,
             279=>self.garage.refuel_quote(),
-            280=>self.garage.safety_missing(i),
+            280=>self.safety_missing(i),
             281=>(self.garage.wheel_hardware(false,true).mass_kg*10.).round() as u32,
             282=>(self.garage.wheel_hardware(false,true).front_weight*1000.).round() as u32,
             283=>(self.garage.wheel_hardware(false,true).cg_height_m*1000.).round() as u32,
@@ -1295,7 +1376,7 @@ impl Session {
             143=>self.projected_rank(j),
             144=>self.packages[usize::from(self.modified)],
             145=>campaign::package(i).map_or(0,|p|p.price),
-            146=>if campaign::package(i).is_some(){let p=self.installed();let spec=if self.reward_model==3{self.cumulative.effects(Equipment::fitted(&self.garage)).apply(Self::build_points_on(&self.garage,self.modified,self.tuning_points(),i))}else{Self::build_perks_on(&self.garage,self.modified,self.tuning_points(),p,i)};self.rating_for(self.garage.ecu_calibration().apply(spec)).map_or(0,|r|r.rank as u32+1)}else{0},
+            146=>if campaign::package(i).is_some(){let p=self.installed();let spec=if self.reward_model==3{self.cumulative.effects(self.equipment()).apply(Self::build_points_on(&self.garage,self.modified,self.tuning_points(),i))}else{Self::build_perks_on(&self.garage,self.modified,self.tuning_points(),p,i)};self.rating_for(self.garage.ecu_calibration().apply(spec)).map_or(0,|r|r.rank as u32+1)}else{0},
             147=>self.final_score.get(j).copied().unwrap_or(0),
             148=>u32::from(self.final_race),
             149=>u32::from(self.medals&64!=0),
@@ -1410,8 +1491,8 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 /// Read-only fitted instrument interface: bit 0 = boost (psi), bit 1 =
 /// fuel (%), bit 2 = coolant (°C). Boost is advertised only with a fitted
 /// induction assembly. Never substitute garage estimates or placeholder values.
-#[no_mangle] pub extern "C" fn de_f_instrument_mask()->u32 {HOST.with(|h|4|u32::from(h.borrow().garage.fitted_induction().kind.boost_psi()>0.))}
-#[no_mangle] pub extern "C" fn de_f_instrument(channel:u32)->f32 {HOST.with(|h|{let s=h.borrow();if channel==0&&s.garage.fitted_induction().kind.boost_psi()>0.{if s.active.is_some(){s.race.live_boost()}else{0.}}else if channel==2{if s.active.is_some(){s.race.temperatures().coolant}else{s.garage.powertrain_heat().coolant}}else{f32::NAN}})}
+#[no_mangle] pub extern "C" fn de_f_instrument_mask()->u32 {HOST.with(|h|4|u32::from(h.borrow().build().boost_psi>0.))}
+#[no_mangle] pub extern "C" fn de_f_instrument(channel:u32)->f32 {HOST.with(|h|{let s=h.borrow();if channel==0&&s.build().boost_psi>0.{if s.active.is_some(){s.race.live_boost()}else{0.}}else if channel==2{if s.active.is_some(){s.race.temperatures().coolant}else if let Some(d)=s.platform_drive(){d.condition().heat.coolant}else{s.garage.powertrain_heat().coolant}}else{f32::NAN}})}
 
 
 #[no_mangle] pub extern "C" fn de_f_slip(key:u32,lane:u32)->f32 {
@@ -1456,7 +1537,7 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
     HOST.with(|h|{
         let h=h.borrow();let car=h.build();
         if key==0 {return car.redline;}
-        let Some(current)=h.garage.current_setup(car) else {return -1.;};
+        let Some(current)=h.current_setup(car) else {return -1.;};
         let (torque,reduction)=crate::race::dyno_third(current,rpm);
         match key{1=>reduction,2=>torque,3=>crate::race::boost_at(current,rpm),4=>crate::race::fuel_delivery(current,rpm/current.redline,crate::race::boost_at(current,rpm),1.).1*100.,5=>crate::race::fuel_delivery(current,rpm/current.redline,crate::race::boost_at(current,rpm),1.).2*100.,6=>current.heat.coolant,7=>current.heat.oil,8=>current.heat.intake,9=>current.cooling.radiator,10=>current.cooling.oil,11=>current.cooling.charge,12=>(current.drive/0.51).sqrt()*current.ecu.fuel_scale()*current.fuel_demand_scale*current.internals.displacement(),13=>current.clutch.capacity(current.clutch.temperature),14=>current.clutch.temperature,15=>current.clutch.nominal_nm,16=>current.clutch.health,17=>current.clutch.inertia,18=>current.clutch.kinetic_ratio,19=>current.clutch.fade_start,20=>current.clutch.fade_end,21=>current.clutch.heat_capacity,22=>if current.wheels.enabled{current.gears.total_efficiency(current.wheels.layout)}else{current.gears.relative_efficiency()},23=>current.gears.gearbox_temp,24=>current.gears.axle_temp,25=>current.gears.gearbox_capacity(),26=>current.gears.axle_capacity(),27=>current.gears.mesh_eff,28=>current.gears.axle_eff,29=>current.gears.gearbox_health,30=>current.gears.axle_health,31=>current.gears.gearbox_nm,32=>current.gears.axle_nm,33=>current.ecu.reference(current.redline),34=>current.gears.shaft_nm,35=>current.gears.shaft_health,_=>-1.}
     })
@@ -1464,7 +1545,7 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 
 #[no_mangle] pub extern "C" fn de_f_dyno_with_heat(key:u32,rpm:f32,coolant:f32,oil:f32,intake:f32,load:f32)->f32{
     if !rpm.is_finite(){return -1.}
-    HOST.with(|h|{let h=h.borrow();let Some(mut car)=h.garage.current_setup(h.build())else{return -1.};
+    HOST.with(|h|{let h=h.borrow();let Some(mut car)=h.current_setup(h.build())else{return -1.};
         car.heat=crate::powertrain_thermal::State{coolant,oil,intake}.finite();
         let load=if load.is_finite(){load.clamp(0.,1.)}else{0.};let boost=crate::race::boost_at(car,rpm)*load;let (_,delivery,pressure)=crate::race::fuel_delivery(car,rpm/car.redline,boost,load);
         match key{2=>crate::race::dyno_third_loaded(car,rpm,load).0,4=>delivery*100.,5=>pressure*100.,13=>car.heat.derate(boost)*100.,14=>crate::race::dyno_third_uncapped(car,rpm,load).0,_=>-1.}
@@ -1473,14 +1554,14 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 
 /// Read-only test bench snapshot; the caller keeps simulated heat and reserve.
 pub fn dyno_live_hardware()->(crate::powertrain_service::Hardware,crate::powertrain_boost::Hardware,f32){
-    HOST.with(|h|{let h=h.borrow();let Some(car)=h.garage.current_setup(h.build())else{return (crate::powertrain_service::Hardware::LEGACY,crate::powertrain_boost::Hardware::LEGACY,0.);};
+    HOST.with(|h|{let h=h.borrow();let Some(car)=h.current_setup(h.build())else{return (crate::powertrain_service::Hardware::LEGACY,crate::powertrain_boost::Hardware::LEGACY,0.);};
       (car.internals.service,car.internals.boost_control,car.internals.airpath.inlet_delta())})
 }
 /// Identical torque and fuel functions to the road model. Only a local bench
 /// reserve can activate the shot; no inventory, fuel, time or wear is committed.
 pub fn dyno_live_values(rpm:f32,heat:crate::powertrain_thermal::State,load:f32,nitrous:f32)->[f32;3]{
     if !rpm.is_finite()||!load.is_finite()||!nitrous.is_finite(){return [0.;3];}
-    HOST.with(|h|{let h=h.borrow();let Some(mut car)=h.garage.current_setup(h.build())else{return [0.;3];};
+    HOST.with(|h|{let h=h.borrow();let Some(mut car)=h.current_setup(h.build())else{return [0.;3];};
       car.heat=heat.finite();let load=load.clamp(0.,1.);let hardware=car.internals.boost_control;
       let max=if hardware.enabled&&hardware.remaining_kg>0.&&hardware.health[2]>0.&&rpm>=3000.&&load>=0.90{hardware.shot*(0.5+0.5*hardware.health[2])}else{0.};
       let shot=nitrous.clamp(0.,max);
@@ -2875,4 +2956,36 @@ mod combined_parts_tests {
   assert!(s.action(20,0));assert!(s.action(78,0));assert!(s.garage.can_start_pass());
   assert_eq!(s.status(105,9),210);
  }
+}
+
+#[cfg(test)]
+mod platform_session_tests {
+    use super::*;
+    #[test]
+    fn every_new_model_in_real_career_session() {
+        for model in 2..=7 {
+            let mut s=Session::configured_route(450,0,3,2);
+            s.reward_model=3;s.workshop_enabled=true;
+            s.garage.award(1000);
+            let prior=s.garage.credits();
+            assert!(s.action(94,model));
+            assert_eq!(s.garage.credits(),prior-crate::vehicle_platform::ModelId::from_id(model as u16).unwrap().model().base_price);
+            assert!(s.action(95,2));assert_eq!(s.status(400,0),model);
+            assert!(!s.action(7,0));assert!(!s.action(35,1));
+            let parked=s.garage.condition(Component::Engine);
+            let fuel=s.status(405,0);
+            let node=s.status(3,0);assert_ne!(node,0);
+            assert!(s.action(1,node));assert_eq!(s.race.car_id(),s.fleet.active().model.model().key);
+            s.step(1,1.0);
+            for _ in 0..4500 {
+                if s.active.is_none(){break}
+                s.step(0,1.0);
+            }
+            assert!(s.active.is_none(),"model {model}");
+            assert!(s.status(405,0)<fuel,"model {model}");
+            assert_eq!(s.garage.condition(Component::Engine),parked);
+            assert_eq!(s.safety_missing(7),31);
+            assert!(s.action(95,1));assert_eq!(s.status(400,0),1);
+        }
+    }
 }
