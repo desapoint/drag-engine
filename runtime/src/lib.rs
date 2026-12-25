@@ -758,7 +758,7 @@ mod mobile_reward_flow_tests{
     fn frame(ctx:&Context,app:&mut Runtime,frame:&mut eframe::Frame,events:Vec<Event>,time:&mut f64){
         *time+=1./60.;
         let r=Rect::from_min_size(Pos2::ZERO,vec2(1560.,720.));
-        let _=ctx.run(egui::RawInput{screen_rect:Some(r),time:Some(*time),focused:true,events,..Default::default()},|ctx|app.update(ctx,frame));
+        let _=ctx.run(eframe::egui::RawInput{screen_rect:Some(r),time:Some(*time),focused:true,events,..Default::default()},|ctx|app.update(ctx,frame));
     }
     fn press(p:Pos2)->Vec<Event>{vec![touch(TouchPhase::Start,p),Event::PointerMoved(p),Event::PointerButton{pos:p,button:PointerButton::Primary,pressed:true,modifiers:Modifiers::NONE}]}
     fn release(p:Pos2)->Vec<Event>{vec![touch(TouchPhase::End,p),Event::PointerButton{pos:p,button:PointerButton::Primary,pressed:false,modifiers:Modifiers::NONE},Event::PointerGone]}
