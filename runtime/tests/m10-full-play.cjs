@@ -45,6 +45,41 @@ const mapTitleMatches=async(reference)=>p.evaluate(async ({a,b})=>{
  for(let i=0;i<aa.length;i+=4){if(aa[i]>170&&aa[i+1]>170&&aa[i+2]>170){white++;if(bb[i]>150&&bb[i+1]>150&&bb[i+2]>150)match++;}}
  return white>50&&match/white>0.85;
 },{a:reference.toString('base64'),b:(await capture(headerClip)).toString('base64')});
+// Initial load is non-journaled: do not assume a click landed merely because
+// the seeded localStorage save exists. Identify the actually painted title,
+// save-list heading or Garage kicker before sending the next UI click.
+// A normal-duration click is retried only on the same visible scene with the
+// entire journal still unchanged. No direct navigation or fixture mutation.
+const navPaint=async(clip,kind)=>p.evaluate(async ({b64,kind})=>{
+ const a=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const bm=await createImageBitmap(new Blob([a],{type:'image/png'}));
+ const cn=document.createElement('canvas');cn.width=bm.width;cn.height=bm.height;const c=cn.getContext('2d');c.drawImage(bm,0,0);
+ const v=c.getImageData(0,0,cn.width,cn.height).data;let count=0;
+ for(let i=0;i<v.length;i+=4){const r=v[i],g=v[i+1],b=v[i+2];if(kind==='white'?r>170&&g>170&&b>170:r>110&&g>145&&b>65&&b<175&&g>r+8&&r>b+15)count++;}
+ return count;
+},{b64:(await capture(clip)).toString('base64'),kind});
+const openLegacySlot=async()=>{
+ const attempts={title:0,slots:0};
+ for(let poll=0;poll<12;poll++){
+  await verify();
+  if(await isGarage()){
+   await verify();
+   console.log('Painted initial Garage confirmed; title clicks:',attempts.title,'slot clicks:',attempts.slots,'navigation retries:',Math.max(0,attempts.title-1)+Math.max(0,attempts.slots-1));
+   return;
+  }
+  const slots=await navPaint({x:125,y:175,width:510,height:67},'white')>8000;
+  if(slots){
+   if(attempts.slots>=3)break;
+   console.log('Initial painted Slots; click',++attempts.slots);
+   await click(350,310,1000);
+  }else if(await navPaint({x:125,y:490,width:600,height:100},'green')>6000){
+   if(attempts.title>=3)break;
+   console.log('Initial painted Title; click',++attempts.title);
+   await click(350,750,1000);
+  }else await p.waitForTimeout(700);
+ }
+ await shot('initial-legacy-garage-unconfirmed');
+ throw Error('Painted initial Garage did not appear after bounded visible navigation attempts: '+JSON.stringify(attempts));
+};
 const backToGarage=async(mapTitle)=>{
  for(let attempt=0;attempt<12;attempt++){
   await verify();
@@ -56,9 +91,9 @@ const backToGarage=async(mapTitle)=>{
 };
 const waitReceipt=async()=>{for(let i=0;i<100;i++){const b=await p.screenshot({clip:{x:1740,y:615,width:4,height:4}});const lit=await p.evaluate(async b64=>{const a=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const bm=await createImageBitmap(new Blob([a],{type:'image/png'}));const cn=document.createElement('canvas');cn.width=4;cn.height=4;const c=cn.getContext('2d');c.drawImage(bm,0,0);let v=c.getImageData(0,0,4,4).data;return v[0]>165&&v[1]>180&&v[2]>100&&v[2]<180},b.toString('base64'));if(lit)return;await p.waitForTimeout(1500);}throw Error('Receipt continuation never appeared')};
 const race=async(name)=>{await p.waitForTimeout(1200);await p.keyboard.down('w');await p.keyboard.press('e');await p.waitForTimeout(1200);await p.keyboard.press('e');let count=index+2,target=expected[count-1].Ticks[0];await p.waitForFunction(({count,target})=>{const e=JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events;return e.length>count||(e.length===count&&(e.at(-1).Ticks?.[0]||0)>=target)},{count,target},{timeout:240000});await p.keyboard.up('w');index=count;await verify();fs.writeFileSync(path.join(out,'verified-save.json'),JSON.stringify(await save()));console.log('Actual pass',name,'matches legacy at event',index);await waitReceipt();await shot(name);await click(1777,610,800)};
-if(!resume){await click(350,750);await click(350,310,1000);await shot('unplayed-legacy-seed');let s=await save();assert.equal(s.seed,3);assert.equal(s.assists,3);assert.equal(s.difficulty,0);assert.deepEqual(s.events,[]);
+if(!resume){await openLegacySlot();await shot('unplayed-legacy-seed');let s=await save();assert.equal(s.seed,3);assert.equal(s.assists,3);assert.equal(s.difficulty,0);assert.deepEqual(s.events,[]);
 await action(20,0,170,1018);await click(1380,51);await action(2,1,625,444);for(let i=1;i<=3;i++){await action(3,0,250,770);await race('F-'+i)}await action(16,0,250,770);
-await click(1250,51);await action(33,1,1582,142);const mapTitle=await capture(headerClip);assert(await mapTitleMatches(mapTitle),'Painted map title before route');await action(1,1,448,572);await race('route-F');await backToGarage(mapTitle);}else{await click(350,750);await click(350,310);await verify();await shot('resumed-route-F');console.log('Resumed verified prefix at event',index);}await action(20,0,170,1018);
+await click(1250,51);await action(33,1,1582,142);const mapTitle=await capture(headerClip);assert(await mapTitleMatches(mapTitle),'Painted map title before route');await action(1,1,448,572);await race('route-F');await backToGarage(mapTitle);}else{await openLegacySlot();await verify();await shot('resumed-route-F');console.log('Resumed verified prefix at event',index);}await action(20,0,170,1018);
 await click(1630,51,1500);
 // Check the actual painted selected rail indicator before touching a listing.
 // A missed category click during a scene transition must not buy a different
