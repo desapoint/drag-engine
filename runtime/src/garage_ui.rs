@@ -59,6 +59,58 @@ pub(super) fn studio_floor(p:&Painter,l:Layout,art:&sprite::CarArt,car:Rect){
         art.shadow(&clip,Rect::from_center_size(contact,vec2(r*1.08*s,8.*s)));
     }
 }
+// One shared dark workshop image for every actual viewport. The artwork is
+// a cached texture (not per-frame vectors); the UI and vehicle remain native.
+const SHOP_ASPECT:f32=1440./624.;
+fn shop_uv(bounds:Rect)->Rect{
+    let a=(bounds.width()/bounds.height().max(1.)).max(0.001);
+    if a<SHOP_ASPECT {
+        let half=0.5*a/SHOP_ASPECT;
+        Rect::from_min_max(pos2(0.5-half,0.),pos2(0.5+half,1.))
+    }else{
+        // On ultra-wide viewports preserve the floor contact area, not the
+        // ceiling: crop above the artwork rather than stretch tools/wheels.
+        let h=SHOP_ASPECT/a;
+        Rect::from_min_max(pos2(0.,1.-h),pos2(1.,1.))
+    }
+}
+fn workshop_scene(ctx:&Context,p:&Painter,l:Layout){
+    let key=Id::new("performance-shop-texture");
+    let cached=ctx.data(|d|d.get_temp::<TextureHandle>(key));
+    let tex=cached.unwrap_or_else(||{
+        let tex=sprite::texture(ctx,"performance-shop",sprite::svg(
+            include_bytes!("../assets/garage/performance-shop.svg"),1440,624));
+        ctx.data_mut(|d|d.insert_temp(key,tex.clone()));
+        tex
+    });
+    let bounds=l.rect(44.,176.,1176.,624.);
+    let clipped=p.with_clip_rect(bounds);
+    clipped.image(tex.id(),bounds,shop_uv(bounds),WHITE);
+    // Fade the studio floor precisely into the fixed condition panel without
+    // letting the garage art spill across the tab bar or right data pane.
+    gradient(&clipped,l.rect(44.,718.,1176.,82.),Color32::TRANSPARENT,
+        Color32::from_rgb(22,38,49),true);
+}
+#[cfg(test)]
+mod workshop_art_tests{
+    use super::*;
+    #[test]
+    fn backdrop_uv_preserves_aspect_across_landscape_layouts(){
+        for width in [880.,1176.,1433.,1650.] {
+            let r=Rect::from_min_size(Pos2::ZERO,vec2(width,624.));
+            let uv=shop_uv(r);
+            assert!(uv.min.x>=0. && uv.min.y>=0. && uv.max.x<=1. && uv.max.y<=1.);
+            assert!((uv.width()*1440./(uv.height()*624.)-width/624.).abs()<0.001);
+            assert_eq!(uv.max.y,1.);
+        }
+    }
+    #[test]
+    fn authored_workshop_vector_decodes(){
+        let im=sprite::svg(include_bytes!("../assets/garage/performance-shop.svg"),1440,624);
+        assert_eq!(im.dimensions(),(1440,624));
+        assert!(im.pixels().all(|p|p[3]==255));
+    }
+}
 fn diagnostic_pill(p:&Painter,l:Layout,r:Rect,status:&str,color:Color32){ui_style::pill(p,l,r,status,color);}
 fn symptom()->&'static str{match status(71){1=>"Comportement dégradé signalé.",2=>"Véhicule immobilisé.",3=>"Régime monte sans accélération correspondante.",_=>"Aucun symptôme notable rapporté."}}
 pub(super) fn placeholder(p:&Painter,r:Rect,model:u32){
@@ -244,7 +296,13 @@ impl Runtime{
         let preview_palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[preview],|s|s.paint[preview]);
         self.art.set_paint(ctx,if self.garage_tab==2{self.paint.preview(trim,palette)}else{palette});
         if self.garage_tab==3{self.dyno_screen(ctx,ui,p,l,dt);return}
-        if self.garage_tab==12||status(400)>1&&!matches!(self.garage_tab,7|9|10){self.platform_panel(ctx,frame,ui,p,l);return}
+        if self.garage_tab==12||status(400)>1&&!matches!(self.garage_tab,7|9|10){
+            if self.garage_tab==0{
+                p.rect_filled(l.rect(44.,176.,1176.,880.),0.,Color32::from_rgb(22,38,49));
+                workshop_scene(ctx,p,l);
+            }
+            self.platform_panel(ctx,frame,ui,p,l);return
+        }
         if self.garage_tab==6{self.parts_screen(ctx,frame,ui,p,l);return}
         if self.garage_tab==7{self.driver_screen(p,l);return}
         if self.garage_tab==8{self.preparation_screen(ctx,frame,ui,p,l);return}
@@ -254,6 +312,7 @@ impl Runtime{
         if self.garage_tab==0{
             p.rect_filled(l.rect(44.,176.,1176.,880.),0.,Color32::from_rgb(22,38,49));
             p.rect_filled(l.rect(1258.,176.,620.,880.),0.,Color32::from_rgb(20,34,45));
+            workshop_scene(ctx,p,l);
         }
         let free=status(73)!=0;let kit_usable=free||(status(0)==2&&status(1)==0&&status(23)==0);
         let head=match self.garage_tab{0=>"Civic EK",1=>"Collection",2=>"Peinture",4=>"Diagnostic",5=>"Entretien",_=>"Civic EK"};
