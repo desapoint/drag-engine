@@ -1,5 +1,10 @@
 //! Full-career platform comparison. Actual paid orders, fits, service,
 //! natural cards, ranking and races. Analysis caps are not game losses.
+//! Policies: 0 blind rush (no maintenance); 1 considered preparation;
+//! 2 randomized route/cards/upgrade priority with minimal maintenance;
+//! 3 competent rush with basic maintenance but no deliberate farming.
+//! Args: seed count, model ID (0 all new starters), optional difficulty,
+//! optional policy. No injected parts, credits, progression or outcomes.
 use drag_engine::{session::*,vehicle_platform::{STARTERS,StarterOffer,ModelId},platform_workshop::SpecialistWorkshop};
 fn st(k:u32)->u32{de_f_status(k,0)}
 fn act(k:u32,i:u32)->bool{de_f_action(k,i)!=0}
@@ -18,36 +23,58 @@ fn pass(seed:u32,n:u32,assists:u32,model:ModelId){
     }
     panic!("race did not terminate");
 }
-fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,prepared:bool){
+fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32){
+    let prepared=policy!=0;
+    let cautious=policy==1;
+    let random=policy==2;
+    let mut rng=seed^0x992381;
     assert_eq!(de_f_configure_starter_route(seed,d,a,2,o.model as u32),1);
     assert_eq!(de_f_reward_model(3),1);assert_eq!(de_f_launch_model(3),1);
     assert_eq!(de_f_progression_start(meta as u32,0,0),1);
     let initial_et=st(37);let initial_cash=st(18);
     let mut races=0;let mut jobs=0;let mut purchases=0;let mut tries=0;let mut last_attempt=0;let mut wins=0;
-    let mut result="censored";let mut last_tier=0;let mut services=0;
+    let mut result="censored";let mut last_tier=0;let mut services=0;let mut perk_buys=0;
+    let mut last_node=0;let mut last_reward=0;let mut last_tree_rank=0;
+    let mut before_et=0;let mut before_health=String::new();let mut damages=String::new();
+    let mut last_race_kind=0;let mut last_et=0.;let mut last_rival=0.;let mut last_foul=0.;
+    macro_rules! race {($kind:expr,$node:expr,$reward:expr)=>{{
+        last_race_kind=$kind;last_node=$node;last_reward=$reward;last_tree_rank=st(44);
+        before_et=st(37);
+        before_health=(0..24).map(|t|de_f_status(417,t).to_string()).collect::<Vec<_>>().join("/");
+        races+=1;pass(seed,races,a,o.model);wins+=u32::from(matches!(st(8),1|4));
+        last_et=de_f_slip(8,0);last_rival=de_f_frame(14);last_foul=de_f_frame(13);
+        damages=[34,35,79,83,84,85,86,87,88,89,90,91,62,63,66].into_iter().map(|k|format!("{:.1}",de_f_frame(k))).collect::<Vec<_>>().join("/");
+        if std::env::var_os("BALANCE_TRACE").is_some(){eprintln!("m={} seed={} race={} tree={} rank={} type={} node={} ref={} total={:.3} rival={:.3} foul={} cash={} health={} damage={}",o.model as u32,seed,races,last_tree_rank,st(35),last_race_kind,last_node,before_et,last_et,last_rival,last_foul,st(18),before_health,damages);}
+    }}}
+    let pick=|r:&mut u32,n:usize|{*r=r.wrapping_mul(1664525).wrapping_add(1013904223);(*r as usize)%n};
     for _ in 0..2500{
         if st(0)==6 {result="won";break}
         if st(0)==5 {result="lost";break}
         if races>=180 {break}
         if st(23)>0 {
             let ids=(0..st(23)).map(|i|de_f_status(24,i)).collect::<Vec<_>>();
-            let id=if prepared{*ids.iter().max_by_key(|&&id|if id==18&&st(69)==0{1000}else{de_f_vehicle_stat(id,0).max(0.)as u32}).unwrap()}else{ids[0]};
+            let id=if random{ids[pick(&mut rng,ids.len())]}else if prepared{*ids.iter().min_by_key(|&&id|{
+                if id==18&&st(69)==0&&(0..24).any(|t|de_f_status(417,t)<65){return 0}
+                let et=de_f_vehicle_stat(id,3);if et>0.{(et*1000.)as u32}else{u32::MAX}
+            }).unwrap()}else{ids[0]};
             assert!(act(8,id));continue
         }
         if matches!(st(0),2|7){
             if st(69)>0&&de_f_status(20,3)<70{act(19,0);}
             if !act(3,0){result="blocked_heat";break}
-            if st(1)>0{races+=1;pass(seed,races,a,o.model);wins+=u32::from(matches!(st(8),1|4));}
+            if st(1)>0{race!(2,0,0);}
             continue
         }
         if st(0)==3{if !act(37,0){result="blocked_tie";break}continue}
         if st(0)==4{if !act(16,0){result="blocked_tree";break}continue}
         if st(0)!=0 {result="unexpected_state";break}
         if prepared{
+            if st(410)>0{if !act(50,0){result="blocked_order";break}continue}
+            if st(69)>0&&(0..24).any(|t|de_f_status(417,t)<55){if act(19,0){continue}}
             let mut serviced=false;
             for target in 0..if o.model==ModelId::CivicLegacy{5}else{24}{
                 let h=de_f_status(if o.model==ModelId::CivicLegacy{20}else{417},target);
-                if h>45{continue}
+                if h>if cautious{55}else if random{30}else{40}{continue}
                 if o.model==ModelId::CivicLegacy{
                     if de_f_status(21,target)>0&&act(7,target){services+=1;serviced=true;break}
                     if de_f_status(29,target)>0&&act(11,0){serviced=true;break}
@@ -59,14 +86,22 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,prepared:bool){
             }
             if serviced{continue}
             if st(69)>0&&de_f_status(20,3)<75{act(19,0);}
-            if st(410)>0{if !act(50,0){result="blocked_order";break}continue}
             if o.model!=ModelId::CivicLegacy {
                 let installed=(0..st(411)).map(|j|de_f_status(412,j)).collect::<Vec<_>>();
-                let mut choices=vec![310,361,364,367,370];
+                let mut choices=Vec::new();
+                let rank=st(35);let safety=de_f_status(280,rank);
+                for (mask,id) in [(1,188),(2,190),(4,192),(8,185),(16,196)]{if safety&mask!=0{choices.push(id);}}
+                let safety_pending=!choices.is_empty();
+                if !safety_pending{
+                if o.model==ModelId::AllWheelSport{choices.push(174);}
+                choices.extend([310,361,364,367,370,358]);
                 match o.model{ModelId::RearAutomatic=>choices.extend([158,161]),ModelId::DualClutchHatch=>choices.push(165),ModelId::CvtCompact=>choices.push(168),_=>choices.push(307)}
-                choices.extend([304,356,362,365,368,371,359]);
-                if st(137)>=4{choices.extend([188,190,192]);}if st(137)>=5{choices.push(185);}if st(137)>=6{choices.push(196);}
+                choices.extend([304,362,365,368,371,359]);
                 if st(137)>=3{choices.extend([305,311,338,341]);}
+                if matches!(o.model,ModelId::RearCoupe|ModelId::RearAutomatic|ModelId::AllWheelSport){choices.push(178);}
+                if o.model==ModelId::AllWheelSport{choices.extend([175,344,347]);}
+                if random&&!choices.is_empty(){let k=pick(&mut rng,choices.len());choices.rotate_left(k);}
+                }
                 let installed_at_least=|id:u16|installed.contains(&u32::from(id))||(id>=300&&installed.iter().any(|&v|v>=300&&(v-300)/3==u32::from(id-300)/3&&v>=u32::from(id)));
                 if let Some((candidate,price,q))=choices.into_iter().filter(|&id|!installed_at_least(id)).filter_map(|id|SpecialistWorkshop::quote(o.model,id).map(|(x,q)|(id,x,q))).find(|(_,p,q)|st(18)>=p+q.labor+24){
                     if let Some(id)=(0..st(406)).find(|&i|de_f_status(408,i)==u32::from(candidate)&&de_f_status(409,i)==o.model as u32).map(|i|de_f_status(407,i)){
@@ -76,32 +111,57 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,prepared:bool){
                 }
             }
             if st(70)>0&&st(18)<38&&act(20,0){jobs+=1;continue}
-            if st(159)>0{act(38,1);}
+            if st(159)>0{
+                let order=if random{[1,2,3,4,5,0]}else{[0,5,4,3,2,1]};
+                if order.into_iter().any(|i|act(38,i)){perk_buys+=1;}
+            }
         }
         if st(405)>0&&st(405)<5000{act(96,0);}
         if st(27)==0 {if prepared&&st(70)>0&&act(20,0){jobs+=1;continue}result="immobilized";break}
         // The rushed profile enters as soon as the rank allows. Preparation
         // takes at least four ordinary passes, then uses the same eligibility.
         if st(46)&64!=0&&act(36,0){continue}
-        let tier=st(137).min(7);
-        if tier!=last_tier||races>=last_attempt+if prepared{6}else{2}{
+        let tier=st(35).clamp(1,7);
+        if tier!=last_tier||races>=last_attempt+if cautious{6}else{2}{
             if act(2,tier){tries+=1;last_attempt=races;last_tier=tier;continue}
         }
-        if prepared&&tier>1&&st(35)<tier{act(33,tier-1);}else{act(33,0);}
+        // Use the current reference ET and the published rival pace to
+        // choose a maximum rank for the *next* tree. Never rewrite this tree.
+        if cautious{
+            let high=st(137).clamp(1,7);let et=st(37)as f32/1000.;
+            let safe=(1..=high).rev().find(|&r|{
+                let t=drag_engine::campaign::wheel_tier(r);
+                let scale=drag_engine::campaign::rival_time_multiplier(true,d,r)*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
+                et>0.&&et+0.45<(t.tree_et-8.*t.step)*scale
+            }).unwrap_or(1);
+            act(33,if safe==high{0}else{safe});
+        }else{act(33,0);}
         let options=(0..st(2)).map(|i|(de_f_status(3,i),de_f_status(4,i))).collect::<Vec<_>>();
-        if let Some(&(node,reward))=if prepared{options.iter().min_by_key(|(_,r)|match r{4=>0,2=>1,1=>2,_=>3})}else{options.first()}{
+        if let Some(&(node,reward))=if random&&!options.is_empty(){options.get(pick(&mut rng,options.len()))}else if cautious{
+            let stage=st(5);let et=st(37);
+            options.iter().min_by_key(|&&(id,reward)|{
+                if reward==4{return (0,0,0)}
+                let idx=(0..4).find(|&i|de_f_status(64,stage*4+i)==id).unwrap_or(0);
+                let target=de_f_status(140,stage*4+idx);
+                let risky=et==0||target<et.saturating_add(450);
+                (1+u32::from(risky),if risky{u32::MAX-target}else{match reward{2=>0,1=>1,_=>2}},u32::MAX-target)
+            })
+        }else{options.first()}{
             if reward==4{if act(34,node){continue}}
-            else if act(1,node){races+=1;pass(seed,races,a,o.model);wins+=u32::from(matches!(st(8),1|4));continue}
+            else if act(1,node){race!(1,node,reward);continue}
         }
-        if st(6)>0&&act(1,st(47)){races+=1;pass(seed,races,a,o.model);wins+=u32::from(matches!(st(8),1|4));continue}
+        if st(6)>0{let rival=st(47);if act(1,rival){race!(3,rival,0);continue}}
         if act(16,0){continue}
         if st(70)>0&&act(20,0){jobs+=1;continue}
         result="blocked_route";break
     }
-    println!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",o.model as u32,seed,d,a,meta,prepared,result,initial_et,initial_cash,races,wins,tries,jobs,purchases,st(18),st(19),st(46),st(35),services);
+    println!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{},{},{},{}",o.model as u32,seed,d,a,meta,policy,result,initial_et,initial_cash,races,wins,tries,jobs,purchases,st(18),st(19),st(46),st(35),services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_et,last_rival,last_foul,before_et,before_health,damages);
 }
 fn main(){
-    println!("model,seed,difficulty,assists,meta,prepared,outcome,start_et_ms,start_cash,races,race_wins,champ_attempts,jobs,part_fits,final_cash,elapsed_ticks,medals,final_rank,services");
+    println!("model,seed,difficulty,assists,meta,policy,outcome,start_et_ms,start_cash,races,race_wins,champ_attempts,jobs,part_fits,final_cash,elapsed_ticks,medals,final_rank,services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_total_et,last_rival_et,last_foul,last_ref_et_ms,prepass_health_0_to_23,damage_gear_diff_shafts_prop_rear_rearshafts_center_converter_auto_dct0_dct1_cvt_block_rods_crank");
     let n=std::env::args().nth(1).and_then(|s|s.parse::<u32>().ok()).unwrap_or(1);
-    for o in STARTERS.into_iter().skip(1){for seed in 450..450+n{for d in 0..=2{for a in [3]{for meta in [false,true]{for prepared in [false,true]{run(o,seed,d,a,meta,prepared)}}}}}}
+    let model=std::env::args().nth(2).and_then(|s|s.parse::<u32>().ok()).unwrap_or(0);
+    let difficulty=std::env::args().nth(3).and_then(|s|s.parse::<u32>().ok());
+    let policy=std::env::args().nth(4).and_then(|s|s.parse::<u32>().ok());
+    for o in STARTERS.into_iter().skip(1).filter(|o|model==0||o.model as u32==model){for seed in 450..450+n{for d in 0..=2{if difficulty.is_some_and(|v|v!=d){continue}for a in [3]{for meta in [false,true]{for p in [0,1,2,3]{if policy.is_none_or(|v|v==p){run(o,seed,d,a,meta,p)}}}}}}}
 }

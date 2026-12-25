@@ -246,7 +246,12 @@ impl Session {
             let c=d.condition();let current=self.preview_collection(id).unwrap_or(self.cumulative).effects(self.equipment()).apply(d.race_spec());
             return match key{
                 0=>self.rating_for(healthy).map_or(-1.,|r|r.rank as u32 as f32+1.),
-                2=>healthy.redline,4=>current.wheels.peak_mu,6=>1.,7=>0.6,8=>1.,
+                2=>healthy.redline,
+                3=>vehicle_rank::estimate_for_rules(healthy,current,d.gears().transmission.forward_gears as u32,campaign::wheel_thresholds(),true).and_then(|r|r.current_et_seconds).unwrap_or(-1.),
+                4=>current.wheels.peak_mu,
+                6..=8=>{let a=d.brake_axles(self.preview_collection(id).unwrap_or(self.cumulative).effects(self.equipment()));
+                    match key{6=>0.7*a[0].bite*a[0].clamp+0.3*a[1].bite*a[1].clamp,
+                        7=>0.7*a[0].fade+0.3*a[1].fade,_=>0.7*a[0].cooling+0.3*a[1].cooling}},
                 11=>c.tire_health*100.,12=>d.service_health(2).unwrap_or(0.)*100.,16=>self.kits.saturating_add(u8::from(id==REPAIR_KIT)).min(2).into(),
                 18=>healthy.shift_lag,19=>healthy.launch,22=>current.boost_psi,23=>current.fuel_pump.min(current.fuel_injectors)*100.,
                 25=>current.cooling.radiator*100.,26=>current.cooling.oil*100.,27=>current.cooling.charge*100.,
@@ -973,11 +978,11 @@ impl Session {
         let Some(slip)=after.result else {return;};
         self.driver.finish(self.pass_skills,slip.foul==0,slip.reaction,self.assists);
         let pass=PassTime::from_slip(slip).unwrap_or(PassTime::NoTime);
-        let platform_wear=self.current_card_effects().wear_points();
+        let platform_effect=self.current_card_effects();let platform_wear=platform_effect.wear_points();
         if let Some(d)=self.fleet.active_drive_mut(){
-            self.runoff=d.complete_pass(&self.race,self.race_tier).expect("matching fleet race");
+            self.runoff=d.complete_pass_with_effects(&self.race,self.race_tier,platform_effect).expect("matching fleet race");
             if slip.foul==0||slip.foul==4{let mut base=FIXTURE.wear_per_pass;base[0]+=match d.race_spec().induction_kind{1=>2,2=>1,_=>0};d.apply_career_wear(base,platform_wear,self.race.peak_temperatures(),slip.foul==0);}
-            self.runoff_profile=[0.88,1.,0.60,1.,1.];self.active=None;self.job_available=true;self.garage.no_launch();
+            let a=d.brake_axles(platform_effect);self.runoff_profile=[0.88,0.7*a[0].bite*a[0].clamp+0.3*a[1].bite*a[1].clamp,0.7*a[0].fade+0.3*a[1].fade,0.7*a[0].cooling+0.3*a[1].cooling,1.];self.active=None;self.job_available=true;self.garage.no_launch();
         }else{
         let [grip,bite,fade,cooling]=[4,6,7,8].map(|key|self.vehicle_stat(0,key));
         let health=if self.garage.split_brakes(){1.}else{0.16+0.84*self.garage.brake_health() as f32/100.};
@@ -1514,7 +1519,10 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
             50..=51=>h.race.wheel_state().driven[(k-50)as usize].temperature,
             52..=53=>h.race.wheel_state().driven[(k-52)as usize].energy_j,
             54=>h.race.wheel_state().peak_transfer_nm,55=>h.race.wheel_state().differential_transfer_nm,
-            56=>h.race.wheel_wear()as f32,57=>h.race.coupling_target_rpm(),58..=59=>h.race.wheel_state().driven[(k-58)as usize].peak_slip,60..=61=>h.race.wheel_state().driven[(k-60)as usize].peak_temperature,62..=63=>h.race.internal_state().damage[(k-62)as usize],64..=65=>h.race.internal_state().peak_load[(k-64)as usize],66=>h.race.internal_state().damage[2],67=>h.race.internal_state().peak_load[2],68..=69=>h.race.internal_state().damage[(k-65)as usize],70..=71=>h.race.internal_state().peak_load[(k-67)as usize],72=>h.race.internal_state().ignition_damage,73=>h.race.internal_state().ignition_peak,74=>h.race.internal_state().intake_damage,75=>h.race.internal_state().intake_peak,76=>h.race.internal_state().nitrous_used,77=>h.race.internal_state().nitrous_fraction,78=>h.race.induction_voice_gain(),79=>h.race.gear_state().shaft_damage,80=>h.race.gear_state().shaft_peak_nm[0],81=>h.race.gear_state().shaft_peak_nm[1],82=>h.race.gear_state().shaft_overload_s,_=>0.
+            56=>h.race.wheel_wear()as f32,57=>h.race.coupling_target_rpm(),58..=59=>h.race.wheel_state().driven[(k-58)as usize].peak_slip,60..=61=>h.race.wheel_state().driven[(k-60)as usize].peak_temperature,62..=63=>h.race.internal_state().damage[(k-62)as usize],64..=65=>h.race.internal_state().peak_load[(k-64)as usize],66=>h.race.internal_state().damage[2],67=>h.race.internal_state().peak_load[2],68..=69=>h.race.internal_state().damage[(k-65)as usize],70..=71=>h.race.internal_state().peak_load[(k-67)as usize],72=>h.race.internal_state().ignition_damage,73=>h.race.internal_state().ignition_peak,74=>h.race.internal_state().intake_damage,75=>h.race.internal_state().intake_peak,76=>h.race.internal_state().nitrous_used,77=>h.race.internal_state().nitrous_fraction,78=>h.race.induction_voice_gain(),79=>h.race.gear_state().shaft_damage,80=>h.race.gear_state().shaft_peak_nm[0],81=>h.race.gear_state().shaft_peak_nm[1],82=>h.race.gear_state().shaft_overload_s,
+            83=>h.race.gear_state().prop_damage,84=>h.race.gear_state().rear_damage,85=>h.race.gear_state().rear_shaft_damage,86=>h.race.gear_state().center_damage,
+            87=>h.race.transmission_state().converter_damage,88=>h.race.transmission_state().internal_damage,
+            89..=90=>h.race.transmission_state().dual_damage[(k-89)as usize],91=>h.race.transmission_state().variator_damage,_=>0.
     }})
 }
 

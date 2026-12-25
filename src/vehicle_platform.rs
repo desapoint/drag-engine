@@ -82,6 +82,15 @@ const MODELS: [Model;7] = [
 ];
 
 impl Model {
+    /// Centre hardware is rated at gearbox output, not crankshaft input.
+    /// Match the platform's factory clutch envelope at first-gear reduction,
+    /// with a modest transient reserve; preserve relative specialist grades.
+    fn transfer_hardware(&self,part:crate::driveline::TransferPart)->TransferCase {
+        let mut h=part.hardware();
+        let stock_output=self.clutch_nm*self.ratios[0]*1.15;
+        h.input_nm*=stock_output/TransferCase::MECHANICAL.input_nm;
+        h.final_ratio=self.final_drive;h
+    }
     pub fn platform(&self) -> Platform { Platform{id:self.key,drive:self.drive,gearbox:self.gearbox,career_playable:self.id==ModelId::CivicLegacy} }
     /// The old Civic remains exactly the same simulation fixture; its ratios
     /// are not made up as though they were real OEM gear teeth.
@@ -106,7 +115,7 @@ impl Model {
         let wheels=crate::powertrain_wheels::Hardware{enabled:true,layout:self.drive,front_weight:self.front_weight,mass_kg:self.curb_kg,wheelbase_m:self.wheelbase_m,cg_height_m:self.cg_height_m,radius_m:self.tire_radius_m,inertia_kgm2:self.wheel_inertia,peak_mu:self.grip,fuel_l:30.,fuel_position:self.fuel_position,..crate::powertrain_wheels::Hardware::FWD};
         let gear=crate::powertrain_gears::Hardware{
             gear_scale,final_scale,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if rear{2.5}else{1.5},
-            center:if all{TransferCase{final_ratio:self.final_drive,..TransferCase::MECHANICAL}}else{TransferCase::NONE},
+            center:if all{self.transfer_hardware(crate::driveline::TransferPart::Mechanical)}else{TransferCase::NONE},
             rear:if all{RearAxle{ring_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,..RearAxle::SPORT}}else{RearAxle::REFERENCE},
             prop:if rear{PropShaft::STOCK}else{PropShaft::NONE},..crate::powertrain_gears::Hardware::REFERENCE
         };
@@ -277,13 +286,16 @@ impl PlatformDrive {
             19..=23=>self.engine_parts[i-19]=health,_=>return false
         }true
     }
-    fn brake_axles(self)->[crate::brake_parts::Axle;2]{
+    pub(crate) fn brake_axles(self,effect:crate::card_rewards::Effects)->[crate::brake_parts::Axle;2]{
         let mut a=self.condition.brake_axles(self.model);
         for (i,axle) in a.iter_mut().enumerate(){
             let p=self.grades[6+i*3]as usize;let r=self.grades[7+i*3]as usize;let c=self.grades[8+i*3]as usize;
             axle.bite*=[1.,1.12,1.28][p];axle.fade*=[1.,0.88,0.73][p];axle.pad_wear*=[1.,0.9,0.8][p];
             axle.heat_capacity*=[1.,1.3,1.75][r];axle.cooling*=[1.,1.18,1.4][r];axle.rotor_wear*=[1.,0.9,0.78][r];
             axle.clamp*=[1.,1.2,1.45][c];
+            axle.bite*=(1.+effect.bite).clamp(0.35,1.8);
+            axle.fade=(axle.fade+(0.60+effect.fade).clamp(0.,0.96)-0.60).clamp(0.,0.96);
+            axle.cooling*=(1.+effect.cooling).clamp(0.35,2.5);
         }a
     }
     pub fn race_spec(self)->CarSpec{
@@ -319,6 +331,9 @@ impl PlatformDrive {
     /// runoff is the same solver used for the historic Civic career. The
     /// calling journal must ensure this completion is applied exactly once.
     pub fn complete_pass(&mut self,race:&crate::race::Race,tier:u32)->Option<crate::f_shutdown::Runoff>{
+        self.complete_pass_with_effects(race,tier,Default::default())
+    }
+    pub(crate) fn complete_pass_with_effects(&mut self,race:&crate::race::Race,tier:u32,effect:crate::card_rewards::Effects)->Option<crate::f_shutdown::Runoff>{
         let slip=race.frame().result?;
         if race.car_id()!=self.model.model().key{return None}
         let c=self.condition;
@@ -326,7 +341,7 @@ impl PlatformDrive {
         let hardware=crate::f_shutdown::Hardware{grip:0.88,health:1.,fluid_health:c.fluids_health,bite:1.,fade:0.60,cooling:1.,wear:3};
         let runoff=crate::f_shutdown::simulate_axles(slip.trap,thermal[0],hardware,crate::f_shutdown::pavement(tier),
             race.wheel_hardware(),race.wheel_state(),[c.tire_temperature[2],c.tire_temperature[3]],
-            race.wheel_asymmetry(),race.coast_engine(),Some((self.brake_axles(),thermal)));
+            race.wheel_asymmetry(),race.coast_engine(),Some((self.brake_axles(effect),thermal)));
         let coast=runoff.seconds;
         self.record_pass(race.gear_state(),race.transmission_state(),coast);
         let clutch_h=self.race_spec().clutch;
@@ -480,7 +495,7 @@ impl PlatformDrive {
         }
         if let Some(part)=crate::driveline::TransferPart::from_id(id){
             let Some(mut fitted)=part.apply(old,p)else{return false};
-            fitted.center.final_ratio=old.center.final_ratio;self.gears=fitted;return true
+            fitted.center=m.transfer_hardware(part);fitted.center.final_ratio=old.center.final_ratio;self.gears=fitted;return true
         }
         if let Some(part)=crate::driveline::PropShaftPart::from_id(id){
             let Some(fitted)=part.apply(old,p)else{return false};
@@ -579,7 +594,7 @@ mod tests {
             assert!(upgraded.boost_psi>baseline.boost_psi&&upgraded.internals.displacement()>1.);
             assert!(upgraded.fuel_pump>baseline.fuel_pump&&upgraded.fuel_injectors>baseline.fuel_injectors);
             assert!(upgraded.cooling.radiator>baseline.cooling.radiator);
-            assert!(d.brake_axles()[0].heat_capacity>d.condition.brake_axles(model)[0].heat_capacity);
+            assert!(d.brake_axles(Default::default())[0].heat_capacity>d.condition.brake_axles(model)[0].heat_capacity);
             let before=d.race_spec();assert!(d.fit_upgrade(Upgrade{target:20,grade:2},0.5));assert!(d.race_spec().fuel_pump<before.fuel_pump);
             assert!(d.service(20));assert_eq!(d.race_spec().fuel_pump,before.fuel_pump);
             d.restore();assert_eq!(d.upgrade_grade(20),2);
@@ -645,6 +660,8 @@ mod tests {
         assert_eq!(awd.gears().gearbox_temp,90.);assert_eq!(awd.gears().gear_scale,before.gear_scale);
         assert!(!awd.fit_new_specialist(171));
         assert!(awd.fit_new_specialist(175));assert_eq!(awd.gears().center.final_ratio,4.10);
+        assert!(awd.gears().center.input_nm>before.center.input_nm);
+        assert!(other.fit_new_specialist(172));assert_eq!(other.gears().center,before.center);
         assert!(awd.fit_new_specialist(179));assert_eq!(awd.gears().prop.health,1.);
         assert!(other.fit_new_specialist(176));assert_ne!(awd.gears(),other.gears());
         let g=auto.gears();let mut t=crate::powertrain_transmission::State::new(g.transmission);t.converter_damage=30.;t.internal_damage=8.;t.converter_temp=145.;
@@ -670,13 +687,22 @@ mod tests {
                 }
                 let e=result.expect("pass must end");
                 assert_eq!(e.foul,0,"{} {assist}: {e:?}",m.key);
-                eprintln!("{} seed={seed} assist={assist} ET {:.3}, trap {:.1} m/s, axle torque {:?}",m.key,e.et,e.trap,peak);
+                eprintln!("{} seed={seed} assist={assist} ET {:.3}, trap {:.1} m/s, axle torque {:?}, center peak {:.0} Nm, damage {:.2}, temp {:.1}",m.key,e.et,e.trap,peak,race.gear_state().center_peak_nm,race.gear_state().center_damage,race.gear_state().center_temp);
                 match m.drive{DriveLayout::Front=>assert!(peak[0]>100.&&peak[1]<0.01),DriveLayout::Rear=>assert!(peak[1]>100.&&peak[0]<0.01),DriveLayout::AllWheel=>assert!(peak[0]>100.&&peak[1]>100.)}
+                if m.drive==DriveLayout::AllWheel{let g=race.gear_state();assert!(g.center_peak_nm<c.gears.center.input_nm);assert!(g.center_damage<1.5);assert_eq!(g.center_overload_s,0.);}
                 if m.gearbox==GearboxFamily::Cvt{let t=race.transmission_state();assert_eq!(race.frame().gear,1);assert!(t.variator_max_seen>t.variator_min_seen+0.1)}
                 let wrong_id=if id==ModelId::RearCoupe{ModelId::AllWheelSport}else{ModelId::RearCoupe};
                 let mut wrong=PlatformDrive::new(wrong_id).unwrap();let unchanged=wrong;
                 assert!(wrong.complete_pass(&race,1).is_none());assert_eq!(wrong,unchanged);
-                let fresh=owned;let runoff=owned.complete_pass(&race,1).expect("real completed pass");
+                let fresh=owned;
+                let mut with_card=fresh;let effect=crate::card_rewards::Effects{bite:0.2,fade:-0.12,cooling:0.6,..Default::default()};
+                let enhanced=with_card.complete_pass_with_effects(&race,1,effect).unwrap();
+                let runoff=owned.complete_pass(&race,1).expect("real completed pass");
+                let a=fresh.brake_axles(Default::default());let b=fresh.brake_axles(effect);
+                assert!(b[0].capacity(0.9,0.)>a[0].capacity(0.9,0.));
+                assert!(b[1].cooling>a[1].cooling);
+                assert_ne!(enhanced.axle_thermal,runoff.axle_thermal);
+                assert_eq!(with_card.condition().fuel_l,owned.condition().fuel_l);
                 assert!(runoff.physical&&runoff.seconds>0.);
                 assert!(owned.condition().fuel_l<fresh.condition().fuel_l);
                 assert!(owned.condition().brake_health.iter().any(|h|*h<1.));
