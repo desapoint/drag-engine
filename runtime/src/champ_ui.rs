@@ -55,6 +55,10 @@ impl Runtime{
             let text=labels.iter().filter(|(bit,_)|missing&bit!=0).map(|(_,s)|*s).collect::<Vec<_>>().join(" · ");
             if missing!=0{txt(p,l,94.,654.,16.,format!("Contrôle technique : {text}"),Color32::from_rgb(235,174,112),TextRole::Strong);}
         }
+        if status(424)!=0{
+            let prizes=(2..=5).filter_map(|tier|drag_engine::vehicle_platform::ModelId::from_id(de_f_status(431,tier)as u16).map(|m|format!("{} : {}",rank(tier),m.model().name))).collect::<Vec<_>>();
+            if !prizes.is_empty(){txt(p,l,94.,630.,16.,format!("Prix 1ère place · {}",prizes.join(" / ")),GREEN,TextRole::Body);}
+        }
         let info=match state{0 if failed=>"Championnat non validé",2 if final_event=>"Finale en cours",2=>"Championnat en cours",3=>"Égalité non résolue",4=>"Championnat validé",5=>"Run terminée",6=>"Run réussie",_=>""};
         if !info.is_empty(){txt(p,l,94.,688.,35.,info,if failed{Color32::from_rgb(222,154,115)}else{GREEN},TextRole::Heavy);}
         if failed{txt(p,l,94.,743.,21.,if available&&status(35)==edition{"Nouvel essai disponible."}else{"Préparez une voiture admissible."},DIM,TextRole::Body);}
@@ -85,7 +89,7 @@ impl Runtime{
             txt(p,l,842.,150.,21.,"FINALE",GREEN,TextRole::Kicker);
             txt(p,l,842.,181.,48.,"Championnat final",WHITE,TextRole::Heavy);
             let line=Color32::from_rgb(59,79,92);
-            let rows=[("Rival","Le champion"),("Piste","1/4 mile · asphalte sec"),("Format","2 victoires sur 3"),("Championnat S",if medals&64!=0{"Validé"}else{"Non validé"}),("Voiture S",if status(35)==7{"Admissible"}else{"Non admissible"}),("Aux puits","Entretien sommaire entre les passes")];
+            let rows=[("Rival","Le champion"),("Piste","1/4 mile · asphalte sec"),("Format","2 victoires sur 3"),("Championnat S",if medals&64!=0{"Validé"}else{"Non validé"}),("Voiture S",if status(428)==0{"Classe Sport ou Track requise"}else if status(35)==7{"Admissible"}else{"Non admissible"}),("Aux puits","Entretien sommaire entre les passes")];
             for (i,(name,value)) in rows.iter().enumerate(){let y=295.+i as f32*61.;ui_layout::divider(p,l,842.,1856.,y,line);txt(p,l,852.,y+15.,21.,*name,DIM,TextRole::Body);p.text(l.pos(1845.,y+29.),Align2::RIGHT_CENTER,*value,l.font(23.,TextRole::Strong),WHITE);}
             if final_event{
                 txt(p,l,852.,696.,33.,format!("Vous  {}  :  {}  Champion",de_f_status(147,0),de_f_status(147,1)),WHITE,TextRole::Strong);
@@ -97,15 +101,15 @@ impl Runtime{
                     }
                     if small(ui,p,l,l.rect(852.,940.,350.,54.),"final-history","Voir le bilan",true,false){self.open_current_record();return;}
                 }
-            }else if small(ui,p,l,l.rect(852.,696.,350.,54.),"final-entry","S’inscrire à la finale",available&&medals&64!=0&&status(35)==7&&safety(7)==0,true){self.run_action(frame,36,0);}
+            }else if small(ui,p,l,l.rect(852.,696.,350.,54.),"final-entry","S’inscrire à la finale",available&&medals&64!=0&&status(35)==7&&safety(7)==0&&status(428)!=0,true){self.run_action(frame,36,0);}
         }else{
             if small(ui,p,l,l.rect(842.,780.,350.,48.),"final-sheet","Fiche du championnat final",true,false){self.details=!self.details;}
             if self.details{
                 p.rect_filled(l.rect(840.,842.,1034.,160.),4.,Color32::from_rgb(18,31,42));
                 txt(p,l,864.,861.,24.,"Championnat final · 1/4 mile · Asphalte sec",WHITE,TextRole::Strong);
                 txt(p,l,864.,901.,21.,"Le champion · Deux victoires sur trois · Puits entre les passes",DIM,TextRole::Body);
-                txt(p,l,864.,940.,21.,format!("Championnat S : {} · Voiture S : {}",if medals&64!=0{"validé"}else{"non validé"},if status(35)==7{"admissible"}else{"non admissible"}),DIM,TextRole::Body);
-                if small(ui,p,l,l.rect(1470.,941.,365.,47.),"final-entry-table","S’inscrire",available&&medals&64!=0&&status(35)==7&&safety(7)==0,true){self.run_action(frame,36,0);}
+                txt(p,l,864.,940.,21.,format!("Championnat S : {} · Voiture S : {}",if medals&64!=0{"validé"}else{"non validé"},if status(428)==0{"classe Sport/Track requise"}else if status(35)==7{"admissible"}else{"non admissible"}),DIM,TextRole::Body);
+                if small(ui,p,l,l.rect(1470.,941.,365.,47.),"final-entry-table","S’inscrire",available&&medals&64!=0&&status(35)==7&&safety(7)==0&&status(428)!=0,true){self.run_action(frame,36,0);}
             }
         }
         if count>0&&!final_event{

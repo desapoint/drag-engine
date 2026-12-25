@@ -20,3 +20,19 @@ for key, group in sorted(groups.items()):
 print("Total observations:",len(rows))
 print("Opening decisions actually executed:",sum(int(r["opening_spent"])>0 for r in rows))
 print("Wins/losses/censors/other:",dict(collections.Counter(r["outcome"] for r in rows)))
+
+errors = [r for r in rows if int(r["start_cash"]) + int(r["cash_earned"]) != int(r["final_cash"]) + int(r["cash_spent"])]
+print("Wallet ledger errors:", len(errors))
+assert not errors, "wallet ledger mismatch"
+if rows and "highest_vehicle_class" in rows[0]:
+    print("Staged vehicle acquisition by policy (zero means not acquired)")
+    for policy in sorted({r["policy"] for r in rows}):
+        group = [r for r in rows if r["policy"] == policy]
+        print("policy", policy, "class reached", dict(collections.Counter(r["highest_vehicle_class"] for r in group)),
+              "prizes", sum(int(r["prize_claims"]) for r in group))
+        for tier in (2,3,4):
+            got = [r for r in group if int(r[f"class{tier}_race"]) > 0]
+            if got:
+                print("class", tier, "acquired", len(got), "median races",
+                      statistics.median(int(r[f"class{tier}_race"]) for r in got),
+                      "median elapsed ticks", statistics.median(int(r[f"class{tier}_ticks"]) for r in got))

@@ -19,6 +19,9 @@ pub enum ModelId {
 impl ModelId {
     pub const ALL: [Self; 7] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe];
     pub fn from_id(id: u16) -> Option<Self> { Self::ALL.into_iter().find(|m| *m as u16 == id) }
+    /// Factory vehicle classes for the staged career market. A used
+    /// starter is always class 1 regardless of the model it resembles.
+    pub fn factory_class(self)->u32{match self{Self::CivicLegacy=>1,Self::CvtCompact|Self::RearCoupe|Self::RearAutomatic=>2,Self::DualClutchHatch|Self::AllWheelSport=>3,Self::SequentialCoupe=>4}}
     pub fn model(self) -> &'static Model { &MODELS[self as usize - 1] }
 }
 
@@ -597,14 +600,24 @@ impl Fleet{
     pub fn active_drive_mut(&mut self)->Option<&mut PlatformDrive>{
         self.cars.iter_mut().find(|v|v.id==self.active)?.drivetrain.as_mut()
     }
+    pub fn vehicle_class(v:&VehicleInstance)->u32{if v.drivetrain.is_none()||v.drivetrain.is_some_and(|d|d.is_starter()){1}else{v.model.factory_class()}}
+    pub fn highest_class(&self)->u32{self.cars.iter().map(Self::vehicle_class).max().unwrap_or(1)}
+    pub fn active_class(&self)->u32{Self::vehicle_class(self.active())}
+    fn acquire(&mut self,model:ModelId,price:u32)->Result<u16,FleetError>{
+        let drive=PlatformDrive::new(model).ok_or(FleetError::LegacyOnly)?;
+        if self.cars.len()>=Self::MAX_CARS||self.next>u16::MAX as u32{return Err(FleetError::Full)}
+        let id=self.next as u16;self.next+=1;self.cars.push(VehicleInstance{id,model,paid_price:price,drivetrain:Some(drive)});Ok(id)
+    }
+    /// A championship entitlement is verified by the session before this call.
+    pub(crate) fn claim_prize(&mut self,model:ModelId)->Result<u16,FleetError>{self.acquire(model,0)}
     pub fn buy(&mut self,garage:&mut crate::f_garage::Garage,id:u16)->Result<u16,FleetError>{
         let model=ModelId::from_id(id).ok_or(FleetError::UnknownModel)?;
         // The legacy Civic acquisition still uses the old journal.
-        let drive=PlatformDrive::new(model).ok_or(FleetError::LegacyOnly)?;
+        if model==ModelId::CivicLegacy{return Err(FleetError::LegacyOnly)}
         if self.cars.len()>=Self::MAX_CARS||self.next>u16::MAX as u32{return Err(FleetError::Full)}
         let price=model.model().base_price;
         garage.debit(price).map_err(|_|FleetError::Wallet)?;
-        let id=self.next as u16;self.next+=1;self.cars.push(VehicleInstance{id,model,paid_price:price,drivetrain:Some(drive)});Ok(id)
+        self.acquire(model,price)
     }
     pub fn switch(&mut self,garage:&mut crate::f_garage::Garage,id:u16)->Result<(),FleetError>{
         if id==self.active{return Err(FleetError::AlreadyActive)}

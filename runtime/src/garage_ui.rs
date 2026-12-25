@@ -102,8 +102,15 @@ impl Runtime{
         if active==1&&small(ui,p,l,l.rect(1270.,950.,560.,58.),"fleet-return","Retour aux Civic",true,false){self.garage_tab=1;}
         txt(p,l,1270.,378.,16.,"ACHETER UNE PLATEFORME",GREEN,TextRole::Kicker);
         for(i,id)in ModelId::ALL.into_iter().skip(1).enumerate(){
-            let m=id.model();let label=format!("{} · {} cr",m.name,m.base_price);
-            if small(ui,p,l,l.rect(1270.,413.+i as f32*70.,560.,58.),("fleet-buy",id as u16),&label,free&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
+            let m=id.model();let unlocked=de_f_status(426,id as u32)!=0;
+            let label=if unlocked{format!("{} · {} cr",m.name,m.base_price)}else{format!("{} · Classe {} verrouillée",m.name,id.factory_class())};
+            if small(ui,p,l,l.rect(1270.,413.+i as f32*70.,560.,58.),("fleet-buy",id as u16),&label,free&&unlocked&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
+        }
+        if status(424)!=0{
+            let prize=ModelId::ALL.into_iter().find(|id|de_f_status(427,*id as u32)!=0&&de_f_status(426,*id as u32)!=0);
+            if let Some(id)=prize{
+                if small(ui,p,l,l.rect(1270.,850.,560.,54.),"fleet-prize",&format!("Réclamer · {}",id.model().name),free,false){self.run_action(frame,103,id as u32);}
+            }else{txt(p,l,1270.,850.,16.,match status(430){1=>"Classe 2 : premier championnat validé",2=>"Classe 3 : championnat D ou supérieur",3=>"Classe 4 : championnat B ou supérieur",_=>"Toutes les classes accessibles"},DIM,TextRole::Body);}
         }
     }
     fn platform_maintenance(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
