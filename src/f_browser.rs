@@ -3081,6 +3081,23 @@ mod platform_session_tests {
         assert!(!tires.action(97,181));
     }
     #[test]
+    fn worn_budget_starter_can_choose_paid_reconditioning_instead_of_tires() {
+        use crate::vehicle_platform::ModelId;
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::CvtCompact).unwrap();
+        s.reward_model=3;
+        let initial=s.status(18,0);
+        let engine_cost=s.status(418,0)+s.status(419,0);
+        let fluids_cost=s.status(418,4)+s.status(419,4);
+        assert!(engine_cost>0&&fluids_cost>0&&engine_cost+fluids_cost<initial);
+        assert!(s.action(100,0));assert!(s.action(50,0));
+        assert!(s.action(100,4));assert!(s.action(50,0));
+        let d=s.platform_drive().unwrap().condition();
+        assert_eq!(d.engine_health,1.);assert_eq!(d.fluids_health,1.);
+        assert!(d.tire_health<1.);
+        assert_eq!(s.status(18,0),initial-engine_cost-fluids_cost);
+        assert_eq!(s.status(418,0),0);assert!(!s.action(100,0));
+    }
+    #[test]
     fn every_new_model_in_real_career_session() {
         for model in 2..=7 {
             let mut s=Session::configured_route(450,0,3,2);

@@ -28,7 +28,8 @@ jobs:
         run: |
           mkdir -p results
           BALANCE_OPENINGS=1 target/release/examples/balance_platform_upgrades 2 ${{ matrix.model }} > results/careers.csv
-          python3 scripts/platform_balance_report.py results/careers.csv | tee results/summary.txt
+          BALANCE_OPENINGS=1 target/release/examples/balance_platform_upgrades 2 ${{ matrix.model }} all 4 > results/reserve.csv
+          python3 scripts/platform_balance_report.py results/careers.csv results/reserve.csv | tee results/summary.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

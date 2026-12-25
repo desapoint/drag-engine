@@ -79,27 +79,39 @@ impl SpecialistWorkshop{
     pub fn services(&self)->&[ServiceJob]{&self.services}
     pub fn next_due(&self)->Option<u64>{self.jobs.iter().map(|j|j.ready_at).chain(self.orders.iter().map(|o|o.ready_at)).chain(self.services.iter().map(|j|j.ready_at)).min()}
     pub fn complete_count(&self,now:u64)->u32{(self.jobs.iter().filter(|j|j.diy&&j.ready_at<=now).count()+self.services.iter().filter(|j|j.diy&&j.ready_at<=now).count())as u32}
-    /// Real quoted materials and labor. Standard parts use the original
-    /// career economy; specialist rebuilds use the actually installed grade.
+    /// Reconditioning retains the installed housing/grade. Consumables and
+    /// friction-only manual clutches require a full replacement material cost.
+    /// A severely damaged unit needs all replacement materials; routine
+    /// overhaul requires a minimum service kit plus the full labor quote.
+    fn recondition_material(material:u32,health:f32,target:u32,family:GearboxFamily)->u32{
+        let rebuildable=matches!(target,0|1|8|11|12..=23)
+            ||target==2&&matches!(family,GearboxFamily::ConverterAutomatic|GearboxFamily::DualClutch|GearboxFamily::Cvt);
+        if !rebuildable{return material}
+        let fraction=((1.-health)/0.8).clamp(0.35,1.);
+        ((material as f32*fraction).ceil()as u32).min(material)
+    }
+    /// Real quoted materials and labor. Specialist rebuilds use the actually
+    /// installed grade; only repairable assemblies have condition-sized kits.
     pub fn service_quote(&self,fleet:&Fleet,garage:&Garage,car:u16,target:u32)->Option<(u32,FitQuote)>{
         let d=fleet.car(car)?.drivetrain?;let h=d.service_health(target)?;
         if h>=1.{return None}
         let m=d.model().model();
+        let quote=|(material,q)| (Self::recondition_material(material,h,target,m.gearbox),q);
         let slot=match target{
             2=>match m.gearbox{GearboxFamily::ConverterAutomatic=>Some(Slot::AutoClutches),GearboxFamily::DualClutch=>Some(Slot::Dct),GearboxFamily::Cvt=>Some(Slot::Cvt),_=>None},
             16=>Some(Slot::Center),17=>Some(Slot::Prop),18=>Some(Slot::Converter),19..=23=>Some(Slot::Upgrade(target as u8)),_=>None,
         };
         if let Some(slot)=slot{
             let p=self.installed.iter().find(|(c,p)|*c==car&&p.slot==slot)?.1;
-            return Self::quote(m.id,p.catalog);
+            return Self::quote(m.id,p.catalog).map(quote);
         }
         let upgrade=Upgrade{target:target as u8,grade:if target<TARGETS{d.upgrade_grade(target as u8)}else{0}};
-        if upgrade.grade>0&&upgrade.supported(m.id){return upgrade.quote(m.id)}
+        if upgrade.grade>0&&upgrade.supported(m.id){return upgrade.quote(m.id).map(quote)}
         let component=match target{0=>Some(Component::Engine),1=>Some(Component::Gearbox),2=>Some(Component::Clutch),3=>Some(Component::Tires),4=>Some(Component::Fluids),_=>None};
         if let Some(c)=component{
             let q=crate::workshop::generic_quote(c);let (mut material,_)=garage.quote_order(c,false);
             if target==3{material=(material*u32::from(m.fit.rim_width_mm)).div_ceil(178);}
-            return Some((material,q))
+            return Some(quote((material,q)))
         }
         if target==5{
             return Some((((1.-h)*100./3.).ceil()as u32,FitQuote{labor:0,professional_ticks:1,self_ticks:2,expertise_required:4}))
@@ -108,7 +120,7 @@ impl SpecialistWorkshop{
         let q=crate::workshop::running_quote(k);
         let mut total=k.price(if matches!(target,12|14){38}else{0});
         if (6..=11).contains(&target){total=(total*u32::from(m.fit.brake_diameter_mm)).div_ceil(262);}
-        Some((crate::workshop::part_only(total,q.labor,true),q))
+        Some(quote((crate::workshop::part_only(total,q.labor,true),q)))
     }
     pub fn start_service(&mut self,fleet:&Fleet,garage:&mut Garage,car:u16,target:u32,diy:bool,xp:u32)->Result<u32,Error>{
         if !self.available_for_race(car){return Err(Error::Busy)}
@@ -228,6 +240,18 @@ mod tests{
         assert_eq!(w.spares().iter().find(|p|p.id==stock).unwrap().payload.condition(),starting.service_health(3).unwrap());
         let t=w.start_fit(&f,&mut g,1,stock,false,0).unwrap();g.workshop_elapsed(t);w.settle(&mut f,g.time());
         assert_eq!(f.car(1).unwrap().drivetrain.unwrap().service_health(3),starting.service_health(3));
+    }
+    #[test]fn reconditioning_scales_material_but_not_consumable_replacement(){
+        use crate::driveline::GearboxFamily::*;
+        for target in [0,1,12,16,18,23]{
+            assert_eq!(SpecialistWorkshop::recondition_material(100,0.,target,Cvt),100);
+            assert_eq!(SpecialistWorkshop::recondition_material(100,0.2,target,Cvt),100);
+            assert_eq!(SpecialistWorkshop::recondition_material(100,0.6,target,Cvt),50);
+            assert_eq!(SpecialistWorkshop::recondition_material(100,0.9,target,Cvt),35);
+        }
+        for target in [3,4,6,7,9,10]{assert_eq!(SpecialistWorkshop::recondition_material(100,0.9,target,Cvt),100);}
+        assert_eq!(SpecialistWorkshop::recondition_material(100,0.9,2,Manual),100);
+        assert_eq!(SpecialistWorkshop::recondition_material(100,0.9,2,Cvt),35);
     }
     #[test]fn service_preserves_part_grade_and_is_timed_and_paid(){
         let mut g=wallet();let mut f=Fleet::starter(ModelId::RearAutomatic).unwrap();let mut w=SpecialistWorkshop::default();w.register(&f,1).unwrap();

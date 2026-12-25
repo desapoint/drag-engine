@@ -2,14 +2,29 @@
 //! natural cards, ranking and races. Analysis caps are not game losses.
 //! Policies: 0 blind rush (no maintenance); 1 considered preparation;
 //! 2 randomized route/cards/upgrade priority with minimal maintenance;
-//! 3 competent rush with basic maintenance but no deliberate farming.
+//! 3 competent rush with basic maintenance but no deliberate farming;
+//! 4 reserve-first preparation (paid service and lower-rank farming).
 //! Args: seed count, model ID (0 all new starters), optional difficulty,
 //! optional policy, optional opening decision (0 reserve, 1 service, 2 part).
 //! Set BALANCE_OPENINGS=1 to include both extra opening choices with policy 1.
 //! No injected parts, credits, progression or outcomes.
 use drag_engine::{session::*,vehicle_platform::{STARTERS,StarterOffer,ModelId},platform_workshop::SpecialistWorkshop};
 fn st(k:u32)->u32{de_f_status(k,0)}
-fn act(k:u32,i:u32)->bool{de_f_action(k,i)!=0}
+// Observed wallet deltas, not synthetic payouts or upgrade prices.
+thread_local!{static LEDGER:std::cell::Cell<[u64;7]>=const{std::cell::Cell::new([0;7])};}
+fn ledger(before:u32,after:u32,op:u32){
+    LEDGER.with(|cell|{
+        let mut a=cell.get();
+        if after>=before{
+            let n=u64::from(after-before);a[0]+=n;if op==20{a[6]+=n;}
+        }else{
+            let n=u64::from(before-after);a[1]+=n;
+            match op{28|97|98|99=>a[2]+=n,6|39|43|32|100|101=>a[3]+=n,78|96=>a[4]+=n,94=>a[5]+=n,_=>{}}
+        }
+        cell.set(a);
+    });
+}
+fn act(k:u32,i:u32)->bool{let before=st(18);let ok=de_f_action(k,i)!=0;ledger(before,st(18),k);ok}
 fn pass(seed:u32,n:u32,assists:u32,model:ModelId){
     de_f_tick(1,1.);let mut green=0;
     for _ in 0..12000{
@@ -30,10 +45,10 @@ fn health(model:ModelId,target:u32)->u32 {
         if target<5 {de_f_status(20,target)} else {101}
     } else {de_f_status(417,target)}
 }
-fn legacy_running_purchase(catalog:u32,reserve:u32)->bool{
+fn legacy_running_purchase(catalog:u32,reserve:u32,replacement:bool)->bool{
     use drag_engine::f_garage::RunningPartKind;
     let Some(kind)=RunningPartKind::from_id(catalog)else{return false};
-    if de_f_status(209,catalog)==0||de_f_status(105,kind.family() as u32)==catalog{return false}
+    if de_f_status(209,catalog)==0||(!replacement&&de_f_status(105,kind.family() as u32)==catalog){return false}
     let cost=de_f_status(111,catalog)+de_f_status(193,200+catalog);
     if st(18)<cost+reserve{return false}
     let before=st(18);
@@ -52,7 +67,7 @@ fn opening(o:StarterOffer,mode:u32)->(u32,u32,u32) {
     let initial=st(18);
     let mut service=0;let mut part=0;
     if o.model==ModelId::CivicLegacy {
-        if mode==2 && legacy_running_purchase(181,0){return (initial-st(18),0,181)}
+        if mode==2 && legacy_running_purchase(181,0,false){return (initial-st(18),0,181)}
         return (0,0,0)
     }
     if mode==1 {
@@ -85,14 +100,14 @@ fn opening(o:StarterOffer,mode:u32)->(u32,u32,u32) {
 }
 fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32){
     let prepared=policy!=0;
-    let cautious=policy==1;
+    let cautious=matches!(policy,1|4);let reserve_first=policy==4;
     let random=policy==2;
     let mut rng=seed^0x992381;
     assert_eq!(de_f_configure_starter_route(seed,d,a,2,o.model as u32),1);
     assert_eq!(de_f_reward_model(3),1);assert_eq!(de_f_launch_model(3),1);
     assert_eq!(de_f_progression_start(meta as u32,0,0),1);
     if o.model==ModelId::CivicLegacy {assert!(act(45,0));assert!(act(77,0));}
-    let initial_et=st(37);let initial_cash=st(18);
+    let initial_et=st(37);let initial_cash=st(18);LEDGER.with(|cell|cell.set([0;7]));
     let (opening_spent,opening_service,opening_part)=opening(o,opening_mode);
     let opening_et=st(37);let opening_ticks=st(19);
     let mut races=0;let mut jobs=0;let mut purchases=u32::from(opening_part!=0);let mut tries=0;let mut last_attempt=0;let mut wins=0;
@@ -104,7 +119,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         last_race_kind=$kind;last_node=$node;last_reward=$reward;last_tree_rank=st(44);
         before_et=st(37);
         before_health=(0..24).map(|t|health(o.model,t).to_string()).collect::<Vec<_>>().join("/");
-        races+=1;pass(seed,races,a,o.model);wins+=u32::from(matches!(st(8),1|4));
+        races+=1;let balance=st(18);pass(seed,races,a,o.model);ledger(balance,st(18),0);wins+=u32::from(matches!(st(8),1|4));
         last_et=de_f_slip(8,0);last_rival=de_f_frame(14);last_foul=de_f_frame(13);
         damages=[34,35,79,83,84,85,86,87,88,89,90,91,62,63,66].into_iter().map(|k|format!("{:.1}",de_f_frame(k))).collect::<Vec<_>>().join("/");
         if std::env::var_os("BALANCE_TRACE").is_some(){eprintln!("m={} seed={} race={} tree={} rank={} type={} node={} ref={} total={:.3} rival={:.3} foul={} cash={} health={} damage={}",o.model as u32,seed,races,last_tree_rank,st(35),last_race_kind,last_node,before_et,last_et,last_rival,last_foul,st(18),before_health,damages);}
@@ -135,6 +150,10 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             if st(410)>0{if !act(50,0){result="blocked_order";break}continue}
             if st(69)>0&&(0..24).any(|t|health(o.model,t)<55){if act(19,0){continue}}
             let mut serviced=false;
+            let reserve=if reserve_first{
+                if o.model==ModelId::CivicLegacy{(0..5).filter(|&t|health(o.model,t)<80).map(|t|de_f_status(22,t)+de_f_status(193,t)).max().unwrap_or(24)}
+                else{(0..5).filter(|&t|health(o.model,t)<80).map(|t|de_f_status(418,t)+de_f_status(419,t)).max().unwrap_or(24)}
+            }else{24};
             let health_key=if o.model==ModelId::CivicLegacy{20}else{417};
             let mut targets=(0..if o.model==ModelId::CivicLegacy{5}else{24}).collect::<Vec<_>>();
             if cautious{targets.sort_by_key(|&t|de_f_status(health_key,t).saturating_sub(if t==2{15}else{0}));}
@@ -150,6 +169,20 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                     let cost=de_f_status(418,target)+if diy{0}else{de_f_status(419,target)};
                     // If a clutch already needs service, compare an actual
                     // affordable Sport replacement before spending on stock.
+                    if reserve_first&&target==2&&matches!(o.model,ModelId::RearAutomatic|ModelId::DualClutchHatch|ModelId::CvtCompact){
+                        let installed=(0..st(411)).map(|i|de_f_status(412,i)).collect::<Vec<_>>();
+                        let want=match o.model{ModelId::RearAutomatic=>[160,161],ModelId::DualClutchHatch=>[164,165],_=>[167,168]};
+                        let candidate=if installed.contains(&want[1]){None}else if installed.contains(&want[0]){Some(want[1])}else{Some(want[0])};
+                        if let Some(id)=candidate{
+                            if let Some((price,q))=SpecialistWorkshop::quote(o.model,id as u16){
+                                if st(18)>=price+q.labor+24{
+                                    if let Some(spare)=(0..st(406)).find(|&i|de_f_status(408,i)==id&&de_f_status(409,i)==o.model as u32).map(|i|de_f_status(407,i)){
+                                        if act(98,spare){purchases+=1;serviced=true;break}
+                                    }else if act(97,id){serviced=true;break}
+                                }
+                            }
+                        }
+                    }
                     if cautious&&target==2&&matches!(o.model,ModelId::RearCoupe|ModelId::AllWheelSport){
                         let ids=(0..st(411)).map(|i|de_f_status(412,i)).collect::<Vec<_>>();
                         if !ids.contains(&307)&&!ids.contains(&308){
@@ -168,12 +201,23 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             if serviced{continue}
             if st(69)>0&&health(o.model,3)<75{act(19,0);}
             if o.model==ModelId::CivicLegacy {
+                if st(131)<40&&st(18)>=st(132)&&act(32,0){services+=1;continue}
+                // Inspect and replace worn brakes. The baseline must not
+                // merely stop at a serviceable non-core component.
+                if races%4==0||st(27)==0||st(126)&3!=0 {
+                    act(31,0);
+                    let brake_health=de_f_status(106,1);
+                    if brake_health<=if cautious{45}else{25} {
+                        let selected=de_f_status(105,1);
+                        if legacy_running_purchase(selected,0,true){services+=1;continue}
+                    }
+                }
                 let safety=de_f_status(280,st(35));
                 let mut choices=Vec::new();
                 for (mask,id) in [(1,188),(2,190),(4,192),(8,185),(16,196)]{if safety&mask!=0{choices.push(id);}}
                 if choices.is_empty(){choices.extend([181,2,20,22,6,29,33,38]);}
                 if random&&!choices.is_empty(){let k=pick(&mut rng,choices.len());choices.rotate_left(k);}
-                if choices.into_iter().any(|id|legacy_running_purchase(id,24)){purchases+=1;continue}
+                if choices.into_iter().any(|id|legacy_running_purchase(id,reserve,false)){purchases+=1;continue}
             }else{
                 let installed=(0..st(411)).map(|j|de_f_status(412,j)).collect::<Vec<_>>();
                 let mut choices=Vec::new();
@@ -181,7 +225,12 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 for (mask,id) in [(1,188),(2,190),(4,192),(8,185),(16,196)]{if safety&mask!=0{choices.push(id);}}
                 let safety_pending=!choices.is_empty();
                 if !safety_pending{
-                match o.model{ModelId::RearAutomatic=>choices.extend([158,161]),ModelId::DualClutchHatch=>choices.push(165),ModelId::CvtCompact=>choices.push(168),_=>choices.push(307)}
+                match o.model{
+                    ModelId::RearAutomatic=>if reserve_first&&!installed.contains(&158)&&!installed.contains(&157){choices.extend([157,160])}else{choices.extend([158,161])},
+                    ModelId::DualClutchHatch=>choices.push(if reserve_first&&!installed.contains(&164)&&!installed.contains(&165){164}else{165}),
+                    ModelId::CvtCompact=>choices.push(if reserve_first&&!installed.contains(&167)&&!installed.contains(&168){167}else{168}),
+                    _=>choices.push(307)
+                }
                 choices.extend([310,361,364,367,370,358]);
                 choices.extend([304,362,365,368,371,359]);
                 if st(137)>=3{choices.extend([305,311,338,341]);}
@@ -190,14 +239,14 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 if random&&!choices.is_empty(){let k=pick(&mut rng,choices.len());choices.rotate_left(k);}
                 }
                 let installed_at_least=|id:u16|installed.contains(&u32::from(id))||(id>=300&&installed.iter().any(|&v|v>=300&&(v-300)/3==u32::from(id-300)/3&&v>=u32::from(id)));
-                if let Some((candidate,price,q))=choices.into_iter().filter(|&id|!installed_at_least(id)).filter_map(|id|SpecialistWorkshop::quote(o.model,id).map(|(x,q)|(id,x,q))).find(|(_,p,q)|st(18)>=p+q.labor+24){
+                if let Some((candidate,price,q))=choices.into_iter().filter(|&id|!installed_at_least(id)).filter_map(|id|SpecialistWorkshop::quote(o.model,id).map(|(x,q)|(id,x,q))).find(|(_,p,q)|st(18)>=p+q.labor+reserve){
                     if let Some(id)=(0..st(406)).find(|&i|de_f_status(408,i)==u32::from(candidate)&&de_f_status(409,i)==o.model as u32).map(|i|de_f_status(407,i)){
                         if act(98,id){purchases+=1;continue}
                     }else if act(97,u32::from(candidate)){continue}
                     let _=(price,q);
                 }
             }
-            if st(70)>0&&st(18)<38&&act(20,0){jobs+=1;continue}
+            if st(70)>0&&st(18)<if reserve_first{reserve+24}else{38}&&act(20,0){jobs+=1;continue}
             if st(159)>0{
                 let order=if random{[1,2,3,4,5,0]}else{[0,5,4,3,2,1]};
                 if order.into_iter().any(|i|act(38,i)){perk_buys+=1;}
@@ -214,7 +263,14 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         let tier=st(35).clamp(1,7);
         // A prepared driver need not enter a three-heat event with a
         // nearly worn-out clutch, even if the car meets the entry rank.
-        let champ_ready=!cautious||(0..5).all(|t|de_f_status(if o.model==ModelId::CivicLegacy{20}else{417},t)>=if t==2{65}else{45});
+        let champ_health=!cautious||(0..5).all(|t|health(o.model,t)>=if t==2{65}else{45});
+        let champ_pace=if reserve_first{
+            let pace=drag_engine::campaign::wheel_tier(tier);
+            let scale=drag_engine::campaign::rival_time_multiplier(true,d,tier)*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
+            let et=st(37)as f32/1000.;
+            et>0.&&pace.opponents[1..].iter().filter(|&&op|et+0.35<op*scale).count()>=2
+        }else{true};
+        let champ_ready=champ_health&&champ_pace;
         if champ_ready&&(tier!=last_tier||races>=last_attempt+if cautious{6}else{2}){
             if act(2,tier){tries+=1;last_attempt=races;last_tier=tier;continue}
         }
@@ -248,18 +304,20 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         if st(70)>0&&act(20,0){jobs+=1;continue}
         result="blocked_route";break
     }
-    println!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{},{},{},{},{},{},{},{},{},{}",o.model as u32,seed,d,a,meta,policy,result,initial_et,initial_cash,races,wins,tries,jobs,purchases,st(18),st(19),st(46),st(35),services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_et,last_rival,last_foul,before_et,before_health,damages,opening_mode,opening_spent,opening_service,opening_part,opening_et,opening_ticks);
+    let [earned,spent,part_spend,service_spend,fuel_spend,vehicle_spend,job_earned]=LEDGER.with(|cell|cell.get());
+    assert_eq!(u64::from(initial_cash)+earned,u64::from(st(18))+spent,"cash ledger");
+    println!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",o.model as u32,seed,d,a,meta,policy,result,initial_et,initial_cash,races,wins,tries,jobs,purchases,st(18),st(19),st(46),st(35),services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_et,last_rival,last_foul,before_et,before_health,damages,opening_mode,opening_spent,opening_service,opening_part,opening_et,opening_ticks,earned,spent,part_spend,service_spend,fuel_spend,vehicle_spend,job_earned);
 }
 fn main(){
-    println!("model,seed,difficulty,assists,meta,policy,outcome,start_et_ms,start_cash,races,race_wins,champ_attempts,jobs,part_fits,final_cash,elapsed_ticks,medals,final_rank,services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_total_et,last_rival_et,last_foul,last_ref_et_ms,prepass_health_0_to_23,damage_gear_diff_shafts_prop_rear_rearshafts_center_converter_auto_dct0_dct1_cvt_block_rods_crank,opening_mode,opening_spent,opening_service_plus_one,opening_part,opening_et_ms,opening_ticks");
+    println!("model,seed,difficulty,assists,meta,policy,outcome,start_et_ms,start_cash,races,race_wins,champ_attempts,jobs,part_fits,final_cash,elapsed_ticks,medals,final_rank,services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_total_et,last_rival_et,last_foul,last_ref_et_ms,prepass_health_0_to_23,damage_gear_diff_shafts_prop_rear_rearshafts_center_converter_auto_dct0_dct1_cvt_block_rods_crank,opening_mode,opening_spent,opening_service_plus_one,opening_part,opening_et_ms,opening_ticks,cash_earned,cash_spent,parts_spent,service_spent,fuel_spent,vehicles_spent,jobs_earned");
     let n=std::env::args().nth(1).and_then(|s|s.parse::<u32>().ok()).unwrap_or(1);
     let model=std::env::args().nth(2).and_then(|s|s.parse::<u32>().ok()).unwrap_or(0);
     let difficulty=std::env::args().nth(3).and_then(|s|s.parse::<u32>().ok());
     let policy=std::env::args().nth(4).and_then(|s|s.parse::<u32>().ok());
     let opening_mode=std::env::args().nth(5).and_then(|s|s.parse::<u32>().ok());
     let extra=std::env::var_os("BALANCE_OPENINGS").is_some();
-    for o in STARTERS.into_iter().filter(|o|model==0||o.model as u32==model){for seed in 450..450+n{for d in 0..=2{if difficulty.is_some_and(|v|v!=d){continue}for a in [3]{for meta in [false,true]{for p in [0,1,2,3]{if policy.is_none_or(|v|v==p){
-        let modes=if extra&&p==1{&[0,1,2][..]}else{&[0][..]};
+    for o in STARTERS.into_iter().filter(|o|model==0||o.model as u32==model){for seed in 450..450+n{for d in 0..=2{if difficulty.is_some_and(|v|v!=d){continue}for a in [3]{for meta in [false,true]{for p in [0,1,2,3,4]{if policy.map_or(p<4,|v|v==p){
+        let modes=if extra&&matches!(p,1|4){&[0,1,2][..]}else{&[0][..]};
         if let Some(m)=opening_mode {run(o,seed,d,a,meta,p,m)}else{for &m in modes{run(o,seed,d,a,meta,p,m)}}
     }}}}}}}
 }
