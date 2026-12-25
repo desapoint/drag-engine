@@ -32,6 +32,18 @@ pub fn rival_time_multiplier(physical:bool,difficulty:u32,tier:u32)->f32{
 pub fn final_time_multiplier(physical:bool,difficulty:u32)->f32{
     if physical{WHEEL_FINAL_TIME_MULTIPLIER[difficulty as usize]}else{FINAL_TIME_MULTIPLIER[difficulty as usize]}
 }
+/// Fixed current-roster Easy ordinary-tree curve, calibrated from actual
+/// rank-specific terminal rivalry margins. Championship brackets and lane
+/// spacing retain their original values; Normal/Hard and old journals are
+/// unchanged. These constants never depend on car health or player history.
+pub const ROSTER_EASY_TREE_TIME:[f32;7]=[1.005,1.025,1.030,1.035,1.040,1.050,1.060];
+pub const ROSTER_EASY_FINAL_TIME:f32=1.055;
+pub fn roster_tree_time_multiplier(physical:bool,difficulty:u32,tier:u32,roster:bool)->f32{
+    if physical&&roster&&difficulty==0{ROSTER_EASY_TREE_TIME[(tier.clamp(1,7)-1)as usize]}else{rival_time_multiplier(physical,difficulty,tier)}
+}
+pub fn roster_final_time_multiplier(physical:bool,difficulty:u32,roster:bool)->f32{
+    if physical&&roster&&difficulty==0{ROSTER_EASY_FINAL_TIME}else{final_time_multiplier(physical,difficulty)}
+}
 /// Experimental first-place prize bracket paces, absolute total ET before
 /// the existing persistent-mode factor. A prize opponent should be within
 /// the physically achievable range of an eligible E/B car, not faster than
@@ -113,6 +125,24 @@ pub fn apply(n:u32,mut car:CarSpec)->CarSpec{
 #[cfg(test)]
 mod pacing_tests {
     use super::*;
+    #[test]
+    fn current_easy_tree_and_final_curve_leaves_legacy_normal_hard_qualifiers_unchanged(){
+        for tier in 1..=7{
+            for difficulty in 0..=2{
+                assert_eq!(roster_tree_time_multiplier(true,difficulty,tier,false),rival_time_multiplier(true,difficulty,tier));
+                assert_eq!(roster_tree_time_multiplier(false,difficulty,tier,true),rival_time_multiplier(false,difficulty,tier));
+                if difficulty!=0{assert_eq!(roster_tree_time_multiplier(true,difficulty,tier,true),rival_time_multiplier(true,difficulty,tier));}
+            }
+            assert!(roster_tree_time_multiplier(true,0,tier,true)*META_RIVAL_FACTOR>roster_tree_time_multiplier(true,1,tier,true));
+        }
+        for difficulty in 0..=2{
+            assert_eq!(roster_final_time_multiplier(true,difficulty,false),final_time_multiplier(true,difficulty));
+            assert_eq!(roster_final_time_multiplier(false,difficulty,true),final_time_multiplier(false,difficulty));
+            if difficulty!=0{assert_eq!(roster_final_time_multiplier(true,difficulty,true),final_time_multiplier(true,difficulty));}
+        }
+        assert_eq!(ROSTER_EASY_TREE_TIME,[1.005,1.025,1.030,1.035,1.040,1.050,1.060]);
+        assert!(ROSTER_EASY_FINAL_TIME*WHEEL_FINAL_ET>13.55&&ROSTER_EASY_FINAL_TIME*WHEEL_FINAL_ET<13.56);
+    }
     #[test]
     fn physical_rank_and_final_calibration_keeps_legacy_and_difficulty_order() {
         for tier in 1..=7 {

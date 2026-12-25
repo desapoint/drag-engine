@@ -570,7 +570,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         // The rushed profile enters as soon as the rank allows. Preparation
         // takes at least four ordinary passes, then uses the same eligibility.
         let margin=if adaptive{0.20}else if staged{0.55}else if preventive{0.85}else{0.45};
-        let final_et=drag_engine::campaign::WHEEL_FINAL_ET*drag_engine::campaign::final_time_multiplier(true,d)*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
+        let final_et=drag_engine::campaign::WHEEL_FINAL_ET*drag_engine::campaign::roster_final_time_multiplier(true,d,current_policy())*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
         if st(428)!=0&&st(46)&64!=0&&(policy<5||rushed||(0..5).all(|t|health(model,t)>=if adaptive{48}else{65}))
             &&(!preventive||(st(37)>0&&st(37)as f32/1000.+margin<final_et))&&act(36,0){continue}
         let tier=st(35).clamp(1,7);
@@ -601,7 +601,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             let high=st(137).clamp(1,7);let et=st(37)as f32/1000.;
             let safe=(1..=high).rev().find(|&r|{
                 let t=drag_engine::campaign::wheel_tier(r);
-                let scale=drag_engine::campaign::rival_time_multiplier(true,d,r)*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
+                let scale=drag_engine::campaign::roster_tree_time_multiplier(true,d,r,current_policy())*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
                 et>0.&&et+margin<(t.tree_et-8.*t.step)*scale
             }).unwrap_or(1);
             // Lower-rank farming remains available; the budget-aware driver keeps
