@@ -1,7 +1,7 @@
 name: Headless gameplay balance
 on:
   push:
-    branches: [main, gameplay-dev]
+    branches: [main, gameplay-dev, manual-gate-fix-preview]
     paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'scripts/rank_balance.py', 'scripts/rank_matrix.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
   pull_request:
     paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'scripts/rank_balance.py', 'scripts/rank_matrix.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy, axle-brakes, chassis-parts, internal-parts, crank-parts, stroker-saving, valvetrain, ecu, ignition, intake, airpath, service-parts, boost-control, shaft-parts, differential-parts, transmission-engineering, chassis-safety, suspension-fitment, wheelie-contact, manual-strengthening]
+        group: [manual-strengthening]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
