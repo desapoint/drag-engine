@@ -3,17 +3,17 @@
 //! no invisible free upgrade or Civic-specific part masquerades as a fit.
 use crate::{
     driveline::{DriveLayout, GearboxFamily, PropShaft, TransferCase},
-    f_garage::{Component, Garage},
+    f_garage::{Component, Garage,RunningPartKind},
     powertrain_transmission::{Controller, Converter, DualClutchPack, Part, Variator},
     vehicle_platform::{Fleet,ModelId,PlatformDrive},
     workshop::FitQuote,
 };
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)]
-pub enum Slot{Converter,AutoClutches,Controller,Dct,Cvt,Center,Prop}
+pub enum Slot{Converter,AutoClutches,Controller,Dct,Cvt,Center,Prop,Chassis(u8)}
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub enum Payload{
     Converter(Converter),AutoClutches{capacity:f32,health:f32,temp:f32},
-    Controller(Controller),Dct(DualClutchPack),Cvt(Variator),Center(TransferCase),Prop(PropShaft),
+    Controller(Controller),Dct(DualClutchPack),Cvt(Variator),Center(TransferCase),Prop(PropShaft),Chassis(RunningPartKind),
 }
 impl Slot{
     fn read(self,d:PlatformDrive)->Payload{
@@ -21,11 +21,11 @@ impl Slot{
         match self{
             Self::Converter=>Payload::Converter(t.converter),
             Self::AutoClutches=>Payload::AutoClutches{capacity:t.internal_clutch_nm,health:t.internal_health,temp:t.internal_temp},
-            Self::Controller=>Payload::Controller(t.controller),Self::Dct=>Payload::Dct(t.dual),Self::Cvt=>Payload::Cvt(t.variator),Self::Center=>Payload::Center(h.center),Self::Prop=>Payload::Prop(h.prop),
+            Self::Controller=>Payload::Controller(t.controller),Self::Dct=>Payload::Dct(t.dual),Self::Cvt=>Payload::Cvt(t.variator),Self::Center=>Payload::Center(h.center),Self::Prop=>Payload::Prop(h.prop),Self::Chassis(slot)=>Payload::Chassis(d.chassis_part(slot as usize)),
         }
     }
     fn catalog(id:u16)->Option<Self>{
-        Some(match id{156..=158=>Self::Converter,159..=161=>Self::AutoClutches,162=>Self::Controller,163..=165=>Self::Dct,166..=168=>Self::Cvt,172..=175=>Self::Center,176..=179=>Self::Prop,_=>return None})
+        Some(match id{156..=158=>Self::Converter,159..=161=>Self::AutoClutches,162=>Self::Controller,163..=165=>Self::Dct,166..=168=>Self::Cvt,172..=175=>Self::Center,176..=179=>Self::Prop,180..=198=>Self::Chassis((RunningPartKind::from_id(id.into())?.family()-45)as u8),_=>return None})
     }
     fn defaults(model:ModelId)->Vec<(Self,u16)>{
         let m=model.model();let mut parts=match m.gearbox{
@@ -36,20 +36,21 @@ impl Slot{
         };
         if m.drive==DriveLayout::AllWheel{parts.push((Self::Center,172));}
         if m.drive!=DriveLayout::Front{parts.push((Self::Prop,176));}
-        parts
+        parts.extend(PlatformDrive::stock_chassis().into_iter().enumerate().map(|(i,k)|(Self::Chassis(i as u8),k as u16)));parts
     }
 }
 impl Payload{
     fn install(self,d:&mut PlatformDrive){
+        if let Self::Chassis(kind)=self{assert!(d.fit_chassis(kind));return}
         let h=d.gears_mut();let t=&mut h.transmission;
         match self{
             Self::Converter(v)=>t.converter=v,Self::AutoClutches{capacity,health,temp}=>{t.internal_clutch_nm=capacity;t.internal_health=health;t.internal_temp=temp;},
             Self::Controller(v)=>t.controller=v,Self::Dct(v)=>t.dual=v,Self::Cvt(v)=>t.variator=Variator{final_drive:t.variator.final_drive,..v},
-            Self::Center(v)=>h.center=TransferCase{final_ratio:h.center.final_ratio,..v},Self::Prop(v)=>h.prop=v,
+            Self::Center(v)=>h.center=TransferCase{final_ratio:h.center.final_ratio,..v},Self::Prop(v)=>h.prop=v,Self::Chassis(_)=>unreachable!(),
         }
     }
     pub fn condition(self)->f32{match self{
-        Self::Converter(x)=>x.health,Self::AutoClutches{health,..}=>health,Self::Controller(_)=>1.,Self::Dct(x)=>x.health[0].min(x.health[1]),Self::Cvt(x)=>x.health,Self::Center(x)=>x.health,Self::Prop(x)=>x.health,
+        Self::Converter(x)=>x.health,Self::AutoClutches{health,..}=>health,Self::Controller(_)=>1.,Self::Dct(x)=>x.health[0].min(x.health[1]),Self::Cvt(x)=>x.health,Self::Center(x)=>x.health,Self::Prop(x)=>x.health,Self::Chassis(_)=>1.,
     }}
 }
 #[derive(Clone,Copy,Debug,PartialEq)]
@@ -89,7 +90,13 @@ impl SpecialistWorkshop{
         self.installed.iter().filter(|(id,_)|*id==car).map(|(_,p)|Instance{payload:p.slot.read(d),..*p}).collect()
     }
     pub fn quote(fit:ModelId,catalog:u16)->Option<(u32,FitQuote)>{
-        Slot::catalog(catalog)?;if !fit.model().accepts_specialist(catalog){return None}
+        let slot=Slot::catalog(catalog)?;
+        if matches!(slot,Slot::Chassis(_)){
+            if fit==ModelId::CivicLegacy{return None}
+            let kind=RunningPartKind::from_id(catalog.into())?;let q=crate::workshop::running_quote(kind);
+            return Some((crate::workshop::part_only(kind.price(0),q.labor,true),q))
+        }
+        if !fit.model().accepts_specialist(catalog){return None}
         if let Some(p)=Part::from_id(catalog){return Some(p.quote())}
         if let Some(p)=crate::driveline::TransferPart::from_id(catalog){return Some(p.quote())}
         crate::driveline::PropShaftPart::from_id(catalog).map(|p|p.quote())
@@ -98,7 +105,7 @@ impl SpecialistWorkshop{
         let (material,_)=Self::quote(fit,catalog).ok_or(Error::Incompatible)?;
         let slot=Slot::catalog(catalog).ok_or(Error::Incompatible)?;
         let mut factory=PlatformDrive::new(fit).ok_or(Error::Vehicle)?;
-        if !factory.fit_new_specialist(catalog){return Err(Error::Incompatible)}
+        if let Slot::Chassis(_)=slot{if !factory.fit_chassis(RunningPartKind::from_id(catalog.into()).ok_or(Error::Incompatible)?){return Err(Error::Incompatible)}}else if !factory.fit_new_specialist(catalog){return Err(Error::Incompatible)}
         if self.next.max(1)>u16::MAX as u32||self.orders.len()+self.spares.len()+self.jobs.len()>=512{return Err(Error::Full)}
         // Use the ordinary market's existing delivery surcharge and delay,
         // not a second set of progression/economy rules.
@@ -167,5 +174,30 @@ mod tests{
         g.workshop_elapsed(ticks);w.settle(&mut f,g.time());
         assert_eq!(f.car(a).unwrap().drivetrain.unwrap().gears().transmission.converter.health,0.64);
         assert!(w.available_for_race(a)&&w.available_for_race(b));assert_eq!(w.spares().iter().find(|x|x.id==p).unwrap().payload.condition(),1.);
+    }
+}
+
+#[cfg(test)]
+mod safety_tests {
+    use super::*;
+    #[test]
+    fn qualified_safety_parts_apply_only_to_their_model() {
+        use RunningPartKind::*;
+        for id in ModelId::ALL.into_iter().skip(1) {
+            let mut d=PlatformDrive::new(id).unwrap();
+            let start=d.race_spec();
+            assert_eq!(d.safety_missing(7),31);
+            assert!(d.fit_chassis(RaceCage));assert!(d.fit_chassis(RaceSeat));assert!(d.fit_chassis(RaceHarness));
+            assert_eq!(d.safety_missing(5),0);assert_eq!(d.safety_missing(7),24);
+            assert!(d.fit_chassis(FuelCell));assert!(d.fit_chassis(DragParachute));
+            assert_eq!(d.safety_missing(7),0);
+            let c=d.race_spec();assert_eq!(d.tank_capacity(),12.);assert_eq!(c.wheels.fuel_l,12.);assert_eq!(c.wheels.parachute_cda,4.2);
+            assert!((c.wheels.mass_kg-start.wheels.mass_kg-(38.-7.+2.+4.+8.-18.*crate::chassis::FUEL_KG_L)).abs()<0.01);
+            let before=d.race_spec();assert!(d.fit_chassis(StrippedInterior));
+            assert!((d.race_spec().wheels.mass_kg-before.wheels.mass_kg+48.).abs()<0.01);
+            d.restore();assert_eq!(d.safety_missing(7),0);assert_eq!(d.race_spec().wheels.fuel_l,12.);
+            assert!(SpecialistWorkshop::quote(id,RaceCage as u16).is_some());
+        }
+        assert!(SpecialistWorkshop::quote(ModelId::CivicLegacy,RaceCage as u16).is_none());
     }
 }

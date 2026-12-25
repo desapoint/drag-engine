@@ -447,7 +447,7 @@ impl Session {
         self.standings=self.run.standings().unwrap_or_default();
         if state(self.run.state()) != 2 { self.garage.set_in_event(false); }
     }
-    fn safety_missing(&self,tier:u32)->u32{if self.platform_drive().is_some(){if tier>=7{31}else if tier>=6{15}else if tier>=5{7}else{0}}else{self.garage.safety_missing(tier)}}
+    fn safety_missing(&self,tier:u32)->u32{if let Some(d)=self.platform_drive(){d.safety_missing(tier)}else{self.garage.safety_missing(tier)}}
     fn busy(&self,car:usize)->bool{self.workshop_jobs[car].is_some()}
     fn active_ready(&self)->bool{self.platform_shop.available_for_race(self.fleet.active().id)&&if let Some(d)=self.platform_drive(){d.can_race()&&!self.workshop_jobs.iter().flatten().any(|j|j.self_install)}else{!self.busy(usize::from(self.modified))&&self.garage.can_start_pass()}}
     fn work_due(&self,car:usize)->u32{
@@ -686,7 +686,7 @@ impl Session {
                 let d=self.fleet.active_drive_mut().unwrap();let before=*d;d.restore();if before==*d{return false}self.kits-=1;self.rate();return true
             }
             if !matches!(op,1|2|3|5|11|12|20|34|36|37|38|50){return false}
-            if op==50 {let Some(t)=self.platform_shop.jobs().iter().map(|j|j.ready_at).chain(self.platform_shop.orders().iter().map(|o|o.ready_at)).min()else{return false};if !free||t<=self.garage.time(){return false}self.garage.workshop_elapsed((t-self.garage.time())as u32);return true}
+            if op==50 {if state(self.run.state())==2&&self.pit_ticks>0{self.garage.workshop_elapsed(self.pit_ticks);self.pit_ticks=0;return true}let Some(t)=self.platform_shop.jobs().iter().map(|j|j.ready_at).chain(self.platform_shop.orders().iter().map(|o|o.ready_at)).min()else{return false};if !free||t<=self.garage.time(){return false}self.garage.workshop_elapsed((t-self.garage.time())as u32);return true}
         }
         if self.busy(usize::from(self.modified))&&matches!(op,4|7|17|18|19|21|23|27|31|32|35|39..=44|52..=56|59..=62|72..=75|79..=82|90..=93){return false}
         // Developer rules gate while the cost-aware balance policies and UI
@@ -857,7 +857,7 @@ impl Session {
             },
             3 if matches!(self.run.state(),State::Final{..})=>{
                 self.garage.idle_pit(self.pit_ticks);self.pit_ticks=0;
-                if ready&&self.garage.safety_missing(7)==0{self.prepare(Active::Final,(if self.reward_model==3{campaign::WHEEL_FINAL_ET}else{campaign::FINAL_ET})*campaign::final_time_multiplier(self.reward_model==3,self.difficulty)*if self.progression.meta{campaign::META_RIVAL_FACTOR}else{1.});}
+                if ready&&self.safety_missing(7)==0{self.prepare(Active::Final,(if self.reward_model==3{campaign::WHEEL_FINAL_ET}else{campaign::FINAL_ET})*campaign::final_time_multiplier(self.reward_model==3,self.difficulty)*if self.progression.meta{campaign::META_RIVAL_FACTOR}else{1.});}
                 else{self.result=3;self.finish_final(false);}
                 true
             },
@@ -865,7 +865,7 @@ impl Session {
                 let Some((0,b))=self.run.next_pairing() else {return false;};
                 self.garage.idle_pit(self.pit_ticks);
                 self.pit_ticks=0;
-                if ready&&self.garage.safety_missing(self.edition)==0 {self.prepare(Active::Heat(b),self.driver_times[b]);}
+                if ready&&self.safety_missing(self.edition)==0 {self.prepare(Active::Heat(b),self.driver_times[b]);}
                 else {self.run.report_next_heat(PassTime::NoTime,time(self.driver_times[b])).unwrap();
                     self.result=3; self.drain_ai();}
                 true
@@ -1069,6 +1069,7 @@ impl Session {
             412=>self.platform_shop.installed(&self.fleet,self.fleet.active().id).get(j).map_or(0,|p|p.catalog.into()),
             413=>self.platform_shop.installed(&self.fleet,self.fleet.active().id).get(j).map_or(0,|p|(p.payload.condition()*100.)as u32),
             414=>self.platform_shop.spares().get(j).map_or(0,|p|(p.payload.condition()*100.)as u32),
+            415=>self.platform_drive().map_or(0,|d|(d.tank_capacity()*1000.)as u32),
             0=>state(self.run.state()),1=>self.active.is_some().into(),
             2=>if cards.is_empty(){options.len() as u32}else{0},3=>options.get(j).map_or(0,|n|n.id.into()),
             4=>options.get(j).map_or(0,|n|prize(n.reward_kind)),5=>self.run.stages_done() as u32,

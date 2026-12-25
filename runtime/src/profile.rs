@@ -899,6 +899,25 @@ mod native_android_shift_replay {
 mod platform_journal {
     use super::*;
     #[test]
+    fn fleet_safety_install_replay_is_independent() {
+        use drag_engine::f_garage::RunningPartKind::*;
+        let mut s=Save::new("Safety fixture".into(),450,0,3);assert!(s.restore());
+        while de_f_status(18,0)<1000{assert!(s.action(5,0));}
+        assert!(s.action(45,0));assert!(s.action(94,2));assert!(s.action(95,2));
+        assert_eq!(de_f_status(280,7),31);
+        for kind in [RaceCage,RaceSeat,RaceHarness,FuelCell,DragParachute] {
+            assert!(s.action(97,kind as u32));assert!(s.action(50,0));
+            let part=(0..de_f_status(406,0)).find(|&i|de_f_status(408,i)==kind as u32).unwrap();
+            assert!(s.action(98,de_f_status(407,part)));assert!(s.action(50,0));
+        }
+        assert_eq!(de_f_status(280,7),0);
+        assert_eq!(de_f_status(415,0),12000);
+        let snapshot=(de_f_status(18,0),de_f_status(19,0),de_f_status(405,0));
+        assert!(s.restore());assert_eq!(de_f_status(280,7),0);
+        assert_eq!((de_f_status(18,0),de_f_status(19,0),de_f_status(405,0)),snapshot);
+        assert!(s.action(95,1));assert!(s.action(95,2));assert_eq!(de_f_status(280,7),0);
+    }
+    #[test]
     fn fleet_purchase_fit_and_actual_race_replay() {
         let mut s=Save::new("Fleet fixture".into(),450,0,3);
         assert!(s.restore());

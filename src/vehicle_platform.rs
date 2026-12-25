@@ -125,6 +125,7 @@ impl Model {
 /// Independent persistent mechanical condition of an acquired non-legacy car.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlatformCondition {
+    pub chassis_health:f32,
     pub fuel_l:f32,
     pub heat:crate::powertrain_thermal::State,
     pub clutch_health:f32,
@@ -137,7 +138,7 @@ pub struct PlatformCondition {
 }
 impl PlatformCondition {
     fn new(model:ModelId)->Self{Self{
-        fuel_l:30_f32.min(model.model().tank_l),heat:crate::powertrain_thermal::State::COLD,
+        chassis_health:1.,fuel_l:30_f32.min(model.model().tank_l),heat:crate::powertrain_thermal::State::COLD,
         clutch_health:1.,clutch_temperature:22.,tire_health:1.,tire_temperature:[22.;4],
         brake_health:[1.;6],brake_thermal:[crate::f_shutdown::Thermal::default();2],
     }}
@@ -182,17 +183,44 @@ pub struct PlatformDrive {
     model: ModelId,
     gears: crate::powertrain_gears::Hardware,
     condition: PlatformCondition,
+    chassis:[crate::f_garage::RunningPartKind;8],
 }
 impl PlatformDrive {
     /// Legacy Civic retains its existing Garage state and journal.
     pub fn new(model:ModelId)->Option<Self>{
-        (model!=ModelId::CivicLegacy).then(||Self{model,gears:model.model().factory_spec().gears,condition:PlatformCondition::new(model)})
+        (model!=ModelId::CivicLegacy).then(||Self{model,gears:model.model().factory_spec().gears,condition:PlatformCondition::new(model),chassis:Self::stock_chassis()})
     }
     pub fn model(self)->ModelId{self.model}
     pub fn gears(self)->crate::powertrain_gears::Hardware{self.gears}
     pub(crate) fn gears_mut(&mut self)->&mut crate::powertrain_gears::Hardware{&mut self.gears}
     pub fn condition(self)->PlatformCondition{self.condition}
-    pub fn race_spec(self)->CarSpec{self.condition.apply(self.model,CarSpec{gears:self.gears,..self.model.model().factory_spec()})}
+    pub const fn stock_chassis()->[crate::f_garage::RunningPartKind;8]{
+        use crate::f_garage::RunningPartKind::*;[StockInterior,StockTank,NoCage,StockSeat,StockBelt,StockPanels,NoParachute,StockWing]
+    }
+    pub fn chassis_part(self,slot:usize)->crate::f_garage::RunningPartKind{self.chassis[slot]}
+    pub fn tank_capacity(self)->f32{if self.chassis[1]==crate::f_garage::RunningPartKind::StockTank{self.model.model().tank_l}else{self.chassis[1].tank_spec().0}}
+    pub(crate) fn fit_chassis(&mut self,kind:crate::f_garage::RunningPartKind)->bool{
+        if !kind.chassis_part(){return false}
+        self.chassis[kind.family()-45]=kind;
+        self.condition.fuel_l=self.condition.fuel_l.min(self.tank_capacity());true
+    }
+    pub fn safety_missing(self,tier:u32)->u32{
+        use crate::f_garage::RunningPartKind::*;
+        let mut missing=0;if tier>=5{if self.chassis[2]!=RaceCage{missing|=1}if self.chassis[3]!=RaceSeat{missing|=2}if self.chassis[4]!=RaceHarness{missing|=4}}
+        if tier>=6&&self.chassis[1]!=FuelCell{missing|=8}if tier>=7&&self.chassis[6]!=DragParachute{missing|=16}missing
+    }
+    pub fn race_spec(self)->CarSpec{
+        use crate::f_garage::RunningPartKind::*;
+        let mut c=self.condition.apply(self.model,CarSpec{gears:self.gears,..self.model.model().factory_spec()});
+        let h=&mut c.wheels;let mut x=h.mass_kg*h.front_weight;let mut z=h.mass_kg*h.cg_height_m;
+        for (i,p) in self.chassis.into_iter().enumerate(){let delta=p.chassis_delta_kg();let (front,height)=crate::chassis::location(i);h.mass_kg+=delta;x+=delta*front;z+=delta*height;}
+        // Factory fuel location is model-specific, and its original tank is
+        // retained unless the player actually installs a replacement.
+        if self.chassis[1]!=StockTank{let fuel=self.condition.fuel_l*crate::chassis::FUEL_KG_L;let pos=self.chassis[1].tank_spec().1;
+            x+=fuel*(pos-self.model.model().fuel_position);h.fuel_position=pos;}
+        h.front_weight=x/h.mass_kg;h.cg_height_m=z/h.mass_kg;
+        h.parachute_cda=if self.chassis[6]==DragParachute{4.2}else{0.};h.peak_mu*=0.85+0.15*self.condition.chassis_health;c
+    }
     /// Called only for a completed race with the matching model. The returned
     /// runoff is the same solver used for the historic Civic career. The
     /// calling journal must ensure this completion is applied exactly once.
@@ -216,7 +244,9 @@ impl PlatformDrive {
         if matches!(self.model.model().gearbox,GearboxFamily::Manual|GearboxFamily::Sequential){
             c.clutch_health=(c.clutch_health-f32::from(cs.wear(clutch_h))/100.).max(0.);
         }
+        let cage=match self.chassis[2]{crate::f_garage::RunningPartKind::RaceCage=>1.32,crate::f_garage::RunningPartKind::StreetCage=>1.18,_=>1.};
         let c=&mut self.condition;
+        c.chassis_health=(c.chassis_health-f32::from(runoff.chassis)/(100.*cage)).max(0.);
         c.tire_health=(c.tire_health-(f32::from(race.wheel_wear())+runoff.slip_wear_points)/100.).max(0.);
         c.tire_temperature=runoff.tire_temperatures;
         for i in 0..6{c.brake_health[i]=(c.brake_health[i]-runoff.component_wear[i]/100.).max(0.);}
@@ -247,7 +277,7 @@ impl PlatformDrive {
 
     pub fn can_race(self)->bool{
         let g=self.gears;let t=g.transmission;let m=self.model.model();
-        self.condition.fuel_l>=0.25&&self.condition.tire_health>0.&&self.condition.brake_health.iter().all(|h|*h>0.)&&self.condition.clutch_health>0.
+        self.condition.fuel_l>=0.25&&self.condition.chassis_health>0.&&self.condition.tire_health>0.&&self.condition.brake_health.iter().all(|h|*h>0.)&&self.condition.clutch_health>0.
         &&g.gearbox_health>0.&&g.axle_health>0.&&g.shaft_health>0.
         &&(m.drive==DriveLayout::Front||g.prop.health>0.)
         &&(m.drive!=DriveLayout::AllWheel||g.center.health>0.&&g.rear.health>0.&&g.rear.shaft_health>0.)
@@ -343,7 +373,7 @@ impl Fleet{
     pub fn refuel_active(&mut self,garage:&mut crate::f_garage::Garage)->Result<u32,FleetError>{
         let id=self.active;
         let d=self.drive_mut(id).ok_or(FleetError::LegacyOnly)?;
-        let amount=(d.model.model().tank_l-d.condition.fuel_l).clamp(0.,5.);
+        let amount=(d.tank_capacity()-d.condition.fuel_l).clamp(0.,5.);
         if amount<=0.{return Ok(0)}
         let price=(amount/4.).ceil()as u32;
         garage.debit(price).map_err(|_|FleetError::Wallet)?;

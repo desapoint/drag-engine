@@ -83,7 +83,7 @@ impl Runtime{
         if active!=1{
             txt(p,l,68.,753.,18.,format!("Rang {} · Carburant {:.2} L · Pneus {:.0} %",rank(status(35)),status(405)as f32/1000.,stat(11)),WHITE,TextRole::Body);
             txt(p,l,68.,785.,16.,format!("{} tr/min · {} rapports",model.redline,model.forward_gears),DIM,TextRole::Body);
-            if small(ui,p,l,l.rect(68.,830.,270.,56.),"fleet-fuel","Carburant +5 L",free&&status(405)<(model.tank_l*1000.)as u32,false){self.run_action(frame,96,0);}
+            if small(ui,p,l,l.rect(68.,830.,270.,56.),"fleet-fuel","Carburant +5 L",free&&status(405)<status(415),false){self.run_action(frame,96,0);}
             if small(ui,p,l,l.rect(350.,830.,270.,56.),"fleet-wait","Jour suivant",free,false){self.run_action(frame,11,0);}
             if small(ui,p,l,l.rect(632.,830.,270.,56.),"fleet-kit","Kit de réparation",status(69)>0&&free,false){self.run_action(frame,19,0);}
             if small(ui,p,l,l.rect(68.,902.,360.,55.),"fleet-job","Contrat",free&&status(70)!=0,false){self.run_action(frame,20,0);}
@@ -115,10 +115,16 @@ impl Runtime{
             if let Some(p)=drag_engine::powertrain_transmission::Part::from_id(id){format!("{p:?}")}
             else if let Some(p)=drag_engine::driveline::TransferPart::from_id(id){format!("{p:?} · transfert")}
             else if let Some(p)=drag_engine::driveline::PropShaftPart::from_id(id){format!("{p:?} · arbre")}
-            else{"Origine".into()}
+            else if let Some(p)=drag_engine::f_garage::RunningPartKind::from_id(id.into()){format!("{p:?}")}else{"Origine".into()}
         };
         txt(p,l,1270.,205.,16.,"COMMANDES SPÉCIALISÉES",GREEN,TextRole::Kicker);
-        let parts=(156u16..=179).filter_map(|id|SpecialistWorkshop::quote(model,id).map(|(cost,quote)|(id,cost,quote))).collect::<Vec<_>>();
+        let all_parts=(156u16..=198).filter_map(|id|SpecialistWorkshop::quote(model,id).map(|(cost,quote)|(id,cost,quote))).collect::<Vec<_>>();
+        let pagekey=Id::new(("fleet-part-page",model as u16));let pages=all_parts.len().div_ceil(12).max(1);
+        let mut page=ctx.data(|d|d.get_temp::<usize>(pagekey)).unwrap_or(0).min(pages-1);
+        if small(ui,p,l,l.rect(1270.,232.,110.,25.),"parts-prev","‹",page>0,false){page-=1;ctx.data_mut(|d|d.insert_temp(pagekey,page));}
+        if small(ui,p,l,l.rect(1720.,232.,110.,25.),"parts-next","›",page+1<pages,false){page+=1;ctx.data_mut(|d|d.insert_temp(pagekey,page));}
+        txt(p,l,1470.,235.,12.,format!("{} / {}",page+1,pages),DIM,TextRole::Body);
+        let parts=&all_parts[(page*12).min(all_parts.len())..((page+1)*12).min(all_parts.len())];
         let labels=parts.iter().map(|(id,cost,_)|format!("{} · {} cr",part_name(*id),cost)).collect::<Vec<_>>();
         let labels=labels.iter().map(String::as_str).collect::<Vec<_>>();
         let key=Id::new(("fleet-part-selection",model as u16));
@@ -144,7 +150,7 @@ impl Runtime{
         let pending=status(410);
         if small(ui,p,l,l.rect(1270.,970.,560.,55.),"fleet-complete", &format!("Attendre · {} unités",pending),free&&pending>0,false){self.run_action(frame,50,0);}
         txt(p,l,68.,812.,16.,"PIÈCES INSTALLÉES",GREEN,TextRole::Kicker);
-        for i in 0..status(411).min(6){txt(p,l,68.+(i%2)as f32*550.,850.+(i/2)as f32*46.,19.,format!("{} · {} %",part_name(de_f_status(412,i)as u16),de_f_status(413,i)),WHITE,TextRole::Body);}
+        for i in 0..status(411).min(12){txt(p,l,68.+(i%2)as f32*550.,850.+(i/2)as f32*30.,15.,format!("{} · {} %",part_name(de_f_status(412,i)as u16),de_f_status(413,i)),WHITE,TextRole::Body);}
     }
     pub(super) fn garage(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         // Same screen hierarchy as v9: fixed navigation and car area, right
