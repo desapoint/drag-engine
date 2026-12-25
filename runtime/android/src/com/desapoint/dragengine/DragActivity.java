@@ -4,6 +4,8 @@ import android.app.NativeActivity;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.os.Build;
 
 /** NativeActivity host only. All interface and gameplay rendering is Rust. */
@@ -23,7 +25,16 @@ public final class DragActivity extends NativeActivity {
         immersive();
     }
     private void immersive() {
-        // Do not draw into physical cutouts. Transient bars are system-managed.
+        // Do not draw into physical cutouts. Transient bars remain system-managed.
+        // Modern Android needs an explicit insets-controller request after focus.
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.systemBars());
+                return;
+            }
+        }
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
