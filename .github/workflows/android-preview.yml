@@ -1,7 +1,7 @@
 name: Native Android preview APK
 on:
   push:
-    branches: [gameplay-dev, main-integration-preview]
+    branches: [main, gameplay-dev, main-integration-preview]
   pull_request:
     branches: [main]
   workflow_dispatch:
