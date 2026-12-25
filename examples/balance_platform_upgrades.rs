@@ -26,7 +26,7 @@ fn value_score(m:ModelId)->f32{
     CACHE.with(|cache|{
         if let Some(&v)=cache.borrow().get(&m){return v}
         let x=m.model();let spec=x.factory_spec();
-        let et=drag_engine::vehicle_rank::estimate(spec,spec,spec.gears.transmission.forward_gears as u32,drag_engine::campaign::wheel_thresholds())
+        let et=drag_engine::vehicle_rank::estimate_model_aware(spec,spec,spec.gears.transmission.forward_gears as u32,drag_engine::campaign::wheel_thresholds())
             .map_or(30.,|r|r.healthy_et_seconds);
         let score= -et-x.base_price as f32*0.0025;
         cache.borrow_mut().insert(m,score);score

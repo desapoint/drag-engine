@@ -49,18 +49,22 @@ pub(crate) fn reference_pass_for(seed: u32, car: CarSpec, forward_gears: u32) ->
 }
 pub(crate) fn reference_pass_with_traction(seed:u32,car:CarSpec,forward_gears:u32,traction:bool)->Option<Pass>{
     let mut frames=Vec::new();
-    let result=run_reference(seed,car,forward_gears,traction,|frame|frames.push(frame))?;
+    let result=run_reference(seed,car,forward_gears,traction,false,|frame|frames.push(frame))?;
     Some(Pass{frames,result})
 }
 pub(crate) fn reference_result_with_traction(seed:u32,car:CarSpec,forward_gears:u32,traction:bool)->Option<ResultSlip>{
-    run_reference(seed,car,forward_gears,traction,|_|{})
+    run_reference(seed,car,forward_gears,traction,false,|_|{})
 }
-fn run_reference(seed:u32,car:CarSpec,forward_gears:u32,traction:bool,mut record:impl FnMut(Frame))->Option<ResultSlip>{
+pub(crate) fn reference_result_model_shift(seed:u32,car:CarSpec,forward_gears:u32,traction:bool)->Option<ResultSlip>{
+    run_reference(seed,car,forward_gears,traction,true,|_|{})
+}
+fn run_reference(seed:u32,car:CarSpec,forward_gears:u32,traction:bool,model_shift:bool,mut record:impl FnMut(Frame))->Option<ResultSlip>{
     if !(1..=7).contains(&forward_gears) || (forward_gears==7&&(!car.gears.exact_gearset.is_some_and(|g|g.valid())||car.gears.transmission.forward_gears!=7)) || !car.redline.is_finite() {
         return None;
     }
     let mut race = Race::new(seed, car, 19., 1.);
     if traction {race.configure_traction_feedback();}
+    if model_shift {race.configure_shift_assist(true);}
     if car.wheels.enabled{race.configure_launch(true,0);race.configure_strict_launch_motion(true);}
     let mut green_tick = None;
     for _ in 0..(96 * TICK_HZ) {
@@ -71,7 +75,7 @@ fn run_reference(seed:u32,car:CarSpec,forward_gears:u32,traction:bool,mut record
         let input = match prior.phase {
             Phase::Ready => Action::Stage,
             Phase::Staged if prior.gear==0&&green_tick.is_some_and(|g| prior.tick - g >= 14) => Action::Launch,
-            Phase::Racing if prior.gear < forward_gears && prior.rpm >= car.redline * 0.858 && race.dct_shift_ready(car.redline * 0.858) => Action::Shift,
+            Phase::Racing if !model_shift&&prior.gear < forward_gears && prior.rpm >= car.redline * 0.858 && race.dct_shift_ready(car.redline * 0.858) => Action::Shift,
             _ => Action::None,
         };
         let frame = if car.wheels.enabled{race.step_controlled(input,1.)}else{race.step(input)};
