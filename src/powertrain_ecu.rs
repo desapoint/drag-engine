@@ -46,7 +46,7 @@ impl Calibration{
         // change cannot replace an ECU adjustment in the new rules.
         c.fuel_demand_scale*=BASE_RPM/c.redline.max(1.);
         c.redline=f32::from(self.tune.rpm);
-        if c.induction_kind==1{c.boost_psi=(c.boost_psi*f32::from(self.tune.boost)/100.).min(18.);}
+        if c.induction_kind==1{c.boost_psi=(c.boost_psi*f32::from(self.tune.boost)/100.).min(c.maximum_boost_psi());}
         c.ecu=self;c
     }
     pub fn reference(self,limiter:f32)->f32{if self.enabled{BASE_RPM}else{limiter}}

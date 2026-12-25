@@ -83,7 +83,7 @@ impl Effects{
         c.power=(c.power+self.power).clamp(-0.4,1.8);c.redline=(c.redline+self.redline).clamp(1200.,15000.);
         c.grip=(c.grip+self.grip).clamp(-0.35,0.75);c.launch=(c.launch+self.launch).clamp(0.,0.85);
         c.fuel_demand_scale*=power_factor(c.power)/reference.max(0.1)*c.redline/redline.max(1.);
-        c.shift_lag=(c.shift_lag+self.shift_lag).clamp(-0.06,0.5);c.boost_psi=(c.boost_psi*(1.+self.boost_multiplier)).clamp(0.,18.);c
+        c.shift_lag=(c.shift_lag+self.shift_lag).clamp(-0.06,0.5);c.boost_psi=(c.boost_psi*(1.+self.boost_multiplier)).clamp(0.,c.maximum_boost_psi());c
     }
     pub fn wear_points(self)->[i16;5]{self.wear.map(|v|v.round().clamp(-25.,25.) as i16)}
     fn add(&mut self,id:u16,x:f32){

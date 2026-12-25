@@ -1,7 +1,7 @@
 name: Daily driver roster preview
 on:
   push:
-    branches: [daily-roster-preview, dct7-preview, daily-roster-wave2-preview]
+    branches: [daily-roster-preview, dct7-preview, daily-roster-wave2-preview, daily-roster-wave3-preview]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib wave3_accord_manual_purchase_workshop_and_race_replay
       - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib wave2_cvt_purchase_workshop_and_race_replay
       - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib daily_trim_purchase_part_and_race_replay
       - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib daily_forte_seven_speed_replay

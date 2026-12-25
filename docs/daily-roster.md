@@ -54,3 +54,39 @@ unpublished manufacturer measurements. Torque curves use published anchors,
 not an assertion of measured OEM dyno traces. Stock replacement restores
 model-specific CVT ranges; upgrades preserve model final drive. No parts
 interchange based only on a marketing name.
+
+## Wave 3 — Hyundai's actual IVT/DCT and Honda midsize sedans
+
+IDs 26–33: Canada MY2024 Elantra Essential, Preferred, Luxury and
+N Line Ultimate; MY2018 Accord LX 6MT, Sport 1.5T 6MT, Sport 2.0T 6MT;
+MY2024 Accord EX CVT. Distinct physical model keys and cost/fitment remain
+model-scoped. No artwork or opening-budget/prize changes.
+
+- [Hyundai Canada 2024 Elantra Product Guide](https://tadvantagealpha-com.cdn-convertus.com/uploads/sites/66/2023/12/2024-Elantra.pdf)
+  (manufacturer document mirrored on dealer CDN, pp. 59–62, 78): trim tires,
+  brakes, displacement, factory CVT range and final drive, N Line actual
+  7DCT internal gears and two final drives, fuel capacity, wheelbase, curb
+  mass range. [Canadian brochure](https://www.hyundaicanada.com/-/media/hyundai/showroom/2024/elantra/product_card/2024-hyundai-elantra-product-card-fr.pdf)
+  confirms 201 hp/195 lb-ft N Line. Peak RPM and plateau on N Line are
+  estimates because the product guide marks them TBC; its exact gearbox
+  is confirmed independently of the Forte, and physical fit is kept separate.
+  Est. individual 2.0 trim masses within 1275–1340 kg; N Line mass 1370 kg.
+- [Honda Canada 2018 Accord sedan](https://hondanews.ca/en-CA/releases/release-2345ddb00a38db39e5a4a49e2a0218a5-2018-accord-sedan-specifications)
+  provides Canadian manual trim availability, weights, tank, engine output.
+  [Honda US 2018 powertrain](https://hondanews.com/en-US/releases/2018-honda-accord-press-kit-powertrain)
+  provides published six-speed ratios, final drive; [full US press kit](https://hondanews.com/en-US/releases/2018-honda-accord-press-kit-overview)
+  provides redline, 20.2/20.8 psi factory pressure, brake dimensions.
+- [Honda Canada 2024 Accord](https://hondanews.ca/en-CA/releases/release-1128768177ab00a73471b1938c1511b3-2024-honda-accord-specifications)
+  and [Honda US 2024 Accord](https://hondanews.com/en-US/honda-automobiles/releases/2024-honda-accord-specifications-features)
+  for EX mass, crank output, CVT range/final drive, redline and brakes.
+  2024 EX boost 18 psi is an estimate, not a published value.
+
+All non-OEM-calibrated values (grip, wheel inertia, CG, exact part torque
+ratings, costs, boost and engine speeds where unavailable) remain game
+parameters. Old 18-psi cap now remains for unmapped and ordinary engines,
+but high-boost mapped factory models get bounded additional headroom to
+match their published baseline and avoid silently clipping card/ECU changes.
+No automatic 10AT, 8DCT, hybrid electric e-CVT, or launch-gear Toyota CVT
+is being mislabeled as a currently supported transmission. Hyundai Elantra N
+6MT requires confirmation of its true effective gearset and paired final
+drives; 8DCT still needs eight-speed support.

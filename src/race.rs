@@ -93,6 +93,12 @@ pub struct CarSpec {
     pub ecu:crate::powertrain_ecu::Calibration,
 }
 
+impl CarSpec {
+    pub fn maximum_boost_psi(self)->f32 {
+        self.engine_map.map_or(18.,|m|if m.stock_boost_psi>=16. { (m.stock_boost_psi+5.).clamp(18.,30.) }else{18.})
+    }
+}
+
 // Shared settled drivetrain output. The dyno uses the same pull and RPM band
 // as the race, dimensionalized with the fixture mass and rolling tire radius.
 /// Smooth normalized naturally aspirated I4 torque envelope. It is an alpha
@@ -295,7 +301,7 @@ impl Race {
         car.shift_lag = finite(car.shift_lag, 0.03, -0.12, 0.5);
         car.power = finite(car.power, 0., -0.4, 1.8);
         car.launch = finite(car.launch, 0., 0., 0.85);
-        car.boost_psi=finite(car.boost_psi,0.,0.,18.);
+        car.boost_psi=finite(car.boost_psi,0.,0.,car.maximum_boost_psi());
         car.fuel_pump=finite(car.fuel_pump,1.34,0.01,6.);
         car.fuel_injectors=finite(car.fuel_injectors,1.29,0.01,6.);
         car.fuel_demand_scale=finite(car.fuel_demand_scale,1.,0.3,3.);
@@ -873,6 +879,25 @@ mod tests {
     use super::*;
     const CAR: CarSpec = CarSpec { id: "stock", name: "Stock", redline: 6500., drive: 0.66, engine_map:None, grip: -0.04,
         spread: 0.84, shift_lag: 0.034, power: 0., launch: 0., shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:crate::powertrain_thermal::Hardware::STOCK, heat:crate::powertrain_thermal::State::WARM, clutch:crate::powertrain_clutch::Hardware::UNLIMITED, gears:crate::powertrain_gears::Hardware::REFERENCE,internals:crate::powertrain_internals::Hardware::LEGACY,ecu:crate::powertrain_ecu::Calibration::LEGACY,wheels:crate::powertrain_wheels::Hardware::LEGACY };
+    #[test]
+    fn high_pressure_factory_engines_survive_race_card_and_ecu_bounds(){
+        use crate::vehicle_platform::ModelId;
+        for id in [ModelId::Accord18LxManual,ModelId::Accord18Sport20Manual,ModelId::CivicSi]{
+            let car=id.model().factory_spec();
+            let r=Race::new(13,car,50.,1.);
+            assert_eq!(r.car.boost_psi,car.boost_psi);
+            let card=crate::card_rewards::Effects{boost_multiplier:0.10,..Default::default()}.apply(car);
+            assert!(card.boost_psi>car.boost_psi);
+            let tuned=crate::powertrain_ecu::Calibration{enabled:true,tune:crate::powertrain_ecu::Tune{boost:120,..crate::powertrain_ecu::Tune::STOCK}}.apply(car);
+            assert!(tuned.boost_psi>car.boost_psi);
+            assert_eq!(Race::new(13,tuned,50.,1.).car.boost_psi,tuned.boost_psi);
+            let bad=CarSpec{boost_psi:1000.,..car};
+            assert_eq!(Race::new(13,bad,50.,1.).car.boost_psi,car.maximum_boost_psi());
+        }
+        let legacy=CarSpec{boost_psi:25.,..CAR};
+        assert_eq!(Race::new(13,legacy,50.,1.).car.boost_psi,18.);
+        assert_eq!(crate::card_rewards::Effects::default().apply(legacy).boost_psi,18.);
+    }
     #[test]
     fn overloaded_gearbox_interrupts_a_pass_without_fake_clutch_slip(){
         let spec=CarSpec{gears:crate::powertrain_gears::Hardware{gearbox_nm:55.,gearbox_health:0.1,..CAR.gears},..CAR};

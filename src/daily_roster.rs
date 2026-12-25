@@ -28,7 +28,7 @@ const FORTE_DCT:crate::powertrain_gears::Gearset7=crate::powertrain_gears::Gears
     final_drive:[4.643,4.643,3.611,4.643,4.643,3.611,3.611],
 };
 pub(crate) fn exact_gearset(id:ModelId)->Option<crate::powertrain_gears::Gearset7>{
-    (id==ModelId::ForteGtLimited).then_some(FORTE_DCT)
+    matches!(id,ModelId::ForteGtLimited|ModelId::ElantraNLine).then_some(FORTE_DCT)
 }
 const fn mazda(id:ModelId,key:&'static str,name:&'static str,curb:f32,awd:bool,turbo:bool,manual:bool,gt_wheels:bool,price:u32)->Model{
     let e=if turbo{MAZDA_TURBO}else{MAZDA_NA};
@@ -70,9 +70,9 @@ const SENTRA:EngineMap=EngineMap{peak_nm:146.*1.3558179,peak_rpm:4000.,peak_end_
 const COROLLA:EngineMap=EngineMap{peak_nm:128.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:132.,power_rpm:6000.,reference_redline:6400.,stock_boost_psi:0.};
 pub(super) fn cvt_range(id:ModelId)->Option<(f32,f32)>{
     match id{
-        ModelId::ForteLx|ModelId::ForteEx|ModelId::ForteGtLine=>Some((0.385,2.680)),
+        ModelId::ForteLx|ModelId::ForteEx|ModelId::ForteGtLine|ModelId::ElantraEssential|ModelId::ElantraPreferred|ModelId::ElantraLuxury=>Some((0.385,2.680)),
         ModelId::CivicLxB|ModelId::CivicEx|ModelId::CivicSport=>Some((0.408,2.526)),
-        ModelId::CivicTouring=>Some((0.405,2.645)),
+        ModelId::CivicTouring|ModelId::Accord24Ex=>Some((0.405,2.645)),
         ModelId::SentraSv|ModelId::SentraSr=>Some((0.357,2.805)),
         ModelId::CorollaSeUpgrade=>Some((0.396,2.480)),
         _=>None
@@ -106,7 +106,48 @@ const fn identity_n(trim:&'static str)->TrimIdentity{
     TrimIdentity{family:"Nissan Sentra B18",year:2024,body:"Sedan",trim,displacement_cc:1997,engine:SENTRA,rear_brake_mm:259,source:SENTRA_SOURCE}
 }
 
-pub(super) const MODELS:[Model;18]=[
+const ELANTRA_SOURCE:&str="https://tadvantagealpha-com.cdn-convertus.com/uploads/sites/66/2023/12/2024-Elantra.pdf";
+const ACCORD18_SOURCE:&str="https://hondanews.ca/en-CA/releases/release-2345ddb00a38db39e5a4a49e2a0218a5-2018-accord-sedan-specifications";
+const ACCORD24_SOURCE:&str="https://hondanews.ca/en-CA/releases/release-1128768177ab00a73471b1938c1511b3-2024-honda-accord-specifications";
+const ELANTRA_NA:EngineMap=EngineMap{peak_nm:132.*1.3558179,peak_rpm:4500.,peak_end_rpm:4500.,rated_hp:147.,power_rpm:6200.,reference_redline:6500.,stock_boost_psi:0.};
+const ELANTRA_NLINE:EngineMap=EngineMap{peak_nm:195.*1.3558179,peak_rpm:1500.,peak_end_rpm:4500.,rated_hp:201.,power_rpm:6000.,reference_redline:6500.,stock_boost_psi:12.};
+const ACCORD18_15:EngineMap=EngineMap{peak_nm:192.*1.3558179,peak_rpm:1600.,peak_end_rpm:5000.,rated_hp:192.,power_rpm:5500.,reference_redline:6500.,stock_boost_psi:20.2};
+const ACCORD18_20:EngineMap=EngineMap{peak_nm:273.*1.3558179,peak_rpm:1500.,peak_end_rpm:4000.,rated_hp:252.,power_rpm:6500.,reference_redline:6800.,stock_boost_psi:20.8};
+const ACCORD24_15:EngineMap=EngineMap{peak_nm:192.*1.3558179,peak_rpm:1700.,peak_end_rpm:5000.,rated_hp:192.,power_rpm:6000.,reference_redline:6600.,stock_boost_psi:18.};
+const fn elantra(id:ModelId,key:&'static str,name:&'static str,curb:f32,inch:u8,width:u16,radius:f32,inertia:f32,turbo:bool,price:u32)->Model{
+    let e=if turbo{ELANTRA_NLINE}else{ELANTRA_NA};
+    Model{id,key,name,drive:DriveLayout::Front,gearbox:if turbo{GearboxFamily::DualClutch}else{GearboxFamily::Cvt},
+      forward_gears:if turbo{7}else{0},ratios:if turbo{[3.643,2.174,1.826,1.024,0.809,0.854]}else{[0.;6]},
+      final_drive:if turbo{4.643}else{4.892},curb_kg:curb,wheelbase_m:2.720,cg_height_m:0.52,front_weight:0.62,
+      tire_radius_m:radius,wheel_inertia:inertia,grip:if turbo{1.45}else{1.40},engine_drive:e.drive(),redline:e.reference_redline,
+      boost_psi:e.stock_boost_psi,tank_l:47.,fuel_position:0.20,gearbox_nm:if turbo{450.}else{360.},differential_nm:if turbo{7300.}else{6000.},
+      halfshaft_nm:if turbo{2600.}else{1900.},clutch_nm:if turbo{360.}else{250.},base_price:price,
+      fit:Fitment{engine_mount:if turbo{EngineMount::HyundaiGamma16Cvvd}else{EngineMount::HyundaiNu20Atkinson},
+        gearcase:if turbo{Gearcase::Hyundai7Dct}else{Gearcase::HyundaiSmartstreamIvt},
+        wheel_bolts:5,bolt_circle_mm:114,rim_inches:inch,rim_width_mm:width,brake_diameter_mm:if turbo{305}else{280}}}
+}
+const fn accord(id:ModelId,key:&'static str,name:&'static str,curb:f32,old:bool,sport:bool,big:bool,price:u32)->Model{
+    let e=if big{ACCORD18_20}else if old{ACCORD18_15}else{ACCORD24_15};
+    Model{id,key,name,drive:DriveLayout::Front,gearbox:if old{GearboxFamily::Manual}else{GearboxFamily::Cvt},
+      forward_gears:if old{6}else{0},ratios:if big{[3.625,2.115,1.529,1.125,0.848,0.686]}else if old{[3.643,2.080,1.361,1.024,0.830,0.686]}else{[0.;6]},
+      final_drive:if big{3.842}else if old{4.105}else{5.363},curb_kg:curb,wheelbase_m:2.830,cg_height_m:0.53,front_weight:0.60,
+      tire_radius_m:if sport{0.3353}else{0.3284},wheel_inertia:if sport{1.37}else{1.14},grip:if sport{1.45}else{1.40},
+      engine_drive:e.drive(),redline:e.reference_redline,boost_psi:e.stock_boost_psi,tank_l:56.,fuel_position:0.20,
+      gearbox_nm:if big{620.}else{440.},differential_nm:if big{8100.}else{6900.},halfshaft_nm:if big{2900.}else{2400.},clutch_nm:if big{500.}else{345.},base_price:price,
+      fit:Fitment{engine_mount:if big{EngineMount::HondaAccord18K20T}else if old{EngineMount::HondaAccord18L15T}else{EngineMount::HondaAccord24L15T},
+        gearcase:if big{Gearcase::HondaAccord18Mt20T}else if old{Gearcase::HondaAccord18Mt15T}else{Gearcase::HondaAccord24Cvt},
+        wheel_bolts:5,bolt_circle_mm:114,rim_inches:if sport{19}else{17},rim_width_mm:if sport{216}else{190},brake_diameter_mm:if sport{312}else{292}}}
+}
+const fn identity_e(trim:&'static str,turbo:bool)->TrimIdentity{
+    TrimIdentity{family:"Hyundai Elantra CN7",year:2024,body:"Sedan",trim,displacement_cc:if turbo{1598}else{1999},
+        engine:if turbo{ELANTRA_NLINE}else{ELANTRA_NA},rear_brake_mm:if turbo{284}else{262},source:ELANTRA_SOURCE}
+}
+const fn identity_a(trim:&'static str,old:bool,big:bool)->TrimIdentity{
+    TrimIdentity{family:if old{"Honda Accord CV"}else{"Honda Accord CY"},year:if old{2018}else{2024},body:"Sedan",trim,
+        displacement_cc:if big{1996}else{1498},engine:if big{ACCORD18_20}else if old{ACCORD18_15}else{ACCORD24_15},rear_brake_mm:282,
+        source:if old{ACCORD18_SOURCE}else{ACCORD24_SOURCE}}
+}
+pub(super) const MODELS:[Model;26]=[
     mazda(ModelId::Mazda3Gx,"mazda3-2025-sedan-gx","Mazda3 GX 2025 · 6AT",1389.,false,false,false,false,175),
     mazda(ModelId::Mazda3GsAwd,"mazda3-2025-sedan-gs-awd","Mazda3 GS 2025 · AWD",1480.,true,false,false,false,215),
     mazda(ModelId::Mazda3GtTurbo,"mazda3-2025-sedan-gt-t","Mazda3 GT Turbo 2025",1548.,true,true,false,true,285),
@@ -143,6 +184,15 @@ pub(super) const MODELS:[Model;18]=[
       engine_drive:COROLLA.drive(),redline:COROLLA.reference_redline,boost_psi:0.,tank_l:50.,fuel_position:0.20,
       gearbox_nm:340.,differential_nm:6000.,halfshaft_nm:1900.,clutch_nm:230.,base_price:135,
       fit:Fitment{engine_mount:EngineMount::Toyota2ZrFe,gearcase:Gearcase::ToyotaCvtiS,wheel_bolts:5,bolt_circle_mm:100,rim_inches:17,rim_width_mm:178,brake_diameter_mm:275}},
+    // Hyundai publishes 1275–1340 kg for 2.0 trims; individual trim masses are estimates.
+    elantra(ModelId::ElantraEssential,"elantra-2024-essential","Elantra Essential · IVT",1275.,15,152,0.31725,1.02,false,145),
+    elantra(ModelId::ElantraPreferred,"elantra-2024-preferred","Elantra Preferred · IVT",1300.,16,165,0.31595,1.05,false,160),
+    elantra(ModelId::ElantraLuxury,"elantra-2024-luxury","Elantra Luxury · IVT",1340.,17,178,0.31715,1.15,false,180),
+    elantra(ModelId::ElantraNLine,"elantra-2024-n-line","Elantra N Line Ultimate · 7DCT",1370.,18,190,0.3226,1.24,true,255),
+    accord(ModelId::Accord18LxManual,"accord-2018-lx-mt","Accord LX 2018 · 6MT",1408.,true,false,false,175),
+    accord(ModelId::Accord18SportManual,"accord-2018-sport-15-mt","Accord Sport 1.5T 2018 · 6MT",1447.,true,true,false,190),
+    accord(ModelId::Accord18Sport20Manual,"accord-2018-sport-20-mt","Accord Sport 2.0T 2018 · 6MT",1501.,true,true,true,285),
+    accord(ModelId::Accord24Ex,"accord-2024-ex","Accord EX 2024 · CVT",1493.,false,false,false,235),
 ];
 const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:&'static str)->TrimIdentity{
     TrimIdentity{family:"Mazda3 BP",year:2025,body,trim,displacement_cc:2488,engine,rear_brake_mm:265,source}
@@ -150,7 +200,7 @@ const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:
 const fn identity_k(trim:&'static str)->TrimIdentity{
     TrimIdentity{family:"Kia Forte BD",year:2024,body:"Sedan",trim,displacement_cc:1999,engine:FORTE_NA,rear_brake_mm:262,source:FORTE_SOURCE}
 }
-const IDENTITIES:[TrimIdentity;18]=[
+const IDENTITIES:[TrimIdentity;26]=[
     identity_m("Sedan","GX",MAZDA_NA,MAZDA_SOURCE),identity_m("Sedan","GS AWD",MAZDA_NA,MAZDA_SOURCE),
     identity_m("Sedan","GT Turbo AWD",MAZDA_TURBO,MAZDA_SOURCE),
     identity_m("Hatchback","GX",MAZDA_NA,SPORT_SOURCE),identity_m("Hatchback","GT 6MT",MAZDA_NA,SPORT_SOURCE),
@@ -161,6 +211,8 @@ const IDENTITIES:[TrimIdentity;18]=[
     identity_h("Sport",CIVIC_NA,1996,false),identity_h("Touring",CIVIC_TURBO,1498,false),identity_h("Si",CIVIC_SI,1498,true),
     identity_n("SV"),identity_n("SR"),
     TrimIdentity{family:"Toyota Corolla E170",year:2019,body:"Sedan",trim:"SE Upgrade CVT",displacement_cc:1798,engine:COROLLA,rear_brake_mm:259,source:COROLLA_SOURCE},
+    identity_e("Essential",false),identity_e("Preferred",false),identity_e("Luxury",false),identity_e("N Line Ultimate",true),
+    identity_a("LX 6MT",true,false),identity_a("Sport 1.5T 6MT",true,false),identity_a("Sport 2.0T 6MT",true,true),identity_a("EX CVT",false,false),
 ];
 pub(super) fn identity(id:ModelId)->Option<&'static TrimIdentity>{IDENTITIES.get((id as usize).checked_sub(8)?)}
 
@@ -204,6 +256,25 @@ mod tests{
         assert_eq!(d.race_spec().gears.exact_gearset,Some(set));assert_eq!(d.gears().transmission.forward_gears,7);
         assert!(d.fit_new_specialist(163));assert_eq!(d.gears().transmission.dual,spec.gears.transmission.dual);
         assert!(SpecialistWorkshop::quote(id,163).is_some());assert!(SpecialistWorkshop::quote(id,166).is_none());
+    }
+    #[test] fn wave3_preserves_distinct_fitment_and_factory_gearset(){
+        let hy=ModelId::ElantraNLine.model();let kia=ModelId::ForteGtLimited.model();
+        let spec=hy.factory_spec();
+        assert_eq!(spec.gears.exact_gearset,kia.factory_spec().gears.exact_gearset);
+        assert_ne!(hy.fit.gearcase,kia.fit.gearcase);
+        assert_ne!(hy.fit.engine_mount,kia.fit.engine_mount);
+        let mut d=PlatformDrive::new(hy.id).unwrap();
+        assert!(d.fit_new_specialist(165));assert_eq!(d.race_spec().gears.exact_gearset,spec.gears.exact_gearset);
+        assert_eq!(d.gears().transmission.forward_gears,7);
+        assert!(d.fit_new_specialist(163));assert_eq!(d.gears().transmission.dual,spec.gears.transmission.dual);
+        let l=ModelId::Accord18LxManual.model();let t=ModelId::Accord18Sport20Manual.model();
+        assert_ne!(l.fit.gearcase,t.fit.gearcase);assert_ne!(l.fit.engine_mount,t.fit.engine_mount);
+        assert!(t.factory_spec().boost_psi>20.);assert!(t.factory_spec().engine_map.unwrap().rated_hp>l.factory_spec().engine_map.unwrap().rated_hp);
+        let m=ModelId::Accord24Ex.model();let mut d=PlatformDrive::new(m.id).unwrap();
+        let stock=d.gears().transmission.variator;
+        assert!((stock.final_drive-5.363).abs()<1e-5);
+        assert!(d.fit_new_specialist(168));assert_eq!(d.gears().transmission.variator.final_drive,stock.final_drive);
+        assert!(d.fit_new_specialist(166));assert_eq!(stock,d.gears().transmission.variator);
     }
     #[test] fn wave2_distinct_cvt_ranges_and_real_stock_restoration(){
         for id in [ModelId::CivicLxB,ModelId::CivicTouring,ModelId::SentraSv,ModelId::CorollaSeUpgrade]{

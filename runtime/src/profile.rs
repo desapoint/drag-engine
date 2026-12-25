@@ -977,9 +977,10 @@ mod platform_journal {
     #[test]
     fn daily_forte_seven_speed_replay(){
         use drag_engine::vehicle_platform::ModelId;
+        for id in [ModelId::ForteGtLimited,ModelId::ElantraNLine]{
         let mut s=Save::new("Seven speed fixture".into(),450,0,1);
         assert!(s.restore());while de_f_status(18,0)<600{assert!(s.action(5,0));}
-        assert!(s.action(45,0));assert!(s.action(94,ModelId::ForteGtLimited as u32));
+        assert!(s.action(45,0));assert!(s.action(94,id as u32));
         assert!(s.action(95,2));assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));
         for _ in 0..2000{if de_f_frame(0)==2.{break}assert!(s.tick(0,100));}
         assert_eq!(de_f_frame(9),1.);
@@ -994,10 +995,30 @@ mod platform_journal {
         let restored:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();assert!(restored.restore());
         assert_eq!((de_f_frame(9).to_bits(),de_f_frame(2).to_bits(),de_f_frame(4).to_bits(),de_f_frame(5).to_bits()),snapshot);
     }
+    }
+    #[test]
+    fn wave3_accord_manual_purchase_workshop_and_race_replay(){
+        use drag_engine::vehicle_platform::ModelId;
+        let id=ModelId::Accord18Sport20Manual;
+        let mut s=Save::new("Accord 2.0T fixture".into(),450,0,3);
+        assert!(s.restore());while de_f_status(18,0)<700{assert!(s.action(5,0));}
+        assert!(s.action(45,0));let before=de_f_status(18,0);
+        assert!(s.action(94,id as u32));assert_eq!(de_f_status(18,0),before-id.model().base_price);
+        assert!(s.action(95,2));assert!(!s.action(97,166));
+        assert!(s.action(97,307));assert!(s.action(50,0));
+        let part=(0..de_f_status(406,0)).find(|&i|de_f_status(408,i)==307).unwrap();
+        assert!(s.action(98,de_f_status(407,part)));assert!(s.action(50,0));
+        assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));
+        for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}
+        assert_eq!(de_f_status(1,0),0);assert!(de_f_status(405,0)<30000);
+        let snapshot=(de_f_status(18,0),de_f_status(19,0),de_f_status(400,0),de_f_status(405,0),de_f_status(8,0));
+        let restored:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(restored.restore());assert_eq!((de_f_status(18,0),de_f_status(19,0),de_f_status(400,0),de_f_status(405,0),de_f_status(8,0)),snapshot);
+    }
     #[test]
     fn wave2_cvt_purchase_workshop_and_race_replay(){
         use drag_engine::vehicle_platform::ModelId;
-        for id in [ModelId::CivicTouring,ModelId::SentraSr,ModelId::CorollaSeUpgrade]{
+        for id in [ModelId::CivicTouring,ModelId::SentraSr,ModelId::CorollaSeUpgrade,ModelId::ElantraPreferred,ModelId::Accord24Ex]{
             let mut s=Save::new("Wave 2 CVT fixture".into(),450,0,3);
             assert!(s.restore());while de_f_status(18,0)<700{assert!(s.action(5,0));}
             assert!(s.action(45,0));let before=de_f_status(18,0);
