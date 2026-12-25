@@ -999,7 +999,7 @@ mod platform_journal {
     #[test]
     fn wave4_vw_manual_dual_final_replay(){
         use drag_engine::vehicle_platform::ModelId;
-        for id in [ModelId::GolfGtiRabbit19,ModelId::GolfR19,ModelId::Mx5Club19,ModelId::BrzTs24,ModelId::WrxBase21,ModelId::MustangGt15,ModelId::ChallengerScat15,ModelId::CamaroLtV616]{
+        for id in [ModelId::GolfGtiRabbit19,ModelId::GolfR19,ModelId::Mx5Club19,ModelId::BrzTs24,ModelId::WrxBase21,ModelId::MustangGt15,ModelId::ChallengerScat15,ModelId::CamaroLtV616,ModelId::Bmw328i11,ModelId::Legacy25Mt17]{
             let mut s=Save::new("VW six-speed fixture".into(),450,0,1);
             assert!(s.restore());while de_f_status(18,0)<800{assert!(s.action(5,0));}
             assert!(s.action(45,0));assert!(s.action(94,id as u32));assert!(s.action(95,2));
@@ -1038,7 +1038,7 @@ mod platform_journal {
     #[test]
     fn wave2_cvt_purchase_workshop_and_race_replay(){
         use drag_engine::vehicle_platform::ModelId;
-        for id in [ModelId::CivicTouring,ModelId::SentraSr,ModelId::CorollaSeUpgrade,ModelId::ElantraPreferred,ModelId::Accord24Ex,ModelId::ImprezaBase24,ModelId::ImprezaRs24]{
+        for id in [ModelId::CivicTouring,ModelId::SentraSr,ModelId::CorollaSeUpgrade,ModelId::ElantraPreferred,ModelId::Accord24Ex,ModelId::ImprezaBase24,ModelId::ImprezaRs24,ModelId::AltimaSlV616,ModelId::LancerEsCvt17]{
             let mut s=Save::new("Wave 2 CVT fixture".into(),450,0,3);
             assert!(s.restore());while de_f_status(18,0)<700{assert!(s.action(5,0));}
             assert!(s.action(45,0));let before=de_f_status(18,0);

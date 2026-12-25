@@ -19,7 +19,7 @@ function readDirect(model,variant,legacy=false){
  const all=[];for(let i=0;i<64;i++){const ptr=direct.de_audio_block(128);all.push(...new Float32Array(direct.memory.buffer,ptr,128));}return all;
 }
 const civic=readWorklet();assert.deepEqual(civic,readDirect(1,0,true));
-for(const model of [8,18,35,43,46,49,52,54,56,58,62,1]){
+for(const model of [8,18,35,43,46,49,52,54,56,58,62,63,66,68,71,1]){
  p.port.onmessage({data:{model,civicExhaust:0}});
  const actual=readWorklet();assert.deepEqual(actual,readDirect(model,0));
  if(model===1)assert.deepEqual(actual,civic);else assert.notDeepEqual(actual,civic);

@@ -12,11 +12,11 @@ const RING: usize = 8192; // Covers the longest permitted reflected path at 192 
 /// Physical cylinder layout used for pulse cadence and exhaust routing.
 /// Existing legacy audio presets remain byte-for-byte independent of this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EngineLayout { InlineFour, BoxerFour, EvenFireV6, CrossPlaneV8 }
+pub enum EngineLayout { InlineFour, BoxerFour, EvenFireV6, CrossPlaneV8, InlineSix }
 impl EngineLayout {
-    pub const fn cylinders(self)->usize{match self{Self::InlineFour|Self::BoxerFour=>4,Self::EvenFireV6=>6,Self::CrossPlaneV8=>8}}
+    pub const fn cylinders(self)->usize{match self{Self::InlineFour|Self::BoxerFour=>4,Self::EvenFireV6|Self::InlineSix=>6,Self::CrossPlaneV8=>8}}
     pub const fn pulses_per_rev(self)->f32{self.cylinders() as f32/2.}
-    pub const fn banks(self)->usize{match self{Self::InlineFour=>1,_=>2}}
+    pub const fn banks(self)->usize{match self{Self::InlineFour|Self::InlineSix=>1,_=>2}}
 }
 /// Explicit cylinder order and routing must be supplied for each new engine.
 /// Numbering follows the physical cylinders, not the event's sequence.

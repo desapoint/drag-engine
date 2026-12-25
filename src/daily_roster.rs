@@ -36,7 +36,7 @@ pub(crate) fn exact_gearset(id:ModelId)->Option<crate::powertrain_gears::Gearset
             internal:[3.36,2.09,1.48,1.09,1.1,0.91,0.],final_drive:[4.24,4.24,4.24,4.24,3.27,3.27,0.]}),
         ModelId::Mx5Sport19|ModelId::Mx5Club19=>Some(crate::powertrain_gears::Gearset7{
             internal:[5.087,2.991,2.035,1.594,1.286,1.,0.],final_drive:[2.866,2.866,2.866,2.866,2.866,2.866,0.]}),
-        id if (id as u16)>=54=>{
+        id if (id as u16)>=54&&id.model().forward_gears==6=>{
             let m=id.model();let r=m.ratios;let f=m.final_drive;
             Some(crate::powertrain_gears::Gearset7{internal:[r[0],r[1],r[2],r[3],r[4],r[5],0.],final_drive:[f,f,f,f,f,f,0.]})
         },
@@ -89,6 +89,8 @@ pub(super) fn cvt_range(id:ModelId)->Option<(f32,f32)>{
         ModelId::SentraSv|ModelId::SentraSr=>Some((0.357,2.805)),
         ModelId::CorollaSeUpgrade=>Some((0.396,2.480)),
         ModelId::ImprezaBase24|ModelId::ImprezaSport24|ModelId::ImprezaRs24=>Some((0.503,4.066)),
+        ModelId::AltimaS16|ModelId::LancerEsCvt17=>Some((0.378,2.631)),
+        ModelId::AltimaSlV616=>Some((0.383,2.413)),
         _=>None
     }
 }
@@ -299,7 +301,52 @@ const fn camaro(id:ModelId,key:&'static str,name:&'static str,curb:f32,turbo:boo
       fit:Fitment{engine_mount:if turbo{EngineMount::ChevyLtg}else{EngineMount::ChevyLgx},gearcase:if turbo{Gearcase::CamaroTr3160Ltg}else{Gearcase::CamaroTr3160Lgx},wheel_bolts:5,bolt_circle_mm:120,rim_inches:18,rim_width_mm:216,brake_diameter_mm:320}}
 }
 
-pub(super) const MODELS:[Model;55]=[
+const BMW_SOURCE:&str="https://www.press.bmwgroup.com/canada/article/attachment/T0081855EN/123793";
+const CAMRY_SOURCE:&str="https://downloads.regulations.gov/NHTSA-2018-0067-12568/attachment_12.pdf";
+const ALTIMA_SOURCE:&str="https://usa.nissannews.com/en-US/releases/2016-nissan-altima-specifications";
+const LANCER_SOURCE:&str="https://static.nhtsa.gov/odi/tsbs/2016/MC-10091419-0335.pdf";
+const LEGACY_SOURCE:&str="https://www.subaru.ca/Print/Specifications.aspx?CarIds=963,965,966,968,970,969,971,972,973,974&GroupID=5&WebSiteID=282&t=1500941015002";
+const BMW25:EngineMap=EngineMap{peak_nm:180.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:200.,power_rpm:6000.,reference_redline:7000.,stock_boost_psi:0.};
+const BMW30:EngineMap=EngineMap{peak_nm:200.*1.3558179,peak_rpm:2750.,peak_end_rpm:2750.,rated_hp:230.,power_rpm:6500.,reference_redline:7000.,stock_boost_psi:0.};
+const CAMRY25:EngineMap=EngineMap{peak_nm:170.*1.3558179,peak_rpm:4100.,peak_end_rpm:4100.,rated_hp:178.,power_rpm:6000.,reference_redline:6500.,stock_boost_psi:0.};
+const CAMRY35:EngineMap=EngineMap{peak_nm:248.*1.3558179,peak_rpm:4700.,peak_end_rpm:4700.,rated_hp:268.,power_rpm:6200.,reference_redline:6500.,stock_boost_psi:0.};
+const ALTIMA25:EngineMap=EngineMap{peak_nm:180.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:182.,power_rpm:6000.,reference_redline:6200.,stock_boost_psi:0.};
+const ALTIMA35:EngineMap=EngineMap{peak_nm:251.*1.3558179,peak_rpm:4400.,peak_end_rpm:4400.,rated_hp:270.,power_rpm:6400.,reference_redline:6600.,stock_boost_psi:0.};
+const LANCER20:EngineMap=EngineMap{peak_nm:145.*1.3558179,peak_rpm:4200.,peak_end_rpm:4200.,rated_hp:148.,power_rpm:6000.,reference_redline:6500.,stock_boost_psi:0.};
+const LEGACY25:EngineMap=EngineMap{peak_nm:174.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:175.,power_rpm:5800.,reference_redline:6200.,stock_boost_psi:0.};
+const fn bmw(id:ModelId,key:&'static str,name:&'static str,large:bool,price:u32)->Model{
+    let e=if large{BMW30}else{BMW25};
+    Model{id,key,name,drive:DriveLayout::Rear,gearbox:GearboxFamily::Manual,forward_gears:6,
+      ratios:if large{[4.35,2.50,1.67,1.23,1.,0.85]}else{[4.32,2.46,1.66,1.23,1.,0.85]},final_drive:if large{3.38}else{3.23},
+      curb_kg:if large{1525.}else{1500.},wheelbase_m:2.76,cg_height_m:0.51,front_weight:if large{0.505}else{0.510},tire_radius_m:0.31595,wheel_inertia:1.08,grip:1.43,
+      engine_drive:e.drive(),redline:e.reference_redline,boost_psi:0.,tank_l:61.,fuel_position:0.20,gearbox_nm:430.,differential_nm:7600.,halfshaft_nm:2600.,clutch_nm:if large{380.}else{340.},base_price:price,
+      fit:Fitment{engine_mount:if large{EngineMount::BmwN52B30}else{EngineMount::BmwN52B25},gearcase:if large{Gearcase::Bmw328Gs6}else{Gearcase::Bmw323Gs6},wheel_bolts:5,bolt_circle_mm:120,rim_inches:16,rim_width_mm:178,brake_diameter_mm:312}}
+}
+const fn camry(id:ModelId,key:&'static str,name:&'static str,v6:bool,price:u32)->Model{
+    let e=if v6{CAMRY35}else{CAMRY25};
+    Model{id,key,name,drive:DriveLayout::Front,gearbox:GearboxFamily::ConverterAutomatic,forward_gears:6,ratios:[3.300,1.900,1.420,1.,0.713,0.608],final_drive:if v6{3.458}else{3.634},
+      curb_kg:if v6{3460.*0.45359237}else{3245.*0.45359237},wheelbase_m:2.77622,cg_height_m:0.53,front_weight:if v6{0.62}else{0.60},tire_radius_m:if v6{0.33415}else{0.33645},wheel_inertia:if v6{1.22}else{1.10},grip:1.42,
+      engine_drive:e.drive(),redline:e.reference_redline,boost_psi:0.,tank_l:64.35,fuel_position:0.20,gearbox_nm:if v6{510.}else{380.},differential_nm:if v6{7800.}else{6600.},halfshaft_nm:if v6{2900.}else{2300.},clutch_nm:if v6{460.}else{320.},base_price:price,
+      fit:Fitment{engine_mount:if v6{EngineMount::Toyota2GrFe}else{EngineMount::Toyota2ArFe},gearcase:if v6{Gearcase::CamryU660E}else{Gearcase::CamryU760E},wheel_bolts:5,bolt_circle_mm:114,rim_inches:if v6{17}else{16},rim_width_mm:178,brake_diameter_mm:296}}
+}
+const fn altima(id:ModelId,key:&'static str,name:&'static str,v6:bool,price:u32)->Model{
+    let e=if v6{ALTIMA35}else{ALTIMA25};
+    Model{id,key,name,drive:DriveLayout::Front,gearbox:GearboxFamily::Cvt,forward_gears:0,ratios:[0.;6],final_drive:if v6{4.677}else{4.828},
+      curb_kg:if v6{3463.*0.45359237}else{3212.*0.45359237},wheelbase_m:2.77622,cg_height_m:0.53,front_weight:if v6{0.62}else{0.60},
+      tire_radius_m:if v6{0.33435}else{0.3322},wheel_inertia:if v6{1.23}else{1.12},grip:1.42,
+      engine_drive:e.drive(),redline:e.reference_redline,boost_psi:0.,tank_l:68.14,fuel_position:0.20,gearbox_nm:if v6{500.}else{360.},differential_nm:if v6{7700.}else{6600.},halfshaft_nm:if v6{2800.}else{2200.},clutch_nm:if v6{430.}else{320.},base_price:price,
+      fit:Fitment{engine_mount:if v6{EngineMount::NissanVq35De}else{EngineMount::NissanQr25De},gearcase:if v6{Gearcase::AltimaRe0F10E}else{Gearcase::AltimaRe0F10D},wheel_bolts:5,bolt_circle_mm:114,rim_inches:if v6{18}else{16},rim_width_mm:if v6{190}else{178},brake_diameter_mm:297}}
+}
+const fn lancer(id:ModelId,key:&'static str,name:&'static str,manual:bool,price:u32)->Model{
+    Model{id,key,name,drive:DriveLayout::Front,gearbox:if manual{GearboxFamily::Manual}else{GearboxFamily::Cvt},forward_gears:if manual{5}else{0},
+      ratios:if manual{[3.833,1.913,1.333,0.972,0.775,0.]}else{[0.;6]},final_drive:if manual{3.944}else{6.026},
+      curb_kg:if manual{1310.}else{1340.},wheelbase_m:2.634,cg_height_m:0.53,front_weight:0.61,tire_radius_m:0.3262,wheel_inertia:1.09,grip:1.40,
+      engine_drive:LANCER20.drive(),redline:LANCER20.reference_redline,boost_psi:0.,tank_l:59.,fuel_position:0.20,
+      gearbox_nm:if manual{350.}else{330.},differential_nm:6200.,halfshaft_nm:2200.,clutch_nm:if manual{290.}else{270.},base_price:price,
+      fit:Fitment{engine_mount:EngineMount::Mitsu4B11,gearcase:if manual{Gearcase::LancerF5Mbb}else{Gearcase::LancerCvt8},wheel_bolts:5,bolt_circle_mm:114,rim_inches:16,rim_width_mm:165,brake_diameter_mm:276}}
+}
+
+pub(super) const MODELS:[Model;64]=[
     mazda(ModelId::Mazda3Gx,"mazda3-2025-sedan-gx","Mazda3 GX 2025 · 6AT",1389.,false,false,false,false,175),
     mazda(ModelId::Mazda3GsAwd,"mazda3-2025-sedan-gs-awd","Mazda3 GS 2025 · AWD",1480.,true,false,false,false,215),
     mazda(ModelId::Mazda3GtTurbo,"mazda3-2025-sedan-gt-t","Mazda3 GT Turbo 2025",1548.,true,true,false,true,285),
@@ -374,6 +421,19 @@ pub(super) const MODELS:[Model;55]=[
     cruze(ModelId::CruzeLs16,"cruze-2016-ls-at","Cruze LS 2016 · 6AT",1305.,false,160),
     camaro(ModelId::CamaroLtTurbo16,"camaro-2016-lt-turbo-mt","Camaro LT 2.0T 2016 · 6MT",1515.,true,305),
     camaro(ModelId::CamaroLtV616,"camaro-2016-lt-v6-mt","Camaro LT V6 2016 · 6MT",1565.,false,320),
+    bmw(ModelId::Bmw323i11,"bmw-3-2011-323i-mt","BMW 323i 2011 · 6MT",false,200),
+    bmw(ModelId::Bmw328i11,"bmw-3-2011-328i-mt","BMW 328i 2011 · 6MT",true,220),
+    camry(ModelId::CamryLe17,"camry-2017-le-at","Camry LE 2017 · 6AT",false,175),
+    camry(ModelId::CamryXleV617,"camry-2017-xle-v6-at","Camry XLE V6 2017 · 6AT",true,245),
+    altima(ModelId::AltimaS16,"altima-2016-s-cvt","Altima 2.5 S 2016 · CVT",false,165),
+    altima(ModelId::AltimaSlV616,"altima-2016-sl-v6-cvt","Altima 3.5 SL 2016 · CVT",true,235),
+    lancer(ModelId::LancerEsMt17,"lancer-2017-es-mt","Lancer ES 2017 · 5MT",true,145),
+    lancer(ModelId::LancerEsCvt17,"lancer-2017-es-cvt","Lancer ES 2017 · CVT",false,155),
+    Model{id:ModelId::Legacy25Mt17,key:"legacy-2017-25-mt",name:"Legacy 2.5i 2017 · AWD 6MT",drive:DriveLayout::AllWheel,gearbox:GearboxFamily::Manual,forward_gears:6,
+        ratios:[3.545,1.888,1.296,1.029,0.825,0.738],final_drive:4.111,curb_kg:1538.,wheelbase_m:2.751,cg_height_m:0.53,front_weight:0.57,
+        tire_radius_m:0.33965,wheel_inertia:1.18,grip:1.43,engine_drive:LEGACY25.drive(),redline:LEGACY25.reference_redline,boost_psi:0.,
+        tank_l:70.,fuel_position:0.20,gearbox_nm:420.,differential_nm:7200.,halfshaft_nm:2400.,clutch_nm:340.,base_price:188,
+        fit:Fitment{engine_mount:EngineMount::SubaruLegacyFb25,gearcase:Gearcase::Legacy6Mt,wheel_bolts:5,bolt_circle_mm:114,rim_inches:17,rim_width_mm:178,brake_diameter_mm:295}},
 ];
 const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:&'static str)->TrimIdentity{
     TrimIdentity{family:"Mazda3 BP",year:2025,body,trim,displacement_cc:2488,engine,rear_brake_mm:265,source}
@@ -381,7 +441,7 @@ const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:
 const fn identity_k(trim:&'static str)->TrimIdentity{
     TrimIdentity{family:"Kia Forte BD",year:2024,body:"Sedan",trim,displacement_cc:1999,engine:FORTE_NA,rear_brake_mm:262,source:FORTE_SOURCE}
 }
-const IDENTITIES:[TrimIdentity;55]=[
+const IDENTITIES:[TrimIdentity;64]=[
     identity_m("Sedan","GX",MAZDA_NA,MAZDA_SOURCE),identity_m("Sedan","GS AWD",MAZDA_NA,MAZDA_SOURCE),
     identity_m("Sedan","GT Turbo AWD",MAZDA_TURBO,MAZDA_SOURCE),
     identity_m("Hatchback","GX",MAZDA_NA,SPORT_SOURCE),identity_m("Hatchback","GT 6MT",MAZDA_NA,SPORT_SOURCE),
@@ -423,6 +483,15 @@ const IDENTITIES:[TrimIdentity;55]=[
     TrimIdentity{family:"Chevrolet Cruze D2XX",year:2016,body:"Sedan",trim:"LS 6AT",displacement_cc:1399,engine:CRUZE,rear_brake_mm:264,source:CRUZE_SOURCE},
     TrimIdentity{family:"Chevrolet Camaro Alpha",year:2016,body:"Coupe",trim:"1LT 2.0T 6MT",displacement_cc:1998,engine:CAMARO_T,rear_brake_mm:315,source:CAMARO_SOURCE},
     TrimIdentity{family:"Chevrolet Camaro Alpha",year:2016,body:"Coupe",trim:"1LT V6 6MT",displacement_cc:3649,engine:CAMARO_V6,rear_brake_mm:315,source:CAMARO_SOURCE},
+    TrimIdentity{family:"BMW 3 Series E90",year:2011,body:"Sedan",trim:"323i 6MT",displacement_cc:2497,engine:BMW25,rear_brake_mm:300,source:BMW_SOURCE},
+    TrimIdentity{family:"BMW 3 Series E90",year:2011,body:"Sedan",trim:"328i 6MT",displacement_cc:2996,engine:BMW30,rear_brake_mm:300,source:BMW_SOURCE},
+    TrimIdentity{family:"Toyota Camry XV50",year:2017,body:"Sedan",trim:"LE 6AT",displacement_cc:2494,engine:CAMRY25,rear_brake_mm:279,source:CAMRY_SOURCE},
+    TrimIdentity{family:"Toyota Camry XV50",year:2017,body:"Sedan",trim:"XLE V6 6AT",displacement_cc:3456,engine:CAMRY35,rear_brake_mm:279,source:CAMRY_SOURCE},
+    TrimIdentity{family:"Nissan Altima L33",year:2016,body:"Sedan",trim:"2.5 S CVT",displacement_cc:2488,engine:ALTIMA25,rear_brake_mm:292,source:ALTIMA_SOURCE},
+    TrimIdentity{family:"Nissan Altima L33",year:2016,body:"Sedan",trim:"3.5 SL CVT",displacement_cc:3498,engine:ALTIMA35,rear_brake_mm:292,source:ALTIMA_SOURCE},
+    TrimIdentity{family:"Mitsubishi Lancer CY",year:2017,body:"Sedan",trim:"ES 5MT",displacement_cc:1998,engine:LANCER20,rear_brake_mm:262,source:LANCER_SOURCE},
+    TrimIdentity{family:"Mitsubishi Lancer CY",year:2017,body:"Sedan",trim:"ES CVT",displacement_cc:1998,engine:LANCER20,rear_brake_mm:262,source:LANCER_SOURCE},
+    TrimIdentity{family:"Subaru Legacy BN",year:2017,body:"Sedan",trim:"2.5i AWD 6MT",displacement_cc:2498,engine:LEGACY25,rear_brake_mm:300,source:LEGACY_SOURCE},
 ];
 pub(super) fn identity(id:ModelId)->Option<&'static TrimIdentity>{IDENTITIES.get((id as usize).checked_sub(8)?)}
 
@@ -477,7 +546,7 @@ mod tests{
     #[test] fn wave6_exact_acoustics_and_high_torque_driveline(){
         use crate::{audio::EngineLayout,race::{Race,Action,Phase},driveline::PropShaftPart};
         let mut times=Vec::new();
-        for id in &ModelId::ALL[53..]{
+        for id in &ModelId::ALL[53..62]{
             let m=id.model();let mut d=PlatformDrive::new(*id).unwrap();let c=d.race_spec();
             let set=c.gears.exact_gearset.expect("real six ratios");
             assert!(set.valid_for_count(6));assert_eq!(c.gears.finite().exact_gearset,Some(set));
@@ -514,6 +583,41 @@ mod tests{
         assert!(et(ModelId::ChallengerScat15)<et(ModelId::ChallengerRt15),"{times:?}");
         assert!(fuel(ModelId::MustangGt15)>fuel(ModelId::CruzeL16),"{times:?}");
         eprintln!("wave 6 stock physical quarter-mile et/fuel: {times:?}");
+    }
+    #[test] fn wave7_roster_coverage_and_physical_gearing(){
+        use crate::{audio::EngineLayout,race::{Race,Action,Phase}};
+        let mut classes=[0;5];let mut families=std::collections::HashSet::new();
+        for id in ModelId::ALL.into_iter().skip(7){classes[id.factory_class() as usize]+=1;families.insert(if id.market_family().starts_with("Honda Accord"){"Honda Accord"}else{id.market_family()});}
+        assert_eq!(classes,[0,0,41,19,4]);assert_eq!(families.len(),25);
+        for id in &ModelId::ALL[62..]{
+            let m=id.model();let factory=m.factory_spec();let gears=factory.gears.finite();
+            let p=id.engine_acoustics().unwrap();assert!(p.valid());
+            match id{
+                ModelId::Bmw323i11|ModelId::Bmw328i11=>{assert_eq!(p.layout,EngineLayout::InlineSix);assert_eq!(p.order,&[0,4,2,5,1,3]);assert_eq!(p.banks,[0;8]);assert_eq!(gears.bias,1.);}
+                ModelId::CamryXleV617|ModelId::AltimaSlV616=>assert_eq!(p.layout,EngineLayout::EvenFireV6),
+                ModelId::Legacy25Mt17=>{assert_eq!(p.layout,EngineLayout::BoxerFour);assert_eq!(gears.center.mode,crate::driveline::CenterMode::MechanicalLsd);assert_eq!(gears.center.front_share,0.5);}
+                _=>assert_eq!(p.layout,EngineLayout::InlineFour),
+            }
+            if m.gearbox==GearboxFamily::Cvt{
+                let stock=gears.transmission.variator;let (lo,hi)=cvt_range(*id).unwrap();
+                assert_eq!((stock.min_pulley,stock.max_pulley,stock.final_drive),(lo,hi,m.final_drive));
+                let mut d=PlatformDrive::new(*id).unwrap();assert!(d.fit_new_specialist(167));
+                assert!(d.fit_new_specialist(166));assert_eq!(d.gears().transmission.variator,stock);
+            }else{
+                let c=crate::race::CarSpec{gears,..factory};
+                for g in 1..=m.forward_gears as usize{assert!((crate::race::axle_reduction(c,g)/(m.ratios[g-1]*m.final_drive)-1.).abs()<1e-4);}
+            }
+            let mut r=Race::new(77,factory,45.,1.);r.configure_launch(true,0);r.configure_strict_launch_motion(true);r.configure_traction_feedback();
+            let mut green=0;let mut completed=false;
+            for _ in 0..12000{
+                let f=r.frame();let cmd=match f.phase{Phase::Ready=>Action::Stage,Phase::Staged if f.green&&f.gear==0=>{green+=1;if green>=14{Action::Launch}else{Action::None}},
+                    Phase::Racing if m.gearbox!=GearboxFamily::Cvt&&f.gear<(m.forward_gears as u32)&&f.rpm>factory.redline*0.9=>Action::Shift,_=>Action::None};
+                let f=r.step_controlled(cmd,1.);if let Some(result)=f.result{assert_eq!(result.foul,0,"{id:?}");assert!(result.et>0.);completed=true;break}
+            }
+            assert!(completed,"{id:?}");
+            if id==&ModelId::Legacy25Mt17{let stress=r.gear_state();assert!(stress.center_peak_nm>100.&&stress.rear_peak_nm>100.);assert_eq!(stress.center_overload_s,0.);}
+        }
+        assert_ne!(ModelId::CamryXleV617.engine_acoustics().unwrap().primary_m,ModelId::AltimaSlV616.engine_acoustics().unwrap().primary_m);
     }
     #[test] fn source_anchors_are_used_by_actual_powertrain(){
         for &id in &ModelId::ALL[7..]{
