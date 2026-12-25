@@ -97,11 +97,21 @@ rows=json.load(open('android-evidence/run-before.json'))
 rows.append({"rules_version":28,"name":"Archive bank","seed":450,"difficulty":0,"assists":3,"meta":True,"start_xp":[0,0,20,30],"start_progression_points":4,"start_progression_levels":1,"events":[{"Action":[20,0]}]})
 open('android-evidence/v28-source.json','w').write(json.dumps(rows,indent=2))
 PYARCHIVE
-adb exec-in run-as "$pkg" sh -c "'cat > files/runs.json'" < android-evidence/v28-source.json
+# Transport the exact fixture as ASCII to avoid adb exec-in/sh quoting
+# swallowing stdin without an exit error. Verify actual app-private bytes
+# before launching; this distinguishes injection failure from migration.
+payload=$(base64 -w0 android-evidence/v28-source.json)
+adb shell -T "run-as $pkg sh -c 'printf %s $payload | base64 -d > files/runs.json'"
+adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/v28-injected.json
+cmp android-evidence/v28-source.json android-evidence/v28-injected.json
 adb shell am start -W -n "$act"
 sleep 12
+adb shell run-as "$pkg" ls -la files | tee android-evidence/v28-postlaunch-files.txt
+adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/v28-postlaunch.json
+adb exec-out screencap -p > android-evidence/v28-postlaunch.png
+adb shell run-as "$pkg" test -f files/runs-archive-v29-0.json
 adb exec-out run-as "$pkg" cat files/runs-archive-v29-0.json > android-evidence/v28-archive.json
-cmp android-evidence/v28-source.json android-evidence/v28-archive.json
+cmp android-evidence/v28-injected.json android-evidence/v28-archive.json
 adb shell am force-stop "$pkg"
 adb shell am start -W -n "$act"
 sleep 10
