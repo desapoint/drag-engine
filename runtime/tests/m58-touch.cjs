@@ -21,7 +21,7 @@ await ss('title-s24');await tap(350,690,800);await ss('create-s24');await tap(29
 await tapWide(1320,49,650);await tapWide(850,124,400);await ss('display-settings-s24');await tapWide(570,600,300);await tapWide(1660,600,300);await ss('settings-selected-s24');
 const prefs=await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-display-v1')||'{}'));assert.equal(prefs.touch_knob,1);assert.equal(prefs.touch_pedal,1);
 await tapWide(62,38,700);await tapWide(655,49,800);await tapWide(448,572,1100);
-try{await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.events?.[0]?.Action?.[0]===1,null,{timeout:30000});}catch(e){await ss('race-entry-timeout');throw e;}
+try{await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.events?.some(e=>e.Action?.[0]===1),null,{timeout:30000});}catch(e){await ss('race-entry-timeout');throw e;}
 await ss('stage-s24');await tap(950,660,700);await ss('staged-s24');
 await fingers('touchStart',[touch(1,175,815)],300);await fingers('touchEnd',[],300);
 const gas=touch(1,175,815),start=touch(2,1700,880);
