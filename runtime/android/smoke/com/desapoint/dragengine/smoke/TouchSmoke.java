@@ -102,6 +102,30 @@ public final class TouchSmoke extends Instrumentation {
         }
         throw new IllegalStateException("Timed out waiting for rendered "+description);
     }
+    // A successful UiAutomation injection does not prove Android delivered the
+    // tap to the game's navigation; the OS status bar can intercept it.
+    // Verify the actual highlighted Map tab before sending any race commands.
+    private void waitForMapSelected() {
+        long deadline=SystemClock.uptimeMillis()+10000;
+        while(SystemClock.uptimeMillis()<deadline) {
+            Bitmap b=ui.takeScreenshot();
+            if(b==null)throw new IllegalStateException("Missing framebuffer while waiting for Map");
+            try {
+                measureViewport(b);
+                int hits=0;
+                float mapX=wide?655:1250;
+                for(int dx=-12;dx<=12;dx+=6)for(int dy=58;dy<=70;dy+=4) {
+                    float[] p=session(mapX+dx,dy);
+                    int rgb=b.getPixel(Math.round(p[0]),Math.round(p[1]));
+                    int r=(rgb>>16)&255,g=(rgb>>8)&255,bl=rgb&255;
+                    if(r>=35&&r<=70&&g>=55&&g<=90&&bl>=45&&bl<=80&&g>=r+12&&g>=bl+4)hits++;
+                }
+                if(hits>=10)return;
+            } finally {b.recycle();}
+            waitMs(500);
+        }
+        throw new IllegalStateException("Map navigation did not visibly activate; input may be blocked by Android system UI");
+    }
     private void tap(float[] p) {
         down=SystemClock.uptimeMillis();event(MotionEvent.ACTION_DOWN,p);waitMs(80);event(MotionEvent.ACTION_UP,p);waitMs(1000);
     }
@@ -114,7 +138,9 @@ public final class TouchSmoke extends Instrumentation {
             tap(fit(350,690));snap("06-touch-create");
             if(shiftMode){tap(fit(200,665));snap("06-assist-selected");}
             tap(fit(210,884));waitMs(2000);snap("07-touch-garage");
-            tap(session(wide?655:1250,49));waitMs(2500);snap("08-touch-map");
+            // Use the lower interior of the real navigation button, clear of
+            // the transient status bar, and confirm the actual selected state.
+            tap(session(wide?655:1250,70));waitForMapSelected();snap("08-touch-map");
             tap(session(448,572));waitMs(2500);snap("09-touch-race");
             tap(fit(950,660));waitMs(300);snap("10-touch-staged");
             float[] gas=race(175,815),gear=race(1700,880),shortSwipe=race(1700,850),shift=race(1700,792);
