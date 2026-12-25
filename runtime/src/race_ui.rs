@@ -8,7 +8,7 @@ use race_fx::{Gap,Smoke,Suspension};
 const END:f32=402.336;
 const STEP:f32=1./120.;
 fn f(k:u32)->f32{de_f_frame(k)}
-pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:[TextureHandle;4],horizon:[TextureHandle;4],road_surface:TextureHandle,island:TextureHandle,vapor:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
+pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:[TextureHandle;4],horizon:[TextureHandle;4],road_surface:TextureHandle,island:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
 // The original seed and stone sizes are visual only. Build once as a
 // cached tile, with no dependency on the race or wall-clock RNG.
 fn aggregate_svg()->String{
@@ -85,36 +85,24 @@ impl RaceArt{
             ],
             road_surface:asphalt_surface(ctx),
             island:a("island",include_bytes!("../assets/track/island.svg"),700,70),
-            vapor:texture(ctx,"smoke-vapor",image::RgbaImage::from_fn(48,48,|x,y|{
-                let r=(((x as f32-23.5).powi(2)+(y as f32-23.5).powi(2)).sqrt()/24.).clamp(0.,1.);
-                let a=if r<0.45{196.-95.*r/0.45}else{101.*(1.-r)/0.55};
-                image::Rgba([210,218,220,a.round()as u8])
-            })),rewards:reward_ui::RewardArt::new(ctx),
+            rewards:reward_ui::RewardArt::new(ctx),
             gravel:repeat("gravel",br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="55"><defs><pattern id="sand" width="8" height="5" patternUnits="userSpaceOnUse"><ellipse cx="2.7" cy="2" rx="1.2" ry="1" fill="#d1b89a" opacity=".54"/></pattern><pattern id="bands" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(-10)"><rect width="11" height="11" fill="#76624e"/><rect y="4" width="11" height="6" fill="#896f55"/><rect y="10" width="11" height="1" fill="#6a5644"/></pattern></defs><rect width="80" height="55" fill="url(#bands)"/><rect width="80" height="55" fill="url(#sand)"/></svg>"##,80,55,1.),
             tree_cast:texture(ctx,"tree-cast",svg(br##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="66"><defs><filter id="blur"><feGaussianBlur stdDeviation="5"/></filter><filter id="narrow"><feGaussianBlur stdDeviation="1.3"/></filter><linearGradient id="fade"><stop stop-color="#101611" stop-opacity=".55"/><stop offset="1" stop-color="#101611" stop-opacity=".12"/></linearGradient></defs><g transform="translate(3 55) rotate(-18)"><rect x="0" y="-3" width="82" height="6" fill="url(#fade)" filter="url(#narrow)"/><rect x="76" y="-22" width="70" height="41" rx="5" fill="url(#fade)" filter="url(#blur)"/></g></svg>"##,160,66))}
     }
 }
-// Only rival presentation, ported from the legacy drawTrack runoff;
-// the player's runoff/damage remains the authoritative Rust sample array.
-#[derive(Clone,Copy)]struct RivalCar{x:f64,v:f64,brake:f64,heat:f64,clock:f64}
-#[derive(Clone,Copy)]struct RivalPlan{coast:f64,service:f64}
-fn rival_step(car:&mut RivalCar,plan:RivalPlan){
-    if car.v<=0.{return}
-    let dt=1./120.;let fade=1.-0.6*((car.heat-0.32)/0.67).clamp(0.,1.);
-    let limit=(9.81_f64*0.81*0.86).min(8.5*fade);
-    let drag=0.075+0.00045*car.v*car.v;let demand=if car.clock<plan.coast{0.}else{plan.service.min(limit).min((2.*5.2*car.v).sqrt())};
-    car.brake=limit.min(car.brake+(demand-car.brake).clamp(-5.2*dt,3.8*dt));let decel=drag+car.brake;
-    let used=dt.min(car.v/decel);let next=(car.v-decel*used).max(0.);car.x+=(car.v+next)*0.5*used;
-    car.heat=(car.heat+used*(car.brake*car.v/2050.-car.heat*(0.06+car.v*0.0013))).max(0.);car.v=if used<dt{0.}else{next};car.clock+=dt;
+// Rival is still an authored race pace, but the same post-finish
+// four-contact solver is used for its synthetic reference vehicle.
+fn rival_shutdown(v:f32,paved:f32)->drag_engine::f_shutdown::Runoff{
+    use drag_engine::{f_shutdown,powertrain_wheels};
+    let h=powertrain_wheels::Hardware::FWD;
+    let mut pass=powertrain_wheels::State::new(h,3500.);
+    pass.speed=v;pass.rear_angle=END/h.radius_m;
+    for w in &mut pass.driven{w.omega=v/h.radius_m;w.angle=pass.rear_angle;}
+    f_shutdown::simulate_physical(v,f_shutdown::Thermal::default(),
+        f_shutdown::Hardware{grip:0.81,health:1.,fluid_health:1.,bite:1.,fade:0.6,cooling:1.,wear:3},
+        paved,h,pass,[22.;2],0.)
 }
-fn rival_plan(car:RivalCar)->RivalPlan{
-    let capacity=(9.81_f64*0.81*0.86).min(8.5);let comfortable=5.3_f64.min(capacity);let target=f64::from(END)+201.9;
-    let estimate=|coast,service|{let mut copy=car;let plan=RivalPlan{coast,service};for _ in 0..7200{if copy.v<=0.{break}rival_step(&mut copy,plan);}copy.x};
-    let search=|mut lo:f64,mut hi:f64,want:&dyn Fn(f64)->bool|{for _ in 0..13{let mid=(lo+hi)*0.5;if want(mid){lo=mid}else{hi=mid}}(lo+hi)*0.5};
-    if estimate(0.,comfortable)>target{let service=if estimate(0.,capacity)>target{capacity}else{search(comfortable,capacity,&|s|estimate(0.,s)>target)};RivalPlan{coast:0.,service}}
-    else{RivalPlan{coast:search(0.,18.,&|t|estimate(t,comfortable)<target),service:comfortable}}
-}
-#[derive(Default)] pub(super) struct RaceView{carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,fixture_edge:Option<usize>,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<(RivalCar,RivalPlan,u32)>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,slip:f32,fixture_instruments:Option<(u32,[f32;3])>}
+#[derive(Default)] pub(super) struct RaceView{touch:touch_race::State,carry:f32,gas:u32,command:u32,audio_age:f32,runoff:u32,runoff_carry:f32,finish_clock:f32,restored:bool,playback_age:f32,parked:f32,result_visible:bool,draft:bool,loss:bool,receipt_age:f32,fixture_edge:Option<usize>,reward:reward_ui::Draft,wheel:f32,rival_stop:Option<drag_engine::f_shutdown::Runoff>,rpm:f32, springs:[Suspension;2],gap:Gap,smoke:Smoke,rear_smoke:Smoke,slip:f32,fixture_instruments:Option<(u32,[f32;3])>}
 impl RaceView {
     pub(super) fn restored()->Self{Self{restored:true,..Self::default()}}
     pub(super) fn fixture_result(draft:bool)->Self{Self{restored:true,result_visible:true,draft,receipt_age:2.,reward:reward_ui::Draft::fixture(),..Self::default()}}
@@ -122,9 +110,17 @@ impl RaceView {
     pub(super) fn nav_layer(&self)->u64{if self.result_visible{if self.draft{8}else if status(0)==5&&(f(13)>0.||self.loss){7}else{6}}else if status(1)!=0&&f(0)==0.{5}else{0}}
     pub(super) fn result_or_finishing(&self)->bool{self.result_visible||f(0)==3.}
     pub(super) fn fixture_block(&mut self){self.reward.block=true;}
+    pub(super) fn fixture_smoke_sample(&mut self,dt:f32){
+        let width=124.*4.35;let height=width*357./963.;
+        let camera=f(5)+f(16);
+        self.slip=if f(9)>0.{f(17).clamp(0.,1.)}else{0.};
+        let contact=Smoke::contact(652.-width/2.,714.-height,width,height,false);
+        self.smoke.advance(true,self.slip,dt,camera,contact,width);
+    }
     pub(super) fn fixture_instruments(&mut self){self.fixture_instruments=Some((7,[12.5,63.,91.]));}
     pub(super) fn cancel_draft_block(&mut self){self.reward.cancel_block();}
-    fn release(&mut self){self.gas=0;self.command=0;self.carry=0.;}
+    #[cfg(target_arch="wasm32")] pub(super) fn touch_reset(&mut self){self.touch.clear();}
+    pub(super) fn release(&mut self){self.touch.clear();self.gas=0;self.command=0;self.carry=0.;}
 }
 fn draw_texture(p:&Painter,t:&TextureHandle,r:Rect,alpha:u8){p.image(t.id(),r,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::from_white_alpha(alpha));}
 // Artwork-only hash; the signed world module index is stable even when
@@ -282,7 +278,7 @@ struct Instrument{
 }
 impl Instrument{
     fn order(mask:u32,mut read:impl FnMut(u32)->f32)->Vec<Self>{
-        [(0,"BOOST",0.,25.,425.),(1,"CARBURANT",0.,100.,1530.),(2,"LIQUIDE REF.",40.,140.,1433.)]
+        [(0,"BOOST",0.,25.,425.),(1,"CARBURANT",0.,100.,1530.),(2,"EAU",40.,140.,1433.)]
             .into_iter().filter_map(|(channel,name,min,max,x)|{
                 if mask&(1<<channel)==0{return None}
                 let value=read(channel);
@@ -313,6 +309,7 @@ fn draw_aux_instrument(p:&Painter,l:Layout,face:&TextureHandle,instrument:Instru
     let track=|v:f32|{let a=arc.angle(v);vec2(a.cos(),a.sin())};
     let pts=(0..=32).map(|i|pivot+track(instrument.min+(instrument.max-instrument.min)*i as f32/32.)*(r-9.*s)).collect();
     p.add(Shape::line(pts,Stroke::new(1.4*s,Color32::from_rgb(128,154,165))));
+    if instrument.channel==2{let hot=(0..=16).map(|i|pivot+track(103.+(instrument.max-103.)*i as f32/16.)*(r-9.*s)).collect();p.add(Shape::line(hot,Stroke::new(2.4*s,Color32::from_rgb(213,91,71))));}
     for i in 0..=8{
         let d=track(instrument.min+(instrument.max-instrument.min)*i as f32/8.);
         p.line_segment([pivot+d*(r-if i%2==0{16.*s}else{13.*s}),pivot+d*(r-9.*s)],Stroke::new(if i%2==0{1.6*s}else{s},Color32::from_rgb(203,219,223)));
@@ -321,7 +318,7 @@ fn draw_aux_instrument(p:&Painter,l:Layout,face:&TextureHandle,instrument:Instru
     p.add(Shape::convex_polygon(vec![pivot-d*3.*s-side*1.6*s,pivot+d*(r-15.*s),pivot-d*3.*s+side*1.6*s],Color32::from_rgb(247,195,111),Stroke::NONE));
     p.circle_filled(pivot,3.5*s,Color32::from_rgb(153,171,181));
     p.text(c+vec2(0.,14.*s),Align2::CENTER_CENTER,instrument.name,FontId::monospace(9.*s),DIM);
-    p.text(c+vec2(0.,29.*s),Align2::CENTER_CENTER,instrument.value_label(units),FontId::monospace(15.*s),GREEN);
+    p.text(c+vec2(0.,29.*s),Align2::CENTER_CENTER,instrument.value_label(units),FontId::monospace(15.*s),if instrument.channel==2&&instrument.value>103.{Color32::from_rgb(239,145,107)}else{GREEN});
 }
 /// Decorative instruction keycaps, not clickable controls. Actual bindings
 /// remain in race_tick and are unchanged on keyboard and gamepad.
@@ -350,32 +347,33 @@ impl Runtime{
     pub(super) fn race_tick(&mut self,ctx:&Context,frame:&mut eframe::Frame,dt:f32,stage_click:bool){
         let phase=f(0)as u32;
         if self.fixture||status(1)==0{return}
-        let (up,shift,focus,number)=ctx.input(|i|{
+        let (up,shift,focus,number,nitrous)=ctx.input(|i|{
             let digits=[Key::Num0,Key::Num1,Key::Num2,Key::Num3,Key::Num4,Key::Num5,Key::Num6,Key::Num7,Key::Num8,Key::Num9];
-            (i.key_down(Key::W)||i.key_down(Key::ArrowUp),i.key_pressed(Key::E)||i.key_pressed(Key::Space),i.focused,digits.iter().position(|k|i.key_pressed(*k)))
+            (i.key_down(Key::W)||i.key_down(Key::ArrowUp),i.key_pressed(Key::E)||i.key_pressed(Key::Space),i.focused,digits.iter().position(|k|i.key_pressed(*k)),i.key_down(Key::N))
         });
-        if !focus{self.sound.silence();self.race.gas=0;self.race.command=0;self.race.carry=0.;return}
+        if !focus||self.touch_enabled&&!touch_race::active_document(){self.race.touch.clear();self.sound.silence();self.race.gas=0;self.race.command=0;self.race.carry=0.;return}
         if let Some(n)=number{self.race.gas=n as u32*10;}
-        if shift||stage_click||self.pad_frame.rb||(phase==0&&self.pad_frame.a){
+        let touch_shift=self.race.touch.take_shift();
+        if shift||stage_click||touch_shift||self.pad_frame.rb||(phase==0&&self.pad_frame.a){
             let assists=status(53);
             if phase==0{self.race.command=1;}else if (phase==1&&assists&1==0&&f(9)==0.)||(phase==2&&assists&2==0){self.race.command=2;}
         }
         if phase>0||self.race.command==1{self.race.carry+=dt.min(0.06);}
         while self.race.carry>=STEP{
             self.race.carry-=STEP;
-            let amber_before=f(15);let green_before=f(1)>0.;let cmd=std::mem::take(&mut self.race.command);let gas=input::combined_throttle(up,self.race.gas,self.pad_frame.pedal);
+            let amber_before=f(15);let green_before=f(1)>0.;let cmd=std::mem::take(&mut self.race.command)|if nitrous||self.pad_frame.lb||self.race.touch.nitrous(){4}else{0};let gas=input::combined_throttle(up,self.race.gas,self.pad_frame.pedal.max(self.race.touch.throttle()));
             if !self.current.and_then(|i|self.saves.get_mut(i)).is_some_and(|s|s.tick(cmd,gas)){break}
-            let slip=if f(9)>0.&&status(1)!=0{(f(17)*(gas as f32/100.*1.5).min(1.)).clamp(0.,1.)}else{0.};
+            let slip=if f(9)>0.&&status(1)!=0{if f(36)>0.{f(17).clamp(0.,1.)}else{(f(17)*(gas as f32/100.*1.5).min(1.)).clamp(0.,1.)}}else{0.};
             self.race.slip=slip;
             if !self.fixture&&status(1)!=0&&f(13)==0.{if !green_before&&f(1)>0.{self.sound.cue(true);}else if f(1)==0.&&f(15)>amber_before{self.sound.cue(false);}}
             self.race.audio_age+=STEP;
-            if !self.fixture&&self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:f(2),load:f(3),slip,on:f(10)>0.,speed:f(4)});}
+            if !self.fixture&&self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:f(2),load:f(3),slip,on:f(10)>0.,speed:f(4),induction:status(172),boost:if de_f_instrument_mask()&1!=0{de_f_instrument(0)}else{0.},induction_mix:f(78)});}
             let rv=if f(0)>=2.&&f(13)==0.{let rt=de_f_rival_timing(0);let duration=(de_f_rival_timing(8)-rt).max(0.001);1.5*END*((f(7)-rt)/duration).clamp(0.,1.).sqrt()/duration}else{0.};
             self.race.springs[0].advance(f(4)as f64,slip as f64,STEP as f64);
             self.race.springs[1].advance(rv as f64,0.,STEP as f64);
             if f(1)>0.{self.race.gap.record(f(5)as f64,f(6)as f64,f(7)as f64);}
             self.race.wheel+=f(4)*STEP/0.285;
-            if status(1)==0{if f(13)>0.{self.sound.silence();}self.store(frame);self.race.finish_clock=f(7);self.race.rpm=f(2);break}
+            if status(1)==0{if f(13)>0.&&f(13)!=4.{self.sound.silence();}self.store(frame);self.race.finish_clock=f(7);self.race.rpm=f(2);break}
         }
         ctx.request_repaint();
     }
@@ -383,40 +381,50 @@ impl Runtime{
         if self.race_art.is_none(){self.race_art=Some(RaceArt::new(ctx));}
         let phase=f(0)as u32;
         let active=status(1)!=0;
-        
+        let screen=ui.max_rect();let desktop_l=l;
+        let mobile=self.touch_enabled&&!self.race.result_visible&&screen.width()/screen.height()>=1.6;
+        let mobile_p=ui.painter().with_clip_rect(screen);
+        let (l,hud_l,p)=if mobile{
+            let scale=(screen.width()/1920.).min(screen.height()/850.);
+            let hud=Layout::uniform(pos2(screen.center().x-960.*scale,screen.top()),scale);
+            let world=Layout::uniform(pos2(hud.origin.x,screen.bottom()-1080.*scale),scale);
+            let g=touch_race::Geometry::new(world);
+            self.race.touch.set_gearbox(status(400));
+            ctx.input(|i|self.race.touch.update(&i.events,g,i.focused&&touch_race::active_document(),phase,f(9)as u32,status(53),status(255)>0&&status(256)==0,active,dt));
+            if self.touch_art.as_ref().is_none_or(|a|!a.fits(self.units)){self.touch_art=Some(touch_race::Art::new(ctx,self.units));}
+            (world,hud,&mobile_p)
+        }else{self.race.touch.clear();(l,l,p)};
         if active&&phase!=0{self.race_tick(ctx,frame,dt,false);}
         let active=status(1)!=0;
-        let foul=f(13)>0.;
+        let foul=f(13)>0.;let mechanical=f(13)==4.;
         let phase=f(0)as u32;
         let mut player=f(5);let mut rival=f(6);let mut velocity=f(4);
-        let finish=phase==3&&!foul&&status(8)>0;
+        let finish=phase==3&&(!foul||mechanical)&&status(8)>0;
         if finish{
             if self.pad_frame.b&&!self.race.result_visible{self.race.restored=true;}
             if self.race.runoff==0&&self.race.finish_clock==0.{self.race.finish_clock=f(7);self.race.rpm=f(2);}
             if std::mem::take(&mut self.race.restored){self.race.runoff=14400;self.race.finish_clock+=120.;self.race.parked=0.24;self.race.rpm=((status(58)as f32)*0.12).clamp(650.,900.);}
             self.race.playback_age+=dt.min(0.06);self.race.runoff_carry+=dt.min(0.06)*(1.+0.5*smooth(self.race.playback_age/0.65));
             while self.race.runoff_carry>=STEP{self.race.runoff_carry-=STEP;self.race.runoff+=1;self.race.finish_clock+=STEP;}
-            player=END+de_f_runoff(self.race.runoff,0);velocity=de_f_runoff(self.race.runoff,1);
+            player=(if mechanical{f(5)}else{END})+de_f_runoff(self.race.runoff,0);velocity=de_f_runoff(self.race.runoff,1);
             let end=de_f_rival_timing(8);let rt=de_f_rival_timing(0);
             if self.race.finish_clock<end{let x=((self.race.finish_clock-rt)/(end-rt).max(0.001)).clamp(0.,1.);rival=END*x*x.sqrt();}
             else{
-                if self.race.rival_stop.is_none(){let car=RivalCar{x:f64::from(END),v:1.5*f64::from(END)/f64::from((end-rt).max(0.001)),brake:0.,heat:0.,clock:0.};self.race.rival_stop=Some((car,rival_plan(car),0));}
-                let (car,plan,tick)=self.race.rival_stop.as_mut().unwrap();
+                if self.race.rival_stop.is_none(){self.race.rival_stop=Some(rival_shutdown(1.5*END/(end-rt).max(0.001),status(134)as f32));}
                 let ticks=((self.race.finish_clock-end)/STEP).floor().max(0.)as u32;
-                while *tick<ticks&&car.v>0.{rival_step(car,*plan);*tick+=1;}
-                rival=car.x as f32;
+                rival=END+self.race.rival_stop.as_ref().unwrap().at(ticks).x;
             }
             let idle=((status(58)as f32)*0.12).clamp(650.,900.);
             let coupled=idle+(f(2)-idle).max(0.)*velocity/f(4).max(1.);
-            let target=if velocity<3.5{idle}else{coupled};
-            self.race.rpm+=(target-self.race.rpm)*(dt.min(0.06)*7.5).min(1.);
+            let target=if mechanical||velocity<3.5{idle}else{coupled};
+            if de_f_runoff(self.race.runoff,35)>0.&&!mechanical{self.race.rpm=de_f_runoff(self.race.runoff,37);}else{self.race.rpm+=(target-self.race.rpm)*(dt.min(0.06)*7.5).min(1.);}
             self.race.wheel+=velocity*dt.min(0.06)/0.285;
-            if !self.fixture&&ctx.input(|i|i.focused)&&!self.race.loss{self.race.audio_age+=dt.min(0.06);if self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:self.race.rpm,load:0.10*(velocity/12.).clamp(0.,1.),slip:0.,on:true,speed:velocity});}}
-            let rv=self.race.rival_stop.as_ref().map(|(c,_,_)|c.v).unwrap_or_else(||{let dur=(end-rt).max(0.001);(1.5*END*((self.race.finish_clock-rt)/dur).clamp(0.,1.).sqrt()/dur)as f64});
+            if !self.fixture&&ctx.input(|i|i.focused)&&!self.race.loss{self.race.audio_age+=dt.min(0.06);if self.race.audio_age>=0.012{self.race.audio_age=0.;self.sound.update(audio_output::Frame{rpm:self.race.rpm,load:0.10*(velocity/12.).clamp(0.,1.),slip:(17..=20).map(|i|de_f_runoff(self.race.runoff,i)).fold(0.,f32::max),on:true,speed:velocity,induction:status(172),boost:0.,induction_mix:1.});}}
+            let rv=self.race.rival_stop.as_ref().map(|r|r.at(((self.race.finish_clock-end)/STEP).floor().max(0.)as u32).v as f64).unwrap_or_else(||{let dur=(end-rt).max(0.001);(1.5*END*((self.race.finish_clock-rt)/dur).clamp(0.,1.).sqrt()/dur)as f64});
             self.race.springs[0].advance(velocity as f64,0.,dt as f64);
             self.race.springs[1].advance(rv,0.,dt as f64);
             if velocity<=0.001{self.race.parked+=dt.min(0.06);}else{self.race.parked=0.;}
-            self.race.result_visible=self.race.parked>=0.24&&self.race.finish_clock>=end;ctx.request_repaint();
+            self.race.result_visible=self.race.parked>=0.24&&(mechanical||self.race.finish_clock>=end);ctx.request_repaint();
         }else if phase==3||(!active&&status(8)>0){self.race.result_visible=true;}
         let art=self.race_art.as_ref().unwrap();
         let trim=status(41)==1;let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[trim as usize],|s|s.paint[trim as usize]);self.art.set_paint(ctx,palette);
@@ -425,7 +433,7 @@ impl Runtime{
         let ppm=124.;let anchor=652.;
         let camera=player+f(16);
         let (seed,entries,last)=self.current.and_then(|i|self.saves.get(i)).map_or((0,0,0),|s|{let mut n=0;let mut last=0;for e in &s.events{if let profile::Event::Action(op,arg)=*e{if matches!(op,1|3){n+=1;last=arg;}}}(s.seed,n,last)});
-        let scenic_seed=visual_hash(seed^last.wrapping_mul(0x45d9f3b),entries as i32);
+        let scenic_seed=if status(148)!=0{drag_engine::campaign::FINAL_SEED}else{visual_hash(seed^last.wrapping_mul(0x45d9f3b),entries as i32)};
         tiled_horizon(p,l,&art.horizon,-camera*ppm*0.095,scenic_seed);
         tiled_stands(p,l,&art.stands,-camera*ppm*0.56,scenic_seed);
         tile_road(p,l,&art.road_surface,-camera*ppm);
@@ -468,8 +476,8 @@ impl Runtime{
             txt(p,l,board-165.,210.,20.,"DRAG ENGINE",DIM,TextRole::Mono);p.text(l.pos(board+165.,213.),Align2::RIGHT_TOP,"¼ MILE",l.font(14.,TextRole::Mono),DIM);
             p.line_segment([l.pos(board-166.,242.),l.pos(board+166.,242.)],Stroke::new(l.scale,DIM));
             txt(p,l,board-78.,245.,13.,"E.T. / S",DIM,TextRole::Mono);txt(p,l,board+89.,245.,13.,self.units.speed_unit().to_uppercase(),DIM,TextRole::Mono);
-            let a=if finish{format!("{:.3}",de_f_slip(5,0))}else{"--.---".into()};
-            let b=if finish{format!("{:.1}",self.units.speed(de_f_slip(7,0)))}else{"---.-".into()};
+            let a=if finish&&!mechanical{format!("{:.3}",de_f_slip(5,0))}else{"--.---".into()};
+            let b=if finish&&!mechanical{format!("{:.1}",self.units.speed(de_f_slip(7,0)))}else{"---.-".into()};
             let crossed=self.race.rival_stop.is_some()||rival>=END;
             let c=if crossed{format!("{:.3}",de_f_rival_timing(5))}else{"--.---".into()};
             let d=if crossed{format!("{:.1}",self.units.speed(de_f_rival_timing(7)))}else{"---.-".into()};
@@ -520,7 +528,7 @@ impl Runtime{
             }}
         }
         // Original per-race visual seed. No game RNG calls, and no effect on grip.
-        let mut rubber=seed^((entries+1)as u32).wrapping_mul(0x9e3779b1)^last.wrapping_mul(0x45d9f3b);
+        let mut rubber=if status(148)!=0{drag_engine::campaign::FINAL_SEED}else{seed^((entries+1)as u32).wrapping_mul(0x9e3779b1)^last.wrapping_mul(0x45d9f3b)};
         let mut random=||{rubber=rubber.wrapping_mul(1664525).wrapping_add(1013904223);rubber as f64/4294967296.};
         // Two axle-aligned parallel marks per lane. Each pair shares its
         // burnout origin, while width, length, wear breaks and edge vary.
@@ -556,7 +564,9 @@ impl Runtime{
         let width=ppm*4.35;let rr=anchor+((rival-camera)*0.88+front*(1.-0.88)+0.14)*ppm;
         let far=l.rect(rr-width*0.88/2.,610.-width*0.88*357./963.,width*0.88,width*0.88*357./963.);
         self.art.shadow(p,Rect::from_center_size(far.center_bottom(),vec2(far.width(),42.*l.scale)));
-        self.art.race_vehicle(p,far,true,true,self.race.springs[1].pose(rival as f64),Color32::from_gray(213));
+        let mut rival_pose=self.race.springs[1].pose(rival as f64);
+        if let Some(r)=&self.race.rival_stop{let a=r.at(((self.race.finish_clock-de_f_rival_timing(8))/STEP).max(0.)as u32);rival_pose.angles=[a.angles[2],a.angles[0]];}
+        self.art.race_vehicle(p,far,true,true,rival_pose,Color32::from_gray(213));
         if tree_x>-300.&&tree_x<2220.{
             p.add(Shape::convex_polygon(vec![l.pos(tree_x-24.,634.),l.pos(tree_x+13.,623.),l.pos(tree_x+39.,625.),l.pos(tree_x+24.,641.)],Color32::from_black_alpha(56),Stroke::NONE));
             gradient(p,l.rect(tree_x-6.,552.,12.,86.),Color32::from_rgb(126,139,137),Color32::from_rgb(55,65,65),false);
@@ -573,12 +583,29 @@ impl Runtime{
             for(y,label)in [(367.,"PRE-STAGE"),(395.,"STAGE")]{gradient(p,l.rect(tree_x-43.,y-2.,86.,14.),Color32::from_rgb(58,65,66),Color32::from_rgb(21,26,28),true);p.text(l.pos(tree_x,y),Align2::CENTER_TOP,label,FontId::monospace(10.*l.scale),DIM);}
             for lane in [-23.,23.]{
                 for y in [385.,413.]{p.circle_filled(l.pos(tree_x+lane,y),5.*l.scale,if phase==1{Color32::from_rgb(253,218,120)}else{Color32::from_rgb(108,93,54)});}
-                for i in 0..5{let lit=if i<3{f(15)as usize==i+1&&f(1)==0.}else if i==3{f(1)==1.}else{foul&&lane>0.};let base=if i<3{Color32::from_rgb(243,164,50)}else if i==3{Color32::from_rgb(84,207,112)}else{Color32::from_rgb(238,78,76)};
+                for i in 0..5{let lit=if i<3{f(15)as usize==i+1&&f(1)==0.}else if i==3{f(1)==1.}else{f(13)==1.&&lane>0.};let base=if i<3{Color32::from_rgb(243,164,50)}else if i==3{Color32::from_rgb(84,207,112)}else{Color32::from_rgb(238,78,76)};
                     let c=l.pos(tree_x+lane,435.+i as f32*28.);p.circle_filled(c+vec2(2.,2.)*l.scale,11.*l.scale,Color32::from_rgb(37,45,45));p.circle_filled(c,11.*l.scale,Color32::from_rgb(13,20,24));p.circle_stroke(c,10.2*l.scale,Stroke::new(1.1*l.scale,Color32::from_rgb(92,104,103)));p.circle_filled(c,8.6*l.scale,if lit{base}else{mix(DARK,base,0.27)});p.add(Shape::convex_polygon([vec2(-6.,-4.),vec2(-3.,-7.),vec2(3.,-7.),vec2(6.,-4.),vec2(-4.,-1.)].iter().map(|v|c+*v*l.scale).collect(),Color32::from_white_alpha(if lit{115}else{35}),Stroke::NONE));}
             }
         }
         let near=l.rect(anchor-width/2.,714.-width*357./963.,width,width*357./963.);
-        self.art.shadow(p,Rect::from_center_size(near.center_bottom(),vec2(near.width(),46.*l.scale)));self.race.smoke.render(p,l,&art.vapor,active,self.race.slip,dt,camera,near);self.art.race_vehicle(p,near,false,trim,self.race.springs[0].pose(player as f64),WHITE);
+        self.art.shadow(p,Rect::from_center_size(near.center_bottom(),vec2(near.width(),46.*l.scale)));let braking=finish&&de_f_runoff(self.race.runoff,35)>0.;
+        let front_smoke=if braking{de_f_runoff(self.race.runoff,17).max(de_f_runoff(self.race.runoff,18))}else{self.race.slip};
+        let rear_smoke=if braking{de_f_runoff(self.race.runoff,19).max(de_f_runoff(self.race.runoff,20))}else{0.};
+        let mut pose=self.race.springs[0].pose(player as f64);if f(36)>0.{let quant=|angle:f32|((angle/std::f32::consts::TAU*96.).round().rem_euclid(96.))*std::f32::consts::TAU/96.;
+            pose.angles=if braking{[quant(de_f_runoff(self.race.runoff,4)),quant(de_f_runoff(self.race.runoff,2))]}else{[quant(f(43)),quant(f(41))]};}if de_f_status(400,0)>1{garage_ui::placeholder(p,near,de_f_status(400,0));}else{self.art.race_vehicle(p,near,false,trim,pose,WHITE);}
+        // The near-side tire haze can pass in front of the lower body as it rises.
+        if de_f_status(400,0)==1{self.race.smoke.render(p,l,active||braking&&velocity>0.01,front_smoke,dt,camera,near);
+        self.race.rear_smoke.render_axle(p,l,braking&&velocity>0.01,rear_smoke,dt,camera,near,true);}
+        // Visual built from the actual runoff deployment sample.
+        if braking{let open=de_f_runoff(self.race.runoff,38).clamp(0.,1.);if open>0.001{
+            let rear=near.left_center()+vec2(near.width()*0.08,near.height()*0.08);
+            let c=rear-vec2(near.width()*(0.14+0.38*open),near.height()*0.25*open);
+            let h=near.height()*0.44*open;let w=near.width()*0.11*open;
+            let upper=c-vec2(0.,h);let lower=c+vec2(0.,h);let bulge=c-vec2(w,0.);
+            for q in [upper,c,lower]{p.line_segment([rear,q],Stroke::new(1.5*l.scale,Color32::from_rgb(193,195,178)));}
+            p.add(Shape::convex_polygon(vec![upper,bulge-vec2(0.,0.45*h),bulge+vec2(0.,0.45*h),lower,c+vec2(0.3*w,0.)],Color32::from_rgb(163,182,184),Stroke::new(1.4*l.scale,Color32::from_rgb(41,54,60))));
+            p.add(Shape::convex_polygon(vec![upper,bulge-vec2(0.,0.45*h),bulge,c],Color32::from_rgb(214,222,216),Stroke::NONE));
+        }}
         let (gy,diam,sx,rx)=(926.,178.,820.,1100.);
         draw_texture(p,&art.dash,l.rect(0.,770.,1920.,310.),255);
         let face=&art.gauge_face;let rpm=if finish{self.race.rpm}else{f(2)};
@@ -595,10 +622,12 @@ impl Runtime{
         for instrument in instruments{draw_aux_instrument(p,l,face,instrument,self.units);}
         let gear_y=gy-3.;
         p.text(l.pos(960.,gear_y),Align2::CENTER_CENTER,"RAPPORT",FontId::monospace(12.*l.scale),DIM);
-        p.text(l.pos(960.,gear_y+33.),Align2::CENTER_CENTER,if f(9)==0.||(finish&&velocity<3.5){"N".into()}else{format!("{:.0}",f(9))},FontId::monospace(46.*l.scale),GREEN);
+        p.text(l.pos(960.,gear_y+33.),Align2::CENTER_CENTER,if f(9)==0.||mechanical||(finish&&velocity<3.5){"N".into()}else{format!("{:.0}",f(9))},FontId::monospace(46.*l.scale),GREEN);
         let lamps=status(59);
         if lamps>0{let rpm=if finish{self.race.rpm}else{f(2)};let level=if phase==2&&f(9)>0.&&rpm>=f(11)*0.9{if rpm>=f(12){3}else if rpm>=f(11){2}else{1}}else{0};let count=if lamps==1{1}else{3};let light_y=gy-38.;p.rect_filled(l.rect(934.,light_y-10.,52.,20.),3.,Color32::from_rgb(9,15,22));for i in 0..count{let x=960.+(i as f32-(count-1)as f32/2.)*15.;let c=if count==1&&level>=2||count==3&&i<level{if i==2{Color32::from_rgb(220,116,91)}else{Color32::from_rgb(227,179,85)}}else{Color32::from_rgb(45,59,64)};p.circle_filled(l.pos(x,light_y),5.*l.scale,c);}}
         draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);
+        if mobile&&active{if let Some(touch)=&self.touch_art{touch.paint(p,l,touch_race::Geometry::new(l),&self.race.touch,f(9)as u32,phase,status(53),status(255)>0&&status(256)==0);}}
+        let l=hud_l;
         p.rect_filled(l.rect(0.,0.,1920.,88.),0.,Color32::from_rgb(16,27,39));
         if Self::back_at(ui,p,l,l.rect(40.,ui_layout::COMPACT_BACK_Y,44.,44.),!self.race.result_visible){
             if finish{self.race.restored=true;}else{self.leave_race_ui(frame);return}
@@ -608,11 +637,18 @@ impl Runtime{
         let delta=if foul{None}else if !active&&[1,2,4].contains(&status(8)){let a=de_f_slip(8,0);let b=de_f_slip(8,1);(a>=0.&&b>=0.).then_some((a-b)as f64)}else{self.race.gap.delta()};
         p.text(l.pos(960.,56.),Align2::CENTER_CENTER,Gap::format(delta),l.font(15.,TextRole::Mono),DIM);
         if active&&f(9)==0.&&status(57)>0{p.text(l.pos(1868.,30.),Align2::RIGHT_CENTER,format!("2-STEP · {} tr/min",status(57)),l.font(17.,TextRole::Mono),GREEN);}
+        if status(255)>0{let remaining=(status(254) as f32/1000.-if active{f(76)}else{0.}).max(0.);let mode=if status(256)>0{"AUTO"}else{"N / LB · MAINTENIR"};p.text(l.pos(1830.,55.),Align2::RIGHT_CENTER,format!("N₂O · {:.2} kg · {mode}",remaining),l.font(15.,TextRole::Mono),if active&&f(77)>0.{GREEN}else{DIM});}
         lane_progress(p,l,69.,rival,Color32::from_rgb(173,145,205));lane_progress(p,l,77.,player,GREEN);
         if active&&phase==0{
+            let l=desktop_l;
             ui_style::modal(ctx,p,l,l.rect(680.,370.,560.,340.),GREEN,151);
             txt(p,l,715.,398.,13.,"ZONE DE DÉPART",DIM,TextRole::Kicker);
             txt(p,l,715.,423.,32.,"PRÊT À TE PLACER ?",WHITE,TextRole::Display);
+            if mobile{
+                txt(p,l,715.,488.,19.,"TACTILE · maintien de la pédale",WHITE,TextRole::Body);
+                txt(p,l,715.,524.,19.,"Glisse vers le bas pour doser les gaz.",DIM,TextRole::Body);
+                txt(p,l,715.,558.,19.,"Glisse vers le haut pour passer au rapport suivant.",DIM,TextRole::Body);
+            }else{
             txt(p,l,715.,478.,12.,"CLAVIER",DIM,TextRole::Kicker);
             txt(p,l,980.,478.,12.,"MANETTE",DIM,TextRole::Kicker);
             stage_binding(p,l,715.,504.,&["W","↑"],"Plein gaz");
@@ -621,6 +657,7 @@ impl Runtime{
             stage_binding(p,l,980.,504.,&["RT"],"Accélérer");
             stage_binding(p,l,980.,540.,&["A"],"Se placer");
             stage_binding(p,l,980.,576.,&["RB"],"Départ / rapports");
+            }
             let stage_click=small(ui,p,l,l.rect(715.,638.,490.,46.),"stage","Engager / Lancer",true,true);
             self.race_tick(ctx,frame,dt,stage_click);
         }
@@ -633,6 +670,7 @@ impl Runtime{
                 1=>"Faux départ : ta voiture a bougé avant le vert.".into(),
                 2=>"Départ manqué : tu n’as pas lancé la voiture à temps.".into(),
                 3=>"Passe non terminée : ta voiture n’a pas franchi l’arrivée.".into(),
+                4=>"Abandon mécanique : la transmission du couple a été interrompue. Un diagnostic est nécessaire.".into(),
                 _=>format!("Ton adversaire a franchi l’arrivée en premier. {} s pour toi · {} s pour ton adversaire.",display_prefs::number(f(7),3),display_prefs::number(f(14),3)),
             };
             let note=reward_ui::runoff(self.units);
@@ -654,16 +692,16 @@ impl Runtime{
             txt(p,l,x,content_y,16.,format!("Arbre {} #{} · {} / {} étapes terminées",garage_ui::rank(status(44)),status(135),status(5),status(48)),text_color,TextRole::Body);
             if !note.is_empty(){p.galley(l.pos(x,content_y-note_galley.size().y/l.scale-10.),note_galley,text_color);}
             if small(ui,p,l,l.rect(x,content_y+44.,215.,43.),"retry","Recommencer la run",true,true){
-                if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){s.events.clear();assert!(s.restore());}self.store(frame);self.garage_tab=0;self.change(Scene::Garage);
+                if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){let next=s.next_run(s.seed);*s=next;assert!(s.restore_new_run());}self.store(frame);self.garage_tab=0;self.change(Scene::Garage);
             }
             if small(ui,p,l,l.rect(x+224.,content_y+44.,157.,43.),"loss-menu","Menu principal",true,false){self.change(Scene::Title);}
-            txt(p,l,x,content_y+104.,13.,"Même sauvegarde et même seed. Tu repars à la première course.",DIM,TextRole::Body);
+            txt(p,l,x,content_y+104.,13.,if self.current.and_then(|i|self.saves.get(i)).is_some_and(|s|s.meta){"Même seed · XP pilote conservée à la prochaine run."}else{"Même seed · XP pilote réinitialisée à la prochaine run."},DIM,TextRole::Body);
             return
         }
         let count=status(23);
         if self.race.draft&&count>0{
             let art=&self.race_art.as_ref().unwrap().rewards;
-            match self.race.reward.draw(ctx,ui,p,l,art,dt,self.pad_frame){
+            match self.race.reward.draw(ctx,ui,p,l,art,dt,self.pad_frame,self.units,self.touch_enabled){
                 reward_ui::Choice::None=>{},
                 reward_ui::Choice::Take(id)=>{if self.run_action(frame,8,id){self.return_from_race();}},
                 reward_ui::Choice::Block(id)=>{self.run_action(frame,9,id);},
@@ -691,10 +729,10 @@ impl Runtime{
 
 #[cfg(test)] mod optional_instruments_tests{
     use super::*;
-    #[test]fn current_alpha_advertises_no_instruments(){
-        assert_eq!(de_f_instrument_mask(),0);
-        assert!((0..3).all(|i|de_f_instrument(i).is_nan()));
-        assert!(Instrument::order(de_f_instrument_mask(),|c|de_f_instrument(c)).is_empty());
+    #[test]fn current_alpha_advertises_only_measured_coolant(){
+        assert_eq!(de_f_instrument_mask(),4);
+        assert!((0..2).all(|i|de_f_instrument(i).is_nan()));assert!(de_f_instrument(2).is_finite());
+        assert_eq!(Instrument::order(de_f_instrument_mask(),|c|de_f_instrument(c)).len(),1);
     }
     #[test]fn finite_advertised_channels_only(){
         assert!(Instrument::order(0,|_|panic!("read of unadvertised channel")).is_empty());

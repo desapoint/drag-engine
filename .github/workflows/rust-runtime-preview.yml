@@ -1,7 +1,9 @@
 name: Rust runtime build and gated release
 on:
   push:
-    branches: [main, rust-runtime, gameplay-dev]
+    branches: [main, rust-runtime, gameplay-dev, main-integration-preview]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -64,7 +66,7 @@ jobs:
           New-Item -ItemType Directory -Path native
           $exe = (Get-ChildItem bundle -Recurse -Filter Drag-Engine-Rust.exe | Select-Object -First 1).FullName
           if (!$exe) { throw "Native executable not in artifact" }
-          $scenes = @("title","create","slots","delete-confirm","garage","paint","dyno","dyno-hub","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm")
+          $scenes = @("title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control")
           $windowOk = $true
           foreach ($scene in $scenes) {
             $out = Join-Path $PWD "native/$scene.png"
@@ -133,6 +135,26 @@ jobs:
         with:
           name: Drag-Engine-Web-Parity
           path: web-parity
+  mobile-touch-smoke:
+    needs: web
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drag-Engine-Rust-Web
+          path: bundle
+      - run: npm install --no-save playwright@1.52.0
+      - run: npx playwright install --with-deps chromium
+      - run: node runtime/tests/m58-touch.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke
+      - run: node runtime/tests/m59-responsive.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/responsive
+      - run: node runtime/tests/m95-mobile-reward.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/reward
+      - run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/named-starter
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Drag-Engine-Mobile-Touch-Smoke
+          path: touch-smoke
   web-smoke:
     needs: web
     runs-on: ubuntu-24.04
@@ -153,11 +175,36 @@ jobs:
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m18-failure-feedback.cjs bundle/Drag-Engine-Rust-Offline.html failure-feedback
       - if: ${{ !cancelled() }}
+        run: node runtime/tests/m19-driver.cjs bundle/Drag-Engine-Rust-Offline.html driver-smoke
+      - if: ${{ !cancelled() }}
         run: node runtime/tests/m3-audio.cjs bundle/Drag-Engine-Rust-Offline.html
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m4-champ.cjs bundle/Drag-Engine-Rust-Offline.html champ-smoke
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m4-dyno.cjs bundle/Drag-Engine-Rust-Offline.html dyno-smoke
+      - if: ${{ !cancelled() }}
+        run: node runtime/tests/m33-induction.cjs bundle/Drag-Engine-Rust-Offline.html induction-smoke
+      - if: ${{ !cancelled() }}
+        name: Fuel purchase, delivery and reload smoke
+        run: node runtime/tests/m34-fuel.cjs bundle/Drag-Engine-Rust-Offline.html fuel-smoke
+      - if: ${{ !cancelled() }}
+        name: Cooling purchase, delivery and reload smoke
+        run: node runtime/tests/m35-cooling.cjs bundle/Drag-Engine-Rust-Offline.html cooling-smoke
+      - if: ${{ !cancelled() }}
+        name: Clutch catalogue, delivery and reload smoke
+        run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html clutch-smoke
+      - if: ${{ !cancelled() }}
+        name: Flywheel catalogue, delivery and reload smoke
+        run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html flywheel-smoke flywheel
+      - if: ${{ !cancelled() }}
+        name: Gearbox catalogue, delivery and reload smoke
+        run: node runtime/tests/m37-gears.cjs bundle/Drag-Engine-Rust-Offline.html gearbox-smoke gearbox
+      - if: ${{ !cancelled() }}
+        name: Differential catalogue, delivery and reload smoke
+        run: node runtime/tests/m37-gears.cjs bundle/Drag-Engine-Rust-Offline.html differential-smoke differential
+      - if: ${{ !cancelled() }}
+        name: Physical wheel slip, audio and exact replay smoke
+        run: node runtime/tests/m38-wheels.cjs bundle/Drag-Engine-Rust-Offline.html wheel-smoke
       - if: ${{ !cancelled() }}
         run: node runtime/tests/m4-parts.cjs bundle/Drag-Engine-Rust-Offline.html parts-smoke
       - if: ${{ !cancelled() }}
@@ -201,9 +248,18 @@ jobs:
           path: |
             race-smoke
             failure-feedback
+            driver-smoke
             reward-smoke
             champ-smoke
             dyno-smoke
+            induction-smoke
+            fuel-smoke
+            cooling-smoke
+            clutch-smoke
+            flywheel-smoke
+            gearbox-smoke
+            differential-smoke
+            wheel-smoke
             parts-smoke
             pad-smoke
             fe-smoke
@@ -226,7 +282,7 @@ jobs:
           path: bundle
       - run: npm install --no-save playwright@1.52.0
       - run: npx playwright install --with-deps chromium
-      - name: Actual fresh F/E playthrough against legacy journal
+      - name: Actual unplayed legacy F/E playthrough against exact journal
         shell: bash
         run: |
           mkdir -p full-play
@@ -260,7 +316,7 @@ jobs:
 
   publish-pages:
     if: github.ref == 'refs/heads/main'
-    needs: [web, windows, compare-parity, web-smoke, web-full-play]
+    needs: [web, windows, compare-parity, web-smoke, web-full-play, mobile-touch-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -290,7 +346,7 @@ jobs:
         uses: actions/deploy-pages@v4
   publish-release:
     if: github.ref == 'refs/heads/main'
-    needs: [web, windows, compare-parity, web-smoke, web-full-play]
+    needs: [web, windows, compare-parity, web-smoke, web-full-play, mobile-touch-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -317,4 +373,4 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           gh release create "$tag" "$exe" "$zip" web/Drag-Engine-Rust-Offline.html \
             --target "$GITHUB_SHA" --prerelease --title "Drag Engine Rust alpha (${GITHUB_SHA:0:12})" \
-            --notes "Validated native x64 EXE, portable ZIP and offline WASM. Early F/E alpha, not the full F-S campaign. No installation or internet required to play."
+            --notes "Validated native x64 EXE, portable ZIP and offline WASM. Initial F–S career preview; vehicle roster prices and balance remain provisional. No installation or internet required to play."

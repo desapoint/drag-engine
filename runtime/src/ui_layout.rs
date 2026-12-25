@@ -7,11 +7,32 @@ pub(super) const SESSION_LOGO_X:f32=125.;
 pub(super) const COMPACT_BACK_Y:f32=16.;
 pub(super) const SPACE:f32=8.;
 #[derive(Copy,Clone)]
-pub(super) struct Layout { pub origin:Pos2,pub scale:f32 }
+pub(super) struct Layout { pub origin:Pos2,pub scale:f32,pub x_scale:f32 }
 impl Layout {
-    pub fn new(r:Rect)->Self {let scale=(r.width()/DESIGN.x).min(r.height()/DESIGN.y).max(0.001);Self{origin:r.center()-DESIGN*scale/2.,scale}}
-    pub fn pos(self,x:f32,y:f32)->Pos2{self.origin+vec2(x,y)*self.scale}
-    pub fn rect(self,x:f32,y:f32,w:f32,h:f32)->Rect{Rect::from_min_size(self.pos(x,y),vec2(w,h)*self.scale)}
+    pub fn uniform(origin:Pos2,scale:f32)->Self{Self{origin,scale,x_scale:scale}}
+    pub fn new(r:Rect)->Self {let scale=(r.width()/DESIGN.x).min(r.height()/DESIGN.y).max(0.001);Self::uniform(r.center()-DESIGN*scale/2.,scale)}
+    /// Session workspaces reallocate extra landscape width to data columns.
+    /// Fonts, square icons and actual vehicle art retain a uniform scale.
+    /// The accepted race projection and front menus retain their own fit.
+    pub fn responsive(r:Rect)->Self{
+        let mut l=Self::new(r);
+        if r.width()/r.height().max(1.)>=1.90 {
+            l.x_scale=(r.width()/DESIGN.x).min(l.scale*1.5);
+            l.origin.x=r.center().x-DESIGN.x*l.x_scale/2.;
+        }
+        l
+    }
+    pub fn wide(self)->bool{self.x_scale>self.scale*1.05}
+    pub fn remap_x(self,from:f32,to:f32,left:f32,right:f32)->Self{
+        let x_scale=(self.pos(right,0.).x-self.pos(left,0.).x)/(to-from);
+        Self{origin:pos2(self.pos(left,0.).x-from*x_scale,self.origin.y),scale:self.scale,x_scale}
+    }
+    pub fn art_rect(self,x:f32,y:f32,w:f32,h:f32)->Rect{
+        let r=self.rect(x,y,w,h);
+        Rect::from_center_size(r.center(),vec2(w,h)*self.scale)
+    }
+    pub fn pos(self,x:f32,y:f32)->Pos2{self.origin+vec2(x*self.x_scale,y*self.scale)}
+    pub fn rect(self,x:f32,y:f32,w:f32,h:f32)->Rect{Rect::from_min_size(self.pos(x,y),vec2(w*self.x_scale,h*self.scale))}
     pub fn font(self,size:f32,role:TextRole)->FontId{ui_type::font(self,size,role)}
     pub fn full(self)->Rect{self.rect(0.,0.,DESIGN.x,DESIGN.y)}
     pub fn row(self,x:f32,y:f32,w:f32,h:f32,gap:f32,index:usize)->Rect{self.rect(x+(w+gap)*index as f32,y,w,h)}
@@ -66,6 +87,12 @@ pub(super) fn visible(r:Rect,clip:Rect)->Option<Rect>{let r=r.intersect(clip);r.
 pub(super) fn scroll(ctx:&Context,ui:&Ui,l:Layout,view:Rect,offset:&mut f32,content:f32,enabled:bool){
     let max=(content-view.height()/l.scale).max(0.);
     if enabled&&ui.rect_contains_pointer(view){*offset-=ctx.input(|i|i.smooth_scroll_delta.y)/l.scale;}
+    // Touch pan over a bounded pane, never over another column. A move is
+    // distinguished from a tap by egui's click threshold and uses real deltas.
+    if enabled&&l.wide(){
+        let drag=ctx.input(|i|i.pointer.press_origin().filter(|q|view.contains(*q)).filter(|_|i.pointer.is_decidedly_dragging()).map(|_|i.pointer.delta().y).unwrap_or(0.));
+        *offset-=drag/l.scale;
+    }
     *offset=offset.clamp(0.,max);
 }
 /// Reusable scrollbar with logical content units, wheel, thumb dragging
@@ -100,6 +127,14 @@ impl TransformedRect{
 #[cfg(test)] mod tests{
  use super::*;
  #[test]fn geometry_at_reference_and_letterboxed(){let l=Layout::new(Rect::from_min_size(Pos2::ZERO,vec2(1920.,1080.)));assert_eq!(l.scale,1.);assert_eq!(l.row(10.,20.,100.,40.,8.,2).min,pos2(226.,20.));assert_eq!(l.stack(10.,20.,100.,40.,8.,2).min,pos2(10.,116.));let wide=Layout::new(Rect::from_min_size(Pos2::ZERO,vec2(2560.,1080.)));assert_eq!(wide.origin,pos2(320.,0.));assert_eq!(wide.centered(960.,540.,80.,40.).center(),pos2(1280.,540.));}
+ #[test]fn responsive_landscape_fills_s24_and_preserves_art_aspect(){
+    let r=Rect::from_min_size(Pos2::ZERO,vec2(1560.,720.));let l=Layout::responsive(r);
+    assert!(l.wide());assert!((l.full().width()-1560.).abs()<0.001);
+    let car=l.art_rect(30.,100.,963.,357.);assert!((car.width()/car.height()-963./357.).abs()<0.001);
+    let list=l.remap_x(365.,1235.,68.,1200.);assert!((list.pos(365.,0.).x-l.pos(68.,0.).x).abs()<0.001);
+    assert!((list.pos(1235.,0.).x-l.pos(1200.,0.).x).abs()<0.001);
+    let d=Layout::responsive(Rect::from_min_size(Pos2::ZERO,DESIGN));assert!(!d.wide());
+ }
  #[test]fn rotated_card_hit_test_tracks_drawn_geometry(){let r=TransformedRect{center:pos2(300.,200.),half:vec2(104.,156.),angle:0.25,scale:1.095,corner:9.};assert!(r.contains(r.to_screen(vec2(101.,0.))));assert!(!r.contains(r.to_screen(vec2(105.,0.))));assert!(!r.contains(r.to_screen(vec2(104.,156.))));assert!(r.contains(r.center));}
  #[test]fn shared_panel_geometry(){let p=Box2::new(20.,20.,1000.,500.);let [left,right]=p.split_right(300.,20.);assert_eq!(left.w,680.);assert_eq!(right.x,720.);assert_eq!(right.inset(8.).w,284.);assert_eq!(left.row(2,40.,8.).y,116.);assert_eq!(p.bottom_right(100.,40.),Box2::new(920.,480.,100.,40.));}
  #[test]fn clipped_controls_only(){let a=Rect::from_min_size(pos2(0.,0.),vec2(10.,10.));let b=Rect::from_min_size(pos2(3.,4.),vec2(10.,10.));assert_eq!(visible(a,b).unwrap().size(),vec2(7.,6.));assert!(visible(a,b.translate(vec2(30.,0.))).is_none());}

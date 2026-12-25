@@ -10,9 +10,10 @@ const push=async(i,ms=360)=>{await sampled(i=>{fixturePad.buttons[i]={pressed:tr
 const pedal=async(v)=>sampled(v=>{fixturePad.buttons[7]={pressed:v>.06,value:v};return fixturePadPolls},v,150);
 const shot=async n=>p.screenshot({path:path.join(destination,n+'.png')});
 await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'));await wait(1800);
-// Navigate to load, open seeded save, use garage's first navigation target.
+// Navigate to load, open seeded save, then move focus from the new
+// Progression shortcut to Carte. Keep the entire path controller-only.
 await push(13);await push(13);await shot('pad-title-focus');await push(0);await wait(500);await shot('pad-slots');
-await push(0);await wait(700);await shot('pad-garage');await push(0);await wait(700);await shot('pad-map');
+await push(0);await wait(700);await shot('pad-garage');await push(15);await push(15);await shot('pad-garage-map-focus');await push(0);await wait(700);await shot('pad-map');
 await push(13);await shot('pad-map-focus');await pedal(.85);await push(0);try{await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.events?.[0]?.Action?.[0]===1,null,{timeout:30000});}catch(e){await shot('pad-race-entry-timeout');throw e;}await shot('pad-stage');
 // Active race ticks are persisted at checkpoints, not necessarily on the
 // next frame. Keep the physical input sequence short and assert the journal

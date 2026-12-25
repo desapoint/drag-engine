@@ -2,12 +2,12 @@
 //! browser pads; throttle is quantized exactly like the old frontend journal.
 //! It never changes core simulation, time step, assistance or race rules.
 #[derive(Clone,Copy,Debug,Default,PartialEq)]
-pub(super) struct Raw {pub connected:bool,pub a:bool,pub b:bool,pub x:bool,pub y:bool,pub rb:bool,pub left:bool,pub right:bool,pub up:bool,pub down:bool,pub axes:[f32;2],pub trigger:f32}
+pub(super) struct Raw {pub connected:bool,pub a:bool,pub b:bool,pub x:bool,pub y:bool,pub rb:bool,pub lb:bool,pub left:bool,pub right:bool,pub up:bool,pub down:bool,pub axes:[f32;2],pub trigger:f32}
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
 pub(super) enum Direction {#[default] None,Left,Right,Up,Down,Next,Previous}
 #[derive(Clone,Copy,Debug,Default)]
-pub(super) struct PadFrame {pub direction:Direction,pub a:bool,pub b:bool,pub x:bool,pub y:bool,pub rb:bool,pub race_left:bool,pub race_right:bool,pub pedal:u32}
-impl PadFrame{pub fn used(self)->bool{self.a||self.b||self.x||self.y||self.rb||self.direction!=Direction::None||self.pedal!=0}}
+pub(super) struct PadFrame {pub direction:Direction,pub a:bool,pub b:bool,pub x:bool,pub y:bool,pub rb:bool,pub lb:bool,pub race_left:bool,pub race_right:bool,pub pedal:u32}
+impl PadFrame{pub fn used(self)->bool{self.a||self.b||self.x||self.y||self.rb||self.lb||self.direction!=Direction::None||self.pedal!=0}}
 #[derive(Default)]
 pub(super) struct Pad {last:Raw,last_direction:Direction,neutral:bool,focused:bool}
 impl Pad{
@@ -30,7 +30,7 @@ impl Pad{
         let f=if !self.focused||!self.last.connected{PadFrame::default()}else{PadFrame{
             direction:if direction!=self.last_direction{direction}else{Direction::None},
             a:edge(raw.a,self.last.a),b:edge(raw.b,self.last.b),x:edge(raw.x,self.last.x),y:edge(raw.y,self.last.y),rb:edge(raw.rb,self.last.rb),
-            race_left:edge(raw.left,self.last.left),race_right:edge(raw.right,self.last.right),pedal,
+            lb:raw.lb,race_left:edge(raw.left,self.last.left),race_right:edge(raw.right,self.last.right),pedal,
         }};
         self.last=raw;self.last_direction=direction;self.focused=true;f
     }
@@ -48,7 +48,7 @@ fn read()->Raw{
         let buttons=gamepad.buttons();let axes=gamepad.axes();
         let pressed=|i:u32|{let v=buttons.get(i);!v.is_null()&&!v.is_undefined()&&v.unchecked_into::<web_sys::GamepadButton>().pressed()};
         let trigger=buttons.get(7);let trigger=if trigger.is_undefined()||trigger.is_null(){0.}else{trigger.unchecked_into::<web_sys::GamepadButton>().value()as f32};
-        return Raw{connected:true,a:pressed(0),b:pressed(1),x:pressed(2),y:pressed(3),rb:pressed(5),up:pressed(12),down:pressed(13),left:pressed(14),right:pressed(15),axes:[axes.get(0).as_f64().unwrap_or(0.)as f32,axes.get(1).as_f64().unwrap_or(0.)as f32],trigger};
+        return Raw{connected:true,a:pressed(0),b:pressed(1),x:pressed(2),y:pressed(3),rb:pressed(5),lb:pressed(4),up:pressed(12),down:pressed(13),left:pressed(14),right:pressed(15),axes:[axes.get(0).as_f64().unwrap_or(0.)as f32,axes.get(1).as_f64().unwrap_or(0.)as f32],trigger};
     }Raw::default()
 }
 #[cfg(target_os="windows")]
@@ -67,7 +67,7 @@ fn read()->Raw{
         if unsafe{XInputGetState(i,&mut s)}!=0{continue}
         let p=s.pad;let b=|mask|p.buttons&mask!=0;
         let axis=|a:i16|if a<0{f32::from(a)/32768.}else{f32::from(a)/32767.};
-        return Raw{connected:true,a:b(0x1000),b:b(0x2000),x:b(0x4000),y:b(0x8000),rb:b(0x0200),up:b(1),down:b(2),left:b(4),right:b(8),axes:[axis(p.lx),-axis(p.ly)],trigger:f32::from(p.rt)/255.};
+        return Raw{connected:true,a:b(0x1000),b:b(0x2000),x:b(0x4000),y:b(0x8000),rb:b(0x0200),lb:b(0x0100),up:b(1),down:b(2),left:b(4),right:b(8),axes:[axis(p.lx),-axis(p.ly)],trigger:f32::from(p.rt)/255.};
     }Raw::default()
 }
 #[cfg(not(any(target_os="windows",target_arch="wasm32")))]

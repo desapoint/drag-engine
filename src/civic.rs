@@ -13,12 +13,13 @@ pub(crate) const STOCK: CarSpec = CarSpec {
     name: "Civic EK-inspired 1.6 I4",
     redline: 6_900.,
     drive: 0.51,
+    engine_map:None,
     grip: -0.035,
     spread: 0.82,
     shift_lag: 0.06,
     power: 0.,
     launch: 0.,
-    shift_window: 0.,
+    shift_window: 0., induction_kind:0, boost_psi:0., fuel_pump:1.34, fuel_injectors:1.29, fuel_demand_scale:1., cooling:crate::powertrain_thermal::Hardware::STOCK, heat:crate::powertrain_thermal::State::WARM, clutch:crate::powertrain_clutch::Hardware::UNLIMITED, gears:crate::powertrain_gears::Hardware::REFERENCE,internals:crate::powertrain_internals::Hardware::LEGACY,ecu:crate::powertrain_ecu::Calibration::LEGACY,wheels:crate::powertrain_wheels::Hardware::LEGACY,
 };
 pub const FACTORY_STYLE: Exhaust = Exhaust {
     length_m: 2.35,
@@ -47,12 +48,24 @@ pub(crate) fn reference_pass_for(seed: u32, car: CarSpec, forward_gears: u32) ->
     reference_pass_with_traction(seed,car,forward_gears,false)
 }
 pub(crate) fn reference_pass_with_traction(seed:u32,car:CarSpec,forward_gears:u32,traction:bool)->Option<Pass>{
-    if !(1..=6).contains(&forward_gears) || !car.redline.is_finite() {
+    let mut frames=Vec::new();
+    let result=run_reference(seed,car,forward_gears,traction,false,|frame|frames.push(frame))?;
+    Some(Pass{frames,result})
+}
+pub(crate) fn reference_result_with_traction(seed:u32,car:CarSpec,forward_gears:u32,traction:bool)->Option<ResultSlip>{
+    run_reference(seed,car,forward_gears,traction,false,|_|{})
+}
+pub(crate) fn reference_result_model_shift(seed:u32,car:CarSpec,forward_gears:u32,traction:bool)->Option<ResultSlip>{
+    run_reference(seed,car,forward_gears,traction,true,|_|{})
+}
+fn run_reference(seed:u32,car:CarSpec,forward_gears:u32,traction:bool,model_shift:bool,mut record:impl FnMut(Frame))->Option<ResultSlip>{
+    if !(1..=7).contains(&forward_gears) || (forward_gears==7&&(!car.gears.exact_gearset.is_some_and(|g|g.valid())||car.gears.transmission.forward_gears!=7)) || !car.redline.is_finite() {
         return None;
     }
     let mut race = Race::new(seed, car, 19., 1.);
     if traction {race.configure_traction_feedback();}
-    let mut frames = Vec::new();
+    if model_shift {race.configure_shift_assist(true);}
+    if car.wheels.enabled{race.configure_launch(true,0);race.configure_strict_launch_motion(true);}
     let mut green_tick = None;
     for _ in 0..(96 * TICK_HZ) {
         let prior = race.frame();
@@ -61,15 +74,13 @@ pub(crate) fn reference_pass_with_traction(seed:u32,car:CarSpec,forward_gears:u3
         }
         let input = match prior.phase {
             Phase::Ready => Action::Stage,
-            Phase::Staged if green_tick.is_some_and(|g| prior.tick - g >= 14) => Action::Launch,
-            Phase::Racing if prior.gear < forward_gears && prior.rpm >= car.redline * 0.858 => Action::Shift,
+            Phase::Staged if prior.gear==0&&green_tick.is_some_and(|g| prior.tick - g >= 14) => Action::Launch,
+            Phase::Racing if !model_shift&&prior.gear < forward_gears && prior.rpm >= car.redline * 0.858 && race.dct_shift_ready(car.redline * 0.858) => Action::Shift,
             _ => Action::None,
         };
-        let frame = race.step(input);
-        frames.push(frame);
-        if let Some(result) = frame.result {
-            return Some(Pass { frames, result });
-        }
+        let frame = if car.wheels.enabled{race.step_controlled(input,1.)}else{race.step(input)};
+        record(frame);
+        if let Some(result) = frame.result {return Some(result);}
     }
     None
 }

@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="civic-rim" aria-hidden="true" viewBox="0 -15 800 270" preserveAspectRatio="xMidYMax meet">
     <defs>
       <linearGradient id="civic-rim-rubber" x2=".13" y2="1">
-        <stop stop-color="#555653"/><stop offset=".09" stop-color="#424441"/><stop offset=".36" stop-color="#303330"/><stop offset=".73" stop-color="#232724"/><stop offset="1" stop-color="#151917"/>
+        <stop stop-color="#58626c"/><stop offset=".09" stop-color="#414b54"/><stop offset=".36" stop-color="#2e3841"/><stop offset=".73" stop-color="#1d262e"/><stop offset="1" stop-color="#121a20"/>
       </linearGradient>
       <linearGradient id="civic-rim-side" x2=".16" y2="1">
-        <stop stop-color="#343a38"/><stop offset=".27" stop-color="#2b302e"/><stop offset=".64" stop-color="#202623"/><stop offset="1" stop-color="#151a18"/>
+        <stop stop-color="#333e48"/><stop offset=".27" stop-color="#2d3740"/><stop offset=".64" stop-color="#202930"/><stop offset="1" stop-color="#141b22"/>
       </linearGradient>
       <radialGradient id="civic-hub" cx=".34" cy=".19" r=".86">
-        <stop stop-color="#414542"/><stop offset=".43" stop-color="#333935"/><stop offset=".82" stop-color="#252c29"/><stop offset="1" stop-color="#191f1c"/>
+        <stop stop-color="#3b454d"/><stop offset=".43" stop-color="#303a43"/><stop offset=".82" stop-color="#222b33"/><stop offset="1" stop-color="#192128"/>
       </radialGradient>
       <filter id="civic-rim-grain" x="-3%" y="-3%" width="106%" height="106%">
         <feTurbulence type="fractalNoise" baseFrequency=".62 .45" numOctaves="1" seed="29" stitchTiles="stitch" result="t"/>
@@ -31,7 +31,7 @@
     <path id="civic-rim-band" d="M11 340A389 346 0 0 1 789 340L736 340A336 300 0 0 0 64 340Z" fill="url(#civic-rim-rubber)"/>
     <use href="#civic-rim-band" filter="url(#civic-rim-grain)" opacity=".24" style="mix-blend-mode:soft-light"/>
     <path d="M12 340A388 345 0 0 1 788 340" fill="none" stroke="#141d25" stroke-width="2.1"/>
-    <path d="M17 340A383 340 0 0 1 783 340" fill="none" stroke="#a6aaa0" stroke-opacity=".34" stroke-width="1.55"/>
+    <path d="M17 340A383 340 0 0 1 783 340" fill="none" stroke="#919ea6" stroke-opacity=".28" stroke-width="1.55"/>
     <path d="M60.4 340A339.6 303.8 0 0 1 739.6 340" fill="none" stroke="#090f15" stroke-opacity=".68" stroke-width="2.15"/>
     <path d="M64 340A336 300 0 0 1 736 340" fill="none" stroke="#070d13" stroke-width="1.6"/>
     <!-- The padded horn is inset into the central housing and remains blank. -->

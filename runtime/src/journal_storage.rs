@@ -17,8 +17,10 @@ pub(super) struct JournalStore{
 }
 impl JournalStore{
     pub fn load(legacy:Option<&dyn eframe::Storage>)->(Self,Vec<Save>){
-        #[cfg(not(target_arch="wasm32"))]
+        #[cfg(not(any(target_arch="wasm32",target_os="android")))]
         let path=eframe::storage_dir("drag-engine-rust-preview").map(|p|p.join("runs.json"));
+        #[cfg(target_os="android")]
+        let path=crate::android::data_dir().map(|p|p.join("runs.json"));
         #[cfg(not(target_arch="wasm32"))]
         let raw=match &path{
             Some(p)=>load_native(p).map(|v|v.or_else(||legacy.and_then(|s|s.get_string(KEY)))),
@@ -43,9 +45,15 @@ impl JournalStore{
     }
     pub fn failure(&self)->Option<Failure>{self.failure}
     pub fn mark_write_failure(&mut self){self.failure=Some(Failure::Write);}
-    pub fn persist(&mut self,saves:&[Save])->bool{
+    #[cfg(all(test,not(target_arch="wasm32")))]
+    pub(super) fn isolated_test(path:std::path::PathBuf)->Self{
+        Self{last:None,failure:None,read_blocked:false,path:Some(path)}
+    }
+    #[cfg(test)]
+    pub fn persist(&mut self,saves:&[Save])->bool{self.persist_with_archives(saves,&[])}
+    pub fn persist_with_archives(&mut self,saves:&[Save],archives:&[Save])->bool{
         if self.read_blocked{return false}
-        let Ok(raw)=serde_json::to_string(saves)else{self.failure=Some(Failure::Write);return false};
+        let Ok(raw)=serde_json::to_string(&saves.iter().chain(archives).collect::<Vec<_>>())else{self.failure=Some(Failure::Write);return false};
         if self.failure.is_none()&&self.last.as_deref()==Some(&raw){return true}
         #[cfg(target_arch="wasm32")]
         let wrote=write_web(&raw);

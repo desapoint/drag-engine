@@ -4,6 +4,8 @@ use super::*;
 use garage_ui::{small,status};
 use std::f64::consts::TAU;
 use serde::Deserialize;
+use drag_engine::powertrain_thermal::{State as Heat,Hardware as Cooling};
+use drag_engine::session::{dyno_live_hardware,dyno_live_values};
 const DYNO_POWER:Color32=Color32::from_rgb(211,228,170);
 const DYNO_TORQUE:Color32=Color32::from_rgb(174,226,245);
 const DYNO_DIVIDER:Color32=Color32::from_rgb(59,76,91);
@@ -24,28 +26,48 @@ impl BenchType{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Phase{Idle,Pull,Coast}
 #[derive(Clone,Copy,Debug,PartialEq)]struct Sample{rpm:f64,nm:f64,hp:f64}
-#[derive(Clone,Copy,Debug)]struct Car{redline:f64,idle:f64,gear:f64,first:f64,operable:bool,engine:bool}
-impl Car{fn read()->Self{let redline=(de_f_dyno(0,0.)as f64).clamp(1500.,16000.);let idle=(redline*0.12).clamp(600.,900.);let gear=(de_f_dyno(1,0.)as f64).clamp(1.,30.);Self{redline,idle,gear,first:(redline-50.).min((idle+180.).max(1500.)),operable:status(0)==0&&status(1)==0&&status(23)==0&&status(27)!=0&&torque(redline*0.6)>0.,engine:status(1)==0&&status(23)==0&&de_f_status(20,0)>0}}}
-#[derive(Clone,Debug)]struct Bench{kind:BenchType,phase:Phase,rpm:f64,rollers:f64,load:f64,travel:f64,pitch:f64,pitch_v:f64,heave:f64,heave_v:f64,wheel_nm:f64,nm:f64,hp:f64,time:f64,outcome:&'static str,samples:Vec<Sample>}
+#[derive(Clone,Copy,Debug)]struct Car{service:drag_engine::powertrain_service::Hardware,boost_control:drag_engine::powertrain_boost::Hardware,inlet_delta:f32,redline:f64,physical_rpm:f64,idle:f64,gear:f64,first:f64,operable:bool,engine:bool,cooling:Cooling,effort:f32,heat:Heat,clutch:drag_engine::powertrain_clutch::Hardware,gear_eff:f64,gears:drag_engine::powertrain_gears::Hardware}
+impl Car{fn read()->Self{let (service,boost_control,inlet_delta)=dyno_live_hardware();let redline=(de_f_dyno(0,0.)as f64).clamp(1500.,16000.);let idle=(redline*0.12).clamp(600.,900.);let gear=(de_f_dyno(1,0.)as f64).clamp(1.,30.);Self{service,boost_control,inlet_delta,redline,physical_rpm:(de_f_dyno(33,0.)as f64).max(1200.),idle,gear,gear_eff:(de_f_dyno(22,0.)as f64).clamp(0.1,1.1),gears:drag_engine::powertrain_gears::Hardware{gearbox_nm:de_f_dyno(31,0.),axle_nm:de_f_dyno(32,0.),gearbox_health:de_f_dyno(29,0.),axle_health:de_f_dyno(30,0.),mesh_eff:de_f_dyno(27,0.),axle_eff:de_f_dyno(28,0.),gearbox_temp:de_f_dyno(23,0.),axle_temp:de_f_dyno(24,0.),shaft_nm:de_f_dyno(34,0.),shaft_health:de_f_dyno(35,0.),..drag_engine::powertrain_gears::Hardware::REFERENCE}.finite(),first:(redline-50.).min((idle+180.).max(1500.)),operable:status(0)==0&&status(1)==0&&status(23)==0&&status(27)!=0&&torque(redline*0.6)>0.,engine:status(1)==0&&status(23)==0&&status(175)>0,cooling:Cooling{radiator:de_f_dyno(9,0.),oil:de_f_dyno(10,0.),charge:de_f_dyno(11,0.)}.finite(),effort:de_f_dyno(12,0.).max(0.5),clutch:drag_engine::powertrain_clutch::Hardware{nominal_nm:de_f_dyno(15,0.).max(0.),health:de_f_dyno(16,0.).max(0.),temperature:de_f_dyno(14,0.).max(22.),inertia:de_f_dyno(17,0.),kinetic_ratio:de_f_dyno(18,0.),fade_start:de_f_dyno(19,0.),fade_end:de_f_dyno(20,0.),heat_capacity:de_f_dyno(21,0.),wear_energy_j:90_000.}.finite(),heat:Heat{coolant:de_f_dyno(6,0.),oil:de_f_dyno(7,0.),intake:de_f_dyno(8,0.)}.finite().prepared()}}}
+#[derive(Clone,Debug)]struct Bench{nitrous:bool,nitrous_used:f32,nitrous_fraction:f32,kind:BenchType,phase:Phase,rpm:f64,rollers:f64,load:f64,travel:f64,pitch:f64,pitch_v:f64,heave:f64,heave_v:f64,wheel_nm:f64,nm:f64,hp:f64,time:f64,outcome:&'static str,samples:Vec<Sample>,heat:Heat,peak:Heat,min_fuel:f32,min_pressure:f32,clutch_temp:f64,gears:drag_engine::powertrain_gears::State}
 impl Bench{
     fn new(car:Car)->Self{Self::with_kind(car,BenchType::Roller)}
-    fn with_kind(car:Car,kind:BenchType)->Self{Self{kind,phase:Phase::Idle,rpm:car.idle,rollers:0.,load:0.05,travel:0.,pitch:0.,pitch_v:0.,heave:0.,heave_v:0.,wheel_nm:0.,nm:0.,hp:0.,time:0.,outcome:"",samples:Vec::new()}}
+    fn with_kind(car:Car,kind:BenchType)->Self{Self{nitrous:false,nitrous_used:0.,nitrous_fraction:0.,kind,phase:Phase::Idle,rpm:car.idle,rollers:0.,load:0.05,travel:0.,pitch:0.,pitch_v:0.,heave:0.,heave_v:0.,wheel_nm:0.,nm:0.,hp:0.,time:0.,outcome:"",samples:Vec::new(),heat:car.heat,peak:car.heat,min_fuel:100.,min_pressure:100.,clutch_temp:car.clutch.temperature as f64,gears:drag_engine::powertrain_gears::State::new(car.gears)}}
     fn coast(&mut self,finished:bool){if self.phase==Phase::Pull{self.phase=Phase::Coast;self.time=0.;self.outcome=if finished{"PASSE TERMINÉE"}else{"PASSE INTERROMPUE"};}}
-    fn start(&mut self){self.phase=Phase::Pull;self.time=0.;self.samples.clear();self.outcome="";}
+    fn start(&mut self){self.nitrous_used=0.;self.nitrous_fraction=0.;self.phase=Phase::Pull;self.time=0.;self.samples.clear();self.outcome="";self.peak=self.heat;self.min_fuel=100.;self.min_pressure=100.;}
     fn step(&mut self,car:Car){
         let omega=self.rpm*RPM;let ratio=self.kind.ratio();let gear=car.gear;let reflected=self.rollers*gear/ratio;
         if self.phase==Phase::Pull{
             self.time+=STEP;self.load=smooth(self.load,1.,STEP*8.);
-            let motor=torque(self.rpm)*self.load/gear;let clutch=(self.time/0.44).clamp(0.,1.);
-            let coupling=motor.min(((omega-reflected)*2.35).max(0.)*clutch);
+            let (shot,used)=if self.nitrous{car.boost_control.shot_fraction(self.nitrous_used,self.rpm as f32,3,self.load as f32,true,STEP as f32)}else{(0.,0.)};
+            self.nitrous_fraction=shot;self.nitrous_used+=used;
+            let values=dyno_live_values(self.rpm as f32,self.heat,self.load as f32,shot);
+            let motor=f64::from(values[0].max(0.))*self.load/gear;let clutch=(self.time/0.44).clamp(0.,1.);
+            let slip=omega-reflected;
+            let capacity=car.clutch.capacity(self.clutch_temp as f32) as f64;
+            let ie=car.clutch.inertia as f64;let ir=self.kind.inertia();let q=gear/ratio;
             let drag=self.kind.drag(self.rollers);
-            self.rollers=(self.rollers+(coupling*gear/ratio-drag)/self.kind.inertia()*STEP).max(0.);
-            self.rpm=((omega+(motor-coupling-3.)/0.27*STEP)/RPM).clamp(car.idle,car.redline);
-            self.wheel_nm=coupling*gear;self.hp=self.wheel_nm*self.rollers/ratio/WATTS;
+            let free_engine=omega+(motor-3.)*STEP/ie;
+            let free_roller=(self.rollers-drag*STEP/ir).max(0.);
+            // Same finite friction constraint used on the road, with loaded
+            // roller/hub inertia reflected into the shaft. No artificial
+            // continuous slip once the clutch is locked.
+            let bound=capacity*clutch*STEP*if slip.abs()>12.{car.clutch.kinetic_ratio as f64}else{1.};
+            let impulse=((free_engine-q*free_roller)/(1./ie+car.gear_eff*q*q/ir)).clamp(-bound,bound);
+            let coupling=impulse/STEP;
+            self.rollers=(free_roller+impulse*car.gear_eff*q/ir).max(0.);
+            self.rpm=((free_engine-impulse/ie)/RPM).clamp(car.idle,car.redline);
+            self.gears.step(car.gears,coupling.abs()as f32,(self.rollers*q/RPM)as f32,gear as f32,STEP as f32);
+            self.gears.shaft_step(car.gears,[(coupling*gear*car.gear_eff*0.5) as f32;2],STEP as f32);
+            let work=(impulse*(slip+self.rpm*RPM-self.rollers*q)*0.5).max(0.);
+            self.clutch_temp=(self.clutch_temp+work/car.clutch.heat_capacity as f64).min(450.);
+            self.wheel_nm=coupling*gear*car.gear_eff;self.hp=self.wheel_nm*self.rollers/ratio/WATTS;
             self.nm=self.hp*WATTS/(self.rpm*RPM).max(1.);
-            if clutch>=1.&&self.rpm>=car.first&&self.samples.last().map_or(true,|p|self.rpm>p.rpm+32.||self.rpm>=car.redline){self.samples.push(Sample{rpm:self.rpm,nm:self.nm,hp:self.hp});}
-            if self.rpm>=car.redline{self.coast(true);}
+            if clutch>=1.&&self.rpm>=car.first&&self.samples.last().map_or(true,|p|self.rpm>p.rpm+32.||self.rpm>=car.redline){self.samples.push(Sample{rpm:self.rpm,nm:self.nm,hp:self.hp});
+                self.min_fuel=self.min_fuel.min(values[1]);
+                self.min_pressure=self.min_pressure.min(values[2]);}
+            if self.gears.broken(car.gears){self.coast(false);self.outcome="PASSE INTERROMPUE · TRANSMISSION";}else if self.rpm>=car.redline{self.coast(true);}
         }else if self.phase==Phase::Coast{
+            self.nitrous_fraction=0.;self.gears.step(car.gears,0.,0.,gear as f32,STEP as f32);
             self.time+=STEP;
             let brake=self.kind.braking(self.rollers,self.time);
             self.rollers=(self.rollers-brake/self.kind.inertia()*STEP).max(0.);
@@ -53,6 +75,16 @@ impl Bench{
             self.wheel_nm=smooth(self.wheel_nm,0.,STEP*13.);self.hp=0.;self.nm=0.;self.load=smooth(self.load,0.05,STEP*9.);
             if self.rollers==0.&&self.rpm<car.idle+2.&&self.pitch.abs()<0.0006{self.rpm=car.idle;self.wheel_nm=0.;self.hp=0.;self.load=0.05;self.phase=Phase::Idle;}
         }
+        if car.engine{
+            let rpm=(self.rpm/car.physical_rpm)as f32;let load=self.load as f32;
+            let boost=de_f_dyno(3,self.rpm as f32).max(0.)*load;
+            let delivered=dyno_live_values(self.rpm as f32,self.heat,load,self.nitrous_fraction)[1].max(0.)/100.;
+            // The strapped car sees roller/fan airflow only; never assume road speed alone.
+            let air=(self.rollers*self.kind.metre_per_rad()).min(27.) as f32;
+            self.heat.step_with_service(car.cooling,car.effort,rpm,load*delivered*self.heat.derate(boost),boost+self.nitrous_fraction*14.7/1.25,air,STEP as f32,car.inlet_delta,car.service);
+            self.peak.coolant=self.peak.coolant.max(self.heat.coolant);self.peak.oil=self.peak.oil.max(self.heat.oil);self.peak.intake=self.peak.intake.max(self.heat.intake);
+        }
+        self.clutch_temp=22.+(self.clutch_temp-22.)*(-STEP/450.).exp();
         let force=self.wheel_nm/TIRE;let pitch=(-force*0.0000045).clamp(-0.035,0.);let heave=(-force*0.0012).clamp(-8.,0.);
         self.pitch_v+=(pitch-self.pitch)*98.*STEP-self.pitch_v*13.*STEP;self.pitch+=self.pitch_v*STEP;
         self.heave_v+=(heave-self.heave)*118.*STEP-self.heave_v*14.*STEP;self.heave+=self.heave_v*STEP;
@@ -174,7 +206,7 @@ impl BenchSprite{
 /// and vertically near its lower half. Both bench modes share the same
 /// transform. Future longer vehicles reduce zoom rather than clip hardware.
 fn scene_camera(bounds:Rect,rig:Rig)->Rect{
-    let base=Rect::from_center_size(bounds.center(),vec2(bounds.width(),bounds.width()*1080./1920.));
+    let w=bounds.width().min(bounds.height()*1920./1080.);let base=Rect::from_center_size(bounds.center(),vec2(w,w*1080./1920.));
     let anchors=[project3(-(rig.w/(2.*near_scale())+0.755).min(3.45),-1.57,0.035),
         project3((rig.w/(2.*near_scale())+0.755).min(3.45),-1.57,0.035)];
     let min_x=(rig.x-60.).min(anchors[0].0-35.);
@@ -241,22 +273,24 @@ fn chart_max(value:f64)->f64{let target=(value*1.08/5.).max(5.);let pow=10_f64.p
 fn interpolate(samples:&[Sample],rpm:f64)->Option<Sample>{let first=samples.first()?;let last=samples.last()?;if rpm<first.rpm||rpm>last.rpm{return None}let hi=samples.partition_point(|s|s.rpm<rpm).min(samples.len()-1);let a=samples[hi.saturating_sub(1)];let b=samples[hi];let t=if a.rpm==b.rpm{0.}else{(rpm-a.rpm)/(b.rpm-a.rpm)};Some(Sample{rpm,nm:a.nm+(b.nm-a.nm)*t,hp:a.hp+(b.hp-a.hp)*t})}
 pub(super) struct Dyno{car:Car,bench:Bench,rig:Rig,max_nm:f64,max_hp:f64,start:f64,end:f64,carry:f64,audio_age:f64,art:BayArt,hover:Option<f64>,signature:Vec<u32>,present:bool}
 impl Dyno{
+    pub(super) fn fixture_nitrous(ctx:&Context)->Self{let mut view=Self::new(ctx);view.bench.nitrous=true;view.bench.start();for _ in 0..14400{if view.bench.phase==Phase::Idle{break}view.bench.step(view.car);}view.hover=Some(4500.);view}
     pub(super) fn fixture_completed(ctx:&Context)->Self{Self::fixture_mode(ctx,false)}
     pub(super) fn fixture_mode(ctx:&Context,hub:bool)->Self{let mut view=Self::new(ctx);if hub{view.switch_kind(BenchType::Hub);}view.bench.start();for _ in 0..14400{if view.bench.phase==Phase::Idle{break}view.bench.step(view.car);}view.hover=Some(3720.);view}
-    fn signature(car:Car)->Vec<u32>{let mut s=vec![car.redline as u32,(car.gear as f32).to_bits(),status(41),car.operable as u32,car.engine as u32];s.extend((0..41).map(|i|(torque(car.first+(car.redline-car.first)*i as f64/40.)as f32).to_bits()));s}
+    fn signature(car:Car)->Vec<u32>{let mut s=vec![car.redline as u32,(car.gear as f32).to_bits(),status(41),status(400),status(401),car.operable as u32,car.engine as u32,car.clutch.nominal_nm.to_bits(),car.clutch.inertia.to_bits(),car.clutch.temperature.to_bits(),(car.gear_eff as f32).to_bits(),car.gears.gearbox_nm.to_bits(),car.gears.axle_nm.to_bits(),car.gears.gearbox_temp.to_bits(),car.gears.axle_temp.to_bits()];s.extend([car.boost_control.remaining_kg.to_bits(),car.boost_control.shot.to_bits(),car.boost_control.health[2].to_bits(),car.service.oil_flow.to_bits(),car.service.sump_l.to_bits(),car.service.water_flow.to_bits(),car.service.thermostat_c.to_bits(),car.service.hose_flow.to_bits(),car.inlet_delta.to_bits()]);s.extend(car.service.health.map(f32::to_bits));s.extend((0..41).map(|i|(torque(car.first+(car.redline-car.first)*i as f64/40.)as f32).to_bits()));s}
     fn new(ctx:&Context)->Self{
         let car=Car::read();let rig=Rig::fit(&Geometry::civic()).expect("validated Civic axle manifest");
         let mut forecast=Bench::new(car);forecast.start();if car.operable{for _ in 0..7200{if forecast.phase!=Phase::Pull{break}forecast.step(car);}}
         let complete=car.operable&&forecast.outcome=="PASSE TERMINÉE"&&forecast.samples.len()>=2;
         let (mut nm,mut hp)=(40_f64,40_f64);
         if complete{for s in &forecast.samples{nm=nm.max(s.nm);hp=hp.max(s.hp);}}else{for i in 0..=40{let r=car.first+(car.redline-car.first)*i as f64/40.;let t=torque(r)/car.gear;nm=nm.max(t);hp=hp.max(t*r*RPM/WATTS);}}
+        if car.operable&&car.boost_control.remaining_kg>0.&&car.boost_control.health[2]>0.{let mut wet=Bench::new(car);wet.nitrous=true;wet.start();for _ in 0..7200{if wet.phase!=Phase::Pull{break}wet.step(car);}for s in &wet.samples{nm=nm.max(s.nm);hp=hp.max(s.hp);}}
         Self{car,bench:Bench::new(car),rig,max_nm:chart_max(nm),max_hp:chart_max(hp),start:((car.first-80.).max(0.)/500.).floor()*500.,end:((car.redline+80.)/500.).ceil()*500.,carry:0.,audio_age:0.,art:BayArt::new(ctx),hover:None,signature:Self::signature(car),present:true}
     }
-    pub fn leave(&mut self){let (samples,outcome)=if self.bench.outcome=="PASSE TERMINÉE"{(std::mem::take(&mut self.bench.samples),self.bench.outcome)}else{(Vec::new(),"")};self.bench=Bench::with_kind(self.car,self.bench.kind);self.bench.samples=samples;self.bench.outcome=outcome;self.carry=0.;self.audio_age=0.;self.hover=None;self.present=false;}
+    pub fn leave(&mut self){let (wet,used)=(self.bench.nitrous,self.bench.nitrous_used);let (samples,outcome)=if self.bench.outcome=="PASSE TERMINÉE"{(std::mem::take(&mut self.bench.samples),self.bench.outcome)}else{(Vec::new(),"")};self.bench=Bench::with_kind(self.car,self.bench.kind);self.bench.samples=samples;self.bench.outcome=outcome;self.bench.nitrous=wet;self.bench.nitrous_used=used;self.carry=0.;self.audio_age=0.;self.hover=None;self.present=false;}
     fn advance(&mut self,dt:f64){if self.bench.phase!=Phase::Idle{self.carry+=dt.clamp(0.,0.045);while self.carry>=STEP{self.carry-=STEP;self.bench.step(self.car);}}}
     fn switch_kind(&mut self,kind:BenchType){
         if self.bench.phase==Phase::Idle&&self.bench.kind!=kind{
-            self.bench=Bench::with_kind(self.car,kind);self.carry=0.;self.hover=None;self.audio_age=0.;
+            let wet=self.bench.nitrous;self.bench=Bench::with_kind(self.car,kind);self.bench.nitrous=wet;self.carry=0.;self.hover=None;self.audio_age=0.;
         }
     }
     fn rig(&self,p:&Painter,_layout:Layout,bounds:Rect,art:&sprite::CarArt,modified:bool){
@@ -266,9 +300,10 @@ impl Dyno{
         let scene=scene_camera(bounds,self.rig);
         let clip=p.with_clip_rect(bounds);
         clip.image(self.art.background.id(),scene,Rect::from_min_max(Pos2::ZERO,pos2(1.,1.)),WHITE);
-        let sl=Layout{origin:scene.min,scale:scene.width()/1920.};
+        let sl=Layout::uniform(scene.min,scene.width()/1920.);
         let rig=self.rig;
         let hub=self.bench.kind==BenchType::Hub;
+        if de_f_status(400,0)>1{super::garage_ui::placeholder(&clip,sl.rect(rig.x as f32,rig.y as f32,rig.w as f32,rig.h as f32),de_f_status(400,0));return}
         art.shadow(&clip,sl.rect(960.-rig.w as f32*0.5,rig.y as f32+rig.h as f32-55.,rig.w as f32,75.));
         for (i,a) in rig.axles.into_iter().enumerate(){
             if a.drums.is_some(){if hub{
@@ -309,7 +344,7 @@ impl Dyno{
         p.text(l.pos(1562.,829.),Align2::CENTER_CENTER,"tr/min",l.font(12.,TextRole::Mono),DIM);
         if self.bench.samples.len()>1{let points=|hp:bool|self.bench.samples.iter().map(|s|pos2(xr(s.rpm),if hp{yr(s.hp,self.max_hp)}else{yr(s.nm,self.max_nm)})).collect::<Vec<_>>();p.add(Shape::line(points(false),Stroke::new(3.*l.scale,blue)));p.add(Shape::line(points(true),Stroke::new(3.*l.scale,green)));}
         let hit=nav_ui::adjust(ui,plot,Id::new("dyno-chart"),Sense::click());
-        if self.bench.phase!=Phase::Pull&&self.bench.samples.len()>=2{if let Some(mouse)=hit.hover_pos(){self.hover=Some(self.start+(mouse.x-plot.left())as f64/plot.width()as f64*(self.end-self.start));}else if !hit.has_focus(){self.hover=None;}
+        if self.bench.phase!=Phase::Pull&&self.bench.samples.len()>=2{if let Some(mouse)=if hit.clicked(){hit.interact_pointer_pos()}else{hit.hover_pos()}{self.hover=Some(self.start+(mouse.x-plot.left())as f64/plot.width()as f64*(self.end-self.start));}else if !l.wide()&&!hit.has_focus(){self.hover=None;}
             if hit.has_focus(){let first=self.bench.samples.first().unwrap().rpm;let last=self.bench.samples.last().unwrap().rpm;let delta=match nav_ui::direction(ctx){input::Direction::Left=>-100.,input::Direction::Right=>100.,_=>0.};if delta!=0.{self.hover=Some((self.hover.unwrap_or(first)+delta).clamp(first,last));}}
             if let Some(sample)=self.hover.and_then(|r|interpolate(&self.bench.samples,r)){let x=xr(sample.rpm);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,DIM));p.circle_filled(pos2(x,yr(sample.nm,self.max_nm)),5.*l.scale,blue);p.circle_filled(pos2(x,yr(sample.hp,self.max_hp)),5.*l.scale,green);let tx=if x+200.*l.scale>plot.right(){x-204.*l.scale}else{x+8.*l.scale};let r=Rect::from_min_size(pos2(tx,plot.top()+12.*l.scale),vec2(196.,94.)*l.scale);p.rect_filled(r,3.,DARK);p.rect_stroke(r,3.,Stroke::new(l.scale,DIM),StrokeKind::Inside);for(i,(label,color))in [(measurement(sample.rpm,"tr/min"),WHITE),(measurement(sample.hp*power_scale,power_unit),green),(measurement(sample.nm*torque_scale,torque_unit),blue)].iter().enumerate(){p.text(r.min+vec2(12.,12.+i as f32*26.)*l.scale,Align2::LEFT_TOP,label,l.font(19.,TextRole::Body),*color);}}
         }else if let Some(s)=self.bench.samples.last(){let x=xr(s.rpm);p.line_segment([pos2(x,plot.top()),pos2(x,plot.bottom())],Stroke::new(l.scale,DIM));}
@@ -322,7 +357,7 @@ impl Runtime{
         if self.dyno.as_ref().map_or(true,|v|!v.present&&v.signature!=Dyno::signature(Car::read())){self.dyno=Some(Dyno::new(ctx));}
         let view=self.dyno.as_mut().unwrap();view.present=true;
         let dt=dt as f64;view.advance(dt);
-        txt(p,l,68.,188.,12.16,"GARAGE / BANC D’ESSAI",GREEN,TextRole::Kicker);txt(p,l,68.,190.,76.8,"Dyno",WHITE,TextRole::Display);txt(p,l,68.,289.,15.2,if status(41)==1{"Civic EK bricolée · 3e rapport"}else{"Civic EK d’origine · 3e rapport"},DIM,TextRole::Body);
+        txt(p,l,68.,188.,12.16,"GARAGE / BANC D’ESSAI",GREEN,TextRole::Kicker);txt(p,l,68.,190.,76.8,"Dyno",WHITE,TextRole::Display);txt(p,l,68.,289.,15.2,if status(400)>1{drag_engine::vehicle_platform::ModelId::from_id(status(400)as u16).unwrap().model().name}else if status(41)==1{"Civic EK bricolée · 3e rapport"}else{"Civic EK d’origine · 3e rapport"},DIM,TextRole::Body);
         view.rig(p,l,l.rect(68.,337.,1100.,650.),&self.art,status(41)==1);
         ui_layout::divider(p,l,68.,1168.,989.,DYNO_DIVIDER);
         let idle=view.bench.phase==Phase::Idle;
@@ -331,7 +366,14 @@ impl Runtime{
                 view.switch_kind(kind);
             }
         }
-        txt(p,l,320.,1009.,12.16,"TRACTION AVANT",DIM,TextRole::Kicker);
+        if view.car.boost_control.shot>0.&&view.car.boost_control.enabled{
+            for (i,(wet,label)) in [(false,"Sec"),(true,"N₂O simulé")].into_iter().enumerate(){
+                if ui_style::button(ui,p,l,l.rect(320.+i as f32*104.,998.,96.,42.),("dyno-nitrous",i),label,ui_style::ControlSpec::new(ui_style::ButtonRole::Segment).selected(view.bench.nitrous==wet).enabled(idle&&(!wet||view.car.boost_control.remaining_kg>0.&&view.car.boost_control.health[2]>0.))){
+                    if view.bench.nitrous!=wet{view.bench=Bench::with_kind(view.car,view.bench.kind);view.bench.nitrous=wet;view.hover=None;}
+                }
+            }
+            txt(p,l,536.,1008.,12.,format!("Réserve simulée : {:.2} kg",(view.car.boost_control.remaining_kg-view.bench.nitrous_used).max(0.)),DIM,TextRole::Mono);
+        }else{txt(p,l,320.,1009.,12.16,if status(400)>1{"PLATEFORME PROVISOIRE"}else{"TRACTION AVANT"},DIM,TextRole::Kicker);}
         let size=ui_layout::ButtonSize{min_width:84.,height:42.,padding:17.,gap:0.,icon:0.};
         let start=size.measure(l,p,"Lancer la passe",l.font(15.2,TextRole::Strong));
         let stop=size.measure(l,p,"Arrêter",l.font(15.2,TextRole::Body));
@@ -357,9 +399,12 @@ impl Runtime{
             p.line_segment([l.pos(x,856.),l.pos(x+19.,856.)],Stroke::new(3.*l.scale,color));
             p.text(l.pos(x+25.,856.),Align2::LEFT_CENTER,label,l.font(13.76,TextRole::Body),WHITE);
         }
-        txt(p,l,1270.,878.,17.,if view.bench.kind==BenchType::Hub{"Puissance aux moyeux · charge équivalente"}else{"Puissance aux roues · couple rapporté au régime moteur"},DIM,TextRole::Body);txt(p,l,1270.,906.,17.,"Modèle du jeu · aucun changement à la sauvegarde",DIM,TextRole::Body);
-        if !self.fixture {let audio=self.sound.status();if audio.is_failure(){txt(p,l,1270.,940.,16.,audio.message(),Color32::from_rgb(239,179,124),TextRole::Strong);}}
-        view.audio_age+=dt;if view.car.engine&&ctx.input(|i|i.focused)&&view.audio_age>=if view.bench.phase==Phase::Idle{0.25}else{0.06}{view.audio_age=0.;self.sound.update(audio_output::Frame{rpm:view.bench.rpm as f32,load:view.bench.load as f32,slip:0.,on:true,speed:(view.bench.rollers*view.bench.kind.metre_per_rad())as f32});}
+        txt(p,l,1270.,878.,17.,if view.bench.kind==BenchType::Hub{"Puissance aux moyeux · charge équivalente"}else{"Puissance aux roues · couple rapporté au régime moteur"},DIM,TextRole::Body);txt(p,l,1270.,906.,17.,if view.bench.nitrous{"N₂O simulé · aucune consommation réelle"}else{"Modèle du jeu · aucun changement à la sauvegarde"},DIM,TextRole::Body);
+        if view.car.engine{let finished=view.bench.phase==Phase::Idle&&!view.bench.samples.is_empty();let t=if finished{view.bench.peak}else{view.bench.heat};txt(p,l,1270.,934.,15.,format!("{}Eau {:.0}° · Huile {:.0}° · Admission {:.0}°",if finished{"Max. · "}else{""},t.coolant,t.oil,t.intake),if t.coolant>103.||t.oil>120.{Color32::from_rgb(225,160,100)}else{DIM},TextRole::Body);
+            if !view.bench.samples.is_empty(){let fuel=view.bench.min_fuel;txt(p,l,1270.,960.,15.,format!("Débit min. {:.0} % · Pression min. {:.0} %",fuel,view.bench.min_pressure),if fuel<99.9{Color32::from_rgb(225,160,100)}else{DIM},TextRole::Body);}}
+        if view.car.engine{let g=view.bench.gears;let finished=view.bench.phase==Phase::Idle&&!view.bench.samples.is_empty();let (gt,at)=if finished{(g.peak_gearbox,g.peak_axle)}else{(g.gearbox_temp,g.axle_temp)};txt(p,l,1270.,985.,15.,format!("{}Boîte {:.0}° · Différentiel {:.0}°",if finished{"Max. · "}else{""},gt,at),if g.gear_overload_s>0.2||g.axle_overload_s>0.2{Color32::from_rgb(225,160,100)}else{DIM},TextRole::Body);}
+        if !self.fixture {let audio=self.sound.status();if audio.is_failure(){txt(p,l,1270.,1008.,16.,audio.message(),Color32::from_rgb(239,179,124),TextRole::Strong);}}
+        view.audio_age+=dt;if view.car.engine&&ctx.input(|i|i.focused)&&view.audio_age>=if view.bench.phase==Phase::Idle{0.25}else{0.06}{view.audio_age=0.;self.sound.update(audio_output::Frame{rpm:view.bench.rpm as f32,load:view.bench.load as f32,slip:0.,on:true,speed:(view.bench.rollers*view.bench.kind.metre_per_rad())as f32,induction:status(172),boost:de_f_dyno(3,view.bench.rpm as f32).max(0.)*view.bench.load as f32,induction_mix:1.});}
         if !view.car.engine{self.sound.silence();}
         ctx.request_repaint();
     }
@@ -380,7 +425,58 @@ impl Runtime{
         assert_eq!(measurement(1000.,""),"1 000");
         assert_eq!(measurement(f64::NAN,"kW"),"—");
     }
-    #[test]fn exact_legacy_sweep(){let s=Save::new("Dyno".into(),450,1,0);assert!(s.restore());let car=Car::read();let mut b=Bench::new(car);b.start();let mut n=0;while b.phase==Phase::Pull&&n<7200{b.step(car);n+=1;}assert_eq!(n,1246);assert_eq!(b.samples.len(),157);let peak=|hp|b.samples.iter().map(|s|if hp{s.hp}else{s.nm}).fold(0.,f64::max);assert!((peak(true)-123.29398404866993).abs()<0.0001);assert!((peak(false)-142.71219286373784).abs()<0.0001);let mut coast=0;while b.phase!=Phase::Idle&&coast<12000{b.step(car);coast+=1;}assert_eq!(coast,3871);assert_eq!(b.rpm,828.);assert!(s.events.is_empty());}
+    #[test]fn deterministic_physical_sweep(){
+        let save=Save::new("Dyno".into(),450,1,0);assert!(save.restore());let car=Car::read();
+        let run=||{let mut b=Bench::new(car);b.start();let mut n=0;while b.phase==Phase::Pull&&n<7200{b.step(car);n+=1;}assert_eq!(b.outcome,"PASSE TERMINÉE");assert!(b.samples.len()>100);assert!(b.samples.windows(2).all(|w|w[0].rpm<w[1].rpm));let peak=|hp|b.samples.iter().map(|s|if hp{s.hp}else{s.nm}).fold(0.,f64::max);let peaks=(peak(true),peak(false));let mut coast=0;while b.phase!=Phase::Idle&&coast<12000{b.step(car);coast+=1;}assert_eq!(b.phase,Phase::Idle);assert_eq!(b.rpm,car.idle);(n,coast,peaks,b.samples)};
+        let a=run();let b=run();assert_eq!(a,b);eprintln!("Physical dyno sweep ticks={} coast={} peaks={:?} samples={}",a.0,a.1,a.2,a.3.len());assert!(save.events.is_empty());
+    }
+    #[test]fn bought_intercooler_cools_live_dyno_without_saving_test_heat(){
+        let save:Save=serde_json::from_str(include_str!("../tests/fixtures/cooling-boosted.json")).unwrap();assert!(save.restore());
+        let snapshot=save.events.clone();
+        let run=||{let car=Car::read();let mut bench=Bench::new(car);bench.start();for _ in 0..7200{if bench.phase!=Phase::Pull{break}bench.step(car);}assert!(!bench.samples.is_empty());(bench.peak,bench.min_fuel)};
+        let (cooled,_)=run();
+        // Remove the upgrade using the real spare from this journal.
+        let mut stock=save.clone();
+        let id=(0..status(100)).find(|&i|de_f_status(102,i)==23).map(|i|de_f_status(101,i)).unwrap();
+        assert!(stock.action(27,id));assert_eq!(de_f_status(105,7),23);
+        let (original,_)=run();
+        assert!(cooled.intake+3.<original.intake);
+        assert_eq!(save.events,snapshot);assert!(save.restore());assert_eq!(de_f_status(105,7),24);
+    }
+    #[test]fn nitrous_dyno_uses_actual_fuel_and_reserve_without_changing_save(){
+        let mut save=Save::new("Dyno nitrous".into(),100,0,3);assert!(save.restore());
+        while status(18)<700{assert!(save.action(5,0));}
+        for op in [45,53,57,58,63,64,65,66,67]{assert!(save.action(op,0));}
+        for part in [14,17,144]{
+            assert!(save.action(28,part));assert!(save.action(11,0));assert!(save.action(11,0));
+            let id=(0..status(100)).find(|&i|de_f_status(102,i)==part).map(|i|de_f_status(101,i)).unwrap();
+            assert!(save.action(39,id));assert!(save.action(50,0));
+        }
+        assert!(save.action(69,0));assert!(save.action(68,0));let snapshot=save.events.clone();let reserve=status(254);let cash=status(18);let rank=status(137);
+        let car=Car::read();let run=|wet,kind|{let mut b=Bench::with_kind(car,kind);b.nitrous=wet;b.start();
+            for _ in 0..7200{if b.phase!=Phase::Pull{break}b.step(car);}
+            assert_eq!(b.outcome,"PASSE TERMINÉE");(recorded_peak(&b.samples,true).unwrap(),b.nitrous_used,b.min_fuel,b.peak)};
+        let dry=run(false,BenchType::Roller);let wet=run(true,BenchType::Roller);let hub=run(true,BenchType::Hub);
+        assert_eq!(dry.1,0.);assert!(wet.1>0.&&wet.1<=car.boost_control.remaining_kg);
+        assert!(wet.0>dry.0);assert!((hub.0-wet.0).abs()<0.001);
+        eprintln!("DYN0 dry={:.2} hp wet={:.2} hp simulated={:.4} kg",dry.0,wet.0,wet.1);
+        assert_eq!(status(254),reserve);assert_eq!(status(18),cash);assert_eq!(status(137),rank);assert_eq!(save.events,snapshot);
+        assert!(save.restore());assert_eq!(status(254),reserve);
+    }
+    #[test]fn coolant_service_hardware_changes_read_only_bench_heat(){
+        let mut save=Save::new("Dyno service".into(),100,0,3);assert!(save.restore());
+        while status(18)<600{assert!(save.action(5,0));}
+        for op in [45,53,57,58,63,64,65,66]{assert!(save.action(op,0));}
+        let run=||{let car=Car::read();let mut b=Bench::new(car);b.heat.coolant=105.;b.heat.oil=125.;b.start();for _ in 0..7200{if b.phase!=Phase::Pull{break}b.step(car);}b.heat};
+        let stock=run();
+        for part in [120,125,129]{
+            assert!(save.action(28,part));assert!(save.action(11,0));assert!(save.action(11,0));
+            let id=(0..status(100)).find(|&i|de_f_status(102,i)==part).map(|i|de_f_status(101,i)).unwrap();
+            assert!(save.action(39,id));assert!(save.action(50,0));
+        }
+        let installed=Car::read().service;assert!(installed.water_flow>1.25);let upgraded=run();
+        assert!(upgraded.coolant<stock.coolant);
+    }
     #[test]fn strap_is_static_at_rest_and_tracks_sprung_attachment(){
         let rig=Rig::fit(&Geometry::civic()).unwrap();
         for side in 0..2{

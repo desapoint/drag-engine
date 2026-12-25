@@ -172,6 +172,160 @@ def tester(x=0,y=0,sc=1,col=aqua):
     for j in range(3):box((x+(j-1)*.27*sc,y-.47*sc,.48*sc),(.18*sc,.16*sc,.08*sc),black if j else orange,.025*sc)
     rod((x,y-.86*sc,.14*sc),(x+.14*sc,y-1.15*sc,.14*sc),.05*sc,black)
     rod((x+.14*sc,y-1.15*sc,.14*sc),(x+.48*sc,y-1.18*sc,.14*sc),.05*sc,black)
+def hollow_rod(a,b,r,wall,m,n=64):
+    a,b=Vector(a),Vector(b);length=(b-a).length;rot=(b-a).to_track_quat('Z','Y')
+    verts=[]
+    for rad,z in [(r,0),(r,length),(r-wall,length),(r-wall,0)]:
+        for j in range(n):
+            t=j*2*pi/n;verts.append(tuple(a+rot@Vector((rad*cos(t),rad*sin(t),z))))
+    faces=[(i*n+j,i*n+(j+1)%n,((i+1)%4)*n+(j+1)%n,((i+1)%4)*n+j) for i in range(4) for j in range(n)]
+    return mesh(verts,faces,m)
+def turbo():
+    # Scroll-shaped compressor housing, flange, and separate cast turbine.
+    # The stepped spiral is a mesh, not a flat icon.
+    verts=[];faces=[];N=100;M=16
+    for i in range(N+1):
+        a=2*pi*i/N;radius=.63;section=.13+.19*i/N
+        for j in range(M):
+            b=2*pi*j/M
+            verts.append(((radius+section*cos(b))*cos(a),(radius+section*cos(b))*sin(a),.62+section*sin(b)))
+    for i in range(N):
+        for j in range(M):faces.append((i*M+j,i*M+(j+1)%M,(i+1)*M+(j+1)%M,(i+1)*M+j))
+    mesh(verts,faces,steel)
+    cyl((0,0,.53),.58,.25,dark)
+    ring([(.48,.70),(.48,1.03),(.33,1.03),(.33,.70)],bright)
+    cyl((0,0,.76),.32,.035,black)
+    for i in range(9):
+        a=i*2*pi/9;poly([(.07*cos(a),.07*sin(a)),(.30*cos(a+.28),.30*sin(a+.28)),(.29*cos(a+.48),.29*sin(a+.48)),(.11*cos(a+.28),.11*sin(a+.28))],.80,.06,steel,.005)
+    cyl((0,0,.84),.095,.12,bright,n=12)
+    hollow_rod((.65,0,.62),(.91,-.67,.62),.25,.055,steel)
+    hollow_rod((.91,-.67,.62),(1.03,-.92,.62),.26,.07,bright)
+    cyl((0,0,.23),.72,.42,dark)
+    ring([(.70,.36),(.75,.40),(.75,.46),(.70,.43)],gold)
+    hollow_rod((-.52,.30,.22),(-.94,.50,.22),.26,.055,dark)
+    box((-.10,0,-.04),(1.38,1.05,.14),dark,.05)
+    for x in [-.52,.52]:
+        for y in [-.35,.35]:cyl((x,y,.045),.095,.03,black,16)
+def blower():
+    # Roots-style ribbed cast housing, intake flange, pulley and snout.
+    box((0,0,.55),(2.05,1.33,.88),steel,.12)
+    box((0,0,1.01),(2.2,1.42,.12),bright,.05)
+    box((0,0,.10),(2.18,1.42,.18),dark,.035)
+    for i in range(9):
+        x=-.8+.20*i
+        for y in [-.70,.70]:box((x,y,.55),(.085,.14,.66),dark,.02)
+    for x in [-.85,.85]:
+        for y in [-.53,.53]:cyl((x,y,1.095),.075,.07,dark,12)
+    # Four walls form a real intake aperture above the housing.
+    for y in [-.385,.385]:box((-.30,y,1.15),(1.12,.12,.25),dark,.035)
+    for x in [-.80,.20]:box((x,0,1.15),(.12,.76,.25),dark,.035)
+    box((-.30,0,1.075),(.89,.63,.02),black,.008)
+    for x in [-.48,-.12]:
+        rod((x,-.26,1.105),(x,.26,1.105),.16,steel,12)
+    rod((1.04,0,.53),(1.67,0,.53),.23,dark,48)
+    for x in [1.61,1.70,1.79,1.88]:
+        rod((x-.033,0,.53),(x+.033,0,.53),.39,steel,64)
+    rod((1.90,0,.53),(1.98,0,.53),.14,bright,24)
+def fuel_pump():
+    # Inline in-tank electric pump cartridge with inlet strainer and outlet nipple.
+    cyl((0,0,.85),.37,1.35,steel)
+    ring([(.38,.21),(.39,.31),(.34,.31),(.34,.21)],dark)
+    ring([(.38,1.40),(.39,1.52),(.31,1.52),(.31,1.40)],bright)
+    cyl((0,0,1.53),.30,.16,dark)
+    rod((-.10,0,1.59),(-.10,0,1.85),.105,bright)
+    for z in [1.67,1.76]:cyl((-.10,0,z),.115,.045,gold)
+    box((.17,0,1.64),(.23,.24,.21),black,.025)
+    for x in [.13,.22]:box((x,0,1.78),(.035,.065,.12),gold,.005)
+    cyl((0,0,.12),.20,.24,dark)
+    box((-.32,0,.045),(1.12,.67,.11),friction,.06)
+    for i in range(8):box((-.78+i*.13,0,.10),(.018,.57,.018),steel,.002)
+def fuel_injectors():
+    # Four port injectors with sealed inlet, solenoid body and spray nozzle.
+    for x in [-.90,-.30,.30,.90]:
+        cyl((x,0,.78),.20,.68,dark,n=32)
+        cyl((x,0,1.21),.126,.20,steel,n=24)
+        cyl((x,0,1.34),.147,.075,black,n=32)
+        cyl((x,0,.36),.113,.20,steel,n=24)
+        cyl((x,0,.27),.13,.072,black,n=32)
+        cyl((x,0,.17),.079,.14,bright,n=24)
+        cyl((x,0,.09),.045,.04,black,n=12)
+        box((x,-.24,.91),(.23,.25,.22),black,.035)
+        box((x,-.38,.91),(.16,.03,.13),dark,.01)
+        for a in [-.045,.045]:box((x+a,-.407,.91),(.026,.028,.06),gold,.004)
+def heat_exchanger(kind):
+    # Real finned core with header tanks and distinct hose fittings.
+    if kind==0:
+        w,h,depth=2.2,1.45,.30
+    elif kind==1:
+        w,h,depth=1.95,.92,.33
+    else:
+        w,h,depth=2.55,.90,.45
+    box((0,0,h/2),(w,depth,h),dark,.03)
+    for i in range(int(w/.10)):
+        x=-w/2+.055+i*.10
+        box((x,-depth*.54,h/2),(.038,.07,h*.90),steel,.005)
+    for j in range(int(h/.12)):
+        z=.07+j*.12
+        box((0,-depth*.59,z),(w*.95,.026,.022),bright,.003)
+    for x in [-w/2-.12,w/2+.12]:
+        box((x,0,h/2),(.26,depth*1.2,h*.99),steel,.06)
+        box((x,0,.05),(.38,depth*1.4,.09),dark,.025)
+    if kind==0:
+        box((0,0,h+.06),(w+.45,depth*1.5,.15),steel,.035)
+        cyl((-.60,0,h+.18),.17,.16,dark)
+        cyl((-.60,0,h+.28),.21,.08,bright)
+        rod((w/2+.10,0,.30),(w/2+.10,.50,.30),.14,steel)
+        rod((-w/2-.10,0,h-.26),(-w/2-.10,.50,h-.26),.14,steel)
+    elif kind==1:
+        for x in [-w/2-.12,w/2+.12]:
+            hollow_rod((x,0,h),(x,0,h+.25),.105,.028,gold);ring([(.13,h+.22),(.13,h+.28),(.075,h+.28),(.075,h+.22)],steel,n=6,center=(x,0,0))
+    else:
+        for sign in [-1,1]:
+            hollow_rod((sign*(w/2+.22),0,h*.55),(sign*(w/2+.61),0,h*.55),.18,.035,steel)
+            hollow_rod((sign*(w/2+.56),0,h*.55),(sign*(w/2+.64),0,h*.55),.20,.05,bright)
+    for x in [-w/2+.15,w/2-.15]:
+        box((x,0,-.075),(.18,depth*1.45,.16),dark,.02)
+def differential():
+    # Generic transverse transaxle differential assembly: toothed ring, bolted
+    # carrier flange, open cage with spider gears and splined output collars.
+    teeth=40;n=teeth*4
+    points=[]
+    for j in range(teeth):
+        for off,rad in [(0,.99),(.20,1.10),(.62,1.10),(.82,.99)]:
+            a=(j+off)*2*pi/teeth;points.append((rad*cos(a),rad*sin(a)))
+    v=[(x,y,z) for z in [-.16,.04] for x,y in points]
+    v += [(.69*cos(2*pi*j/n),.69*sin(2*pi*j/n),z) for z in [-.16,.04] for j in range(n)]
+    faces=[]
+    for j in range(n):
+        k=(j+1)%n
+        faces.extend([(j,k,n+k,n+j),(n+j,n+k,3*n+k,3*n+j),(2*n+j,3*n+j,3*n+k,2*n+k),(j,2*n+j,2*n+k,k)])
+    mesh(v,faces,steel,"Ring gear",.012)
+    ring([(.45,-.24),(.80,-.24),(.85,-.15),(.85,.06),(.45,.06)],dark)
+    ring([(.39,.62),(.61,.62),(.69,.56),(.69,.44),(.39,.44)],steel)
+    # Cast bridges separated by windows: visible differential cross-pin.
+    for k in range(4):
+        a=k*pi/2+.3
+        bridge=[]
+        for j in range(9):
+            q=a-.28+j*.07;bridge.append((.66*cos(q),.66*sin(q)))
+        for j in range(8,-1,-1):
+            q=a-.28+j*.07;bridge.append((.46*cos(q),.46*sin(q)))
+        poly(bridge,.25,.60,dark,.035)
+        q=a+.1
+        cyl((.76*cos(q),.76*sin(q),.065),.073,.065,bright,n=6,bevel=.008)
+        q+=pi/4
+        cyl((.76*cos(q),.76*sin(q),.065),.073,.065,bright,n=6,bevel=.008)
+    for z in [-.47,.72]:
+        ring([(.20,z-.15),(.36,z-.15),(.40,z-.08),(.40,z+.08),(.34,z+.15),(.20,z+.15)],steel)
+        ring([(.24,z-.08),(.41,z-.08),(.41,z+.08),(.24,z+.08)],bright)
+        for j in range(18):
+            q=2*pi*j/18
+            box((.205*cos(q),.205*sin(q),z+.01),(.065,.040,.24),dark,.005,rot=q)
+    rod((-.56,0,.26),(.56,0,.26),.09,bright,n=24)
+    for side in [-1,1]:
+        rod((side*.16,0,.26),(side*.40,0,.26),.17,steel,n=16)
+    cyl((0,0,.12),.37,.10,bright,n=24)
+    cyl((0,0,.42),.37,.10,bright,n=24)
 def clear():
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 def render(name,target=None,view=(4.8,-7.8,6.5)):
@@ -193,7 +347,7 @@ def render(name,target=None,view=(4.8,-7.8,6.5)):
     S.display.render_aa='16';S.view_settings.view_transform='Standard'; S.view_settings.look='None';S.render.filepath=os.path.join(OUT,name+'.png')
     bpy.ops.render.render(write_still=True)
     print('DONE',name,flush=True)
-jobs=[('tune-01',lambda:wrench(a=-.45)),('tune-02',lambda:(wrench(.47,.05,-.3,.82),screwdriver(-.46,-.12,.30,.88))),('tune-03',lambda:(tester(-.44,.05,.84),wrench(.60,.04,-.31,.66))),('tune-04',lambda:ecu(aqua)),('tune-05',lambda:tester(col=gold)),('tune-06',lambda:(tester(-.60,.12,.73,gold),ecu(orange,.57,-.31,.58))),('tune-07',lambda:(gear(-.40,0,.1,.68,13),wrench(.62,0,-.20,.79))),('tune-08',lambda:(tester(-.42,.05,.86,violet),screwdriver(.61,.02,-.21,.72))),('tune-09',lambda:ecu(orange)),('tune-10',tach),('tune-11',gears),('tire-launch',lambda:tire(0)),('tire-road',lambda:tire(1)),('tire-soft',lambda:tire(2)),('brake-pads',lambda:pads(False)),('brake-pads-sprint',lambda:pads(True)),('brake-vented',rotor),('rescue-kit',kit)]
+jobs=[('tune-01',lambda:wrench(a=-.45)),('tune-02',lambda:(wrench(.47,.05,-.3,.82),screwdriver(-.46,-.12,.30,.88))),('tune-03',lambda:(tester(-.44,.05,.84),wrench(.60,.04,-.31,.66))),('tune-04',lambda:ecu(aqua)),('tune-05',lambda:tester(col=gold)),('tune-06',lambda:(tester(-.60,.12,.73,gold),ecu(orange,.57,-.31,.58))),('tune-07',lambda:(gear(-.40,0,.1,.68,13),wrench(.62,0,-.20,.79))),('tune-08',lambda:(tester(-.42,.05,.86,violet),screwdriver(.61,.02,-.21,.72))),('tune-09',lambda:ecu(orange)),('tune-10',tach),('tune-11',gears),('tire-launch',lambda:tire(0)),('tire-road',lambda:tire(1)),('tire-soft',lambda:tire(2)),('brake-pads',lambda:pads(False)),('brake-pads-sprint',lambda:pads(True)),('brake-vented',rotor),('rescue-kit',kit),('turbo',turbo),('supercharger',blower),('fuel-pump',fuel_pump),('fuel-injectors',fuel_injectors),('radiator',lambda:heat_exchanger(0)),('oil-cooler',lambda:heat_exchanger(1)),('intercooler',lambda:heat_exchanger(2)),('differential',differential)]
 if os.environ.get('FIRST_ONLY'):jobs=[j for j in jobs if j[0]==os.environ['FIRST_ONLY']]
 # Render current cards first.
 jobs.sort(key=lambda j:(j[0].startswith('tune-') and int(j[0].split('-')[-1])<9,j[0]))

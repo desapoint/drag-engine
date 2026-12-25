@@ -3,30 +3,30 @@
 use super::*;
 use garage_ui::{rank,status};
 #[derive(Clone,Copy,PartialEq,Eq,Debug)] pub(super) enum NodeState{Done,Skipped,Locked,Open}
-#[derive(Clone,Debug)] pub(super) struct Node{pub id:u32,pub title:String,pub reward:u32,pub level:u32,pub state:NodeState,pub col:usize,pub y:f32,pub rival:bool,pub start:bool}
+#[derive(Clone,Debug)] pub(super) struct Node{pub id:u32,pub title:String,pub reward:u32,pub level:u32,pub points:u32,pub state:NodeState,pub col:usize,pub y:f32,pub rival:bool,pub start:bool}
 #[derive(Clone,Debug)] pub(super) struct Route{pub nodes:Vec<Node>,pub links:Vec<(usize,usize)>,pub last:usize,pub cols:usize,pub rank:u32,pub highest:u32,pub preference:u32}
 impl Route{
     pub fn read()->Self{
         let steps=status(48)as usize;let current=status(5)as usize;
         let open:Vec<u32>=(0..status(2)).map(|i|de_f_status(3,i)).collect();
-        let mut nodes=vec![Node{id:0,title:"Départ".into(),reward:0,level:0,state:NodeState::Done,col:0,y:50.,rival:false,start:true}];
+        let mut nodes=vec![Node{id:0,title:"Départ".into(),reward:0,level:0,points:0,state:NodeState::Done,col:0,y:50.,rival:false,start:true}];
         let mut columns=vec![vec![0]];let mut last=0;
         for stage in 0..steps{
             let n=de_f_status(49,stage as u32)as usize;let completed=de_f_status(54,stage as u32);
             let mut col=vec![];
             for j in 0..n{
-                let k=(stage*4+j)as u32;let id=de_f_status(64,k);let reward=de_f_status(65,k);let level=de_f_status(139,k);
+                let k=(stage*4+j)as u32;let id=de_f_status(64,k);let reward=de_f_status(65,k);let level=de_f_status(139,k);let points=de_f_status(166,k);
                 let kind=match reward{3=>"Défi",4=>"Mystère",_=>"Course"};
                 let suffix=if n==1{"".into()}else{char::from(b'A'+j as u8).to_string()};
                 let state=if id==completed{NodeState::Done}else if stage<current{NodeState::Skipped}else if open.contains(&id){NodeState::Open}else{NodeState::Locked};
                 let y=match n{1=>50.,2=>[32.,68.][j],3=>[14.,50.,86.][j],_=>[14.,38.,62.,86.][j]};
                 let index=nodes.len();if state==NodeState::Done{last=index}
-                col.push(index);nodes.push(Node{id,title:format!("{kind} {}{suffix}",stage+1),reward,level,state,col:stage+1,y,rival:false,start:false});
+                col.push(index);nodes.push(Node{id,title:format!("{kind} {}{suffix}",stage+1),reward,level,points,state,col:stage+1,y,rival:false,start:false});
             }
             columns.push(col);
         }
         columns.push(vec![nodes.len()]);
-        nodes.push(Node{id:status(47),title:format!("Rival {}",status(47)),reward:0,level:3,state:if status(55)!=0{NodeState::Done}else if status(6)!=0{NodeState::Open}else{NodeState::Locked},col:steps+1,y:50.,rival:true,start:false});
+        nodes.push(Node{id:status(47),title:format!("Rival {}",status(47)),reward:0,level:3,points:status(167),state:if status(55)!=0{NodeState::Done}else if status(6)!=0{NodeState::Open}else{NodeState::Locked},col:steps+1,y:50.,rival:true,start:false});
         let mut links=vec![];
         for i in 0..columns.len()-1{
             for (j,&from)in columns[i].iter().enumerate(){for(k,&to)in columns[i+1].iter().enumerate(){
@@ -161,7 +161,7 @@ fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Di
     let n=&route.nodes[i];let style=node_style(n);let (level,cc)=difficulty(n.level);
     let state=match n.state{NodeState::Open=>"Disponible",NodeState::Done=>"Terminé",NodeState::Skipped=>"Non choisie",NodeState::Locked=>"Verrouillé"};
     let reward_label=if n.reward==4&&n.state==NodeState::Done{let award=de_f_status(141,n.id);mystery_heading(award)}else{reward(n).to_owned()};
-    let rows=if n.reward==4{1}else if level.is_empty(){2}else{3};
+    let rows=(if n.reward==4{1}else if level.is_empty(){2}else{3})+u32::from(n.points>0);
     let hint=if n.rival{Some("Défaite : fin de run.")}else if n.reward==3{Some("Défi facultatif · adversaire plus rapide.")}else if n.reward==4{Some("Avance une étape sans temps de jeu.")}else{None};
     let w=340.;let h=89.+rows as f32*34.+if hint.is_some(){31.}else{0.};let r=tooltip_rect(route,l,i,w,h);let x=(r.left()-l.origin.x)/l.scale;let y=(r.top()-l.origin.y)/l.scale;
     p.rect_filled(r.translate(vec2(3.,6.)*l.scale),5.*l.scale,Color32::from_black_alpha(76));
@@ -177,12 +177,14 @@ fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Di
     let mut cy=94.;
     if n.reward!=4&&!level.is_empty(){row(cy,"Difficulté",level,cc);cy+=34.;}
     row(cy,if n.rival{"Épreuve"}else{"Récompense"},&reward_label,style.fg);cy+=34.;
+    if n.points>0{row(cy,"Progression",&format!("+{} pts",n.points),GREEN);cy+=34.;}
     if n.reward!=4{row(cy,"Distance",&units.distance(402.336),WHITE);}
     if let Some(t)=hint{ui_layout::divider(p,l,x+16.,x+w-16.,y+h-41.,rgb(0x354754));p.text(l.pos(x+16.,y+h-21.),Align2::LEFT_CENTER,t,l.font(13.4,TextRole::Body),DIM);}
 }
 fn mystery_heading(award:u32)->String{match award{
     1|2=>format!("{} crédits",de_f_status(142,award-1)),
     3=>"Kit secours complet".into(),4=>format!("{} crédits",de_f_status(142,2)),
+    1001..=1420=>reward_ui::card_name(award-1000).into(),
     _=>"Récompense reçue".into(),
 }}
 /// A real bundled image, loaded once per context and reused. Uses the exact
@@ -236,7 +238,7 @@ fn credit_art(p:&Painter,c:Pos2,s:f32,award:u32){
     stack(-21.,23.,26.,if award==4{6}else if award==2{4}else{2});
     if award>=2{stack(18.,30.,22.,if award==4{3}else{1});}
 }
-fn mystery_tier(award:u32)->(&'static str,Color32){match award{3|4=>("JACKPOT",rgb(0xefc97e)),2=>("RÉCOMPENSE",rgb(0xc9b3ed)),_=>("PETIT BUTIN",rgb(0xc9b3ed))}}
+fn mystery_tier(award:u32)->(&'static str,Color32){match award{3|4=>("JACKPOT",rgb(0xefc97e)),1001..=1420=>("BONUS DE RUN",rgb(0xc9b3ed)),2=>("RÉCOMPENSE",rgb(0xc9b3ed)),_=>("PETIT BUTIN",rgb(0xc9b3ed))}}
 impl Runtime{
     pub(super) fn map(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         if self.route.is_none(){self.route=Some(std::sync::Arc::new(Route::read()));}
@@ -248,20 +250,21 @@ impl Runtime{
             let c=if g<=0.56{mix(rgb(0x273847),rgb(0x131d29),g/0.56)}else{mix(rgb(0x131d29),rgb(0x0b131d),(g-0.56)/0.44)};bg.colored_vertex(l.pos(u*1920.,v*1080.),c);
         }}
         for y in 0..rows{for x in 0..cols{let a=(y*(cols+1)+x)as u32;let b=a+cols as u32+1;bg.add_triangle(a,a+1,b);bg.add_triangle(a+1,b+1,b);}}p.add(Shape::mesh(bg));
-        p.rect_filled(l.rect(0.,0.,1920.,63.),0.,Color32::from_rgb(15,25,36));
-        p.line_segment([l.pos(0.,63.),l.pos(1920.,63.)],Stroke::new(l.scale,Color32::from_rgb(44,60,72)));
-        if Self::back_at(ui,p,l,l.rect(40.,ui_layout::COMPACT_BACK_Y,44.,44.),self.drive.is_none()&&!self.mystery_reveal){self.change(Scene::Garage);return}
-        txt(p,l,110.,10.,34.,"PARCOURS",WHITE,TextRole::Display);
+        if self.session_header(ctx,ui,p,l,None){return}
+        txt(p,l,68.,113.,34.,"PARCOURS",WHITE,TextRole::Display);
+        txt(p,l,68.,164.,18.,format!("Arbre {} · {} / {} étapes",rank(route.rank),status(5),status(48)),DIM,TextRole::Body);
+        if !l.wide(){self.session_budget(p,l,200.);}
         let rank_label=ui_type::galley(p,l,&format!("RANG {}",rank(route.rank)),14.4,TextRole::Mono,-0.035,rgb(0xbdcad9));
-        p.galley(l.pos(1535.,31.)-vec2(rank_label.size().x,rank_label.size().y*0.5),rank_label,rgb(0xbdcad9));
+        p.galley(l.pos(1535.,142.)-vec2(rank_label.size().x,rank_label.size().y*0.5),rank_label,rgb(0xbdcad9));
         for i in 0..8{
             let value=if i==7{0}else{i+1};let allowed=self.drive.is_none()&&!self.mystery_reveal&&status(0)==0&&(value==0||value<route.highest);
-            let r=l.rect(1560.+i as f32*35.,11.,if i==7{65.}else{44.},39.);
-            let hit=l.rect(1565.+i as f32*35.,11.,if i==7{60.}else{35.},39.);let res=nav_ui::interact(ui,hit,Id::new(("rank",i)),if allowed{Sense::click()}else{Sense::hover()});
+            let r=l.rect(1560.+i as f32*35.,120.,if i==7{65.}else{44.},39.);
+            let hit=l.rect(1565.+i as f32*35.,120.,if i==7{60.}else{35.},39.);let res=nav_ui::interact(ui,hit,Id::new(("rank",i)),if allowed{Sense::click()}else{Sense::hover()});
             let active=route.preference==value;let (col,edge,fg)=if active{(0xd4e4a7,0xe5efc3,0x182329)}else if !allowed{(0x222c36,0x3b4853,0x667682)}else if res.hovered(){(0x3b505c,0xb4c3c9,0xffffff)}else{(0x263b49,0x617887,0xd5e0e7)};
             let verts=vec![r.left_top()+vec2(10.*l.scale,0.),r.right_top(),r.right_bottom()-vec2(if i==7{0.}else{10.*l.scale},0.),r.left_bottom()];
             p.add(Shape::convex_polygon(verts,rgb(col),Stroke::new(l.scale,rgb(edge))));
             p.text(r.center(),Align2::CENTER_CENTER,if i==7{"Auto"}else{rank(value)},l.font(16.,TextRole::Mono),rgb(fg));
+            if res.hovered(){res.clone().on_hover_text(if value==0{format!("Prochain arbre : rang maximal {}",rank(route.highest))}else{format!("Prochain arbre : rang maximal {}",rank(value))});}
             if res.clicked()&&allowed&&self.run_action(frame,33,value){self.route=Some(std::sync::Arc::new(Route::read()));}
         }
         // Draw low-priority connections first, so the reachable and currently
@@ -337,11 +340,12 @@ impl Runtime{
                 let g=ui_type::galley(p,l,label,size,role,tracking,col);p.galley(l.pos(960.,y)-g.size()*0.5,g,col);
             };
             center(394.,"RÉCOMPENSE MYSTÈRE",11.52,TextRole::Mono,0.13,purple);
-            if award_id==3{rescue_art(ctx,p,l.pos(960.,459.),l.scale);}else{credit_art(p,l.pos(960.,463.),l.scale,award_id);}
+            if award_id==3{rescue_art(ctx,p,l.pos(960.,459.),l.scale);}else if award_id>=1000{reward_ui::mystery_art(ctx,p,l.pos(960.,459.),l.scale,award_id-1000);}else{credit_art(p,l.pos(960.,463.),l.scale,award_id);}
             center(525.,tier,11.52,TextRole::Mono,0.13,accent);
             let heading=if award_id==0{self.message.clone()}else{mystery_heading(award_id)};
             center(559.,&heading,32.,TextRole::Heavy,-0.035,rgb(0xeff2f5));
             if award_id==3{center(602.,"Ajouté à ton inventaire. Répare entièrement",13.6,TextRole::Body,0.,rgb(0xb8c7d5));center(620.,"la voiture quand tu le souhaites.",13.6,TextRole::Body,0.,rgb(0xb8c7d5));}
+            else if award_id>=1000{let id=award_id-1000;let level=de_f_status(151,id);let rarity=drag_engine::card_rewards::Rarity::from_id(de_f_status(152,id)as u8);center(608.,&format!("{} · Niv. {level}{}",rarity.name(),if de_f_status(153,id)==2{" · Inactif"}else{""}),13.6,TextRole::Body,0.,rgb(0xb8c7d5));}
             else{center(608.,"Ajoutés à ton solde.",13.6,TextRole::Body,0.,rgb(0xb8c7d5));}
             let r=l.rect(888.,657.,144.,40.);
             let spec=ui_style::ControlSpec::new(ui_style::ButtonRole::Primary);
@@ -362,7 +366,7 @@ impl Runtime{
         let ctx=Context::default();ctx.set_fonts(ui_type::fonts());
         let _=ctx.run(eframe::egui::RawInput::default(),|ctx|{
             let p=ctx.layer_painter(eframe::egui::LayerId::background());
-            let l=Layout{origin:pos2(0.,0.),scale:1.};
+            let l=Layout::uniform(pos2(0.,0.),1.);
             // A four-node stage is the tightest allowed vertical layout.
             let centers=[14.,38.,62.,86.].map(|y|l.pos(960.,242.+6.6*y));
             for &c in &centers{
@@ -382,7 +386,7 @@ impl Runtime{
         for &(a,b)in &r.links{assert_eq!(r.nodes[a].col+1,r.nodes[b].col);}
         assert_eq!(mystery_tier(3),("JACKPOT",rgb(0xefc97e)));
         assert_eq!(mystery_tier(4),("JACKPOT",rgb(0xefc97e)));
-        let l=Layout{origin:pos2(0.,0.),scale:1.};
+        let l=Layout::uniform(pos2(0.,0.),1.);
         // Larger node interactions still fit between the nearest columns
         // and the densest possible rows; tooltip doesn't cover its target.
         for i in 0..r.nodes.len(){for j in 0..i{

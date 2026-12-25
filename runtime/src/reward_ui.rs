@@ -3,10 +3,16 @@
 use super::*;
 use garage_ui::{small,status,rank};
 use sprite::texture;
-const NAMES:[&str;19]=["","Mise au point légère","Réglage fin","Optimisation moteur","Cartographie sport","Mise au point piste","Cartographie compétition","Préparation de pointe","Préparation maximale","Carto agressive","Haut régime","Rapports courts","Pneus départ","Pneus route","Gomme tendre","Plaquettes endurance","Plaquettes sprint","Disques ventilés","Kit secours"];
+use drag_engine::card_rewards::{self,Rarity,Requirement};
+pub(super)fn card_name(id:u32)->&'static str{card_rewards::definition(id as u16).map_or("—",|c|c.name)}
+fn card_rarity(id:u32)->Rarity{
+    let next=de_f_status(155,id);
+    let current=de_f_status(152,id);
+    Rarity::from_id(if next>0{next as u8}else if current>0{current as u8}else{card_rewards::definition(id as u16).map_or(1,|d|d.rarity as u8)})
+}
+fn rarity(id:u32)->(&'static str,Color32){let r=card_rarity(id);(r.name(),match r{Rarity::Common=>DIM,Rarity::Rare=>Color32::from_rgb(126,190,229),Rarity::Epic=>Color32::from_rgb(182,144,221),Rarity::Legendary=>Color32::from_rgb(237,186,103)})}
 const AMBER:Color32=Color32::from_rgb(225,160,100);
 use display_prefs::{number,UNMEASURED};
-fn rarity(id:u32)->(&'static str,Color32){if matches!(id,7|8|9|14){("Épique · III",Color32::from_rgb(182,144,221))}else if matches!(id,1|2|13){("Commune · I",DIM)}else if id==3{("Commune · II",DIM)}else if id==6{("Rare · III",Color32::from_rgb(126,190,229))}else{("Rare · II",Color32::from_rgb(126,190,229))}}
 pub(super) fn runoff(units:display_prefs::Display)->String{let flags=status(126);let mut s=String::new();if status(133)==0{return s}if flags&8!=0{s=format!("Gravier : {} {}. Pneus −{} pts · châssis −{} pts.",number(units.speed(status(129)as f32/10.),0),units.speed_unit(),status(127),status(128));}else if flags&1!=0{s="Repère dépassé. Aucun dégât de sortie.".into();}if flags&4!=0{s.push_str(" Pédale spongieuse.");}else if flags&2!=0{s.push_str(" Freinage affaibli à chaud.");}s}
 // Four cutter signatures: fine factory serrations, a long skew tear, a
 // pulled corner, and a broken tear. Each is a single open bottom contour,
@@ -181,7 +187,7 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     let rule=|yy:f32|{for i in 0..87{let a=19.2+i as f32*5.;clip.line_segment([tr(a,yy),tr(a+3.,yy)],Stroke::new(l.scale,Color32::from_rgb(125,112,84)));}};
     let fine=Color32::from_rgb(75,76,64);
     label(19.2,16.,12.,"DRAG ENGINE",false,ink);label(w-19.2,16.,12.,&units.distance(402.336),true,ink);rule(38.);
-    let title=["PASSE TERMINÉE","PASSE GAGNÉE","PASSE PERDUE","PASSE INVALIDE","RIVAL BATTU"].get(status(8)as usize).copied().unwrap_or("RÉSULTAT");
+    let title=if drag_engine::session::de_f_frame(13)==4.{"ABANDON MÉCANIQUE"}else{["PASSE TERMINÉE","PASSE GAGNÉE","PASSE PERDUE","PASSE INVALIDE","RIVAL BATTU"].get(status(8)as usize).copied().unwrap_or("RÉSULTAT")};
     let galley=clip.layout_no_wrap(title.into(),FontId::monospace(35.2*l.scale),ink);
     clip.add(eframe::egui::epaint::TextShape::new(tr(19.2,45.),galley,ink).with_angle(angle));
     label(19.2,91.,10.4,"Duel · rival simulé",false,fine);
@@ -196,7 +202,7 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     label(19.2,400.,10.4,"depuis le vert.",false,fine);
     let mut notes=Vec::new();
     if status(8)==4{notes.push("Nouvel arbre disponible.".into());}
-    if status(7)==1{notes.push("Récompense : 18 crédits de test.".into());}
+    if status(7)==1{notes.push(format!("Récompense : {} crédits.",status(150)));}
     if status(7)==3{notes.push(format!("Défi réussi : {} crédits et une carte.",status(136)));}
     let note=runoff(units);
     if !note.trim().is_empty(){notes.push(note.trim().into());}
@@ -205,13 +211,13 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
         clip.add(eframe::egui::epaint::TextShape::new(tr(19.2,414.),galley,ink).with_angle(angle));
     }
     p.add(Shape::mesh(curl));
-    if age>=0.83{let title=if status(8)==4{"Arbre suivant"}else{"Continuer"};
+    if age>=0.83{let xp=(0..4).map(|i|de_f_driver_last(i)).sum::<u32>();let pts=status(164);let mut gains=Vec::new();if xp>0{gains.push(format!("+{xp} XP pilote"));}if pts>0{gains.push(format!("+{pts} pts progression"));}if !gains.is_empty(){txt(p,l,x,y+h+26.,16.,gains.join(" · "),GREEN,TextRole::Strong);}let title=if status(8)==4{"Arbre suivant"}else{"Continuer"};
         let size=ui_layout::ButtonSize{min_width:145.,height:43.,..ui_layout::ButtonSize::NORMAL}.measure(l,p,title,ui_type::font(l,20.,ui_type::Role::Strong));
         small(ui,p,l,ui_layout::Box2::new(x,y+h+15.,w,size.y).bottom_right(size.x,size.y).screen(l),"result-continue",title,true,true)}else{false}
 }
 // One cel-shaded 3D model render for every known card ID. Historical
 // point-tuning cards are kept distinct from current perks. No generic fallback.
-const REWARD_ART: [&[u8];18] = [
+const REWARD_ART: [&[u8];20] = [
     include_bytes!("../assets/rewards/tune-01.webp"),
     include_bytes!("../assets/rewards/tune-02.webp"),
     include_bytes!("../assets/rewards/tune-03.webp"),
@@ -230,6 +236,8 @@ const REWARD_ART: [&[u8];18] = [
     include_bytes!("../assets/rewards/brake-pads-sprint.webp"),
     include_bytes!("../assets/rewards/brake-vented.webp"),
     include_bytes!("../assets/rewards/rescue-kit.webp"),
+    include_bytes!("../assets/rewards/turbo.webp"),
+    include_bytes!("../assets/rewards/supercharger.webp"),
 ];
 #[derive(Clone, Copy, Debug)]
 struct IconFrame{side:f32,offset:Vec2}
@@ -264,7 +272,7 @@ fn normalize_icon(img:&mut image::RgbaImage)->IconFrame{
     }
     IconFrame{side,offset:(vec2(0.5,0.5)-center)*side}
 }
-pub(super) struct RewardArt([(TextureHandle,IconFrame);18],TextureHandle);
+pub(super) struct RewardArt([(TextureHandle,IconFrame);20],TextureHandle);
 impl RewardArt{
     pub fn new(ctx:&Context)->Self{
         let icons=std::array::from_fn(|i|{
@@ -278,7 +286,7 @@ impl RewardArt{
         Self(icons,paper)
     }
 }
-fn index(id:u32)->Option<usize>{id.checked_sub(1).filter(|&i|i<REWARD_ART.len()as u32).map(|i|i as usize)}
+fn index(id:u32)->Option<usize>{u32::from(card_rewards::base_id(id as u16)).checked_sub(1).filter(|&i|i<REWARD_ART.len()as u32).map(|i|i as usize)}
 fn quad(p:&Painter,pts:[Pos2;4],colors:[Color32;4],tex:Option<TextureId>){let mut m=tex.map_or_else(Mesh::default,Mesh::with_texture);for(i,(pos,color))in pts.into_iter().zip(colors).enumerate(){if tex.is_some(){m.vertices.push(eframe::egui::epaint::Vertex{pos,color,uv:[pos2(0.,0.),pos2(1.,0.),pos2(1.,1.),pos2(0.,1.)][i]})}else{m.colored_vertex(pos,color)}}m.add_triangle(0,1,2);m.add_triangle(0,2,3);p.add(Shape::mesh(m));}
 fn card(p:&Painter,l:Layout,art:&RewardArt,id:u32,center:Pos2,angle:f32,scale:f32,opacity:f32,selected:bool,blocking:bool){
     let (_,col)=rarity(id);let alpha=|c:Color32|c.gamma_multiply(opacity);let sc=l.scale*scale;
@@ -305,24 +313,41 @@ fn card(p:&Painter,l:Layout,art:&RewardArt,id:u32,center:Pos2,angle:f32,scale:f3
         quad(p,points(-side/2.+frame.offset.x,-13.5-side/2.+frame.offset.y,side,side),[alpha(WHITE);4],Some(tex.id()));
     }
     let text_at=|x,y,s:&str,size:f32,color:Color32,width:f32,role:TextRole|{let galley=p.layout(s.into(),l.font(size,role),alpha(color),width*sc/l.scale);p.add(eframe::egui::epaint::TextShape::new(tr(x,y),galley,alpha(color)).with_angle(angle));};
-    text_at(-89.,-144.,rarity(id).0,12.*scale,col,180.,TextRole::Mono);text_at(-89.,104.,NAMES.get(id as usize).copied().unwrap_or("Pièce"),18.3*scale,WHITE,178.,TextRole::Strong);
+    let level=de_f_status(154,id).max(1);
+    let badge=if card_rewards::base_id(id as u16)==card_rewards::KIT{rarity(id).0.into()}else if card_rewards::promotion(id as u16){format!("{} · Rareté +",rarity(id).0)}else{format!("{} · Niv. {level}",rarity(id).0)};
+    text_at(-89.,-144.,&badge,12.*scale,col,180.,TextRole::Mono);
+    if let Some(d)=card_rewards::definition(id as u16){
+        if d.requirement!=Requirement::None{
+            let active=de_f_status(153,id)==1;
+            text_at(-89.,84.,d.requirement.label(),10.5*scale,if active{GREEN}else{AMBER},178.,TextRole::Strong);
+        }
+    }
+    text_at(-89.,104.,card_name(id),18.3*scale,WHITE,178.,TextRole::Strong);
 }
 fn value(id:u32,k:u32)->f32{if k==11&&de_f_status(74,3)==0||k==12&&de_f_status(74,2)==0{-1.}else if k==17{de_f_vehicle_stat(id,5)*(1.-de_f_vehicle_stat(id,7)*((0.8_f32-0.32)/0.67).clamp(0.,1.))}else{de_f_vehicle_stat(id,k)}}
-fn format_value(v:f32,k:u32)->String{if v<0.{return if matches!(k,11|12){UNMEASURED.into()}else{"—".into()}}match k{0=>rank(v as u32).into(),1|15=>format!("{} % réf.",number(v,0)),2=>format!("{} tr/min",number(v,0)),3|11|12=>format!("{} %",number(v,0)),5|17=>format!("{} m/s²",number(v,2)),8=>format!("{} % réf.",number(v*100.,0)),16=>number(v,0),_=>format!("{} pts",number(v,0))}}
-fn stats(p:&Painter,l:Layout,id:u32){
+fn format_value(v:f32,k:u32,units:display_prefs::Display)->String{if v<0.&&!matches!(k,18|21){return if matches!(k,11|12){UNMEASURED.into()}else{"—".into()}}match k{0=>rank(v as u32).into(),1|15=>format!("{} % réf.",number(v,0)),2=>format!("{} tr/min",number(v,0)),3|11|12|24=>format!("{} %",number(v,0)),5|17=>format!("{} m/s²",number(v,2)),8=>format!("{} % réf.",number(v*100.,0)),16=>number(v,0),18=>format!("{} ms",number(v*1000.,0)),22=>{let (scale,unit)=units.boost();display_prefs::value_unit64(v as f64*scale,if unit=="kPa"{0}else{1},unit)},19|21=>format!("{} pts",number(v*100.,1)),_=>format!("{} pts",number(v,0))}}
+fn stats(p:&Painter,l:Layout,id:u32,units:display_prefs::Display){
     p.rect_filled(l.rect(1266.,0.,654.,1080.),0.,Color32::from_rgb(17,28,37));p.line_segment([l.pos(1266.,0.),l.pos(1266.,1080.)],Stroke::new(l.scale,DIM.gamma_multiply(0.4)));
-    txt(p,l,1298.,152.,13.,"MONTAGE",GREEN,TextRole::Kicker);txt(p,l,1298.,176.,34.,NAMES.get(id as usize).copied().unwrap_or("Récompense"),rarity(id).1,TextRole::Heavy);
+    txt(p,l,1298.,139.,13.,"BONUS DE RUN",GREEN,TextRole::Kicker);txt(p,l,1298.,161.,31.,card_name(id),rarity(id).1,TextRole::Heavy);
+    if let Some(d)=card_rewards::definition(id as u16){
+        let status=de_f_status(153,id);
+        let label=if id==10&&de_f_status(231,0)!=0{"Puissance + · Usure moteur + · Limiteur réglé par ECU".into()}else if status==0{d.description.to_string()}else{format!("{} · {}",d.requirement.label(),if status==1{"Actif"}else{"Inactif"})};
+        txt(p,l,1298.,206.,15.,label,if status==2{AMBER}else{DIM},TextRole::Body);
+    }
     txt(p,l,1298.,232.,12.,"STATISTIQUE",DIM,TextRole::Kicker);p.text(l.pos(1710.,232.),Align2::RIGHT_TOP,"ACTUEL",l.font(12.,TextRole::Mono),DIM);p.text(l.pos(1885.,232.),Align2::RIGHT_TOP,"APERÇU",l.font(12.,TextRole::Mono),DIM);
-    let groups:[(&str,&[(&str,u32,i32)]);6]=[("CLASSE",&[("Rang",0,0)]),("MOTEUR",&[("Couple",1,1),("Régime max.",2,0),("Rapports",15,0)]),("MOTRICITÉ",&[("Patinage",3,-1)]),("FREINAGE",&[("Freins froids",5,1),("Freins chauds",17,1),("Refroidissement",8,1)]),("USURE / PASSE",&[("Pneus",9,-1),("Embrayage",10,-1),("Moteur",13,-1),("Boîte",14,-1)]),("CONDITION",&[("Pneus",11,1),("Embrayage",12,1),("Kits secours",16,1)])];
-    let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,TextRole::Kicker);y+=26.;for &(name,k,dir) in rows{let a=value(0,k);let b=value(id,k);let aa=format_value(a,k);let bb=format_value(b,k);let changed=aa!=bb;let c=if b<0.{DIM}else if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,TextRole::Body);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,TextRole::Body),if a<0.{DIM}else{WHITE});let preview=p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,&bb,l.font(15.,TextRole::Body),c);if changed{p.line_segment([pos2(preview.min.x,preview.max.y+1.8*l.scale),pos2(preview.max.x,preview.max.y+1.8*l.scale)],Stroke::new(1.5*l.scale,c));}p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
-    txt(p,l,1298.,y+18.,12.,"Estimations : piste sèche · départ de référence",DIM,TextRole::Body);
+    let groups:[(&str,&[(&str,u32,i32)]);6]=[("CLASSE",&[("Rang",0,0)]),("MOTEUR",&[("Couple",1,1),("Régime max.",2,0),("Boost",22,1),("Débit",24,1),("Passage",18,-1),("Départ",19,1)]),("MOTRICITÉ",&[("Patinage",3,-1),("Adhérence",21,1)]),("FREINAGE",&[("Freins froids",5,1),("Freins chauds",17,1),("Refroidissement",8,1)]),("USURE / PASSE",&[("Pneus",9,-1),("Embrayage",10,-1),("Moteur",13,-1),("Boîte",14,-1),("Fluides",20,-1)]),("CONDITION",&[("Pneus",11,1),("Embrayage",12,1),("Kits secours",16,1)])];
+    let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,TextRole::Kicker);y+=26.;for &(name,k,dir) in rows{if k==22&&value(0,22)<=0.{continue}if k==24&&value(0,22)<=0.&&value(0,24)>=99.9&&value(id,24)>=99.9{continue}let a=value(0,k);let b=value(id,k);let aa=format_value(a,k,units);let bb=format_value(b,k,units);let changed=aa!=bb;let c=if b<0.&&!matches!(k,18|21){DIM}else if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,TextRole::Body);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,TextRole::Body),if a<0.&&!matches!(k,18|21){DIM}else{WHITE});let preview=p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,&bb,l.font(15.,TextRole::Body),c);if changed{p.line_segment([pos2(preview.min.x,preview.max.y+1.8*l.scale),pos2(preview.max.x,preview.max.y+1.8*l.scale)],Stroke::new(1.5*l.scale,c));}p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
+    if y<1030.{txt(p,l,1298.,y+10.,12.,"Bonus cumulatifs · Équipement requis si indiqué",DIM,TextRole::Body);}
 }
-#[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,navigating:bool,tool_focus:Option<u8>,last_mouse:Option<Pos2>,pointer_down_card:Option<u32>,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
+
+#[derive(Clone,Copy)]
+struct CardTouch{device:TouchDeviceId,finger:TouchId,card:u32,start:Pos2}
+#[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,navigating:bool,tool_focus:Option<u8>,last_mouse:Option<Pos2>,pointer_down_card:Option<u32>,card_touch:Option<CardTouch>,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
 pub(super) enum Choice{None,Take(u32),Block(u32),Reroll}
 impl Draft{
     pub fn fixture()->Self{let ids:Vec<u32>=(0..status(23)).map(|i|de_f_status(24,i)).collect();let selected=ids.first().copied();let scales=ids.iter().map(|&id|(id,if Some(id)==selected{1.095}else{1.})).collect();Self{selected,scales,..Self::default()}}
     pub fn cancel_block(&mut self){if self.discard.is_none(){self.block=false;}}
-    pub fn draw(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,dt:f32,pad:input::PadFrame)->Choice{
+    pub fn draw(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,dt:f32,pad:input::PadFrame,units:display_prefs::Display,mobile:bool)->Choice{
         let ids:Vec<u32>=(0..status(23)).map(|i|de_f_status(24,i)).collect();if ids.is_empty(){return Choice::None}
         if !self.selected.is_some_and(|id|ids.contains(&id)){self.selected=ids.first().copied();}
         let dt=dt.clamp(0.,0.1);let busy=self.discard.is_some();if let Some((id,age))=self.discard.as_mut(){*age+=dt;if *age>=0.335{let id=*id;self.discard=None;self.block=false;self.positions.remove(&id);self.scales.remove(&id);return Choice::Block(id);}}
@@ -362,22 +387,62 @@ impl Draft{
         let hovered=mouse.and_then(|m|drawings.iter().rev().find(|(_,_,center,angle,scale,_)|{
             ui_layout::TransformedRect{center:*center,half:vec2(104.,156.),angle:*angle,scale:l.scale**scale,corner:9.}.contains(m)
         }).map(|v|v.1));
-        if busy {self.pointer_down_card=None;}else{
+        let mut touch_activity=false;let mut card_selected_this_frame=false;
+        if mobile{
+            // Actual Touch End carries its position even when the platform
+            // emits PointerGone alongside it. Select only; a separate button
+            // commits the offered card. A drag/cancel never selects.
+            let pick=|m|drawings.iter().rev().find(|(_,_,center,angle,scale,_)|{
+                ui_layout::TransformedRect{center:*center,half:vec2(104.,156.),angle:*angle,scale:l.scale**scale,corner:9.}.contains(m)
+            }).map(|v|v.1);
+            ctx.input(|i|{
+                if !i.focused||busy{self.card_touch=None;return}
+                for e in &i.events{
+                    let Event::Touch{device_id,id,phase,pos,..}=*e else{continue};
+                    touch_activity=true;
+                    match phase{
+                        TouchPhase::Start=>{
+                            if self.card_touch.is_none(){if let Some(card)=pick(pos){self.card_touch=Some(CardTouch{device:device_id,finger:id,card,start:pos});}}
+                        }
+                        TouchPhase::Move=>{
+                            if self.card_touch.is_some_and(|t|t.device==device_id&&t.finger==id&&(pos-t.start).length()>12.){self.card_touch=None;}
+                        }
+                        TouchPhase::End=>{
+                            if let Some(t)=self.card_touch.filter(|t|t.device==device_id&&t.finger==id){
+                                self.card_touch=None;
+                                if (pos-t.start).length()<=12.&&pick(pos)==Some(t.card){self.selected=Some(t.card);self.tool_focus=None;self.navigating=false;card_selected_this_frame=true;}
+                            }
+                        }
+                        TouchPhase::Cancel=>{
+                            if self.card_touch.is_some_and(|t|t.device==device_id&&t.finger==id){self.card_touch=None;}
+                        }
+                    }
+                }
+            });
+        }
+        if busy {self.pointer_down_card=None;}else if mobile{
+            // A mouse on a touch-capable device is also selection-only.
+            let (pressed,released)=ctx.input(|i|(i.pointer.button_pressed(PointerButton::Primary),i.pointer.button_released(PointerButton::Primary)));
+            if touch_activity||self.card_touch.is_some(){self.pointer_down_card=None;}else{
+                if pressed{self.pointer_down_card=hovered;}
+                if released{let start=self.pointer_down_card.take();if start.is_some()&&start==hovered{self.selected=start;self.tool_focus=None;card_selected_this_frame=true;}}
+            }
+        }else{
             if !self.navigating&&key==0&&!pad.a{if let Some(id)=hovered{self.selected=Some(id);}}
             let (pressed,released)=ctx.input(|i|(i.pointer.button_pressed(PointerButton::Primary),i.pointer.button_released(PointerButton::Primary)));
             if pressed{self.pointer_down_card=hovered;if let Some(id)=hovered{self.navigating=false;self.tool_focus=None;self.selected=Some(id);}}
             if released{let start=self.pointer_down_card.take();if start.is_some()&&start==hovered{action=start;}}
         }
         for(sel,id,c,a,s,o)in drawings{card(p,l,art,id,c,a,s,o,sel,self.block);}
-        stats(p,l,self.selected.unwrap_or(prev));
+        stats(p,l,self.selected.unwrap_or(prev),units);
         if !busy&&(pad.a||ctx.input(|i|i.key_pressed(Key::Enter)||i.key_pressed(Key::Space))){
             match self.tool_focus{Some(0) if reroll_ready=>{self.tool_focus=None;return Choice::Reroll},Some(1) if block_action_ready=>{self.block=!self.block;self.tool_focus=None;},_=>action=self.selected}
         }
         let base=457.;
-        let block_rect=l.rect(base+148.,773.,136.,39.);
+        let (reroll_rect,block_rect)=if mobile{(l.rect(381.,790.,244.,62.),l.rect(641.,790.,244.,62.))}else{(l.rect(base,773.,136.,39.),l.rect(base+148.,773.,136.,39.))};
         let relance_label=format!("Relancer · {relances}");
         let block_label=format!("Bloquer · {blocages}");
-        let reroll_click=small(ui,p,l,l.rect(base,773.,136.,39.),"reroll",&relance_label,reroll_ready,self.tool_focus==Some(0));
+        let reroll_click=small(ui,p,l,reroll_rect,"reroll",&relance_label,reroll_ready,self.tool_focus==Some(0));
         if reroll_ready&&(reroll_click||pad.y){return Choice::Reroll}
         let toggle_block=if self.block{
             let spec=ui_style::ControlSpec::new(ui_style::ButtonRole::Secondary).enabled(block_action_ready);
@@ -393,14 +458,23 @@ impl Draft{
         if block_action_ready&&(toggle_block||pad.x||self.block&&(pad.b||ctx.input(|i|i.key_pressed(Key::Escape)))){
             self.block=!self.block;
             self.tool_focus=None;
-            self.pointer_down_card=None;
+            self.pointer_down_card=None;self.card_touch=None;
             action=None;
+        }
+        if mobile{
+            let label=if self.block{"Bloquer la carte"}else{"Valider la carte"};
+            let ready=!busy&&self.selected.is_some()&&(!self.block||block_ready);
+            let confirmed=small(ui,p,l,l.rect(381.,870.,504.,76.),"reward-confirm",label,ready,true);
+            p.text(l.pos(633.,963.),Align2::CENTER_TOP,
+                if self.block{"Sélectionne la carte à bloquer."}else{"Sélectionne une carte, puis valide ton choix."},
+                l.font(20.,TextRole::Strong),if self.block{AMBER}else{DIM});
+            if confirmed&&ready&&self.card_touch.is_none()&&!card_selected_this_frame{action=self.selected;}
         }
         if let Some(id)=action{
             if self.block{if block_ready{self.discard=Some((id,0.));}}
             else{return Choice::Take(id)}
         }
-        if self.block{
+        if self.block&&!mobile{
             let noun=if blocages==1{"restant"}else{"restants"};
             txt(p,l,base+302.,784.,16.,format!("Choisir · {blocages} {noun}"),AMBER,TextRole::Strong);
             p.text(l.pos(633.,825.),Align2::CENTER_TOP,"Choisis la carte à bloquer. Elle ne sera pas remplacée.",l.font(16.,TextRole::Body),AMBER);
@@ -412,21 +486,31 @@ impl Draft{
 
 // Fixture-only gallery uses the exact card renderer; it does not touch
 // progression, the journal, reward eligibility, or the random sequence.
+pub(super) fn mystery_art(ctx:&Context,p:&Painter,c:Pos2,s:f32,id:u32){
+    let Some(i)=index(id)else{return};
+    let key=Id::new(("mystery-card",i));
+    let tex=ctx.data(|d|d.get_temp::<TextureHandle>(key)).unwrap_or_else(||{
+        let img=image::load_from_memory(REWARD_ART[i]).expect("bundled card artwork").into_rgba8();
+        let tex=texture(ctx,&format!("mystery-card-{i}"),img);
+        ctx.data_mut(|d|d.insert_temp(key,tex.clone()));tex
+    });
+    p.image(tex.id(),Rect::from_center_size(c,vec2(132.,132.)*s),Rect::from_min_max(pos2(0.,0.),pos2(1.,1.)),WHITE);
+}
 pub(super) fn catalog(p:&Painter,l:Layout,art:&RewardArt){
     txt(p,l,68.,40.,18.,"DRAG ENGINE / ILLUSTRATIONS",GREEN,TextRole::Kicker);
     txt(p,l,68.,70.,55.,"Récompenses",WHITE,TextRole::Display);
     txt(p,l,68.,160.,25.,"Cartes actuelles",WHITE,TextRole::Strong);
     for id in 9..=18{card(p,l,art,id,l.pos(104.+190.*(id-9)as f32,350.),0.,0.82,1.,false,false);}
-    txt(p,l,68.,552.,25.,"Anciennes cartes de mise au point",DIM,TextRole::Strong);
-    for id in 1..=8{card(p,l,art,id,l.pos(160.+228.*(id-1)as f32,796.),0.,0.90,1.,false,false);}
+    txt(p,l,68.,552.,25.,"Autres bonus de run",DIM,TextRole::Strong);
+    for (i,id) in (1..=8).chain(19..=20).enumerate(){card(p,l,art,id,l.pos(104.+190.*i as f32,796.),0.,0.82,1.,false,false);}
 }
 #[cfg(test)] mod art_tests{
     use super::*;
     #[test]fn every_known_card_has_nonempty_unique_bundled_art(){
         let mut images=std::collections::HashSet::new();
-        assert_eq!(REWARD_ART.len()+1,NAMES.len());
-        assert_eq!(index(0),None);assert_eq!(index(19),None);
-        for id in 1..=18{
+        assert_eq!(REWARD_ART.len(),card_rewards::MAX_CARD as usize);
+        assert_eq!(index(0),None);assert_eq!(index(21),None);
+        for id in 1..=20{
             let img=image::load_from_memory(REWARD_ART[index(id).unwrap()]).expect("bundled reward model render").into_rgba8();
             assert_eq!(img.dimensions(),(512,512));
             assert_eq!(img.get_pixel(0,0)[3],0);
@@ -435,7 +519,7 @@ pub(super) fn catalog(p:&Painter,l:Layout,art:&RewardArt){
         }
     }
     #[test]fn normalized_art_is_centered_preserves_alpha_and_corrects_dark_tires(){
-        for id in 1..=18{
+        for id in 1..=20{
             let mut img=image::load_from_memory(REWARD_ART[index(id).unwrap()]).unwrap().into_rgba8();
             let original=img.clone();
             let frame=normalize_icon(&mut img);

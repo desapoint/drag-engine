@@ -134,6 +134,9 @@ pub extern "C" fn de_audio_update_with_speed(rpm:f32,load:f32,slip:f32,on:u32,ev
     HOST.with(|h| {if let Some(a)=&mut h.borrow_mut().audio {a.update_with_speed(rpm,load,slip,on!=0,event,road_mps);}});
 }
 #[no_mangle]
+pub extern "C" fn de_audio_induction(kind:u32,pressure:f32){HOST.with(|h|{if let Some(a)=&mut h.borrow_mut().audio{a.set_induction(kind,pressure);}});}
+#[no_mangle] pub extern "C" fn de_audio_induction_mix(gain:f32){HOST.with(|h|{if let Some(a)=&mut h.borrow_mut().audio{a.set_induction_mix(gain);}});}
+#[no_mangle]
 pub extern "C" fn de_audio_mix(engine:f32,aux:f32) {
     HOST.with(|h| {if let Some(a)=&mut h.borrow_mut().audio {a.set_mix(engine,aux);}});
 }
@@ -187,6 +190,11 @@ pub extern "C" fn de_text(group:u32,index:u32,i:u32)->u32 {
     })
 }
 
+#[no_mangle]
+pub extern "C" fn de_audio_model(rate:u32,model:u32,variant:u32){
+    HOST.with(|h|h.borrow_mut().audio=Some(Audio::for_model(rate,model,variant)));
+    de_audio_mix(0.84,0.);
+}
 #[no_mangle]
 pub extern "C" fn de_audio_civic(rate:u32, variant:u32) {
     de_audio_init(rate,4);

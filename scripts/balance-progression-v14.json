@@ -1,0 +1,1041 @@
+{
+  "campaign": {
+    "0/0/3": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 40.0,
+      "median_repair": 784.0,
+      "median_workshop": 276.0,
+      "median_cash": 86.0,
+      "median_rank": 7.0,
+      "median_cards": 2.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "0/0/5": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 26.5,
+      "median_repair": 407.5,
+      "median_workshop": 222.0,
+      "median_cash": 35.5,
+      "median_rank": 3.5,
+      "median_cards": 5.0,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "route_loss": 2
+      },
+      "failure_rank_counts": {
+        "3": 1,
+        "4": 1
+      },
+      "medal_masks": {
+        "7": 1,
+        "3": 1
+      }
+    },
+    "0/3/3": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.0,
+      "median_repair": 626.0,
+      "median_workshop": 228.0,
+      "median_cash": 105.0,
+      "median_rank": 7.0,
+      "median_cards": 2.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "0/3/5": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 32.0,
+      "median_repair": 623.0,
+      "median_workshop": 228.0,
+      "median_cash": 145.0,
+      "median_rank": 7.0,
+      "median_cards": 3.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "107": 1
+      }
+    },
+    "1/0/3": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 45.0,
+      "median_repair": 911.0,
+      "median_workshop": 402.0,
+      "median_cash": 304.0,
+      "median_rank": 4.5,
+      "median_cards": 4.5,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "limit": 1,
+        "route_loss": 1
+      },
+      "failure_rank_counts": {
+        "4": 1,
+        "5": 1
+      },
+      "medal_masks": {
+        "7": 2
+      }
+    },
+    "1/0/5": {
+      "attempts": 2,
+      "wins": 0,
+      "win_pct": 0.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 0.0,
+      "best_seed_pct": 0.0,
+      "all_losing_seeds": 2,
+      "all_winning_seeds": 0,
+      "median_races": 27.0,
+      "median_repair": 388.0,
+      "median_workshop": 210.0,
+      "median_cash": 15.5,
+      "median_rank": 4.0,
+      "median_cards": 4.0,
+      "full_medal_winners": 0,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "limit": 1,
+        "route_loss": 1
+      },
+      "failure_rank_counts": {
+        "4": 2
+      },
+      "medal_masks": {
+        "7": 1,
+        "3": 1
+      }
+    },
+    "1/3/3": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "median_races": 33.0,
+      "median_repair": 626.0,
+      "median_workshop": 228.0,
+      "median_cash": 105.0,
+      "median_rank": 7.0,
+      "median_cards": 2.0,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 2
+      },
+      "failure_rank_counts": {},
+      "medal_masks": {
+        "127": 1,
+        "119": 1
+      }
+    },
+    "1/3/5": {
+      "attempts": 2,
+      "wins": 1,
+      "win_pct": 50.0,
+      "seeds": 2,
+      "worst_seed_pct": 0.0,
+      "median_seed_pct": 50.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 1,
+      "all_winning_seeds": 1,
+      "median_races": 29.0,
+      "median_repair": 541.5,
+      "median_workshop": 222.0,
+      "median_cash": 55.0,
+      "median_rank": 5.5,
+      "median_cards": 4.5,
+      "full_medal_winners": 1,
+      "median_bans": 0.0,
+      "median_rerolls": 0.0,
+      "outcomes": {
+        "win": 1,
+        "route_loss": 1
+      },
+      "failure_rank_counts": {
+        "4": 1
+      },
+      "medal_masks": {
+        "127": 1,
+        "11": 1
+      }
+    }
+  },
+  "trees": {
+    "1/0/0": {
+      "attempts": 90,
+      "wins": 90,
+      "win_pct": 100.0,
+      "seeds": 1,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 1,
+      "unique_paths": 12,
+      "median_net_cash": 170.0,
+      "median_et_gain": 0.0
+    },
+    "1/0/1": {
+      "attempts": 90,
+      "wins": 90,
+      "win_pct": 100.0,
+      "seeds": 1,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 1,
+      "unique_paths": 12,
+      "median_net_cash": 170.0,
+      "median_et_gain": 0.0
+    },
+    "1/1/0": {
+      "attempts": 90,
+      "wins": 90,
+      "win_pct": 100.0,
+      "seeds": 1,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 1,
+      "unique_paths": 12,
+      "median_net_cash": 170.0,
+      "median_et_gain": 0.0
+    },
+    "1/1/1": {
+      "attempts": 90,
+      "wins": 90,
+      "win_pct": 100.0,
+      "seeds": 1,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 1,
+      "unique_paths": 12,
+      "median_net_cash": 170.0,
+      "median_et_gain": 0.0
+    }
+  },
+  "specialists": {
+    "0/1/0": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "0/1/1": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "1/1/0": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "1/1/1": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "2/1/0": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    },
+    "2/1/1": {
+      "attempts": 2,
+      "wins": 2,
+      "win_pct": 100.0,
+      "seeds": 2,
+      "worst_seed_pct": 100.0,
+      "median_seed_pct": 100.0,
+      "best_seed_pct": 100.0,
+      "all_losing_seeds": 0,
+      "all_winning_seeds": 2,
+      "card_owned": 0,
+      "activated": 0,
+      "dormant": 0,
+      "active_wins": 0,
+      "dormant_wins": 0,
+      "active_win_pct": null,
+      "dormant_win_pct": null
+    }
+  },
+  "matched_path_comparisons": [
+    {
+      "seed": "0",
+      "rank": "1",
+      "difficulty": "0",
+      "service": "0",
+      "cards": {
+        "path": "1-204-209-212-217",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 130.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 210.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "1",
+      "difficulty": "0",
+      "service": "1",
+      "cards": {
+        "path": "1-204-209-212-217",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 130.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 210.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "1",
+      "difficulty": "1",
+      "service": "0",
+      "cards": {
+        "path": "1-204-209-212-217",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 130.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 210.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    },
+    {
+      "seed": "0",
+      "rank": "1",
+      "difficulty": "1",
+      "service": "1",
+      "cards": {
+        "path": "1-204-209-212-217",
+        "win_pct": 100.0,
+        "planned_cards": 3,
+        "planned_cash": 2,
+        "median_cash": 130.0,
+        "median_et_gain": 0.0
+      },
+      "cash": {
+        "path": "1-204-208-212-216",
+        "win_pct": 100.0,
+        "planned_cards": 1,
+        "planned_cash": 4,
+        "median_cash": 210.0,
+        "median_et_gain": 0.0
+      },
+      "dominates": "cash"
+    }
+  ],
+  "cards": {
+    "1": {
+      "name": "Cartographie fine",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 96,
+      "winning_leaves": 96,
+      "win_pct": 100.0,
+      "promotion_leaves": 0
+    },
+    "2": {
+      "name": "Fiabilit\u00e9 moteur",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 120,
+      "winning_leaves": 120,
+      "win_pct": 100.0,
+      "promotion_leaves": 0
+    },
+    "3": {
+      "name": "Synchronisation",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "4": {
+      "name": "Refroidissement",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 184,
+      "winning_leaves": 184,
+      "win_pct": 100.0,
+      "promotion_leaves": 32
+    },
+    "5": {
+      "name": "Pneus m\u00e9nag\u00e9s",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 96,
+      "winning_leaves": 96,
+      "win_pct": 100.0,
+      "promotion_leaves": 0
+    },
+    "6": {
+      "name": "Fluides pr\u00e9serv\u00e9s",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "7": {
+      "name": "Motricit\u00e9 fine",
+      "requirement": "Aucun",
+      "rarity": "Rare",
+      "leaves_with_choice": 4,
+      "winning_leaves": 4,
+      "win_pct": 100.0,
+      "promotion_leaves": 0
+    },
+    "8": {
+      "name": "Freinage dos\u00e9",
+      "requirement": "Aucun",
+      "rarity": "Commune",
+      "leaves_with_choice": 144,
+      "winning_leaves": 144,
+      "win_pct": 100.0,
+      "promotion_leaves": 0
+    },
+    "9": {
+      "name": "Carto agressive",
+      "requirement": "Aucun",
+      "rarity": "Rare",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "10": {
+      "name": "Haut r\u00e9gime",
+      "requirement": "Aucun",
+      "rarity": "Rare",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "11": {
+      "name": "Passages \u00e9clair",
+      "requirement": "Embrayage renforc\u00e9",
+      "rarity": "Rare",
+      "leaves_with_choice": 4,
+      "winning_leaves": 4,
+      "win_pct": 100.0,
+      "promotion_leaves": 0
+    },
+    "12": {
+      "name": "D\u00e9part pr\u00e9par\u00e9",
+      "requirement": "Pneus d\u00e9part",
+      "rarity": "Rare",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "13": {
+      "name": "Endurance gomme",
+      "requirement": "Pneus endurance",
+      "rarity": "Rare",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "14": {
+      "name": "D\u00e9part explosif",
+      "requirement": "Aucun",
+      "rarity": "\u00c9pique",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "15": {
+      "name": "Gestion thermique",
+      "requirement": "Aucun",
+      "rarity": "Rare",
+      "leaves_with_choice": 32,
+      "winning_leaves": 32,
+      "win_pct": 100.0,
+      "promotion_leaves": 0
+    },
+    "16": {
+      "name": "Attaque freinage",
+      "requirement": "Freins sprint",
+      "rarity": "Rare",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "17": {
+      "name": "Freins ma\u00eetris\u00e9s",
+      "requirement": "Freins endurance",
+      "rarity": "\u00c9pique",
+      "leaves_with_choice": 0,
+      "winning_leaves": 0,
+      "win_pct": null,
+      "promotion_leaves": 0
+    },
+    "18": {
+      "name": "Kit secours",
+      "requirement": "Aucun",
+      "rarity": "Rare",
+      "leaves_with_choice": 32,
+      "winning_leaves": 32,
+      "win_pct": 100.0,
+      "promotion_leaves": 0
+    }
+  },
+  "progression": {
+    "0/0/3/false": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 8,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 612.54,
+      "median_actions_to_first_clear": 187.5,
+      "median_calendar_days_to_first_clear": 70.31,
+      "mean_attempts_through_clear_or_cap": 1,
+      "median_race_seconds_through_clear_or_cap": 612.54,
+      "median_actions_through_clear_or_cap": 187.5,
+      "median_races_through_clear_or_cap": 34.5,
+      "cleared_by_attempt": {
+        "1": 8,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "0/0/3/true": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 8,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 612.54,
+      "median_actions_to_first_clear": 187.5,
+      "median_calendar_days_to_first_clear": 70.31,
+      "mean_attempts_through_clear_or_cap": 1,
+      "median_race_seconds_through_clear_or_cap": 612.54,
+      "median_actions_through_clear_or_cap": 187.5,
+      "median_races_through_clear_or_cap": 34.5,
+      "cleared_by_attempt": {
+        "1": 8,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "0/0/5/false": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 5,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 815.49,
+      "median_actions_to_first_clear": 253.0,
+      "median_calendar_days_to_first_clear": 92.81,
+      "mean_attempts_through_clear_or_cap": 1.38,
+      "median_race_seconds_through_clear_or_cap": 815.49,
+      "median_actions_through_clear_or_cap": 253.0,
+      "median_races_through_clear_or_cap": 46.5,
+      "cleared_by_attempt": {
+        "1": 5,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "0/0/5/true": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 5,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 815.49,
+      "median_actions_to_first_clear": 253.0,
+      "median_calendar_days_to_first_clear": 92.81,
+      "mean_attempts_through_clear_or_cap": 1.38,
+      "median_race_seconds_through_clear_or_cap": 815.49,
+      "median_actions_through_clear_or_cap": 253.0,
+      "median_races_through_clear_or_cap": 46.5,
+      "cleared_by_attempt": {
+        "1": 5,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "0/3/3/false": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 8,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 538.09,
+      "median_actions_to_first_clear": 182.0,
+      "median_calendar_days_to_first_clear": 66.88,
+      "mean_attempts_through_clear_or_cap": 1,
+      "median_race_seconds_through_clear_or_cap": 538.09,
+      "median_actions_through_clear_or_cap": 182.0,
+      "median_races_through_clear_or_cap": 32.0,
+      "cleared_by_attempt": {
+        "1": 8,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "0/3/3/true": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 8,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 538.09,
+      "median_actions_to_first_clear": 182.0,
+      "median_calendar_days_to_first_clear": 66.88,
+      "mean_attempts_through_clear_or_cap": 1,
+      "median_race_seconds_through_clear_or_cap": 538.09,
+      "median_actions_through_clear_or_cap": 182.0,
+      "median_races_through_clear_or_cap": 32.0,
+      "cleared_by_attempt": {
+        "1": 8,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "0/3/5/false": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 8,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 540.26,
+      "median_actions_to_first_clear": 180.5,
+      "median_calendar_days_to_first_clear": 65.75,
+      "mean_attempts_through_clear_or_cap": 1,
+      "median_race_seconds_through_clear_or_cap": 540.26,
+      "median_actions_through_clear_or_cap": 180.5,
+      "median_races_through_clear_or_cap": 32.0,
+      "cleared_by_attempt": {
+        "1": 8,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "0/3/5/true": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 8,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 540.26,
+      "median_actions_to_first_clear": 180.5,
+      "median_calendar_days_to_first_clear": 65.75,
+      "mean_attempts_through_clear_or_cap": 1,
+      "median_race_seconds_through_clear_or_cap": 540.26,
+      "median_actions_through_clear_or_cap": 180.5,
+      "median_races_through_clear_or_cap": 32.0,
+      "cleared_by_attempt": {
+        "1": 8,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "1/0/3/false": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 3,
+      "censored": 0,
+      "median_attempts_to_first_clear": 2.0,
+      "median_race_seconds_to_first_clear": 1011.97,
+      "median_actions_to_first_clear": 427.0,
+      "median_calendar_days_to_first_clear": 106.12,
+      "mean_attempts_through_clear_or_cap": 1.75,
+      "median_race_seconds_through_clear_or_cap": 1011.97,
+      "median_actions_through_clear_or_cap": 427.0,
+      "median_races_through_clear_or_cap": 57.0,
+      "cleared_by_attempt": {
+        "1": 3,
+        "2": 7,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "1/0/3/true": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 3,
+      "censored": 0,
+      "median_attempts_to_first_clear": 2.0,
+      "median_race_seconds_to_first_clear": 1011.97,
+      "median_actions_to_first_clear": 427.0,
+      "median_calendar_days_to_first_clear": 106.12,
+      "mean_attempts_through_clear_or_cap": 1.75,
+      "median_race_seconds_through_clear_or_cap": 1011.97,
+      "median_actions_through_clear_or_cap": 427.0,
+      "median_races_through_clear_or_cap": 57.0,
+      "cleared_by_attempt": {
+        "1": 3,
+        "2": 7,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "1/0/5/false": {
+      "careers": 8,
+      "cleared": 6,
+      "clear_pct": 75.0,
+      "first_run_clears": 1,
+      "censored": 2,
+      "median_attempts_to_first_clear": 2.0,
+      "median_race_seconds_to_first_clear": 1248.91,
+      "median_actions_to_first_clear": 371.0,
+      "median_calendar_days_to_first_clear": 137.38,
+      "mean_attempts_through_clear_or_cap": 3.38,
+      "median_race_seconds_through_clear_or_cap": 1815.08,
+      "median_actions_through_clear_or_cap": 841.5,
+      "median_races_through_clear_or_cap": 98.5,
+      "cleared_by_attempt": {
+        "1": 1,
+        "2": 4,
+        "3": 4,
+        "4": 4,
+        "5": 6
+      }
+    },
+    "1/0/5/true": {
+      "careers": 8,
+      "cleared": 6,
+      "clear_pct": 75.0,
+      "first_run_clears": 1,
+      "censored": 2,
+      "median_attempts_to_first_clear": 2.0,
+      "median_race_seconds_to_first_clear": 1248.91,
+      "median_actions_to_first_clear": 371.0,
+      "median_calendar_days_to_first_clear": 137.38,
+      "mean_attempts_through_clear_or_cap": 3.38,
+      "median_race_seconds_through_clear_or_cap": 1815.08,
+      "median_actions_through_clear_or_cap": 841.5,
+      "median_races_through_clear_or_cap": 98.5,
+      "cleared_by_attempt": {
+        "1": 1,
+        "2": 4,
+        "3": 4,
+        "4": 4,
+        "5": 6
+      }
+    },
+    "1/3/3/false": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 8,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 538.09,
+      "median_actions_to_first_clear": 183.0,
+      "median_calendar_days_to_first_clear": 67.88,
+      "mean_attempts_through_clear_or_cap": 1,
+      "median_race_seconds_through_clear_or_cap": 538.09,
+      "median_actions_through_clear_or_cap": 183.0,
+      "median_races_through_clear_or_cap": 32.0,
+      "cleared_by_attempt": {
+        "1": 8,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "1/3/3/true": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 8,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 538.09,
+      "median_actions_to_first_clear": 183.0,
+      "median_calendar_days_to_first_clear": 67.88,
+      "mean_attempts_through_clear_or_cap": 1,
+      "median_race_seconds_through_clear_or_cap": 538.09,
+      "median_actions_through_clear_or_cap": 183.0,
+      "median_races_through_clear_or_cap": 32.0,
+      "cleared_by_attempt": {
+        "1": 8,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "1/3/5/false": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 7,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 585.46,
+      "median_actions_to_first_clear": 188.5,
+      "median_calendar_days_to_first_clear": 69.19,
+      "mean_attempts_through_clear_or_cap": 1.12,
+      "median_race_seconds_through_clear_or_cap": 585.46,
+      "median_actions_through_clear_or_cap": 188.5,
+      "median_races_through_clear_or_cap": 34.5,
+      "cleared_by_attempt": {
+        "1": 7,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    },
+    "1/3/5/true": {
+      "careers": 8,
+      "cleared": 8,
+      "clear_pct": 100.0,
+      "first_run_clears": 7,
+      "censored": 0,
+      "median_attempts_to_first_clear": 1.0,
+      "median_race_seconds_to_first_clear": 585.46,
+      "median_actions_to_first_clear": 188.5,
+      "median_calendar_days_to_first_clear": 69.19,
+      "mean_attempts_through_clear_or_cap": 1.12,
+      "median_race_seconds_through_clear_or_cap": 585.46,
+      "median_actions_through_clear_or_cap": 188.5,
+      "median_races_through_clear_or_cap": 34.5,
+      "cleared_by_attempt": {
+        "1": 7,
+        "2": 8,
+        "3": 8,
+        "4": 8,
+        "5": 8
+      }
+    }
+  },
+  "metadata": {
+    "commit": "ffe99eab867f7556d9e18773d2b9525cff894265",
+    "dirty": true,
+    "profile": "quick",
+    "seed_counts": [
+      2,
+      1,
+      2
+    ],
+    "ranks": "1",
+    "difficulties": "0,1",
+    "assists": "0,3",
+    "policies": "3,5",
+    "driver_xp": 0,
+    "driver_profile": "novice",
+    "progression_attempts": 5,
+    "progression_careers": 8,
+    "seconds": 18.19,
+    "role": "v14 driver XP only reference; before full purchasable metaprogression"
+  },
+  "review_alerts": []
+}

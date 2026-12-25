@@ -1,0 +1,46 @@
+name: Starter fleet balance preview
+on:
+  push:
+    branches: [platform-fleet-preview, main-integration-preview]
+    paths:
+      - 'src/**'
+      - 'runtime/src/**'
+      - 'examples/balance_platform_upgrades.rs'
+      - 'scripts/platform_balance_report.py'
+      - '.github/workflows/platform-balance-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  career:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        model: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
+      - run: cargo build --locked --release --example balance_platform_upgrades
+      - name: Matched full-career trials
+        run: |
+          mkdir -p results
+          target/release/examples/balance_platform_upgrades 4 ${{ matrix.model }} all 11 0 > results/staged-purchase.csv
+          target/release/examples/balance_platform_upgrades 4 ${{ matrix.model }} all 12 0 > results/staged-prize.csv
+          target/release/examples/balance_platform_upgrades 4 ${{ matrix.model }} all 12 2 > results/staged-prize-initial-part.csv
+          python3 scripts/platform_balance_report.py results/staged-purchase.csv results/staged-prize.csv results/staged-prize-initial-part.csv | tee results/summary.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: starter-model-${{ matrix.model }}
+          path: results/
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib fresh_civic_uses_real_workshop_and_preserves_old_journal

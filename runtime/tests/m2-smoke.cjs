@@ -6,9 +6,9 @@ const click=async(x,y,ms=350)=>{await p.mouse.click(x,y,{delay:150});await p.wai
 const ss=async(n)=>{await p.mouse.move(8,1050);await p.screenshot({path:path.join(destination,'m2-'+n+'.png')})};
 const saves=async()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]'));
 await boot();await click(350,690,1000);await click(290,810,600);await p.keyboard.press('Control+a');await p.waitForTimeout(200);await p.keyboard.insertText('450');await p.waitForTimeout(500);await ss('create');await click(210,884,700);await ss('garage');
-let v=await saves();assert.equal(v[0].seed,450);
-await click(170,1018);v=await saves();assert.deepEqual(v[0].events,[{Action:[20,0]}]);
-await click(400,1018);v=await saves();assert.deepEqual(v[0].events,[{Action:[20,0]},{Action:[11,0]}]);await ss('garage-after-actions');
+let v=await saves();assert.equal(v[0].seed,450);const initial=require('./current-civic-journal.cjs');assert.deepEqual(v[0].events,initial);
+await click(170,1018);v=await saves();assert.deepEqual(v[0].events,[...initial,{Action:[20,0]}]);
+await click(400,1018);v=await saves();assert.deepEqual(v[0].events,[...initial,{Action:[20,0]},{Action:[11,0]}]);await ss('garage-after-actions');
 await click(327,124);await click(1270+10+2*43+18,310+104+36+21);v=await saves();assert.equal(v[0].paint[0][2],2);await ss('paint');
 await click(532,124);await click(1140,412);v=await saves();assert.equal(v[0].events.at(-1).Action[0],21);await ss('diagnostic');
 await click(1250,51);await ss('map');await click(448,572,1100);await ss('map-selected');

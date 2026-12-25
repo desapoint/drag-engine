@@ -18,14 +18,17 @@ impl Listing {
     }
 }
 
-pub struct Market { slots: [Option<Listing>; SLOTS], tick: usize, rng: u32, running:bool }
+pub struct Market { slots: [Option<Listing>; SLOTS], tick: usize, rng: u32, running:bool, induction:bool }
 
 impl Market {
     pub fn new(seed: u32) -> Self {
         Self::for_model(seed,false)
     }
     pub fn for_model(seed:u32,running:bool)->Self {
-        let mut m = Self {slots:[None;SLOTS],tick:0,rng:seed ^ 0xa511e9b3,running};
+        Self::with_induction(seed,running,false)
+    }
+    pub fn with_induction(seed:u32,running:bool,induction:bool)->Self{
+        let mut m = Self {slots:[None;SLOTS],tick:0,rng:seed ^ 0xa511e9b3,running,induction};
         if m.rng == 0 {m.rng=1;}
         for _ in 0..SLOTS {m.rotate(None,false);}
         m
@@ -44,7 +47,8 @@ impl Market {
     }
     /// Replaces at most one listing. Bias toward the weakest compatible
     /// component, without reserving a slot or ensuring availability.
-    pub fn rotate(&mut self, weak: Option<usize>, owns_second: bool) {
+    pub fn rotate(&mut self, weak: Option<usize>, owns_second: bool) {self.rotate_weighted(weak,owns_second,1);}
+    pub fn rotate_weighted(&mut self, weak: Option<usize>, owns_second: bool, car_weight:usize) {
         let slot = self.tick % SLOTS;
         self.tick = self.tick.wrapping_add(1);
         if self.rand() % 8 == 0 { self.slots[slot]=None; return; }
@@ -53,7 +57,7 @@ impl Market {
             let id=1+i as u8;
             if (id==BRAKE_ID&&!self.running) || (id==CAR_ID && owns_second) ||
                 self.slots.iter().flatten().any(|s|s.id==id) {continue;}
-            let weight=if i==5 {1} else if weak==Some(i) {5} else {3};
+            let weight=if i==5 {car_weight} else if weak==Some(i) {5} else {3};
             pool.extend(std::iter::repeat_n(Listing{id,price,clutch_kind:1,clutch_health:100,running_kind:0,running_health:100}, weight));
         }
         if !pool.is_empty() {
@@ -71,6 +75,12 @@ impl Market {
                 let variant=match detail%12{0=>3,1..=3=>2,4..=6=>1,_=>0};
                 listing.running_kind=if listing.id==BRAKE_ID{5}else{1}+variant;
                 listing.running_health=if (detail>>8)%3==0{48+((detail>>16)%45) as u8}else{100};
+            }
+            if self.induction&&self.tick>SLOTS&&(self.rng.rotate_left(5)^self.tick as u32)%9==0&&!self.slots.iter().flatten().any(|s|s.id==8){
+                listing.id=8;listing.price=28;listing.clutch_kind=1;listing.clutch_health=100;
+                let detail=self.rng.rotate_left(9)^((self.tick as u32).wrapping_mul(0x9e3779b9));
+                listing.running_kind=match detail%8{0=>12,1..=3=>11,_=>10};
+                listing.running_health=if (detail>>8)%3==0{55+((detail>>16)%38) as u8}else{100};
             }
             self.slots[slot]=Some(listing);
         }
