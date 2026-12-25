@@ -36,6 +36,7 @@ jobs:
       - run: node runtime/tests/m90-viewport-matrix.cjs out/Drag-Engine-Rust-Offline.html viewport-matrix
       - run: node runtime/tests/m59-responsive.cjs out/Drag-Engine-Rust-Offline.html s24-regression
       - run: node runtime/tests/m58-touch.cjs out/Drag-Engine-Rust-Offline.html race-touch-regression
+      - run: M58_WIDTH=480 M58_HEIGHT=360 node runtime/tests/m58-touch.cjs out/Drag-Engine-Rust-Offline.html tablet-race
       - run: node runtime/tests/m9-layout.cjs out/Drag-Engine-Rust-Offline.html desktop-regression
       - uses: actions/upload-artifact@v4
         if: always()
@@ -45,4 +46,5 @@ jobs:
             viewport-matrix
             s24-regression
             race-touch-regression
+            tablet-race
             desktop-regression

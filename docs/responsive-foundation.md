@@ -35,7 +35,10 @@ and cropped/offscreen control registration. Dedicated preview CI runs the
 actual offline compiled WebAssembly runtime on real Chromium with touch and
 mouse, DPR 2 / 1.5, resized viewports, artificial canvas insets (not physical
 Android cutout), preference writes, contextual Back and no gameplay journal
-side effects; existing S24 touch/desktop tests included.
+side effects; existing S24 touch/desktop tests included. The same actual race
+smoke additionally runs at 480×360 CSS (960×720 framebuffer), validating
+4:3 touch staging, simultaneous launch and released throttle through the real
+race journal, with visual captures.
  
 This is not yet a full content-driven layout engine. Title/create/load/history,
 reward and other fixed authored screens still use their uniform 16:9 canvas.
