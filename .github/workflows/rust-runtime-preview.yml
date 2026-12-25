@@ -8,6 +8,34 @@ on:
 permissions:
   contents: read
 jobs:
+  android:
+    # Reuse the same-commit Android build; artifacts stay in this run.
+    uses: ./.github/workflows/android-preview.yml
+    secrets:
+      ANDROID_PREVIEW_KEYSTORE_B64: ${{ secrets.ANDROID_PREVIEW_KEYSTORE_B64 }}
+      ANDROID_PREVIEW_STOREPASS: ${{ secrets.ANDROID_PREVIEW_STOREPASS }}
+      ANDROID_PREVIEW_KEYPASS: ${{ secrets.ANDROID_PREVIEW_KEYPASS }}
+  android-release-check:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drag-Engine-Android-arm64-v8a
+          path: android
+      - name: Check exact signed release APK
+        run: |
+          set -euo pipefail
+          apk=android/Drag-Engine-Preview-arm64-v8a.apk
+          test -s "$apk"
+          # Signature and 16 KiB alignment were verified in the package job.
+          expected=$(awk 'NR==1 {print $1}' android/checksum-arm64-v8a.txt)
+          printf '%s  %s\n' "$expected" "$apk" | sha256sum --check --strict
+          unzip -tq "$apk"
+          entries=$(unzip -Z1 "$apk")
+          grep -Fx 'lib/arm64-v8a/libdrag_runtime.so' <<< "$entries"
+          grep -Fx 'lib/arm64-v8a/libc++_shared.so' <<< "$entries"
+          test "$(grep '^lib/[^/]*/[^/]*\.so$' <<< "$entries" | cut -d/ -f2 | sort -u)" = arm64-v8a
   windows:
     runs-on: windows-latest
     steps:
@@ -346,7 +374,7 @@ jobs:
         uses: actions/deploy-pages@v4
   publish-release:
     if: github.ref == 'refs/heads/main'
-    needs: [web, windows, compare-parity, web-smoke, web-full-play, mobile-touch-smoke]
+    needs: [web, windows, compare-parity, web-smoke, web-full-play, mobile-touch-smoke, android-release-check]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -359,7 +387,11 @@ jobs:
         with:
           name: Drag-Engine-Rust-Web
           path: web
-      - name: Publish exact validated native and offline builds
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drag-Engine-Android-arm64-v8a
+          path: android
+      - name: Publish exact validated native, Android and offline builds
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -369,8 +401,12 @@ jobs:
           zip=$(find release -name Drag-Engine-Rust-Windows-Portable.zip -print -quit)
           test -n "$exe" && test -n "$zip"
           unzip -p "$zip" Drag-Engine-Rust.exe | cmp - "$exe"
+          apk=android/Drag-Engine-Preview-arm64-v8a.apk
+          test -s "$apk"
+          expected=$(awk 'NR==1 {print $1}' android/checksum-arm64-v8a.txt)
+          printf '%s  %s\n' "$expected" "$apk" | sha256sum --check --strict
           tag="alpha-rust-${GITHUB_SHA:0:12}"
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$tag" "$exe" "$zip" web/Drag-Engine-Rust-Offline.html \
+          gh release create "$tag" "$exe" "$zip" web/Drag-Engine-Rust-Offline.html "$apk" \
             --target "$GITHUB_SHA" --prerelease --title "Drag Engine Rust alpha (${GITHUB_SHA:0:12})" \
-            --notes "Validated native x64 EXE, portable ZIP and offline WASM. Initial F–S career preview; vehicle roster prices and balance remain provisional. No installation or internet required to play."
+            --notes "Validated native x64 EXE, portable ZIP, offline WASM and signed ARM64 Android preview APK. Android package checks and x86_64 emulator smoke/replay passed; physical ARM64 device testing is still pending. Preview signing may change between builds: an uninstall may be required, which deletes local saves. Initial F–S career preview; vehicle roster prices and balance remain provisional."
