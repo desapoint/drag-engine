@@ -144,7 +144,7 @@ impl ModelId {
     }
     pub fn market_family(self)->&'static str{self.identity().map_or("Legacy platform",|i|i.family)}
     pub fn stock_center_id(self)->u16{if self.is_daily_roster()&&self.model().drive==DriveLayout::AllWheel&&!self.mechanical_center(){174}else{172}}
-    pub fn prize_bit(self)->Option<u8>{if (1..=7).contains(&(self as u16)){Some(1u8<<(self as u16-1))}else{None}}
+    pub fn prize_bit(self)->Option<u128>{if self!=Self::CivicLegacy{Some(1u128<<(self as u16-1))}else{None}}
 
 }
 
@@ -311,9 +311,38 @@ pub const STARTERS:[StarterOffer;6]=[
     StarterOffer{model:ModelId::DualClutchHatch,price:96,drive:0.56,boost_psi:3.,used_part:164,part_health:0.86,tire_health:0.95,clutch_health:1.,engine_health:1.,gearbox_health:1.,fluids_health:1.,pad_health:[1.,1.],description:"Double embrayage Street 86 % · moteur 100 %"},
     StarterOffer{model:ModelId::CvtCompact,price:65,drive:0.55,boost_psi:0.,used_part:0,part_health:1.,tire_health:0.92,clutch_health:1.,engine_health:0.88,gearbox_health:0.91,fluids_health:0.80,pad_health:[0.85,0.95],description:"Origine · moteur 88 % · fluides 80 %"},
 ];
+// New budget-market offers preserve actual factory output; cheaper vehicles
+// are used and mechanically worn. No invented detuning of a production trim.
+const fn used_offer(model:ModelId,price:u32,used_part:u16,part_health:f32,tire:f32,clutch:f32,engine:f32,gearbox:f32,fluids:f32,pads:[f32;2],description:&'static str)->StarterOffer{
+    let factory=daily_roster::MODELS[model as usize-8];
+    StarterOffer{model,price,drive:factory.engine_drive,boost_psi:factory.boost_psi,used_part,part_health,tire_health:tire,clutch_health:clutch,engine_health:engine,gearbox_health:gearbox,fluids_health:fluids,pad_health:pads,description}
+}
+pub const USED_STARTERS:[StarterOffer;13]=[
+    used_offer(ModelId::LancerEsMt17,74,0,1.,0.81,0.86,0.85,0.88,0.82,[0.80,0.91],"Origine · pneus 81 % · moteur 85 %"),
+    used_offer(ModelId::CruzeL16,84,0,1.,0.88,0.90,0.83,0.88,0.81,[0.87,0.92],"Turbo d'origine · moteur 83 %"),
+    used_offer(ModelId::ForteEx,68,0,1.,0.75,0.90,0.80,0.84,0.78,[0.73,0.86],"Origine · pneus 75 % · moteur 80 %"),
+    used_offer(ModelId::SentraSv,76,0,1.,0.88,0.96,0.88,0.85,0.80,[0.81,0.88],"Origine · fluides 80 % · boîte 85 %"),
+    used_offer(ModelId::CorollaSeUpgrade,79,0,1.,0.91,0.96,0.94,0.88,0.86,[0.83,0.92],"Origine · moteur 94 % · pneus 91 %"),
+    used_offer(ModelId::CivicLxB,89,0,1.,0.87,0.96,0.88,0.91,0.89,[0.88,0.94],"Origine · moteur 88 % · boîte 91 %"),
+    used_offer(ModelId::Mazda3Gx,97,0,1.,0.76,0.93,0.72,0.80,0.78,[0.75,0.81],"Origine · moteur 72 % · pneus 76 %"),
+    used_offer(ModelId::CamryLe17,93,0,1.,0.82,0.94,0.78,0.86,0.83,[0.85,0.91],"Origine · moteur 78 % · pneus 82 %"),
+    used_offer(ModelId::CruzeLs16,88,157,0.84,0.86,0.95,0.83,0.86,0.80,[0.83,0.92],"Convertisseur Street 84 % · moteur 83 %"),
+    used_offer(ModelId::ImprezaBase24,86,0,1.,0.90,0.96,0.84,0.88,0.83,[0.87,0.92],"Intégrale · moteur 84 %"),
+    used_offer(ModelId::Legacy25Mt17,92,0,1.,0.84,0.87,0.82,0.87,0.83,[0.85,0.92],"Intégrale · embrayage 87 %"),
+    used_offer(ModelId::Bmw323i11,95,0,1.,0.80,0.84,0.74,0.82,0.79,[0.80,0.89],"Propulsion · moteur 74 %"),
+    used_offer(ModelId::FocusTitanium16,91,164,0.86,0.86,0.96,0.85,0.87,0.84,[0.85,0.93],"Double embrayage Street 86 %"),
+];
 impl StarterOffer{
-    pub fn by_model(model:ModelId)->Option<Self>{STARTERS.into_iter().find(|o|o.model==model)}
+    pub fn by_model(model:ModelId)->Option<Self>{STARTERS.into_iter().chain(USED_STARTERS).find(|o|o.model==model)}
     pub fn remaining_credits(self)->u32{STARTER_BUDGET-self.price}
+}
+/// Each seed chooses six offers: familiar Civic, weak manual, low-cost CVT,
+/// automatic, AWD/RWD and double clutch. Stable stream, no route RNG consumed.
+pub fn starter_offers(seed:u32)->[StarterOffer;6]{
+    let index=|salt:u32,n:usize|{let mut x=seed^salt;x^=x>>16;x=x.wrapping_mul(0x7feb352d);x^=x>>15;x=x.wrapping_mul(0x846ca68b);x^=x>>16;x as usize%n};
+    [STARTERS[0],USED_STARTERS[index(0x135b,2)],USED_STARTERS[2+index(0x28c3,4)],
+        USED_STARTERS[6+index(0x3749,3)],USED_STARTERS[9+index(0x47e1,3)],
+        USED_STARTERS[12]]
 }
 
 /// Independent persistent mechanical condition of an acquired non-legacy car.

@@ -403,7 +403,9 @@ impl Runtime {
             // Register Cancel first: keyboard/controller default is safe.
             if cancel||close{self.pending_reset=None;ctx.request_repaint();return;}
             txt(p,l,470.,446.,18.,"Choisir la voiture de départ",GREEN,TextRole::Strong);
-            for (j,o) in drag_engine::vehicle_platform::STARTERS.into_iter().enumerate(){
+            let offers=drag_engine::vehicle_platform::starter_offers(seed);
+            if !offers.iter().any(|o|o.model as u32==self.starter_model){self.starter_model=offers[0].model as u32;}
+            for (j,o) in offers.into_iter().enumerate(){
                 let x=470.+(j%2)as f32*495.;let y=482.+(j/2)as f32*73.;
                 let label=format!("{} · {} cr",o.model.model().name,o.price);
                 if ui_style::toggle(ui,p,l,l.rect(x,y,480.,40.),Id::new(("reset-starter",j)),&label,self.starter_model==o.model as u32,true){self.starter_model=o.model as u32;}
@@ -577,7 +579,9 @@ impl Runtime {
                 if ui_style::copy_button(ui,&p,l,l.rect(577.,786.,50.,50.),Id::new("copy-seed"),self.copied>0.){ctx.copy_text(self.seed.clone());self.copied=1.5;}
                 txt(&p,l,960.,238.,22.,"VOITURE DE DÉPART",GREEN,TextRole::Heavy);
                 txt(&p,l,960.,273.,16.,format!("Budget initial : {} cr · une seule voiture",drag_engine::vehicle_platform::STARTER_BUDGET),DIM,TextRole::Body);
-                for (i,o) in drag_engine::vehicle_platform::STARTERS.into_iter().enumerate(){
+                let offers=drag_engine::vehicle_platform::starter_offers(self.seed.parse().unwrap_or(0));
+                if !offers.iter().any(|o|o.model as u32==self.starter_model){self.starter_model=offers[0].model as u32;}
+                for (i,o) in offers.into_iter().enumerate(){
                     let y=310.+i as f32*80.;
                     let rank=de_f_starter_preview(o.model as u32,0);let et=de_f_starter_preview(o.model as u32,2);
                     let label=format!("{} · {} cr · {} / {:.2} s",o.model.model().name,o.price,["—","F","E","D","C","B","A","S"].get(rank as usize).unwrap_or(&"—"),et as f32/1000.);

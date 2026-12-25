@@ -66,7 +66,7 @@ enum Active { Tree(u16), Heat(usize), Final }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct WorkshopJob { part:Option<ReservedPart>, tune:Option<crate::powertrain_ecu::Tune>, differential:Option<u8>, manual_build:bool, suspension:Option<crate::chassis_tuning::SuspensionTune>, ready_at:u64, self_install:bool }
 struct Session {
-    vehicle_progression:bool,vehicle_prizes:u8,fleet:crate::vehicle_platform::Fleet,platform_shop:crate::platform_workshop::SpecialistWorkshop,
+    vehicle_progression:bool,vehicle_prizes:u128,acquisition_model:bool,locked_prizes:[Option<crate::vehicle_platform::ModelId>;2],prize_awarded:u8,fleet:crate::vehicle_platform::Fleet,platform_shop:crate::platform_workshop::SpecialistWorkshop,
     progression:crate::run_progression::Progression,progression_grant:u32,
     workshop_jobs:[Option<WorkshopJob>;2],ecu_diagnostic:Option<(u32,usize,u64)>,mechanic_xp:u32,workshop_enabled:bool,
     packages:[u32;2],final_score:[u32;2],final_race:bool,driver:DriverProgress,pass_skills:PassSkills,driver_targets:[f32;8],
@@ -103,7 +103,7 @@ impl Session {
         use RewardKind::{Credits as C,PartCards as P};
         let tree=if route_model==2 {seeded_tree(seed,0,50)}else{expanded_tree(0,[C,P],[C,P],50)};
         let mut s=Self {
-            vehicle_progression:false,vehicle_prizes:0,fleet:Default::default(),platform_shop:Default::default(),
+            vehicle_progression:false,vehicle_prizes:0,acquisition_model:false,locked_prizes:[None;2],prize_awarded:0,fleet:Default::default(),platform_shop:Default::default(),
             workshop_jobs:[None;2],ecu_diagnostic:None,mechanic_xp:0,workshop_enabled:false,progression:Default::default(),progression_grant:0,packages:[0;2],final_score:[0;2],final_race:false,driver:DriverProgress::default(),pass_skills:PassSkills::default(),driver_targets:[0.;8],
             seed,difficulty,assists,route_model,green_wait:0,launch_delay:0,run:FRun::new(tree).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
@@ -673,13 +673,31 @@ impl Session {
         }
     }
     fn final_vehicle_ok(&self)->bool{!self.vehicle_progression||self.fleet.active_class()>=3}
-    fn award_vehicle_prize(&mut self,edition:u32,place:u8){
+    fn prize_slot(edition:u32)->Option<usize>{match edition{2=>Some(0),5=>Some(1),_=>None}}
+    fn vehicle_prize_offer(&self,edition:u32)->Option<crate::vehicle_platform::ModelId>{
         use crate::vehicle_platform::ModelId::*;
+        if !self.vehicle_progression{return None}
+        let slot=Self::prize_slot(edition)?;
+        if !self.acquisition_model{return Some(if edition==2{[CvtCompact,RearCoupe,RearAutomatic][(self.seed%3)as usize]}else{[DualClutchHatch,AllWheelSport][(self.seed%2)as usize]})}
+        if self.prize_awarded&(1<<slot)!=0||self.edition==edition&&state(self.run.state())==2{return self.locked_prizes[slot]}
+        // Stable model pool; skip already-owned vehicle model IDs, including
+        // the used starter. Availability can change while the market is open,
+        // but the prize is frozen as soon as championship entry is accepted.
+        let pool:&[crate::vehicle_platform::ModelId]=if edition==2{
+            &[Mazda3Gx,Mazda3GsAwd,ForteEx,CivicSport,SentraSr,CorollaSeUpgrade,ElantraPreferred,FocusTitanium16,JettaComfortline19,ImprezaBase24,LancerEsMt17,CamryLe17]
+        }else{&[Mazda3GtTurbo,ForteGtLimited,CivicSi,ElantraNLine,Accord18Sport20Manual,GolfGtiRabbit19,BrzTs24,Gr86Base24,WrxBase21,MustangV615,CamaroLtV616,AltimaSlV616]};
+        let offset=(self.seed.wrapping_mul(0x9e3779b9)^edition.wrapping_mul(0x85ebca6b))as usize%pool.len();
+        (0..pool.len()).map(|i|pool[(offset+i)%pool.len()]).find(|m|!self.fleet.cars().iter().any(|c|c.model==*m))
+    }
+    fn award_vehicle_prize(&mut self,edition:u32,place:u8){
         if !self.vehicle_progression||place!=1{return}
-        // First place at E or B earns a specific car, revealed by the
-        // championship sheet before entry. Finishing second still qualifies.
-        let model=match edition{2=>[CvtCompact,RearCoupe,RearAutomatic][(self.seed%3)as usize],5=>[DualClutchHatch,AllWheelSport][(self.seed%2)as usize],_=>return};
-        self.vehicle_prizes|=1<<(model as u16-1);
+        let Some(slot)=Self::prize_slot(edition)else{return};
+        if self.acquisition_model&&self.prize_awarded&(1<<slot)!=0{return;}
+        let model=if self.acquisition_model{self.locked_prizes[slot].or_else(||self.vehicle_prize_offer(edition))}else{self.vehicle_prize_offer(edition)};
+        if let Some(model)=model{
+            if let Some(bit)=model.prize_bit(){self.vehicle_prizes|=bit;}
+            if self.acquisition_model{self.locked_prizes[slot]=Some(model);self.prize_awarded|=1<<slot;}
+        }
     }
     fn action(&mut self,op:u32,arg:u32)->bool{
         let now=self.garage.time();
@@ -691,6 +709,7 @@ impl Session {
         if self.active.is_some() { return false; }
         // Explicit journal opt-in for new careers; replayed older saves
         // retain their original eligibility and payouts.
+        if op==104{return if arg==0&&self.vehicle_progression&&!self.acquisition_model&&self.garage.time()==0&&self.medals==0&&self.run.stages_done()==0&&self.fleet.cars().len()==1&&(!self.fleet.active().model.is_daily_roster()||crate::vehicle_platform::starter_offers(self.seed).iter().any(|o|o.model==self.fleet.active().model)){self.acquisition_model=true;true}else{false}}
         if op==102{return if arg==0&&!self.vehicle_progression&&self.garage.time()==0&&self.medals==0&&self.run.stages_done()==0&&self.fleet.cars().len()==1{self.vehicle_progression=true;true}else{false}}
         if matches!(op,8..=10) {
             if matches!(op,8..=9) && arg>u16::MAX as u32{return false;}
@@ -895,7 +914,9 @@ impl Session {
                 if self.medals&(1<<(edition-1))!=0{return false}
                 let times=self.pace_tier(edition).opponents;
                 let Some(car)=self.rating.map(|r|r.rank) else {return false;};
+                let prize=self.vehicle_prize_offer(edition);
                 if self.run.start_rank_edition(rank,car,self.safety_missing(edition)==0).is_err() {return false;}
+                if self.acquisition_model{if let Some(slot)=Self::prize_slot(edition){self.locked_prizes[slot]=prize;}}
                 self.edition=edition;self.driver_times=times.map(|t|t*self.rival_scale(edition));
                 self.garage.set_in_event(true); self.result=0; self.reward=0;self.pit_ticks=0;
                 self.drain_ai(); true
@@ -1139,11 +1160,11 @@ impl Session {
             424=>self.vehicle_progression.into(),
             425=>crate::vehicle_platform::ModelId::from_id(i as u16).map_or(0,|m|m.factory_class()),
             426=>crate::vehicle_platform::ModelId::from_id(i as u16).is_some_and(|m|self.vehicle_unlock(m)).into(),
-            427=>if (1..=7).contains(&i){u32::from(self.vehicle_prizes&(1<<(i-1))!=0)}else{0},
+            427=>crate::vehicle_platform::ModelId::from_id(i as u16).and_then(|m|m.prize_bit()).is_some_and(|bit|self.vehicle_prizes&bit!=0).into(),
             428=>self.final_vehicle_ok().into(),
             429=>self.fleet.active_class(),
             430=>self.fleet.highest_class(),
-            431=>if !self.vehicle_progression{0}else{match i{2=>[6,2,3][(self.seed%3)as usize],5=>[5,4][(self.seed%2)as usize],_=>0}},
+            431=>self.vehicle_prize_offer(i).map_or(0,|m|m as u32),
             0=>state(self.run.state()),1=>self.active.is_some().into(),
             2=>if cards.is_empty(){options.len() as u32}else{0},3=>options.get(j).map_or(0,|n|n.id.into()),
             4=>options.get(j).map_or(0,|n|prize(n.reward_kind)),5=>self.run.stages_done() as u32,
@@ -1519,15 +1540,17 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 /// Reference estimates for the actual opening configuration; never changes
 /// the active session, the route RNG, or the player's wallet.
 #[no_mangle] pub extern "C" fn de_f_starter_preview(model:u32,key:u32)->u32 {
-    thread_local!{static PREVIEWS:std::cell::OnceCell<[(u32,u32,u32);6]>=const{std::cell::OnceCell::new()};}
-    let Some(index)=crate::vehicle_platform::STARTERS.iter().position(|o|o.model as u32==model)else{return 0};
+    thread_local!{static PREVIEWS:std::cell::RefCell<[Option<(u32,u32,u32)>;128]>=const{std::cell::RefCell::new([None;128])};}
+    let Some(id)=u16::try_from(model).ok().and_then(crate::vehicle_platform::ModelId::from_id)else{return 0};
+    if crate::vehicle_platform::StarterOffer::by_model(id).is_none(){return 0}
     PREVIEWS.with(|p|{
-        let row=p.get_or_init(||crate::vehicle_platform::STARTERS.map(|o|{
-            let mut s=Session::configured_starter(450,1,0,2,o.model).expect("validated starter offer");
-            s.reward_model=3;s.rate();(s.status(35,0),s.status(36,0),s.status(37,0))
-        }))[index];
+        let row={let cached=p.borrow()[model as usize];cached.unwrap_or_else(||{
+            let mut s=Session::configured_starter(450,1,0,2,id).expect("validated starter offer");
+            s.reward_model=3;s.rate();let row=(s.status(35,0),s.status(36,0),s.status(37,0));p.borrow_mut()[model as usize]=Some(row);row
+        })};
         match key{0=>row.0,1=>row.1,2=>row.2,_=>0}
     })
+
 }
 #[no_mangle] pub extern "C" fn de_f_launch_model(version:u32)->u32 {
     if !matches!(version,1..=3) {return 0;}
@@ -3169,6 +3192,83 @@ mod platform_session_tests {
 mod staged_vehicle_progression_tests {
     use super::*;
     use crate::vehicle_platform::{ModelId,Fleet,STARTERS};
+    #[test]
+    fn named_seeded_starters_are_actual_used_class1_cars(){
+        use crate::vehicle_platform::{starter_offers,USED_STARTERS,STARTER_BUDGET};
+        let mut seen=std::collections::HashSet::new();
+        for seed in 0..128{
+            let offers=starter_offers(seed);
+            assert_eq!(offers.map(|o|o.model),starter_offers(seed).map(|o|o.model));
+            assert_eq!(offers.iter().map(|o|o.model).collect::<std::collections::HashSet<_>>().len(),6);
+            assert_eq!(offers.iter().filter(|o|o.model.is_daily_roster()).count(),5);
+            assert!(offers.iter().all(|o|o.model.factory_class()<=2));
+            assert!(offers.iter().all(|o|o.price<STARTER_BUDGET));
+            seen.extend(offers.into_iter().map(|o|o.model));
+        }
+        for offer in USED_STARTERS{
+            let seed=(0..128).find(|&s|starter_offers(s).iter().any(|o|o.model==offer.model)).unwrap();
+            let mut s=Session::configured_starter(seed,0,3,2,offer.model).unwrap();s.reward_model=3;
+            assert_eq!(s.status(18,0),offer.remaining_credits());
+            assert_eq!(s.fleet.cars().len(),1);assert_eq!(s.status(400,0),offer.model as u32);
+            assert!(s.action(102,0));assert!(s.action(104,0));assert!(!s.action(104,0));
+            assert_eq!(s.status(429,0),1);assert_eq!(s.status(428,0),0);
+            let d=s.platform_drive().unwrap();assert_eq!(d.condition().engine_health,offer.engine_health);assert_eq!(d.condition().tire_health,offer.tire_health);
+            assert_eq!(d.condition().fluids_health,offer.fluids_health);assert_eq!(d.condition().gearbox_service_health,offer.gearbox_health);
+            if offer.used_part!=0{let p=s.platform_shop.installed(&s.fleet,1).into_iter().find(|p|p.catalog==offer.used_part).unwrap();assert!((p.payload.condition()-offer.part_health).abs()<1e-5);}
+            assert_eq!(s.status(406,0),0);
+            let rank=s.status(35,0);let et=s.status(37,0);assert!(et>0);
+            eprintln!("named starter {:?}: rank={rank} healthy={}ms current={et}ms cash={}",offer.model,s.status(36,0),s.status(18,0));
+            assert_eq!(rank,1,"starter not weak enough: {:?}",offer.model);
+            assert!(s.action(1,s.status(3,0)));s.step(1,1.);for _ in 0..8000{if s.active.is_none(){break;}s.step(0,1.);}
+            assert!(s.active.is_none());assert_eq!(s.fleet.cars().len(),1);
+        }
+        assert!(USED_STARTERS.iter().all(|o|seen.contains(&o.model)));
+    }
+    #[test]
+    fn named_prizes_keep_old_policy_and_no_repeated_or_owned_model(){
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::RearCoupe).unwrap();
+        s.reward_model=3;assert!(s.action(102,0));
+        let old=s.status(431,2);assert_eq!(old,[6,2,3][450%3]);assert!(s.action(104,0));
+        let e=ModelId::from_id(s.status(431,2)as u16).unwrap();assert!(e.is_daily_roster()&&e.factory_class()==2);
+        let b=ModelId::from_id(s.status(431,5)as u16).unwrap();assert!(b.is_daily_roster()&&b.factory_class()==3);
+        s.garage.award(1000);s.medals=1;assert!(s.action(94,e as u32));let chosen=s.status(431,2);assert_ne!(chosen,e as u32);
+        s.award_vehicle_prize(2,2);assert_eq!(s.status(427,chosen),0);
+        s.medals|=2;s.award_vehicle_prize(2,1);assert_eq!(s.status(427,chosen),1);
+        let cash=s.garage.credits();let count=s.fleet.cars().len();assert!(s.action(103,chosen));assert_eq!(cash,s.garage.credits());assert_eq!(s.fleet.cars().len(),count+1);assert_eq!(s.fleet.cars().last().unwrap().paid_price,0);
+        assert!(!s.action(103,chosen));s.award_vehicle_prize(2,1);assert_eq!(s.status(427,chosen),0);
+        s.medals|=16;let b=s.status(431,5);s.award_vehicle_prize(5,1);assert_eq!(s.status(427,b),1);
+        assert!(s.action(103,b));assert_eq!(s.fleet.highest_class(),3);assert!(!s.action(103,b));
+        assert!(s.action(95,s.fleet.cars().last().unwrap().id as u32));assert_eq!(s.status(428,0),1);
+        assert!(!s.action(104,0));
+        // A pre-M95 journal without op104 still gets exactly the former prize IDs.
+        let mut old=Session::configured_starter(450,0,3,2,ModelId::RearCoupe).unwrap();old.reward_model=3;assert!(old.action(102,0));
+        assert_eq!(old.status(431,2),[6,2,3][450%3]);assert_eq!(old.status(431,5),[5,4][450%2]);
+    }
+    #[test]
+    fn real_e_championship_grants_the_frozen_named_prize(){
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::RearCoupe).unwrap();
+        s.reward_model=3;assert!(s.action(102,0));assert!(s.action(104,0));
+        // Test fixture seeds a previously earned F medal and enough cash to
+        // purchase the healthy E-rated car. The E championship is then played
+        // through the actual race/pass/standings and claim entry points.
+        s.medals=1;s.garage.award(1000);assert!(s.action(94,ModelId::ForteLx as u32));assert!(s.action(95,2));
+        assert_eq!(s.status(35,0),2);
+        let announced=s.status(431,2);assert!(announced>=8);
+        assert!(s.action(2,2));assert_eq!(s.status(431,2),announced);
+        // Slower deterministic opponents isolate payout/claim semantics from
+        // the independent balance calibration. No synthetic winning times
+        // are inserted for the player's actual passes.
+        s.driver_times=[0.,45.,45.,45.];
+        for _ in 0..3{
+            assert!(s.action(3,0));s.step(1,1.);
+            for _ in 0..8000{if s.active.is_none(){break;}s.step(0,1.);}
+            assert!(s.active.is_none());
+        }
+        assert_eq!(s.status(0,0),4);assert_eq!(s.status(427,announced),1);
+        assert!(s.action(16,0));let cash=s.garage.credits();
+        assert!(s.action(103,announced));assert_eq!(s.garage.credits(),cash);assert!(!s.action(103,announced));
+        assert_eq!(s.fleet.cars().last().unwrap().model as u32,announced);
+    }
     #[test]
     fn staged_market_and_final_vehicle_gate_are_independent_of_race_rating(){
         for offer in STARTERS {
