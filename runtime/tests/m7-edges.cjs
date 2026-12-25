@@ -53,7 +53,7 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2400,0,100),A(1,206)
   await sampled(p,()=>{testPad.axes[0]=.85;return testPadPolls});await sampled(p,()=>{testPad.axes[0]=0;return testPadPolls});await shot(p,'stick-preview');
   await sampled(p,()=>{testPad.buttons[0]={pressed:true,value:1};return testPadPolls});await sampled(p,()=>{testPad.buttons[0]={pressed:false,value:0};return testPadPolls});await last(p,[8,4]);await p.close();
 
-  p=await page(base('Défaite',6,0,0,[A(1,1),T(1,1,100),T(1,2,100)]));await load(p);await shot(p,'loss');await click(p,760,605,1200);assert.deepEqual(await journal(p),[]);await shot(p,'fresh-run-after-loss');await p.close();
+  p=await page(base('Défaite',6,0,0,[A(1,1),T(1,1,100),T(1,2,100)]));await load(p);await shot(p,'loss');await click(p,760,605,1200);assert.deepEqual(await journal(p),require('./current-civic-journal.cjs'));await shot(p,'fresh-run-after-loss');await p.close();
 
   p=await page(base('Mystère',450,0,3,[A(1,1),T(1,1,100),T(2400,0,100)]));await load(p);await click(p,1250,51);await shot(p,'reachable-mystery');const beforeMystery=await journal(p);await click(p,704,334,1900);await last(p,[34,204]);assert.equal((await journal(p)).length,beforeMystery.length+1,'mystery selected: exactly one canonical claim, no confirmation');await shot(p,'claim');await click(p,960,677,900);await last(p,[34,204]);assert.equal((await journal(p)).length,beforeMystery.length+1,'closing the reveal does not claim again');await p.close();
 

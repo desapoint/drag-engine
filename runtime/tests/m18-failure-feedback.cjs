@@ -39,7 +39,7 @@ fs.mkdirSync(out,{recursive:true});
   await p.waitForFunction(()=>window.audioNodes===1,null,{timeout:15000});
   const recovered=await shot('recovered');assert((await count(recovered,[512,94,896,43],[63,36,29]))<1000,'save failure cleared');
   assert((await count(recovered,[125,560,625,35],[239,179,124]))<20,'audio failure cleared');
-  assert(Number.isInteger((await save())[0].seed));assert.deepEqual((await save())[0].events,[]);assert.equal(errs.length,0,errs.join(';'));
+  assert(Number.isInteger((await save())[0].seed));assert.deepEqual((await save())[0].events,require('./current-civic-journal.cjs'));assert.equal(errs.length,0,errs.join(';'));
   console.log('Actual save quota failure + worklet initialization failure displayed and cleared by retry; journal unchanged.');
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

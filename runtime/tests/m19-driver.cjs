@@ -11,7 +11,7 @@ try{
   await fresh.mouse.click(666,665,{delay:150});await fresh.waitForTimeout(600);
   await fresh.screenshot({path:path.join(out,'new-save-meta.png')});await fresh.mouse.click(210,884,{delay:150});
   await fresh.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]')[0]?.meta===true,null,{timeout:15000});
-  const created=await fresh.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);assert.equal(created.rules_version,28);assert.deepEqual(created.start_xp,[0,0,0,0]);await fresh.close();
+  const created=await fresh.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);assert.equal(created.rules_version,28);assert.deepEqual(created.start_xp,[0,0,0,0]);assert.deepEqual(created.events,require('./current-civic-journal.cjs'));await fresh.close();
  for(const meta of [false,true]){
   const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.addInitScript(meta=>{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{rules_version:28,name:'XP witness',seed:450,difficulty:0,assists:3,meta,events:[{Action:[1,1]},{Ticks:[1,1,100]},{Ticks:[2400,0,100]}]}]));},meta);
@@ -21,9 +21,9 @@ try{
   await click(350,750);await click(350,310,1000);await click(1830,51,800);await click(380,881,900);
   await p.screenshot({path:path.join(out,`reset-${meta}.png`)});
   assert.equal((await save()).events.length,3,'confirmation must not mutate run');
-  await click(785,612,1000);
-  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.length===0,null,{timeout:15000});
-  const s=await save();assert.equal(s.meta,meta);assert.deepEqual(s.start_xp,meta?[0,0,5,5]:[0,0,0,0]);assert.equal(s.rules_version,28);
+  await click(945,770,1000);
+  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.length===4,null,{timeout:15000});
+  const s=await save();assert.deepEqual(s.events,require('./current-civic-journal.cjs'));assert.equal(s.meta,meta);assert.deepEqual(s.start_xp,meta?[0,0,5,5]:[0,0,0,0]);assert.equal(s.rules_version,28);
   await click(840,125,900);await p.screenshot({path:path.join(out,`driver-reset-${meta}.png`)});assert.equal(errors.length,0,errors.join(';'));await p.close();
  }
  // Real UI purchase, starting from a completed F championship + ordinary race.

@@ -1,7 +1,9 @@
 name: Rust runtime build and gated release
 on:
   push:
-    branches: [main, rust-runtime, gameplay-dev]
+    branches: [main, rust-runtime, gameplay-dev, main-integration-preview]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -146,6 +148,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node runtime/tests/m58-touch.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke
       - run: node runtime/tests/m59-responsive.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/responsive
+      - run: node runtime/tests/m95-mobile-reward.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/reward
+      - run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/named-starter
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -278,7 +282,7 @@ jobs:
           path: bundle
       - run: npm install --no-save playwright@1.52.0
       - run: npx playwright install --with-deps chromium
-      - name: Actual fresh F/E playthrough against legacy journal
+      - name: Actual unplayed legacy F/E playthrough against exact journal
         shell: bash
         run: |
           mkdir -p full-play
@@ -369,4 +373,4 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           gh release create "$tag" "$exe" "$zip" web/Drag-Engine-Rust-Offline.html \
             --target "$GITHUB_SHA" --prerelease --title "Drag Engine Rust alpha (${GITHUB_SHA:0:12})" \
-            --notes "Validated native x64 EXE, portable ZIP and offline WASM. Early F/E alpha, not the full F-S campaign. No installation or internet required to play."
+            --notes "Validated native x64 EXE, portable ZIP and offline WASM. Initial F–S career preview; vehicle roster prices and balance remain provisional. No installation or internet required to play."

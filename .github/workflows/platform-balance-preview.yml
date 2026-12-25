@@ -1,7 +1,7 @@
 name: Starter fleet balance preview
 on:
   push:
-    branches: [platform-fleet-preview]
+    branches: [platform-fleet-preview, main-integration-preview]
     paths:
       - 'src/**'
       - 'runtime/src/**'

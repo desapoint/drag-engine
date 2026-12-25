@@ -701,7 +701,7 @@ impl Runtime{
         let count=status(23);
         if self.race.draft&&count>0{
             let art=&self.race_art.as_ref().unwrap().rewards;
-            match self.race.reward.draw(ctx,ui,p,l,art,dt,self.pad_frame,self.units){
+            match self.race.reward.draw(ctx,ui,p,l,art,dt,self.pad_frame,self.units,self.touch_enabled){
                 reward_ui::Choice::None=>{},
                 reward_ui::Choice::Take(id)=>{if self.run_action(frame,8,id){self.return_from_race();}},
                 reward_ui::Choice::Block(id)=>{self.run_action(frame,9,id);},

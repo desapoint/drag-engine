@@ -45,6 +45,10 @@ impl JournalStore{
     }
     pub fn failure(&self)->Option<Failure>{self.failure}
     pub fn mark_write_failure(&mut self){self.failure=Some(Failure::Write);}
+    #[cfg(all(test,not(target_arch="wasm32")))]
+    pub(super) fn isolated_test(path:std::path::PathBuf)->Self{
+        Self{last:None,failure:None,read_blocked:false,path:Some(path)}
+    }
     #[cfg(test)]
     pub fn persist(&mut self,saves:&[Save])->bool{self.persist_with_archives(saves,&[])}
     pub fn persist_with_archives(&mut self,saves:&[Save],archives:&[Save])->bool{
