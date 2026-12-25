@@ -24,6 +24,7 @@ pub fn capture_size(scene:&str,path:&Path,w:u32,h:u32)->Result<(),Box<dyn std::e
     let ctx=egui::Context::default();ctx.set_pixels_per_point(1.);
     let cc=eframe::CreationContext::_new_kittest(ctx.clone());
     let mut app=crate::Runtime::fixture(&cc,scene);
+    if w==1560&&h==720&&matches!(scene,"draft"|"draft-expanded"|"draft-block"){app.touch_enabled=true;}
     let mut frame=eframe::Frame::_new_kittest();
     let format=wgpu::TextureFormat::Rgba8Unorm;
     let mut renderer=egui_wgpu::Renderer::new(&device,format,None,1,true);

@@ -339,12 +339,15 @@ fn stats(p:&Painter,l:Layout,id:u32,units:display_prefs::Display){
     let mut y=248.;for (group,rows) in groups{p.rect_filled(l.rect(1298.,y,590.,26.),0.,Color32::from_rgb(31,47,57));txt(p,l,1303.,y+5.,12.,group,DIM,TextRole::Kicker);y+=26.;for &(name,k,dir) in rows{if k==22&&value(0,22)<=0.{continue}if k==24&&value(0,22)<=0.&&value(0,24)>=99.9&&value(id,24)>=99.9{continue}let a=value(0,k);let b=value(id,k);let aa=format_value(a,k,units);let bb=format_value(b,k,units);let changed=aa!=bb;let c=if b<0.&&!matches!(k,18|21){DIM}else if aa==bb{WHITE}else if dir==0{rarity(id).1}else if (b-a)*dir as f32>0.{GREEN}else{AMBER};txt(p,l,1300.,y+5.,15.,name,WHITE,TextRole::Body);p.text(l.pos(1710.,y+5.),Align2::RIGHT_TOP,aa,l.font(15.,TextRole::Body),if a<0.&&!matches!(k,18|21){DIM}else{WHITE});let preview=p.text(l.pos(1885.,y+5.),Align2::RIGHT_TOP,&bb,l.font(15.,TextRole::Body),c);if changed{p.line_segment([pos2(preview.min.x,preview.max.y+1.8*l.scale),pos2(preview.max.x,preview.max.y+1.8*l.scale)],Stroke::new(1.5*l.scale,c));}p.line_segment([l.pos(1298.,y+31.),l.pos(1888.,y+31.)],Stroke::new(l.scale,Color32::from_rgb(44,60,70)));y+=32.;}}
     if y<1030.{txt(p,l,1298.,y+10.,12.,"Bonus cumulatifs · Équipement requis si indiqué",DIM,TextRole::Body);}
 }
-#[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,navigating:bool,tool_focus:Option<u8>,last_mouse:Option<Pos2>,pointer_down_card:Option<u32>,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
+
+#[derive(Clone,Copy)]
+struct CardTouch{device:TouchDeviceId,finger:TouchId,card:u32,start:Pos2}
+#[derive(Default)]pub(super) struct Draft{pub selected:Option<u32>,pub block:bool,navigating:bool,tool_focus:Option<u8>,last_mouse:Option<Pos2>,pointer_down_card:Option<u32>,card_touch:Option<CardTouch>,discard:Option<(u32,f32)>,positions:std::collections::BTreeMap<u32,f32>,scales:std::collections::BTreeMap<u32,f32>}
 pub(super) enum Choice{None,Take(u32),Block(u32),Reroll}
 impl Draft{
     pub fn fixture()->Self{let ids:Vec<u32>=(0..status(23)).map(|i|de_f_status(24,i)).collect();let selected=ids.first().copied();let scales=ids.iter().map(|&id|(id,if Some(id)==selected{1.095}else{1.})).collect();Self{selected,scales,..Self::default()}}
     pub fn cancel_block(&mut self){if self.discard.is_none(){self.block=false;}}
-    pub fn draw(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,dt:f32,pad:input::PadFrame,units:display_prefs::Display)->Choice{
+    pub fn draw(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,dt:f32,pad:input::PadFrame,units:display_prefs::Display,mobile:bool)->Choice{
         let ids:Vec<u32>=(0..status(23)).map(|i|de_f_status(24,i)).collect();if ids.is_empty(){return Choice::None}
         if !self.selected.is_some_and(|id|ids.contains(&id)){self.selected=ids.first().copied();}
         let dt=dt.clamp(0.,0.1);let busy=self.discard.is_some();if let Some((id,age))=self.discard.as_mut(){*age+=dt;if *age>=0.335{let id=*id;self.discard=None;self.block=false;self.positions.remove(&id);self.scales.remove(&id);return Choice::Block(id);}}
@@ -384,7 +387,47 @@ impl Draft{
         let hovered=mouse.and_then(|m|drawings.iter().rev().find(|(_,_,center,angle,scale,_)|{
             ui_layout::TransformedRect{center:*center,half:vec2(104.,156.),angle:*angle,scale:l.scale**scale,corner:9.}.contains(m)
         }).map(|v|v.1));
-        if busy {self.pointer_down_card=None;}else{
+        let mut touch_activity=false;let mut card_selected_this_frame=false;
+        if mobile{
+            // Actual Touch End carries its position even when the platform
+            // emits PointerGone alongside it. Select only; a separate button
+            // commits the offered card. A drag/cancel never selects.
+            let pick=|m|drawings.iter().rev().find(|(_,_,center,angle,scale,_)|{
+                ui_layout::TransformedRect{center:*center,half:vec2(104.,156.),angle:*angle,scale:l.scale**scale,corner:9.}.contains(m)
+            }).map(|v|v.1);
+            ctx.input(|i|{
+                if !i.focused||busy{self.card_touch=None;return}
+                for e in &i.events{
+                    let Event::Touch{device_id,id,phase,pos,..}=*e else{continue};
+                    touch_activity=true;
+                    match phase{
+                        TouchPhase::Start=>{
+                            if self.card_touch.is_none(){if let Some(card)=pick(pos){self.card_touch=Some(CardTouch{device:device_id,finger:id,card,start:pos});}}
+                        }
+                        TouchPhase::Move=>{
+                            if self.card_touch.is_some_and(|t|t.device==device_id&&t.finger==id&&(pos-t.start).length()>12.){self.card_touch=None;}
+                        }
+                        TouchPhase::End=>{
+                            if let Some(t)=self.card_touch.filter(|t|t.device==device_id&&t.finger==id){
+                                self.card_touch=None;
+                                if (pos-t.start).length()<=12.&&pick(pos)==Some(t.card){self.selected=Some(t.card);self.tool_focus=None;self.navigating=false;card_selected_this_frame=true;}
+                            }
+                        }
+                        TouchPhase::Cancel=>{
+                            if self.card_touch.is_some_and(|t|t.device==device_id&&t.finger==id){self.card_touch=None;}
+                        }
+                    }
+                }
+            });
+        }
+        if busy {self.pointer_down_card=None;}else if mobile{
+            // A mouse on a touch-capable device is also selection-only.
+            let (pressed,released)=ctx.input(|i|(i.pointer.button_pressed(PointerButton::Primary),i.pointer.button_released(PointerButton::Primary)));
+            if touch_activity||self.card_touch.is_some(){self.pointer_down_card=None;}else{
+                if pressed{self.pointer_down_card=hovered;}
+                if released{let start=self.pointer_down_card.take();if start.is_some()&&start==hovered{self.selected=start;self.tool_focus=None;card_selected_this_frame=true;}}
+            }
+        }else{
             if !self.navigating&&key==0&&!pad.a{if let Some(id)=hovered{self.selected=Some(id);}}
             let (pressed,released)=ctx.input(|i|(i.pointer.button_pressed(PointerButton::Primary),i.pointer.button_released(PointerButton::Primary)));
             if pressed{self.pointer_down_card=hovered;if let Some(id)=hovered{self.navigating=false;self.tool_focus=None;self.selected=Some(id);}}
@@ -396,10 +439,10 @@ impl Draft{
             match self.tool_focus{Some(0) if reroll_ready=>{self.tool_focus=None;return Choice::Reroll},Some(1) if block_action_ready=>{self.block=!self.block;self.tool_focus=None;},_=>action=self.selected}
         }
         let base=457.;
-        let block_rect=l.rect(base+148.,773.,136.,39.);
+        let (reroll_rect,block_rect)=if mobile{(l.rect(381.,790.,244.,62.),l.rect(641.,790.,244.,62.))}else{(l.rect(base,773.,136.,39.),l.rect(base+148.,773.,136.,39.))};
         let relance_label=format!("Relancer · {relances}");
         let block_label=format!("Bloquer · {blocages}");
-        let reroll_click=small(ui,p,l,l.rect(base,773.,136.,39.),"reroll",&relance_label,reroll_ready,self.tool_focus==Some(0));
+        let reroll_click=small(ui,p,l,reroll_rect,"reroll",&relance_label,reroll_ready,self.tool_focus==Some(0));
         if reroll_ready&&(reroll_click||pad.y){return Choice::Reroll}
         let toggle_block=if self.block{
             let spec=ui_style::ControlSpec::new(ui_style::ButtonRole::Secondary).enabled(block_action_ready);
@@ -415,14 +458,23 @@ impl Draft{
         if block_action_ready&&(toggle_block||pad.x||self.block&&(pad.b||ctx.input(|i|i.key_pressed(Key::Escape)))){
             self.block=!self.block;
             self.tool_focus=None;
-            self.pointer_down_card=None;
+            self.pointer_down_card=None;self.card_touch=None;
             action=None;
+        }
+        if mobile{
+            let label=if self.block{"Bloquer la carte"}else{"Valider la carte"};
+            let ready=!busy&&self.selected.is_some()&&(!self.block||block_ready);
+            let confirmed=small(ui,p,l,l.rect(381.,870.,504.,76.),"reward-confirm",label,ready,true);
+            p.text(l.pos(633.,963.),Align2::CENTER_TOP,
+                if self.block{"Sélectionne la carte à bloquer."}else{"Sélectionne une carte, puis valide ton choix."},
+                l.font(20.,TextRole::Strong),if self.block{AMBER}else{DIM});
+            if confirmed&&ready&&self.card_touch.is_none()&&!card_selected_this_frame{action=self.selected;}
         }
         if let Some(id)=action{
             if self.block{if block_ready{self.discard=Some((id,0.));}}
             else{return Choice::Take(id)}
         }
-        if self.block{
+        if self.block&&!mobile{
             let noun=if blocages==1{"restant"}else{"restants"};
             txt(p,l,base+302.,784.,16.,format!("Choisir · {blocages} {noun}"),AMBER,TextRole::Strong);
             p.text(l.pos(633.,825.),Align2::CENTER_TOP,"Choisis la carte à bloquer. Elle ne sera pas remplacée.",l.font(16.,TextRole::Body),AMBER);

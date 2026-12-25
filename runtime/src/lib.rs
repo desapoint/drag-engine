@@ -747,3 +747,61 @@ mod tests {
     #[test]fn aspect_fit(){let l=Layout::new(Rect::from_min_size(Pos2::ZERO,vec2(1280.,720.)));assert!((l.scale-2./3.).abs()<1e-6);assert_eq!(l.origin,Pos2::ZERO);}
     #[test]fn reversible_animation(){let mut m=Motion::default();m.step(true,0.315);assert_eq!(m.value,1.);m.step(false,0.235);assert_eq!(m.value,0.);}
 }
+
+#[cfg(all(test,not(target_arch="wasm32"),not(target_os="android")))]
+mod mobile_reward_flow_tests{
+    use super::*;
+    use eframe::App;
+    fn touch(phase:TouchPhase,pos:Pos2)->Event{
+        Event::Touch{device_id:TouchDeviceId(0),id:TouchId(0),phase,pos,force:None}
+    }
+    fn frame(ctx:&Context,app:&mut Runtime,frame:&mut eframe::Frame,events:Vec<Event>,time:&mut f64){
+        *time+=1./60.;
+        let r=Rect::from_min_size(Pos2::ZERO,vec2(1560.,720.));
+        let _=ctx.run(egui::RawInput{screen_rect:Some(r),time:Some(*time),focused:true,events,..Default::default()},|ctx|app.update(ctx,frame));
+    }
+    fn press(p:Pos2)->Vec<Event>{vec![touch(TouchPhase::Start,p),Event::PointerMoved(p),Event::PointerButton{pos:p,button:PointerButton::Primary,pressed:true,modifiers:Modifiers::NONE}]}
+    fn release(p:Pos2)->Vec<Event>{vec![touch(TouchPhase::End,p),Event::PointerButton{pos:p,button:PointerButton::Primary,pressed:false,modifiers:Modifiers::NONE},Event::PointerGone]}
+    #[test]fn s24_reward_touch_select_then_confirm_persists_once(){
+        let ctx=Context::default();let cc=eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app=Runtime::fixture(&cc,"draft");app.fixture=false;app.touch_enabled=true;
+        let directory=std::env::temp_dir().join(format!("drag-reward-test-{}",std::process::id()));
+        let path=directory.join("runs.json");app.journal=journal_storage::JournalStore::isolated_test(path.clone());
+        let mut f=eframe::Frame::_new_kittest();let mut time=0.;
+        for _ in 0..8{frame(&ctx,&mut app,&mut f,vec![],&mut time);}
+        assert!(app.scene==Scene::Race);
+        let count=de_f_status(23,0);assert!(count>1);
+        let ids:Vec<_>=(0..count).map(|i|de_f_status(24,i)).collect();
+        let before=app.saves[0].events.len();
+        let l=Layout::new(Rect::from_min_size(Pos2::ZERO,vec2(1560.,720.)));
+        let i=count-1;let fan=i as f32-(count-1)as f32/2.;
+        let card=l.pos(633.+fan*(212_f32).min(1070./count as f32),560.+fan.abs()*15.);
+        let confirm=l.pos(633.,908.);
+        // A cancelled card gesture or a drag never consumes the draft.
+        frame(&ctx,&mut app,&mut f,press(card),&mut time);
+        frame(&ctx,&mut app,&mut f,vec![touch(TouchPhase::Cancel,card),Event::PointerGone],&mut time);
+        assert_eq!(app.saves[0].events.len(),before);
+        frame(&ctx,&mut app,&mut f,press(card),&mut time);
+        frame(&ctx,&mut app,&mut f,vec![touch(TouchPhase::Move,card+vec2(120.,0.)),Event::PointerMoved(card+vec2(120.,0.))],&mut time);
+        frame(&ctx,&mut app,&mut f,release(card+vec2(120.,0.)),&mut time);
+        assert_eq!(app.saves[0].events.len(),before);
+        // Native/browser touch streams can emit PointerGone with the release.
+        frame(&ctx,&mut app,&mut f,press(card),&mut time);
+        frame(&ctx,&mut app,&mut f,release(card),&mut time);
+        assert_eq!(de_f_status(23,0),count,"selecting must not consume the reward");
+        assert_eq!(app.saves[0].events.len(),before);
+        for _ in 0..8{frame(&ctx,&mut app,&mut f,vec![],&mut time);}
+        frame(&ctx,&mut app,&mut f,press(confirm),&mut time);
+        frame(&ctx,&mut app,&mut f,release(confirm),&mut time);
+        assert!(app.scene==Scene::Map,"confirm should return to the canonical route");
+        assert_eq!(app.saves[0].events.len(),before+1);
+        assert!(matches!(app.saves[0].events.last(),Some(profile::Event::Action(8,id)) if *id==ids[i as usize]));
+        assert_eq!(de_f_status(23,0),0);
+        let persisted=profile::decode_slots(&std::fs::read_to_string(&path).unwrap());
+        assert_eq!(persisted[0].events,app.saves[0].events);
+        assert!(persisted[0].restore());assert_eq!(de_f_status(23,0),0);
+        frame(&ctx,&mut app,&mut f,release(confirm),&mut time);
+        assert_eq!(app.saves[0].events.len(),before+1,"second release must not duplicate reward");
+        let _=std::fs::remove_dir_all(directory);
+    }
+}
