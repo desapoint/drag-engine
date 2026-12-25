@@ -110,12 +110,12 @@ impl Runtime{
         use drag_engine::{vehicle_platform::ModelId,driveline::GearboxFamily};
         let m=ModelId::from_id(status(400)as u16).unwrap().model();
         let coupling=match m.gearbox{GearboxFamily::ConverterAutomatic=>"Embrayages internes",GearboxFamily::DualClutch=>"Double embrayage",GearboxFamily::Cvt=>"Variateur",_=>"Embrayage"};
-        let names=["Moteur","Boîte",coupling,"Pneus","Fluides","Châssis","Plaquettes AV","Disques AV","Étriers AV","Plaquettes AR","Disques AR","Étriers AR","Différentiel principal","Demi-arbres principaux","Différentiel AR","Demi-arbres AR","Boîte de transfert","Arbre de transmission","Convertisseur","Suralimentation","Pompe à carburant","Injecteurs","Refroidissement","Bas moteur"];
+        let names=["Moteur","Boîte",coupling,"Pneus","Fluides","Châssis","Plaquettes AV","Disques AV","Étriers AV","Plaquettes AR","Disques AR","Étriers AR","Différentiel principal","Demi-arbres principaux","Différentiel AR","Demi-arbres AR","Boîte de transfert","Arbre de transmission","Convertisseur","Suralimentation","Pompe à carburant","Injecteurs","Refroidissement","Bas moteur","Culasse","Arbres à cames","Collecteur admission"];
         let targets=(0..drag_engine::platform_upgrade::TARGETS).filter(|&i|de_f_status(417,i)<=100).collect::<Vec<_>>();
         txt(p,l,68.,205.,16.,"GARAGE / ENTRETIEN",GREEN,TextRole::Kicker);
         ui_type::draw(p,l,l.pos(68.,235.),m.name,50.,ui_type::Role::Display,-0.075,WHITE);
         for (row,&i) in targets.iter().enumerate(){
-            let h=de_f_status(417,i);let x=68.+(row/12)as f32*570.;let y=340.+(row%12)as f32*50.;
+            let h=de_f_status(417,i);let x=68.+(row/14)as f32*570.;let y=340.+(row%14)as f32*43.;
             txt(p,l,x,y,19.,names[i as usize],DIM,TextRole::Body);
             txt(p,l,x+360.,y,19.,format!("{h} %"),if h<=25{Color32::LIGHT_RED}else{WHITE},TextRole::Body);
         }

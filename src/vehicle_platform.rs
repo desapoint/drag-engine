@@ -146,7 +146,7 @@ pub const STARTERS:[StarterOffer;6]=[
     StarterOffer{model:ModelId::RearCoupe,price:79,drive:0.584,boost_psi:0.,used_part:181,part_health:1.,tire_health:0.89,clutch_health:0.93,engine_health:0.94,gearbox_health:0.94,fluids_health:0.94,pad_health:[0.88,0.95],description:"Allégée · moteur 94 % · pneus 89 %"},
     StarterOffer{model:ModelId::RearAutomatic,price:95,drive:0.68,boost_psi:0.,used_part:157,part_health:0.84,tire_health:0.96,clutch_health:1.,engine_health:1.,gearbox_health:1.,fluids_health:1.,pad_health:[1.,1.],description:"Convertisseur Street 84 % · moteur 100 %"},
     StarterOffer{model:ModelId::AllWheelSport,price:89,drive:0.60,boost_psi:3.,used_part:0,part_health:1.,tire_health:0.94,clutch_health:0.95,engine_health:0.98,gearbox_health:0.96,fluids_health:0.93,pad_health:[0.94,0.96],description:"Intégrale turbo · moteur 98 % · fluides 93 %"},
-    StarterOffer{model:ModelId::DualClutchHatch,price:96,drive:0.62,boost_psi:3.,used_part:164,part_health:0.86,tire_health:0.95,clutch_health:1.,engine_health:1.,gearbox_health:1.,fluids_health:1.,pad_health:[1.,1.],description:"Double embrayage Street 86 % · moteur 100 %"},
+    StarterOffer{model:ModelId::DualClutchHatch,price:96,drive:0.56,boost_psi:3.,used_part:164,part_health:0.86,tire_health:0.95,clutch_health:1.,engine_health:1.,gearbox_health:1.,fluids_health:1.,pad_health:[1.,1.],description:"Double embrayage Street 86 % · moteur 100 %"},
     StarterOffer{model:ModelId::CvtCompact,price:65,drive:0.55,boost_psi:0.,used_part:0,part_health:1.,tire_health:0.92,clutch_health:1.,engine_health:0.88,gearbox_health:0.91,fluids_health:0.80,pad_health:[0.85,0.95],description:"Origine · moteur 88 % · fluides 80 %"},
 ];
 impl StarterOffer{
@@ -226,13 +226,13 @@ pub struct PlatformDrive {
     gears: crate::powertrain_gears::Hardware,
     condition: PlatformCondition,
     chassis:[crate::f_garage::RunningPartKind;8],
-    grades:[u8;24],
-    engine_parts:[f32;5],
+    grades:[u8;27],
+    engine_parts:[f32;8],
 }
 impl PlatformDrive {
     /// Legacy Civic retains its existing Garage state and journal.
     pub fn new(model:ModelId)->Option<Self>{
-        (model!=ModelId::CivicLegacy).then(||Self{model,starter_trim:false,gears:model.model().factory_spec().gears,condition:PlatformCondition::new(model),chassis:Self::stock_chassis(),grades:[0;24],engine_parts:[1.;5]})
+        (model!=ModelId::CivicLegacy).then(||Self{model,starter_trim:false,gears:model.model().factory_spec().gears,condition:PlatformCondition::new(model),chassis:Self::stock_chassis(),grades:[0;27],engine_parts:[1.;8]})
     }
     pub fn starter(model:ModelId)->Option<Self>{
         let o=StarterOffer::by_model(model)?;let mut d=Self::new(model)?;d.starter_trim=true;
@@ -287,7 +287,7 @@ impl PlatformDrive {
             13=>{g.shaft_nm=m.halfshaft_nm*strength;g.shaft_health=health;},
             14=>{g.rear.ring_nm=m.differential_nm*strength;g.rear.health=health;},
             15=>{g.rear.shaft_nm=m.halfshaft_nm*strength;g.rear.shaft_health=health;},
-            19..=23=>self.engine_parts[i-19]=health,_=>return false
+            19..=26=>self.engine_parts[i-19]=health,_=>return false
         }true
     }
     pub(crate) fn brake_axles(self,effect:crate::card_rewards::Effects)->[crate::brake_parts::Axle;2]{
@@ -318,6 +318,32 @@ impl PlatformDrive {
             h.block_nm=capacity;h.rods_nm=capacity*0.9;h.crank_nm=capacity*1.15;
             h.block_health=health(23);h.rods_health=health(23);h.crank_health=health(23);
             h.stroke_ratio=[1.,1.10,1.23][gr(23)];h.rods_rpm=factory.redline*1.12;
+        }
+        // Preserve the original healthy stock curve. Model-sized top-end
+        // upgrades use the same charge/flow and fatigue solver as Civic.
+        // RPM ratings scale with the engine's stock mechanical speed; fitting
+        // a head, cam or manifold never changes the ECU limiter.
+        if (24..=26).any(|i|gr(i)>0||health(i)<1.) {
+            let h=&mut factory.internals;
+            if !h.enabled {
+                h.enabled=true;
+                let capacity=self.model.model().clutch_nm.max(300.);
+                h.block_nm=capacity;h.rods_nm=capacity*0.9;
+                h.rods_rpm=factory.redline*1.12;
+            }
+            h.valve_enabled=true;
+            h.head_flow=[1.03,1.12,1.25][gr(24)];
+            h.head_rpm=factory.redline*[1.08,1.20,1.40][gr(24)];
+            h.cam_charge=[[1.;3],[1.04,1.09,1.08],[0.95,1.13,1.22]][gr(25)];
+            h.cam_rpm=factory.redline*[1.08,1.20,1.38][gr(25)];
+            h.head_health=health(24);h.cam_health=health(25);
+            if gr(26)>0||health(26)<1. {
+                h.intake_enabled=true;
+                h.intake_charge=[[1.;3],[1.03,1.06,1.055],[0.94,1.10,1.12]][gr(26)];
+                h.intake_flow=[1.06,1.16,1.30][gr(26)];
+                h.intake_pressure=[1.60,1.95,2.50][gr(26)];
+                h.intake_health=health(26);
+            }
         }
         let clutch_grade=[crate::f_garage::ClutchKind::Standard,crate::f_garage::ClutchKind::Reinforced,crate::f_garage::ClutchKind::Drag][gr(2)];
         let profile=clutch_grade.profile();
@@ -373,6 +399,9 @@ impl PlatformDrive {
         if let Some(t)=runoff.axle_thermal{c.brake_thermal=t;}
         let damage=race.internal_state().damage;
         self.engine_parts[4]=(self.engine_parts[4]-damage[..3].iter().copied().fold(0.,f32::max)/100.).max(0.);
+        self.engine_parts[5]=(self.engine_parts[5]-damage[3]/100.).max(0.);
+        self.engine_parts[6]=(self.engine_parts[6]-damage[4]/100.).max(0.);
+        self.engine_parts[7]=(self.engine_parts[7]-race.internal_state().intake_damage/100.).max(0.);
         if slip.foul==0||slip.foul==4{
             for i in 0..4{if self.grades[19+i]>0{self.engine_parts[i]=(self.engine_parts[i]-[0.025,0.012,0.012,0.009][i]).max(0.);}}
         }
@@ -413,7 +442,7 @@ impl PlatformDrive {
             16 if m.drive==DriveLayout::AllWheel=>g.center.health,
             17 if m.drive!=DriveLayout::Front=>g.prop.health,
             18 if m.gearbox==GearboxFamily::ConverterAutomatic=>t.converter.health,
-            19..=23=>self.engine_parts[(target-19)as usize],
+            19..=26=>self.engine_parts[(target-19)as usize],
             _=>return None,
         })
     }
@@ -426,7 +455,7 @@ impl PlatformDrive {
             3=>{c.tire_health=1.;c.tire_temperature=[22.;4];},4=>c.fluids_health=1.,5=>c.chassis_health=1.,
             6..=11=>c.brake_health[(target-6)as usize]=1.,12=>g.axle_health=1.,13=>g.shaft_health=1.,
             14=>g.rear.health=1.,15=>g.rear.shaft_health=1.,16=>g.center.health=1.,17=>g.prop.health=1.,18=>{t.converter.health=1.;t.converter.temperature=22.;},
-            19..=23=>self.engine_parts[(target-19)as usize]=1.,
+            19..=26=>self.engine_parts[(target-19)as usize]=1.,
             _=>return false,
         }true
     }
@@ -444,7 +473,7 @@ impl PlatformDrive {
         h.rear.health=1.;h.rear.shaft_health=1.;h.center.health=1.;h.prop.health=1.;
         let t=&mut h.transmission;t.converter.health=1.;t.internal_health=1.;t.dual.health=[1.;2];t.variator.health=1.;
         let fuel=self.condition.fuel_l;self.condition=PlatformCondition::new(self.model);self.condition.fuel_l=fuel;
-        self.engine_parts=[1.;5];self.cool(f32::INFINITY);
+        self.engine_parts=[1.;8];self.cool(f32::INFINITY);
     }
     pub fn cool(&mut self,seconds:f32){
         self.condition.cool(seconds);
@@ -631,16 +660,47 @@ mod tests {
             }{assert!(d.fit_new_specialist(part));}
             if model.model().drive!=DriveLayout::Front{assert!(d.fit_new_specialist(179));}
             if model.model().drive==DriveLayout::AllWheel{assert!(d.fit_new_specialist(175));}
-            for target in 0..24{
+            for target in 0..crate::platform_upgrade::TARGETS as u8{
                 let u=Upgrade{target,grade:2};
                 if u.supported(model){assert!(d.fit_upgrade(u,1.));}
             }
             assert!(d.fit_chassis(crate::f_garage::RunningPartKind::LightInterior));
             d.restore();
             let maximum=d.rating().unwrap();
+            if model==ModelId::DualClutchHatch {
+                let mut baseline=d;
+                for target in 24..=26{assert!(baseline.fit_upgrade(Upgrade{target,grade:0},1.));}
+                assert!(maximum.healthy_et_seconds < baseline.rating().unwrap().healthy_et_seconds);
+                // A high-output DCT must not upshift from wheelspin at
+                // walking speed; the same reference driver uses road speed.
+                let c=d.healthy_spec();
+                let pass=crate::civic::reference_pass_with_traction(crate::civic::SEED,c,6,true).unwrap();
+                let first=pass.frames.iter().find(|f|f.phase==Phase::Racing&&f.gear==2).unwrap();
+                assert!(first.speed>7.0,"premature shift at {} m/s",first.speed);
+            }
             eprintln!("starter envelope {model:?} opening {:.3}s, catalog {:.3}s rank {:?}",
                 opening.healthy_et_seconds,maximum.healthy_et_seconds,maximum.rank);
             assert!(maximum.healthy_et_seconds<opening.healthy_et_seconds);
+        }
+    }
+    #[test] fn model_top_end_is_paid_fitment_with_serial_flow_and_wear(){
+        use crate::platform_upgrade::Upgrade;
+        for model in ModelId::ALL.into_iter().skip(1){
+            let stock=PlatformDrive::new(model).unwrap();
+            let base=stock.race_spec();let mut head=stock;
+            assert!(head.fit_upgrade(Upgrade{target:24,grade:2},1.));
+            let h=head.race_spec();
+            assert_eq!(h.redline,base.redline);
+            assert_eq!(h.internals.breathing(5500.),1.);
+            let mut matched=head;
+            for target in [25,26]{assert!(matched.fit_upgrade(Upgrade{target,grade:2},1.));}
+            let m=matched.race_spec();
+            assert!(m.internals.breathing(base.redline)>h.internals.breathing(base.redline));
+            assert_eq!(m.redline,base.redline);
+            assert!(matched.fit_upgrade(Upgrade{target:25,grade:2},0.5));
+            assert!(matched.race_spec().internals.breathing(base.redline)<m.internals.breathing(base.redline));
+            assert!(matched.service(25));
+            assert_eq!(matched.race_spec().internals.breathing(base.redline),m.internals.breathing(base.redline));
         }
     }
     #[test] fn platform_clutch_grades_change_wear_and_thermal_material() {

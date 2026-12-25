@@ -73,7 +73,7 @@ fn opening(o:StarterOffer,mode:u32)->(u32,u32,u32) {
         return (0,0,0)
     }
     if mode==1 {
-        let mut choices=(0..24).filter(|&t|health(o.model,t)<100).collect::<Vec<_>>();
+        let mut choices=(0..drag_engine::platform_upgrade::TARGETS).filter(|&t|health(o.model,t)<100).collect::<Vec<_>>();
         choices.sort_by_key(|&t|health(o.model,t));
         for t in choices {
             let cost=de_f_status(418,t)+de_f_status(419,t);
@@ -124,7 +124,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
     macro_rules! race {($kind:expr,$node:expr,$reward:expr)=>{{
         last_race_kind=$kind;last_node=$node;last_reward=$reward;last_tree_rank=st(44);
         before_et=st(37);
-        before_health=(0..24).map(|t|health(model,t).to_string()).collect::<Vec<_>>().join("/");
+        before_health=(0..drag_engine::platform_upgrade::TARGETS).map(|t|health(model,t).to_string()).collect::<Vec<_>>().join("/");
         races+=1;let balance=st(18);pass(seed,races,a,model);ledger(balance,st(18),0);wins+=u32::from(matches!(st(8),1|4));
         last_et=de_f_slip(8,0);last_rival=de_f_frame(14);last_foul=de_f_frame(13);
         damages=[34,35,79,83,84,85,86,87,88,89,90,91,62,63,66].into_iter().map(|k|format!("{:.1}",de_f_frame(k))).collect::<Vec<_>>().join("/");
@@ -139,7 +139,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         if st(23)>0 {
             let ids=(0..st(23)).map(|i|de_f_status(24,i)).collect::<Vec<_>>();
             let id=if random{ids[pick(&mut rng,ids.len())]}else if prepared{*ids.iter().min_by_key(|&&id|{
-                if id==18&&st(69)==0&&(0..24).any(|t|health(model,t)<65){return 0}
+                if id==18&&st(69)==0&&(0..drag_engine::platform_upgrade::TARGETS).any(|t|health(model,t)<65){return 0}
                 let et=de_f_vehicle_stat(id,3);if et>0.{(et*1000.)as u32}else{u32::MAX}
             }).unwrap()}else{ids[0]};
             assert!(act(8,id));continue
@@ -155,7 +155,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         if st(0)!=0 {result="unexpected_state";break}
         if prepared{
             if st(410)>0{if !act(50,0){result="blocked_order";break}continue}
-            if st(69)>0&&(0..24).any(|t|health(model,t)<55){if act(19,0){continue}}
+            if st(69)>0&&(0..drag_engine::platform_upgrade::TARGETS).any(|t|health(model,t)<55){if act(19,0){continue}}
             let mut serviced=false;
             // An available job is a real time-for-money tradeoff. Do not
             // synthesize credit, reset its availability or bypass workshop.
@@ -165,7 +165,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 else{(0..5).filter(|&t|health(model,t)<80).map(|t|de_f_status(418,t)+de_f_status(419,t)).max().unwrap_or(24)}
             }else{24};
             let health_key=if model==ModelId::CivicLegacy{20}else{417};
-            let mut targets=(0..if model==ModelId::CivicLegacy{5}else{24}).collect::<Vec<_>>();
+            let mut targets=(0..if model==ModelId::CivicLegacy{5}else{drag_engine::platform_upgrade::TARGETS}).collect::<Vec<_>>();
             if cautious{targets.sort_by_key(|&t|de_f_status(health_key,t).saturating_sub(if t==2{15}else{0}));}
             for target in targets{
                 let h=de_f_status(health_key,target);
@@ -301,7 +301,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                         ModelId::CvtCompact=>choices.extend([168,162]),
                         _=>choices.push(308)
                     }
-                    choices.extend([305,311,338,341,362,365,368,371,359]);
+                    choices.extend([305,311,338,341,362,365,368,371,359,373,376,379,374,377,380]);
                 }
                 if matches!(model,ModelId::RearCoupe|ModelId::RearAutomatic|ModelId::AllWheelSport){choices.push(178);}
                 if model==ModelId::AllWheelSport{choices.extend([174,175,344,347]);}
@@ -393,7 +393,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
     println!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",o.model as u32,seed,d,a,meta,policy,result,initial_et,initial_cash,races,wins,tries,jobs,purchases,st(18),st(19),st(46),st(35),services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_et,last_rival,last_foul,before_et,before_health,damages,opening_mode,opening_spent,opening_service,opening_part,opening_et,opening_ticks,earned,spent,part_spend,service_spend,fuel_spend,vehicle_spend,job_earned,st(400),fleet_buys);
 }
 fn main(){
-    println!("model,seed,difficulty,assists,meta,policy,outcome,start_et_ms,start_cash,races,race_wins,champ_attempts,jobs,part_fits,final_cash,elapsed_ticks,medals,final_rank,services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_total_et,last_rival_et,last_foul,last_ref_et_ms,prepass_health_0_to_23,damage_gear_diff_shafts_prop_rear_rearshafts_center_converter_auto_dct0_dct1_cvt_block_rods_crank,opening_mode,opening_spent,opening_service_plus_one,opening_part,opening_et_ms,opening_ticks,cash_earned,cash_spent,parts_spent,service_spent,fuel_spent,vehicles_spent,jobs_earned,final_model,fleet_buys");
+    println!("model,seed,difficulty,assists,meta,policy,outcome,start_et_ms,start_cash,races,race_wins,champ_attempts,jobs,part_fits,final_cash,elapsed_ticks,medals,final_rank,services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_total_et,last_rival_et,last_foul,last_ref_et_ms,prepass_health_0_to_26,damage_gear_diff_shafts_prop_rear_rearshafts_center_converter_auto_dct0_dct1_cvt_block_rods_crank,opening_mode,opening_spent,opening_service_plus_one,opening_part,opening_et_ms,opening_ticks,cash_earned,cash_spent,parts_spent,service_spent,fuel_spent,vehicles_spent,jobs_earned,final_model,fleet_buys");
     let n=std::env::args().nth(1).and_then(|s|s.parse::<u32>().ok()).unwrap_or(1);
     let model=std::env::args().nth(2).and_then(|s|s.parse::<u32>().ok()).unwrap_or(0);
     let difficulty=std::env::args().nth(3).and_then(|s|s.parse::<u32>().ok());

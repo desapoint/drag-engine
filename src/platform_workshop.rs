@@ -26,7 +26,7 @@ impl Slot{
         }
     }
     fn catalog(id:u16)->Option<Self>{
-        Some(match id{156..=158=>Self::Converter,159..=161=>Self::AutoClutches,162=>Self::Controller,163..=165=>Self::Dct,166..=168=>Self::Cvt,172..=175=>Self::Center,176..=179=>Self::Prop,180..=198=>Self::Chassis((RunningPartKind::from_id(id.into())?.family()-45)as u8),300..=371=>Self::Upgrade(Upgrade::from_id(id)?.target),_=>return None})
+        Some(match id{156..=158=>Self::Converter,159..=161=>Self::AutoClutches,162=>Self::Controller,163..=165=>Self::Dct,166..=168=>Self::Cvt,172..=175=>Self::Center,176..=179=>Self::Prop,180..=198=>Self::Chassis((RunningPartKind::from_id(id.into())?.family()-45)as u8),300..=crate::platform_upgrade::LAST=>Self::Upgrade(Upgrade::from_id(id)?.target),_=>return None})
     }
     fn defaults(model:ModelId)->Vec<(Self,u16)>{
         let m=model.model();let mut parts=match m.gearbox{
@@ -84,7 +84,7 @@ impl SpecialistWorkshop{
     /// A severely damaged unit needs all replacement materials; routine
     /// overhaul requires a minimum service kit plus the full labor quote.
     fn recondition_material(material:u32,health:f32,target:u32,family:GearboxFamily)->u32{
-        let rebuildable=matches!(target,0|1|8|11|12..=23)
+        let rebuildable=matches!(target,0|1|8|11|12..=26)
             ||target==2&&matches!(family,GearboxFamily::ConverterAutomatic|GearboxFamily::DualClutch|GearboxFamily::Cvt);
         if !rebuildable{return material}
         let fraction=((1.-health)/0.8).clamp(0.35,1.);
@@ -99,7 +99,7 @@ impl SpecialistWorkshop{
         let quote=|(material,q)| (Self::recondition_material(material,h,target,m.gearbox),q);
         let slot=match target{
             2=>match m.gearbox{GearboxFamily::ConverterAutomatic=>Some(Slot::AutoClutches),GearboxFamily::DualClutch=>Some(Slot::Dct),GearboxFamily::Cvt=>Some(Slot::Cvt),_=>None},
-            16=>Some(Slot::Center),17=>Some(Slot::Prop),18=>Some(Slot::Converter),19..=23=>Some(Slot::Upgrade(target as u8)),_=>None,
+            16=>Some(Slot::Center),17=>Some(Slot::Prop),18=>Some(Slot::Converter),19..=26=>Some(Slot::Upgrade(target as u8)),_=>None,
         };
         if let Some(slot)=slot{
             let p=self.installed.iter().find(|(c,p)|*c==car&&p.slot==slot)?.1;
@@ -141,10 +141,12 @@ impl SpecialistWorkshop{
         let mut defaults=Slot::defaults(v.model);
         let initial=d.initial_used_part();
         if let Some(slot)=Slot::catalog(initial){if let Some(entry)=defaults.iter_mut().find(|(s,_)|*s==slot){entry.1=initial;}else{return Err(Error::Incompatible)}}
-        if self.next.max(1)+defaults.len() as u32>u16::MAX as u32+1{return Err(Error::Full)}
+        // Added stock slots use reserved per-car IDs so the old journal
+        // allocation order for purchases and existing factory parts is unchanged.
+        if self.next.max(1)+defaults.iter().filter(|(s,_)|!matches!(s,Slot::Upgrade(24..=26))).count() as u32>65000{return Err(Error::Full)}
         self.next=self.next.max(1);
         for (slot,catalog) in defaults{
-            let id=self.next as u16;self.next+=1;
+            let id=if let Slot::Upgrade(t @ 24..=26)=slot{65000+3*(car-1)+u16::from(t-24)}else{let id=self.next as u16;self.next+=1;id};
             self.installed.push((car,Instance{id,catalog,fit:v.model,slot,payload:slot.read(d)}));
         }
         self.registered.push(car);Ok(())
@@ -171,7 +173,7 @@ impl SpecialistWorkshop{
         let slot=Slot::catalog(catalog).ok_or(Error::Incompatible)?;
         let mut factory=PlatformDrive::new(fit).ok_or(Error::Vehicle)?;
         if let Slot::Chassis(_)=slot{if !factory.fit_chassis(RunningPartKind::from_id(catalog.into()).ok_or(Error::Incompatible)?){return Err(Error::Incompatible)}}else if let Slot::Upgrade(_)=slot{if !factory.fit_upgrade(Upgrade::from_id(catalog).ok_or(Error::Incompatible)?,1.){return Err(Error::Incompatible)}}else if !factory.fit_new_specialist(catalog){return Err(Error::Incompatible)}
-        if self.next.max(1)>u16::MAX as u32||self.orders.len()+self.spares.len()+self.jobs.len()>=512{return Err(Error::Full)}
+        if self.next.max(1)>=65000||self.orders.len()+self.spares.len()+self.jobs.len()>=512{return Err(Error::Full)}
         // Use the ordinary market's existing delivery surcharge and delay,
         // not a second set of progression/economy rules.
         let (normal,_)=garage.quote_order(Component::Engine,false);
@@ -222,6 +224,21 @@ impl SpecialistWorkshop{
 mod tests{
     use super::*;use crate::f_garage::Policy;
     fn wallet()->Garage{Garage::new(Policy{starting_credits:1000,job_credits:12,job_ticks:2,ticks_per_day:8,service_ticks:2,prices:[10;5],standard_ticks:7,express_ticks:2,express_cost:5,wear_per_pass:[1;5]}).unwrap()}
+    #[test]fn top_end_defaults_do_not_shift_existing_journal_part_ids(){
+        let mut g=wallet();let mut f=Fleet::starter(ModelId::RearCoupe).unwrap();let mut w=SpecialistWorkshop::default();
+        w.register(&f,1).unwrap();
+        let old_count=Slot::defaults(ModelId::RearCoupe).iter().filter(|(s,_)|!matches!(s,Slot::Upgrade(24..=26))).count() as u16;
+        let head=w.installed(&f,1).into_iter().find(|p|p.slot==Slot::Upgrade(24)).unwrap();
+        assert_eq!(head.id,65000);
+        let id=w.order(&mut g,ModelId::RearCoupe,374,false).unwrap();
+        assert_eq!(id,old_count+1);
+        g.workshop_elapsed(7);w.settle(&mut f,g.time());
+        let ticks=w.start_fit(&f,&mut g,1,id,false,0).unwrap();
+        g.workshop_elapsed(ticks);w.settle(&mut f,g.time());
+        assert!(w.spares().iter().any(|p|p.id==head.id));
+        assert_eq!(f.car(1).unwrap().drivetrain.unwrap().upgrade_grade(24),2);
+        assert!(w.spares().iter().any(|p|p.catalog==372));
+    }
     #[test]fn model_sized_upgrades_charge_once_and_retain_worn_stock(){
         let mut g=wallet();let mut f=Fleet::starter(ModelId::RearCoupe).unwrap();let mut w=SpecialistWorkshop::default();w.register(&f,1).unwrap();
         let other=f.buy(&mut g,ModelId::RearAutomatic as u16).unwrap();w.register(&f,other).unwrap();

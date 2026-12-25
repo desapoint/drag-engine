@@ -380,6 +380,17 @@ impl Race {
         self.driveline_rpm()
     }
 
+    /// In a DCT a flaring engine is not evidence that the currently
+    /// selected ratio has accelerated the input shaft to shift speed.
+    /// Manual shifts remain legal; automatic/reference drivers wait for the
+    /// mechanically coupled speed instead of upshifting through launch slip.
+    pub(crate) fn dct_shift_ready(&self,target:f32)->bool{
+        if self.car.gears.transmission.family!=crate::driveline::GearboxFamily::DualClutch{return true}
+        let ratio=axle_reduction(self.car,self.gear);
+        let coupled=self.wheels.shaft_omega(ratio)/crate::powertrain_clutch::RPM_TO_RAD;
+        let road_rpm=self.speed.max(0.)/self.car.wheels.radius_m*ratio/crate::powertrain_clutch::RPM_TO_RAD;
+        coupled.min(road_rpm)>=target*0.90
+    }
     // Optimum within the existing game-model clean shift window: first
     // crossover of settled tractive pull, or latest clean RPM if no crossover
     // occurs. This is a fixture-model target, not an OEM dyno measurement.
@@ -482,7 +493,7 @@ impl Race {
                     return self.frame();
                 }
                 let hardware=self.car.gears.transmission;
-                let assisted=self.shift_assist&&self.gear>0&&self.gear<hardware.forward_gears&&self.rpm()>=self.driver_shift_optimum(self.gear);
+                let assisted=self.shift_assist&&self.gear>0&&self.gear<hardware.forward_gears&&{let target=self.driver_shift_optimum(self.gear);self.rpm()>=target&&self.dct_shift_ready(target)};
                 if (action == Action::Shift||assisted) && self.gear < hardware.forward_gears && self.cut == 0 {
                     let rpm = self.rpm();
                     let (low, high) = self.band();
