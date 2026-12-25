@@ -1,0 +1,336 @@
+//! Versioned model definitions for the multi-platform career.
+//! These are original game fixtures, not OEM homologation data. The old Civic
+//! save has its own immutable baseline. New models are not exposed in the
+//! career until their fleet, artwork and workshop paths are connected.
+use crate::{civic,driveline::{DriveLayout, GearboxFamily, Platform, PropShaft, RearAxle, TransferCase}, powertrain_transmission::{Hardware as Transmission, Variator}, race::CarSpec};
+
+#[repr(u16)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModelId {
+    CivicLegacy = 1,
+    RearCoupe = 2,
+    RearAutomatic = 3,
+    AllWheelSport = 4,
+    DualClutchHatch = 5,
+    CvtCompact = 6,
+    SequentialCoupe = 7,
+}
+
+impl ModelId {
+    pub const ALL: [Self; 7] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe];
+    pub fn from_id(id: u16) -> Option<Self> { Self::ALL.into_iter().find(|m| *m as u16 == id) }
+    pub fn model(self) -> &'static Model { &MODELS[self as usize - 1] }
+}
+
+/// Stable fitment groups, independent of a product's marketing name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fitment {
+    pub engine_mount: EngineMount,
+    pub gearcase: Gearcase,
+    pub wheel_bolts: u8,
+    pub bolt_circle_mm: u16,
+    pub rim_inches: u8,
+    pub rim_width_mm: u16,
+    pub brake_diameter_mm: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Model {
+    pub id: ModelId,
+    pub key: &'static str,
+    pub name: &'static str,
+    pub drive: DriveLayout,
+    pub gearbox: GearboxFamily,
+    pub forward_gears: u8,
+    /// Internal ratios only. A CVT has no fixed gears.
+    pub ratios: [f32; 6],
+    pub final_drive: f32,
+    pub curb_kg: f32,
+    pub wheelbase_m: f32,
+    pub cg_height_m: f32,
+    pub front_weight: f32,
+    pub tire_radius_m: f32,
+    pub wheel_inertia: f32,
+    pub grip: f32,
+    pub engine_drive: f32,
+    pub redline: f32,
+    pub boost_psi: f32,
+    pub tank_l: f32,
+    pub fuel_position: f32,
+    pub gearbox_nm: f32,
+    pub differential_nm: f32,
+    pub halfshaft_nm: f32,
+    pub clutch_nm: f32,
+    pub base_price: u32,
+    pub fit: Fitment,
+}
+const CIVIC_FIT: Fitment = Fitment{engine_mount:EngineMount::CivicI4,gearcase:Gearcase::CivicManual,wheel_bolts:4,bolt_circle_mm:100,rim_inches:15,rim_width_mm:152,brake_diameter_mm:262};
+const REAR_FIT: Fitment = Fitment{engine_mount:EngineMount::LongitudinalI4,gearcase:Gearcase::RearManual,wheel_bolts:5,bolt_circle_mm:114,rim_inches:16,rim_width_mm:178,brake_diameter_mm:280};
+const FWD_SPORT_FIT: Fitment = Fitment{engine_mount:EngineMount::TransverseSportI4,gearcase:Gearcase::TransverseDct,wheel_bolts:5,bolt_circle_mm:112,rim_inches:17,rim_width_mm:190,brake_diameter_mm:312};
+const MODELS: [Model;7] = [
+    Model{id:ModelId::CivicLegacy,key:"civic-ek-fixture",name:"Civic EK-inspired 1.6 I4",drive:DriveLayout::Front,gearbox:GearboxFamily::Manual,forward_gears:6,ratios:[0.;6],final_drive:3.8,curb_kg:1040.,wheelbase_m:2.62,cg_height_m:0.48,front_weight:0.62,tire_radius_m:0.285,wheel_inertia:0.95,grip:1.45,engine_drive:0.51,redline:6900.,boost_psi:0.,tank_l:45.,fuel_position:0.20,gearbox_nm:600.,differential_nm:6500.,halfshaft_nm:1600.,clutch_nm:280.,base_price:85,fit:CIVIC_FIT},
+    Model{id:ModelId::RearCoupe,key:"rear-coupe-5mt",name:"Roadster 2.0 · 5MT",drive:DriveLayout::Rear,gearbox:GearboxFamily::Manual,forward_gears:5,ratios:[3.56,2.10,1.40,1.00,0.82,0.],final_drive:3.90,curb_kg:1120.,wheelbase_m:2.35,cg_height_m:0.47,front_weight:0.51,tire_radius_m:0.301,wheel_inertia:1.03,grip:1.48,engine_drive:0.73,redline:7200.,boost_psi:0.,tank_l:45.,fuel_position:0.17,gearbox_nm:520.,differential_nm:7000.,halfshaft_nm:2300.,clutch_nm:360.,base_price:180,fit:REAR_FIT},
+    Model{id:ModelId::RearAutomatic,key:"rear-coupe-5at",name:"Touring Coupé · 5AT",drive:DriveLayout::Rear,gearbox:GearboxFamily::ConverterAutomatic,forward_gears:5,ratios:[3.65,2.15,1.45,1.00,0.82,0.],final_drive:3.65,curb_kg:1390.,wheelbase_m:2.65,cg_height_m:0.51,front_weight:0.53,tire_radius_m:0.316,wheel_inertia:1.16,grip:1.48,engine_drive:0.92,redline:6600.,boost_psi:0.,tank_l:56.,fuel_position:0.18,gearbox_nm:550.,differential_nm:7600.,halfshaft_nm:2600.,clutch_nm:400.,base_price:225,fit:Fitment{gearcase:Gearcase::RearAutomatic,..REAR_FIT}},
+    Model{id:ModelId::AllWheelSport,key:"awd-sport-6mt",name:"Rally Sport 2.0T · 6MT",drive:DriveLayout::AllWheel,gearbox:GearboxFamily::Manual,forward_gears:6,ratios:[3.55,2.18,1.52,1.13,0.86,0.69],final_drive:4.10,curb_kg:1430.,wheelbase_m:2.56,cg_height_m:0.51,front_weight:0.58,tire_radius_m:0.315,wheel_inertia:1.18,grip:1.54,engine_drive:0.73,redline:7000.,boost_psi:7.,tank_l:55.,fuel_position:0.29,gearbox_nm:650.,differential_nm:7700.,halfshaft_nm:2700.,clutch_nm:430.,base_price:315,fit:Fitment{engine_mount:EngineMount::LongitudinalI4,gearcase:Gearcase::AwdManual,wheel_bolts:5,bolt_circle_mm:114,rim_inches:17,rim_width_mm:203,brake_diameter_mm:310}},
+    Model{id:ModelId::DualClutchHatch,key:"fwd-sport-6dct",name:"Sport Hatch 2.0T · DCT",drive:DriveLayout::Front,gearbox:GearboxFamily::DualClutch,forward_gears:6,ratios:[3.56,2.17,1.48,1.09,0.85,0.68],final_drive:4.00,curb_kg:1340.,wheelbase_m:2.62,cg_height_m:0.52,front_weight:0.61,tire_radius_m:0.313,wheel_inertia:1.14,grip:1.48,engine_drive:0.70,redline:6700.,boost_psi:6.,tank_l:50.,fuel_position:0.20,gearbox_nm:580.,differential_nm:6700.,halfshaft_nm:2400.,clutch_nm:420.,base_price:270,fit:FWD_SPORT_FIT},
+    Model{id:ModelId::CvtCompact,key:"fwd-compact-cvt",name:"Compact 1.8 · CVT",drive:DriveLayout::Front,gearbox:GearboxFamily::Cvt,forward_gears:0,ratios:[0.;6],final_drive:4.40,curb_kg:1190.,wheelbase_m:2.60,cg_height_m:0.53,front_weight:0.63,tire_radius_m:0.298,wheel_inertia:0.99,grip:1.40,engine_drive:0.66,redline:6400.,boost_psi:0.,tank_l:45.,fuel_position:0.20,gearbox_nm:360.,differential_nm:5900.,halfshaft_nm:1800.,clutch_nm:300.,base_price:145,fit:Fitment{engine_mount:EngineMount::TransverseCompactI4,gearcase:Gearcase::TransverseCvt,wheel_bolts:5,bolt_circle_mm:114,rim_inches:16,rim_width_mm:165,brake_diameter_mm:270}},
+    Model{id:ModelId::SequentialCoupe,key:"rear-track-6seq",name:"Track Coupé · 6SEQ",drive:DriveLayout::Rear,gearbox:GearboxFamily::Sequential,forward_gears:6,ratios:[3.30,2.10,1.54,1.19,0.96,0.81],final_drive:3.90,curb_kg:1180.,wheelbase_m:2.48,cg_height_m:0.44,front_weight:0.50,tire_radius_m:0.315,wheel_inertia:1.05,grip:1.60,engine_drive:0.96,redline:7600.,boost_psi:0.,tank_l:45.,fuel_position:0.15,gearbox_nm:750.,differential_nm:8500.,halfshaft_nm:3200.,clutch_nm:480.,base_price:365,fit:Fitment{gearcase:Gearcase::RearSequential,..REAR_FIT}},
+];
+
+impl Model {
+    pub fn platform(&self) -> Platform { Platform{id:self.key,drive:self.drive,gearbox:self.gearbox,career_playable:self.id==ModelId::CivicLegacy} }
+    /// The old Civic remains exactly the same simulation fixture; its ratios
+    /// are not made up as though they were real OEM gear teeth.
+    pub fn factory_spec(&self) -> CarSpec {
+        if self.id == ModelId::CivicLegacy { return civic::STOCK; }
+        let mut transmission = match self.gearbox {
+            GearboxFamily::Manual => Transmission::MANUAL_5,
+            GearboxFamily::Sequential => Transmission::SEQUENTIAL_6,
+            GearboxFamily::ConverterAutomatic => Transmission::AUTOMATIC_5,
+            GearboxFamily::DualClutch => Transmission::DCT_6,
+            GearboxFamily::Cvt => Transmission{variator:Variator{final_drive:self.final_drive,..Variator::STOCK},..Transmission::CVT},
+        };
+        transmission.forward_gears = usize::from(self.forward_gears.max(1));
+        // Reference static reduction for the historic CAPS envelope at
+        // spread=1.0. Preserve it for old saves; encode exact new gearsets.
+        let caps=[15.,24.,35.,47.,62.,79.];
+        let reference = 6900. * std::f32::consts::TAU / 60. * 0.285;
+        let final_scale=if self.gearbox==GearboxFamily::Cvt{1.}else{self.final_drive/3.8};
+        let gear_scale=std::array::from_fn(|i|if self.ratios[i]>0.{self.ratios[i]*3.8*caps[i]/reference}else{1.});
+        let rear=self.drive!=DriveLayout::Front;
+        let all=self.drive==DriveLayout::AllWheel;
+        let wheels=crate::powertrain_wheels::Hardware{enabled:true,layout:self.drive,front_weight:self.front_weight,mass_kg:self.curb_kg,wheelbase_m:self.wheelbase_m,cg_height_m:self.cg_height_m,radius_m:self.tire_radius_m,inertia_kgm2:self.wheel_inertia,peak_mu:self.grip,fuel_l:30.,fuel_position:self.fuel_position,..crate::powertrain_wheels::Hardware::FWD};
+        let gear=crate::powertrain_gears::Hardware{
+            gear_scale,final_scale,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if rear{2.5}else{1.5},
+            center:if all{TransferCase{final_ratio:self.final_drive,..TransferCase::MECHANICAL}}else{TransferCase::NONE},
+            rear:if all{RearAxle{ring_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,..RearAxle::SPORT}}else{RearAxle::REFERENCE},
+            prop:if rear{PropShaft::STOCK}else{PropShaft::NONE},..crate::powertrain_gears::Hardware::REFERENCE
+        };
+        CarSpec{id:self.key,name:self.name,redline:self.redline,drive:self.engine_drive,spread:1.,boost_psi:self.boost_psi,induction_kind:u8::from(self.boost_psi>0.),fuel_pump:if self.boost_psi>0.{2.0}else{1.34},fuel_injectors:if self.boost_psi>0.{2.0}else{1.29},clutch:crate::powertrain_clutch::Hardware{nominal_nm:self.clutch_nm,..crate::powertrain_clutch::Hardware::UNLIMITED},wheels,gears:gear,..civic::STOCK}
+    }
+    pub fn accepts_specialist(&self,id:u16)->bool{
+        let p=self.platform();
+        if let Some(part)=crate::powertrain_transmission::Part::from_id(id){return part.compatible(p)}
+        if crate::driveline::GearboxReinforcement::from_id(id).is_some(){return self.id!=ModelId::CivicLegacy}
+        if let Some(part)=crate::driveline::TransferPart::from_id(id){return part.compatible(p)}
+        if let Some(part)=crate::driveline::PropShaftPart::from_id(id){return part.compatible(p)}
+        false
+    }
+}
+
+/// State belongs to one acquired vehicle. The campaign inventory/journal
+/// will own this value, rather than using global "active drivetrain" state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlatformDrive {
+    model: ModelId,
+    gears: crate::powertrain_gears::Hardware,
+}
+impl PlatformDrive {
+    /// Legacy Civic retains its existing Garage state and journal.
+    pub fn new(model:ModelId)->Option<Self>{
+        (model!=ModelId::CivicLegacy).then(||Self{model,gears:model.model().factory_spec().gears})
+    }
+    pub fn model(self)->ModelId{self.model}
+    pub fn gears(self)->crate::powertrain_gears::Hardware{self.gears}
+    pub fn race_spec(self)->CarSpec{CarSpec{gears:self.gears,..self.model.model().factory_spec()}}
+    pub fn can_race(self)->bool{
+        let g=self.gears;let t=g.transmission;let m=self.model.model();
+        g.gearbox_health>0.&&g.axle_health>0.&&g.shaft_health>0.
+        &&(m.drive==DriveLayout::Front||g.prop.health>0.)
+        &&(m.drive!=DriveLayout::AllWheel||g.center.health>0.&&g.rear.health>0.&&g.rear.shaft_health>0.)
+        &&match m.gearbox{
+            GearboxFamily::ConverterAutomatic=>t.converter.health>0.&&t.internal_health>0.,
+            GearboxFamily::DualClutch=>t.dual.health.iter().all(|h|*h>0.),
+            GearboxFamily::Cvt=>t.variator.health>0.,_=>true,
+        }
+    }
+    /// Load the physical result of a race conducted with this exact spec.
+    /// Damage retains fractional condition and real residual heat.
+    pub fn record_pass(&mut self,g:crate::powertrain_gears::State,t:crate::powertrain_transmission::State,coast:f32){
+        let h=&mut self.gears;let damage=|health:f32,points:f32|(health-points.max(0.)/100.).clamp(0.,1.);
+        let cool=|temp|crate::powertrain_gears::cool(temp,coast);
+        h.gearbox_health=damage(h.gearbox_health,g.gear_damage);h.gearbox_temp=cool(g.gearbox_temp);
+        h.axle_health=damage(h.axle_health,g.axle_damage);h.axle_temp=cool(g.axle_temp);h.shaft_health=damage(h.shaft_health,g.shaft_damage);
+        if self.model.model().drive!=DriveLayout::Front{h.prop.health=damage(h.prop.health,g.prop_damage);}
+        if self.model.model().drive==DriveLayout::AllWheel{
+            h.rear.health=damage(h.rear.health,g.rear_damage);h.rear.shaft_health=damage(h.rear.shaft_health,g.rear_shaft_damage);h.rear.temperature=cool(g.rear_temp);
+            h.center.health=damage(h.center.health,g.center_damage);h.center.temperature=cool(g.center_temp);
+        }
+        let p=&mut h.transmission;
+        match p.family{
+            GearboxFamily::ConverterAutomatic=>{
+                p.converter.health=damage(p.converter.health,t.converter_damage);p.converter.temperature=cool(t.converter_temp);
+                p.internal_health=damage(p.internal_health,t.internal_damage);p.internal_temp=cool(t.internal_temp);
+            }
+            GearboxFamily::DualClutch=>for i in 0..2{p.dual.health[i]=damage(p.dual.health[i],t.dual_damage[i]);p.dual.temperature[i]=cool(t.dual_temperature[i]);},
+            GearboxFamily::Cvt=>{p.variator.health=damage(p.variator.health,t.variator_damage);p.variator.temperature=cool(t.variator_temperature);},
+            _=>{},
+        }
+    }
+    /// Called only at a completed workshop transaction. Hardware ratings and
+    /// controller options change, but unrelated wear/heat and geometry do not.
+    /// This does not buy, reserve or deliver a part; the journal must do that.
+    pub fn fit_new_specialist(&mut self,id:u16)->bool{
+        let m=self.model.model();if !m.accepts_specialist(id){return false}
+        let p=m.platform();let old=self.gears;
+        if let Some(part)=crate::powertrain_transmission::Part::from_id(id){
+            let Some(mut fitted)=part.apply(old.transmission,p)else{return false};
+            // A variator kit changes pulley limits, not the platform's final drive.
+            if matches!(part,crate::powertrain_transmission::Part::CvtStock|crate::powertrain_transmission::Part::CvtStreet|crate::powertrain_transmission::Part::CvtDrag){fitted.variator.final_drive=old.transmission.variator.final_drive}
+            self.gears.transmission=fitted;return true
+        }
+        if let Some(part)=crate::driveline::GearboxReinforcement::from_id(id){
+            let Some(fitted)=part.apply(old,p)else{return false};
+            // Reinforcement is not a replacement/repair of the old box.
+            if fitted.gearbox_nm<=old.gearbox_nm{return false}
+            self.gears.gearbox_nm=fitted.gearbox_nm;return true
+        }
+        if let Some(part)=crate::driveline::TransferPart::from_id(id){
+            let Some(mut fitted)=part.apply(old,p)else{return false};
+            fitted.center.final_ratio=old.center.final_ratio;self.gears=fitted;return true
+        }
+        if let Some(part)=crate::driveline::PropShaftPart::from_id(id){
+            let Some(fitted)=part.apply(old,p)else{return false};
+            self.gears=fitted;return true
+        }
+        false
+    }
+}
+
+/// An owned vehicle has its own identity even when two cars share a model.
+/// The fleet debits the existing run Garage wallet; it does not mint a
+/// second currency or let the caller provide a discounted purchase price.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VehicleInstance {
+    pub id:u16,
+    pub model:ModelId,
+    pub paid_price:u32,
+    pub drivetrain:Option<PlatformDrive>,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fleet {
+    cars:Vec<VehicleInstance>,
+    active:u16,
+    next:u32,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FleetError { UnknownModel, LegacyOnly, UnknownVehicle, AlreadyActive, Full, Wallet }
+impl Default for Fleet{
+    fn default()->Self{Self{cars:vec![VehicleInstance{id:1,model:ModelId::CivicLegacy,paid_price:0,drivetrain:None}],active:1,next:2}}
+}
+impl Fleet{
+    pub const MAX_CARS:usize=32;
+    pub fn cars(&self)->&[VehicleInstance]{&self.cars}
+    pub fn active(&self)->&VehicleInstance{self.cars.iter().find(|v|v.id==self.active).expect("invariant: active vehicle owned")}
+    pub fn active_drive_mut(&mut self)->Option<&mut PlatformDrive>{
+        self.cars.iter_mut().find(|v|v.id==self.active)?.drivetrain.as_mut()
+    }
+    pub fn buy(&mut self,garage:&mut crate::f_garage::Garage,id:u16)->Result<u16,FleetError>{
+        let model=ModelId::from_id(id).ok_or(FleetError::UnknownModel)?;
+        // The legacy Civic acquisition still uses the old journal.
+        let drive=PlatformDrive::new(model).ok_or(FleetError::LegacyOnly)?;
+        if self.cars.len()>=Self::MAX_CARS||self.next>u16::MAX as u32{return Err(FleetError::Full)}
+        let price=model.model().base_price;
+        garage.debit(price).map_err(|_|FleetError::Wallet)?;
+        let id=self.next as u16;self.next+=1;self.cars.push(VehicleInstance{id,model,paid_price:price,drivetrain:Some(drive)});Ok(id)
+    }
+    pub fn switch(&mut self,garage:&mut crate::f_garage::Garage,id:u16)->Result<(),FleetError>{
+        if id==self.active{return Err(FleetError::AlreadyActive)}
+        if !self.cars.iter().any(|c|c.id==id){return Err(FleetError::UnknownVehicle)}
+        // Same existing Garage event gate as ordinary workshop transactions.
+        garage.debit(0).map_err(|_|FleetError::Wallet)?;
+        self.active=id;Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::race::{Race,Phase,Action};
+    #[test] fn ids_and_fitments_are_stable_and_distinct() {
+        for id in ModelId::ALL {assert_eq!(ModelId::from_id(id as u16),Some(id));assert_eq!(id.model().id,id);}
+        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(8).is_none());
+        assert_eq!(ModelId::CivicLegacy.model().factory_spec(),civic::STOCK);
+        for id in ModelId::ALL.into_iter().skip(1) {
+            let m=id.model();let s=m.factory_spec();
+            assert_eq!(m.key,s.id);assert_eq!(s.wheels.layout,m.drive);assert_eq!(s.gears.transmission.family,m.gearbox);
+            assert_eq!(s.wheels,s.wheels.finite());assert_eq!(s.gears,s.gears.finite());
+            for g in 1..=usize::from(m.forward_gears) {
+                assert!((crate::race::axle_reduction(s,g)-m.ratios[g-1]*m.final_drive).abs()<0.001,"{} gear {g}",m.key);
+            }
+            assert!(!m.platform().career_playable);
+        }
+    }
+    #[test] fn parts_are_not_universal() {
+        let c=ModelId::CivicLegacy.model();let a=ModelId::RearAutomatic.model();let aw=ModelId::AllWheelSport.model();
+        assert!(!c.accepts_specialist(156)&&!c.accepts_specialist(172)&&!c.accepts_specialist(176));
+        assert!(a.accepts_specialist(156)&&a.accepts_specialist(162)&&a.accepts_specialist(176)&&!a.accepts_specialist(172));
+        assert!(aw.accepts_specialist(172)&&aw.accepts_specialist(176)&&!aw.accepts_specialist(156));
+        assert!(ModelId::DualClutchHatch.model().accepts_specialist(163));
+        assert!(ModelId::CvtCompact.model().accepts_specialist(166));
+        assert!(!ModelId::SequentialCoupe.model().accepts_specialist(162));
+    }
+    #[test] fn paid_fleet_purchase_and_switch_are_atomic_and_model_scoped(){
+        use crate::f_garage::{Garage,Policy};
+        let mut g=Garage::new(Policy{starting_credits:500,job_credits:12,job_ticks:2,ticks_per_day:8,service_ticks:2,prices:[10;5],standard_ticks:7,express_ticks:2,express_cost:5,wear_per_pass:[1;5]}).unwrap();
+        let mut f=Fleet::default();
+        assert_eq!(f.buy(&mut g,99),Err(FleetError::UnknownModel));assert_eq!(g.credits(),500);
+        let a=f.buy(&mut g,ModelId::RearCoupe as u16).unwrap();let b=f.buy(&mut g,ModelId::RearCoupe as u16).unwrap();
+        assert_ne!(a,b);assert_eq!(g.credits(),140);assert_eq!(f.active().id,1);
+        let before=f.clone();assert_eq!(f.buy(&mut g,ModelId::AllWheelSport as u16),Err(FleetError::Wallet));assert_eq!(f,before);assert_eq!(g.credits(),140);
+        f.switch(&mut g,a).unwrap();assert!(f.active_drive_mut().unwrap().fit_new_specialist(179));
+        f.switch(&mut g,b).unwrap();assert_eq!(f.active().drivetrain.unwrap().gears().prop,PropShaft::STOCK);
+        g.set_in_event(true);assert_eq!(f.switch(&mut g,a),Err(FleetError::Wallet));assert_eq!(f.active().id,b);
+        g.set_in_event(false);f.switch(&mut g,a).unwrap();assert_eq!(f.active().drivetrain.unwrap().gears().prop,PropShaft::DRAG);
+        assert_eq!(g.credits(),140);
+    }
+    #[test] fn fitted_specialists_and_residual_state_are_vehicle_specific() {
+        let mut awd=PlatformDrive::new(ModelId::AllWheelSport).unwrap();
+        let mut other=awd;
+        let mut auto=PlatformDrive::new(ModelId::RearAutomatic).unwrap();
+        let mut cvt=PlatformDrive::new(ModelId::CvtCompact).unwrap();
+        let before=awd.gears();
+        assert!(!awd.fit_new_specialist(157));assert_eq!(awd.gears(),before);
+        let mut wear=crate::powertrain_gears::State::new(before);
+        wear.gear_damage=12.5;wear.center_damage=5.;wear.prop_damage=2.7;wear.gearbox_temp=90.;
+        awd.record_pass(wear,crate::powertrain_transmission::State::new(before.transmission),0.);
+        assert_eq!(awd.gears().gearbox_health,0.875);assert_eq!(awd.gears().center.health,0.95);
+        assert_eq!(other.gears(),before);
+        assert!(awd.fit_new_specialist(171));assert_eq!(awd.gears().gearbox_health,0.875);
+        assert_eq!(awd.gears().gearbox_temp,90.);assert_eq!(awd.gears().gear_scale,before.gear_scale);
+        assert!(!awd.fit_new_specialist(171));
+        assert!(awd.fit_new_specialist(175));assert_eq!(awd.gears().center.final_ratio,4.10);
+        assert!(awd.fit_new_specialist(179));assert_eq!(awd.gears().prop.health,1.);
+        assert!(other.fit_new_specialist(176));assert_ne!(awd.gears(),other.gears());
+        let g=auto.gears();let mut t=crate::powertrain_transmission::State::new(g.transmission);t.converter_damage=30.;t.internal_damage=8.;t.converter_temp=145.;
+        auto.record_pass(crate::powertrain_gears::State::new(g),t,0.);
+        assert_eq!(auto.gears().transmission.converter.health,0.7);
+        assert!(auto.fit_new_specialist(158));assert_eq!(auto.gears().transmission.converter.health,1.);assert_eq!(auto.gears().transmission.internal_health,0.92);
+        assert!(cvt.fit_new_specialist(168));assert_eq!(cvt.gears().transmission.variator.final_drive,4.40);
+        assert!(!cvt.fit_new_specialist(176));assert!(!cvt.fit_new_specialist(158));
+    }
+    #[test] fn real_passes_use_actual_axles_and_transmission_family() {
+        for id in ModelId::ALL.into_iter().skip(1) {let m=id.model();let c=m.factory_spec();
+            for seed in [7,45,91] { for assist in [false,true] {
+                let mut race=Race::new(seed,c,50.,1.);race.configure_launch(true,0);race.configure_strict_launch_motion(true);race.configure_shift_assist(assist);
+                let mut green=0;let mut result=None;let mut peak=[0f32;2];
+                for _ in 0..12000 {
+                    let f=race.frame();
+                    let cmd=match f.phase{Phase::Ready=>Action::Stage,Phase::Staged if f.green&&f.gear==0=>{green+=1;if green>=14{Action::Launch}else{Action::None}},Phase::Racing if !assist&&f.gear<usize::from(m.forward_gears) as u32&&f.rpm>c.redline*0.858=>Action::Shift,_=>Action::None};
+                    let f=race.step_controlled(cmd,1.);
+                    let w=race.wheel_state();peak[0]=peak[0].max(w.driven.iter().map(|w|w.torque_nm.abs()).sum());peak[1]=peak[1].max(w.rear.iter().map(|w|w.torque_nm.abs()).sum());
+                    if let Some(e)=f.result {result=Some(e);break;}
+                }
+                let e=result.expect("pass must end");
+                assert_eq!(e.foul,0,"{} {assist}: {e:?}",m.key);
+                eprintln!("{} seed={seed} assist={assist} ET {:.3}, trap {:.1} m/s, axle torque {:?}",m.key,e.et,e.trap,peak);
+                match m.drive{DriveLayout::Front=>assert!(peak[0]>100.&&peak[1]<0.01),DriveLayout::Rear=>assert!(peak[1]>100.&&peak[0]<0.01),DriveLayout::AllWheel=>assert!(peak[0]>100.&&peak[1]>100.)}
+                if m.gearbox==GearboxFamily::Cvt{let t=race.transmission_state();assert_eq!(race.frame().gear,1);assert!(t.variator_max_seen>t.variator_min_seen+0.1)}
+            }}
+        }
+    }
+}

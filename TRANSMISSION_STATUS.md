@@ -55,3 +55,32 @@ To make a specific new-car family genuinely purchasable and playable:
    metrics to each vehicle's actual fitted parts. Validate automatic,
    DCT, CVT, sequential, RWD and AWD controls and purchases in packaged
    game with matched-seed careers and high-torque/full-chain checks.
+
+## M68 model catalogue foundation (not yet listed in the game)
+The next vehicle integration begins with a stable `ModelId` and data-driven
+catalogue in `src/vehicle_platform.rs`. The six new original game fixtures
+cover rear-drive 5MT and 5AT, AWD 6MT, front-drive DCT and CVT, and rear-drive
+sequential. Each has a distinct body/fitment key, mount and gearcase, mass,
+weight distribution, wheel geometry, tank, price and exact geared ratios
+(or continuous CVT pulley range). The Civic legacy fixture is unchanged.
+The numbers are initial synthetic game values, not measured production-car
+specifications. The catalogue exposes model-qualified specialist part
+compatibility and retains per-vehicle transmission, axle, prop-shaft and
+transfer-case condition and thermal state. Installing a new specialist part
+does not repair unrelated hardware or change final-drive geometry.
+
+Headless test: `cargo test --lib vehicle_platform -- --nocapture` exercises
+each new factory model on three matched seeds with manual and assisted
+shifting, and verifies torque reaches only the driven axles and CVT remains
+continuous. It also checks exact ratios, hardware bounds, incompatible
+part rejection and independent wear. This is a foundation, not a claim that
+these models can be bought in the career today. The next increment must
+bind the models to the actual journaled fleet, use per-model inventory
+fitment instead of Civic-only parts, add real service/delivery/repair and
+pricing, then connect their individual artwork, audio, race, dyno and UI.
+Keep the original Civic/save path unchanged while adding these new paths.
+
+The core fleet now uses unique instance IDs and the existing Garage wallet for
+paid acquisitions and event-gated switching. These methods are not yet exposed
+through the career journal or UI; their direct regression tests verify atomic
+insufficient-credit rejection and independent state even for duplicate models.
