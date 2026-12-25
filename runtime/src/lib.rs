@@ -514,8 +514,10 @@ impl Runtime {
         let t=ctx.input(|i|i.time);let dt=if self.fixture{0.}else{self.last_time.map_or(0.,|previous|(t-previous).max(0.) as f32)};self.last_time=Some(t);self.time+=dt;self.scene_time+=dt;self.copied=(self.copied-dt).max(0.);
         let (mouse,moved,pressed,key_up,key_down,key_left,key_right,tab,back_tab,confirm_key,escape)=ctx.input(|i|(i.pointer.hover_pos(),i.pointer.any_pressed()||i.pointer.delta()!=Vec2::ZERO,i.pointer.any_pressed(),i.key_pressed(Key::ArrowUp),i.key_pressed(Key::ArrowDown),i.key_pressed(Key::ArrowLeft),i.key_pressed(Key::ArrowRight),i.key_pressed(Key::Tab),i.modifiers.shift,i.key_pressed(Key::Enter)||i.key_pressed(Key::Space),i.key_pressed(Key::Escape)));
         let pointer=moved||pressed||mouse!=self.last_mouse&&mouse.is_some();self.last_mouse=mouse;
+        if self.scene!=Scene::Map{route_ui::close_info(ctx);}
+        if self.scene!=Scene::Garage||self.garage_tab!=3{dyno_ui::close_info(ctx);}
         let editing=nav_ui::editing(ctx);let racing=self.scene==Scene::Race;
-        let modal=if self.pending_reset.is_some(){10}else if self.delete.is_some(){1}else if self.parts.has_modal(){2}else if self.paint.has_modal(){8}else if ui_style::dropdown_open(ctx){9}else if self.mystery_reveal{4}else if racing{self.race.nav_layer()}else{0};
+        let modal=if self.pending_reset.is_some(){10}else if self.delete.is_some(){1}else if self.parts.has_modal(){2}else if self.paint.has_modal(){8}else if ui_style::dropdown_open(ctx){9}else if route_ui::info_open(ctx)||dyno_ui::info_open(ctx){11}else if self.mystery_reveal{4}else if racing{self.race.nav_layer()}else{0};
         let menu_nav=!racing||matches!(modal,6|7);
         let mut direction=if menu_nav{self.pad_frame.direction}else{input::Direction::None};
         if direction==input::Direction::None{
@@ -531,7 +533,7 @@ impl Runtime {
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
         if matches!(self.scene,Scene::Title|Scene::Slots|Scene::Create) {background(&p,l);self.car(&p,l);}
         if esc&&self.scene!=Scene::Title&&!self.mystery_reveal{
-            if self.parts.close_modal()||self.paint.close_modal()||ui_style::close_dropdown(ctx){return}
+            if route_ui::close_info(ctx)||dyno_ui::close_info(ctx)||self.parts.close_modal()||self.paint.close_modal()||ui_style::close_dropdown(ctx){return}
             if self.pending_reset.take().is_some(){ctx.request_repaint();return}
             if self.delete.take().is_some(){return}
             if self.scene==Scene::Race&&self.race.result_or_finishing(){if escape{self.race.cancel_draft_block();}/* B/receipt handled by the race view. */}

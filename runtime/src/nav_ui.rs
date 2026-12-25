@@ -67,13 +67,14 @@ fn register(ctx:&Context,id:Id,rect:Rect,editor:bool,adjust:bool,preferred:bool)
         let selected=!n.pointer&&!n.blocked&&n.selected==Some(id);
         let touch=!n.blocked&&n.tapped.is_some_and(|(target,pos)|target==id&&rect.contains(pos));if touch{n.tapped=None;}let activated=(selected&&n.confirm)||touch;if selected&&n.confirm{n.confirm=false;}d.insert_temp(key(),n);(selected,activated)})
 }
-pub(super) struct Hit{inner:Response,selected:bool,activated:bool,blocked:bool,pointer:bool,touch_frame:bool}
+pub(super) struct Hit{inner:Response,selected:bool,activated:bool,blocked:bool,pointer:bool,touch_frame:bool,touch_at:Option<Pos2>}
 impl std::ops::Deref for Hit {type Target=Response;fn deref(&self)->&Response{&self.inner}}
 impl Hit{
     pub fn clicked(&self)->bool{!self.blocked&&(self.activated||!self.touch_frame&&(self.inner.clicked_by(PointerButton::Primary)||self.pointer&&self.inner.clicked()))}
     pub fn hovered(&self)->bool{!self.blocked&&(self.selected||self.pointer&&self.inner.hovered())}
     pub fn has_focus(&self)->bool{!self.blocked&&(self.selected||self.pointer&&self.inner.has_focus())}
     pub fn navigated(&self)->bool{self.selected}
+    pub fn activation_pos(&self)->Option<Pos2>{if self.clicked(){self.touch_at.or_else(||self.inner.interact_pointer_pos())}else{None}}
 }
 pub(super) fn interact(ui:&mut Ui,r:Rect,id:Id,sense:Sense)->Hit{interact_kind(ui,r,id,sense,false,false)}
 pub(super) fn adjust(ui:&mut Ui,r:Rect,id:Id,sense:Sense)->Hit{interact_kind(ui,r,id,sense,true,false)}
@@ -82,10 +83,11 @@ fn interact_kind(ui:&mut Ui,r:Rect,id:Id,sense:Sense,adjust:bool,preferred:bool)
     let (blocked,pointer,touch_frame)=ui.ctx().data(|d|d.get_temp::<Nav>(key()).map_or((false,true,false),|n|(n.blocked,n.pointer,n.touch_frame)));
     let clipped=r.intersect(ui.clip_rect());
     let available=clipped.is_positive();
+    let touch_at=ui.ctx().data(|d|d.get_temp::<Nav>(key()).and_then(|n|n.tapped).and_then(|(target,pos)|(target==id&&clipped.contains(pos)).then_some(pos)));
     let (selected,activated)=if sense.senses_click()&&!blocked&&available{register(ui.ctx(),id,clipped,false,adjust,preferred)}else{(false,false)};
     let hit_rect=if available{clipped}else{Rect::from_min_size(ui.clip_rect().min,Vec2::ZERO)};
     let inner=ui.interact(hit_rect,id,if blocked||!available{Sense::hover()}else{sense});
-    Hit{inner,selected,activated,blocked:blocked||!available,pointer,touch_frame}
+    Hit{inner,selected,activated,blocked:blocked||!available,pointer,touch_frame,touch_at}
 }
 pub(super) fn editor(response:&Response){let (_selected,activate)=register(&response.ctx,response.id,response.rect,true,false,false);if activate{response.request_focus();}}
 pub(super) fn focused_rect(ctx:&Context)->Option<Rect>{ctx.data(|d|{let n=d.get_temp::<Nav>(key())?;n.previous.iter().find(|t|Some(t.id)==n.selected).map(|t|t.rect)})}

@@ -147,6 +147,7 @@ jobs:
       - run: node runtime/tests/m58-touch.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke
       - run: node runtime/tests/m59-responsive.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/responsive
       - run: M58_WIDTH=480 M58_HEIGHT=360 node runtime/tests/m58-touch.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/tablet-race
+      - run: node runtime/tests/m90-touch-info.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/info-dialogs
       - run: node runtime/tests/m90-viewport-matrix.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/viewport-matrix
       - uses: actions/upload-artifact@v4
         if: always()

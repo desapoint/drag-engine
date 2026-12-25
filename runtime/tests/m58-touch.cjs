@@ -20,8 +20,14 @@ const saves=async()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtim
 await ss('title-s24');await tap(350,690,800);await ss('create-s24');await tap(290,810,350);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(350);await tap(210,884,900);await ss('garage-s24');assert.equal((await saves()).length,1);assert.equal((await saves())[0].seed,450);
 await tapWide(1320,49,650);await tapWide(850,124,400);await ss('display-settings-s24');await tapWide(570,600,300);await tapWide(1660,600,300);await ss('settings-selected-s24');
 const prefs=await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-display-v1')||'{}'));assert.equal(prefs.touch_knob,1);assert.equal(prefs.touch_pedal,1);
-await tapWide(62,38,700);await tapWide(655,49,800);await tapWide(448,572,1100);
-try{await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.events?.some(e=>e.Action?.[0]===1),null,{timeout:30000});}catch(e){await ss('race-entry-timeout');throw e;}
+await tapWide(62,38,700);await tapWide(655,49,800);
+const before=(await saves())[0].events;const dialogY=900-Math.min(176,Math.max(110,44/scale))/2;
+await tapWide(448,572,700);await ss('race-info-before-confirm');
+assert.deepEqual((await saves())[0].events,before,'first tap only opens the race preview');
+await tapWide(630,dialogY,500);assert.deepEqual((await saves())[0].events,before,'cancel leaves node unspent');
+await tapWide(448,572,700);await tapWide(1290,dialogY,1100);
+try{await p.waitForFunction(n=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.events?.slice(n).some(e=>e.Action?.[0]===1),before.length,{timeout:30000});}catch(e){await ss('race-entry-timeout');throw e;}
+assert.equal((await saves())[0].events.slice(before.length).filter(e=>e.Action?.[0]===1).length,1,'one race only after explicit confirmation');
 await ss('stage-s24');await tap(950,660,700);await ss('staged-s24');
 await fingers('touchStart',[touch(1,175,815)],300);await fingers('touchEnd',[],300);
 const gas=touch(1,175,815),start=touch(2,1700,880);
