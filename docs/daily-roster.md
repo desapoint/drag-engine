@@ -90,3 +90,45 @@ No automatic 10AT, 8DCT, hybrid electric e-CVT, or launch-gear Toyota CVT
 is being mislabeled as a currently supported transmission. Hyundai Elantra N
 6MT requires confirmation of its true effective gearset and paired final
 drives; 8DCT still needs eight-speed support.
+
+## Wave 4 — Volkswagen, Ford Focus and Mazda6
+
+IDs 34–42: 2019 Canadian VW Jetta Comfortline and Golf Comfortline 6MT,
+Golf GTI Rabbit 6MT and Golf R AWD 6MT; MY2016 US Ford Focus SE Sport
+package hatch 5MT, Titanium hatch 6DCT; MY2018 US Mazda6 Sport 6MT,
+Touring 6AT and Grand Touring 2.5T 6AT. This adds four new vehicle
+families, not nine new independent families. GTI and R belong to Golf Mk7.
+
+- [VW US technical sheets: Jetta](https://newspress-vwusamedia.s3.amazonaws.com/documents%2Foriginal%2F8191-2019JettaTechnicalSpecifications.pdf),
+  [Golf](https://s3-us-west-2.amazonaws.com/hoyvolkswagen/2019Models/2019golf/golf/2019_Golf_Technical_Specifications--9069.pdf),
+  [GTI](https://newspress-vwusamedia.s3.amazonaws.com/documents%2Foriginal%2F8726-2019GolfGTITechnicalSpecifications.pdf),
+  [R](https://newspress-vwusamedia.s3.amazonaws.com/documents%2Foriginal%2F8730-2019GolfRTechnicalSpecifications.pdf)
+  establish crank ratings, gearbox ratios, final reductions, geometry, base
+  masses, tire sizes. [Canadian Golf](https://www.vw.ca/idhub/content/dam/onehub_pkw/importers/ca/fr_2020/showroom/golf/Guide_dachat_Golf2019.pdf),
+  [Jetta](https://www.volkswagen.de/idhub/content/dam/onehub_pkw/importers/ca/2020/showroom/jetta/BuyersGuide_2019_Jetta.pdf),
+  [GTI](https://www.vw.ca/idhub/content/dam/onehub_pkw/importers/ca/2020/showroom/gti/BuyersGuide_2019_GolfGTI.pdf)
+  establish selected Canadian trims, rims, rear discs, GTI 340/310 mm brakes
+  and stock front differential lock. Jetta Canadian guide lists an impossible
+  381-mm front disc for its 16-inch rim; use consistent US OEM 11.5-in.
+  Exact GTI/R manual final-drive groups (gears 1–4 and 5–6) follow the
+  [VW 02Q gearbox workshop manual](https://passatworld.ru/othr/b7/mt02q.pdf).
+  Preserve a genuine six-speed limit, with exact separate final reductions.
+  VW published GTI/R stock hp ratings are based on premium fuel, so current
+  generic fuel simulation cannot yet model octane-driven derate. Boost,
+  redlines, plateau lengths, grip, axle weights and VAQ bias are estimates,
+  not manufacturer measurements. Golf R center is electronically
+  coupled AWD; actual Haldex control map is not claimed.
+- [Ford 2016 Focus technical data](https://media.ford.com/content/dam/fordmedia/North%20America/US/product/2016/focus/2016-Ford-Focus-Tech-Specs-FINAL.pdf)
+  and [Ford 2016 brochure](https://cdn.dealereprocess.org/cdn/brochures/ford/2016-focus.pdf)
+  establish the 2.0L power, 5MT and PowerShift DCT gearing, selected Sport
+  package and Titanium rear discs, dimensions and capacities. Curb base
+  mass for Sport package remains estimated around Ford's hatch manual mass.
+  Rear-drum S and base SE excluded; Sport Package is explicitly four-disc.
+- [Mazda US 2018 Mazda6 press kit](https://news.mazdausa.com/download/2018-Mazda6-Press-Kit_Version-3.pdf)
+  establishes 187 hp NA, 227 hp turbo on regular fuel, three confirmed
+  six-speed gearsets, dimensions, mass, tire/brake geometry and rated RPM.
+
+Unmodeled transmissions remain unimplemented: Golf/Jetta eight-speed
+converter automatics, GTI/R DSG until correct 7-speed final-shaft mapping,
+Ford Focus ST dual-final manual until complete second-final data is found.
+The exact six-speed extension leaves legacy and seven-speed validation intact.

@@ -997,6 +997,26 @@ mod platform_journal {
     }
     }
     #[test]
+    fn wave4_vw_manual_dual_final_replay(){
+        use drag_engine::vehicle_platform::ModelId;
+        for id in [ModelId::GolfGtiRabbit19,ModelId::GolfR19]{
+            let mut s=Save::new("VW six-speed fixture".into(),450,0,1);
+            assert!(s.restore());while de_f_status(18,0)<800{assert!(s.action(5,0));}
+            assert!(s.action(45,0));assert!(s.action(94,id as u32));assert!(s.action(95,2));
+            assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));
+            for _ in 0..2000{if de_f_frame(0)==2.{break}assert!(s.tick(0,100));}
+            assert_eq!(de_f_frame(9),1.);
+            for next in 2..=6{
+                for _ in 0..100{assert!(s.tick(0,100));}
+                assert!(s.tick(2,100));assert_eq!(de_f_frame(9),next as f32);
+            }
+            for _ in 0..100{assert!(s.tick(0,100));}assert!(s.tick(2,100));assert_eq!(de_f_frame(9),6.);
+            let snapshot=(de_f_frame(9).to_bits(),de_f_frame(2).to_bits(),de_f_frame(4).to_bits(),de_f_frame(5).to_bits());
+            let restored:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();assert!(restored.restore());
+            assert_eq!((de_f_frame(9).to_bits(),de_f_frame(2).to_bits(),de_f_frame(4).to_bits(),de_f_frame(5).to_bits()),snapshot);
+        }
+    }
+    #[test]
     fn wave3_accord_manual_purchase_workshop_and_race_replay(){
         use drag_engine::vehicle_platform::ModelId;
         let id=ModelId::Accord18Sport20Manual;

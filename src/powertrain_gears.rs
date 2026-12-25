@@ -1,7 +1,7 @@
 //! Lumped gear mesh and axle differential. Synthetic, not OEM ratings.
 //! A meshing gear cannot slip continuously: overload accumulates fatigue,
 //! not engine flare. The legacy drag envelope already includes reference losses.
-/// An exact seven-speed transaxle can have different final-drive reductions
+/// An exact six- or seven-speed transaxle can have different final-drive reductions
 /// on its two output shafts. Only the effective axle ratios must descend;
 /// the individual internal ratios need not (e.g. Forte gears 5 and 6).
 #[derive(Clone,Copy,Debug,PartialEq)]
@@ -9,12 +9,19 @@ pub struct Gearset7 { pub internal:[f32;7],pub final_drive:[f32;7] }
 impl Gearset7 {
     pub fn axle_ratio(self,gear:usize)->Option<f32>{
         let i=gear.checked_sub(1)?;
-        Some(*self.internal.get(i)? * *self.final_drive.get(i)?)
+        let q=*self.internal.get(i)? * *self.final_drive.get(i)?;
+        (q.is_finite()&&q>0.).then_some(q)
     }
     pub fn valid(self)->bool {
-        self.internal.iter().all(|&v|v.is_finite()&&(0.2..=6.).contains(&v))
-            &&self.final_drive.iter().all(|&v|v.is_finite()&&(2.0..=6.).contains(&v))
-            &&(1..7).all(|g|self.axle_ratio(g).unwrap()>self.axle_ratio(g+1).unwrap())
+        self.valid_for_count(7)
+    }
+    pub fn valid_for_count(self,count:usize)->bool{
+        if !matches!(count,6|7){return false}
+        self.internal[..count].iter().all(|&v|v.is_finite()&&(0.2..=6.).contains(&v))
+            &&self.final_drive[..count].iter().all(|&v|v.is_finite()&&(2.0..=6.).contains(&v))
+            &&self.internal[count..].iter().all(|&v|v==0.)
+            &&self.final_drive[count..].iter().all(|&v|v==0.)
+            &&(1..count).all(|g|self.axle_ratio(g).unwrap()>self.axle_ratio(g+1).unwrap())
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,7 +50,10 @@ impl Hardware {
         self.bias=f(self.bias,1.,1.,8.);self.preload_nm=f(self.preload_nm,0.,0.,500.);self.gearbox_health=f(self.gearbox_health,1.,0.,1.);self.axle_health=f(self.axle_health,1.,0.,1.);
         self.shaft_nm=f(self.shaft_nm,1e6,50.,1e6);self.shaft_health=f(self.shaft_health,1.,0.,1.);
         self.gearbox_temp=f(self.gearbox_temp,22.,22.,300.);self.axle_temp=f(self.axle_temp,22.,22.,300.);self.center=self.center.finite();self.rear=self.rear.finite();self.transmission=self.transmission.finite();
-        if self.transmission.family!=crate::driveline::GearboxFamily::DualClutch||self.transmission.forward_gears!=7||!self.exact_gearset.is_some_and(Gearset7::valid){self.exact_gearset=None;self.transmission.forward_gears=self.transmission.forward_gears.min(6);}
+        let exact_count=self.transmission.forward_gears;
+        let family=self.transmission.family;
+        let exact_supported=matches!((family,exact_count),(crate::driveline::GearboxFamily::DualClutch,7)|(crate::driveline::GearboxFamily::Manual,6));
+        if !exact_supported||!self.exact_gearset.is_some_and(|s|s.valid_for_count(exact_count)){self.exact_gearset=None;self.transmission.forward_gears=self.transmission.forward_gears.min(6);}
         self.prop=self.prop.finite();self
     }
 }

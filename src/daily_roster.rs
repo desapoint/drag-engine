@@ -28,7 +28,14 @@ const FORTE_DCT:crate::powertrain_gears::Gearset7=crate::powertrain_gears::Gears
     final_drive:[4.643,4.643,3.611,4.643,4.643,3.611,3.611],
 };
 pub(crate) fn exact_gearset(id:ModelId)->Option<crate::powertrain_gears::Gearset7>{
-    matches!(id,ModelId::ForteGtLimited|ModelId::ElantraNLine).then_some(FORTE_DCT)
+    match id{
+        ModelId::ForteGtLimited|ModelId::ElantraNLine=>Some(FORTE_DCT),
+        ModelId::GolfGtiRabbit19=>Some(crate::powertrain_gears::Gearset7{
+            internal:[3.76,2.08,1.46,1.08,1.09,0.91,0.],final_drive:[3.24,3.24,3.24,3.24,2.62,2.62,0.]}),
+        ModelId::GolfR19=>Some(crate::powertrain_gears::Gearset7{
+            internal:[3.36,2.09,1.48,1.09,1.1,0.91,0.],final_drive:[4.24,4.24,4.24,4.24,3.27,3.27,0.]}),
+        _=>None
+    }
 }
 const fn mazda(id:ModelId,key:&'static str,name:&'static str,curb:f32,awd:bool,turbo:bool,manual:bool,gt_wheels:bool,price:u32)->Model{
     let e=if turbo{MAZDA_TURBO}else{MAZDA_NA};
@@ -147,7 +154,56 @@ const fn identity_a(trim:&'static str,old:bool,big:bool)->TrimIdentity{
         displacement_cc:if big{1996}else{1498},engine:if big{ACCORD18_20}else if old{ACCORD18_15}else{ACCORD24_15},rear_brake_mm:282,
         source:if old{ACCORD18_SOURCE}else{ACCORD24_SOURCE}}
 }
-pub(super) const MODELS:[Model;26]=[
+
+const JETTA19_SOURCE:&str="https://newspress-vwusamedia.s3.amazonaws.com/documents%2Foriginal%2F8191-2019JettaTechnicalSpecifications.pdf";
+const GOLF19_SOURCE:&str="https://s3-us-west-2.amazonaws.com/hoyvolkswagen/2019Models/2019golf/golf/2019_Golf_Technical_Specifications--9069.pdf";
+const GTI19_SOURCE:&str="https://newspress-vwusamedia.s3.amazonaws.com/documents%2Foriginal%2F8726-2019GolfGTITechnicalSpecifications.pdf";
+const R19_SOURCE:&str="https://newspress-vwusamedia.s3.amazonaws.com/documents%2Foriginal%2F8730-2019GolfRTechnicalSpecifications.pdf";
+const FOCUS16_SOURCE:&str="https://media.ford.com/content/dam/fordmedia/North%20America/US/product/2016/focus/2016-Ford-Focus-Tech-Specs-FINAL.pdf";
+const MAZDA6_SOURCE:&str="https://news.mazdausa.com/download/2018-Mazda6-Press-Kit_Version-3.pdf";
+const VW14:EngineMap=EngineMap{peak_nm:184.*1.3558179,peak_rpm:1400.,peak_end_rpm:3500.,rated_hp:147.,power_rpm:5000.,reference_redline:6200.,stock_boost_psi:12.};
+const VW_GTI:EngineMap=EngineMap{peak_nm:258.*1.3558179,peak_rpm:1500.,peak_end_rpm:4500.,rated_hp:228.,power_rpm:4700.,reference_redline:6500.,stock_boost_psi:17.};
+const VW_R:EngineMap=EngineMap{peak_nm:280.*1.3558179,peak_rpm:1800.,peak_end_rpm:4500.,rated_hp:288.,power_rpm:5400.,reference_redline:6800.,stock_boost_psi:20.};
+const FOCUS20:EngineMap=EngineMap{peak_nm:146.*1.3558179,peak_rpm:4450.,peak_end_rpm:4450.,rated_hp:160.,power_rpm:6500.,reference_redline:6800.,stock_boost_psi:0.};
+const M6_NA:EngineMap=EngineMap{peak_nm:186.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:187.,power_rpm:6000.,reference_redline:6500.,stock_boost_psi:0.};
+const M6_T:EngineMap=EngineMap{peak_nm:310.*1.3558179,peak_rpm:2000.,peak_end_rpm:2000.,rated_hp:227.,power_rpm:5000.,reference_redline:6300.,stock_boost_psi:14.};
+const fn vw(id:ModelId,key:&'static str,name:&'static str,curb:f32,jetta:bool,gti:bool,r:bool,price:u32)->Model{
+    let e=if r{VW_R}else if gti{VW_GTI}else{VW14};
+    Model{id,key,name,drive:if r{DriveLayout::AllWheel}else{DriveLayout::Front},gearbox:GearboxFamily::Manual,forward_gears:6,
+     ratios:if r{[3.36,2.09,1.48,1.09,1.1,0.91]}else if gti{[3.76,2.08,1.46,1.08,1.09,0.91]}else{[4.11,2.12,1.36,0.97,0.77,0.63]},
+     final_drive:if r{4.24}else if gti{3.24}else{3.39},curb_kg:curb,wheelbase_m:if jetta{2.686}else if r{2.630}else if gti{2.631}else{2.637},
+     cg_height_m:0.52,front_weight:if r{0.59}else{0.61},tire_radius_m:if r{0.32355}else if gti{0.3186}else if jetta{0.3262}else{0.31725},
+     wheel_inertia:if r{1.28}else if gti{1.22}else{1.03},grip:if r{1.53}else if gti{1.48}else{1.40},
+     engine_drive:e.drive(),redline:e.reference_redline,boost_psi:e.stock_boost_psi,tank_l:if r{55.}else{50.},fuel_position:0.20,
+     gearbox_nm:if r{650.}else if gti{580.}else{410.},differential_nm:if r{8500.}else if gti{7700.}else{6200.},
+     halfshaft_nm:if r{3100.}else if gti{2800.}else{2100.},clutch_nm:if r{520.}else if gti{440.}else{320.},base_price:price,
+     fit:Fitment{engine_mount:if r{EngineMount::VwEa888R}else if gti{EngineMount::VwEa888Gti}else{EngineMount::VwEa21114T},
+      gearcase:if r{Gearcase::VwMq350R}else if gti{Gearcase::VwMq350Gti}else if jetta{Gearcase::VwMq250Jetta}else{Gearcase::VwMq250Golf},
+      wheel_bolts:5,bolt_circle_mm:112,rim_inches:if r{19}else if gti{18}else if jetta{16}else{15},rim_width_mm:if r{203}else if gti{190}else if jetta{165}else{152},
+      brake_diameter_mm:if r||gti{340}else if jetta{292}else{286}}}
+}
+const fn focus(id:ModelId,key:&'static str,name:&'static str,curb:f32,dct:bool,price:u32)->Model{
+    Model{id,key,name,drive:DriveLayout::Front,gearbox:if dct{GearboxFamily::DualClutch}else{GearboxFamily::Manual},forward_gears:if dct{6}else{5},
+      ratios:if dct{[4.182,2.318,1.350,0.959,0.804,0.653]}else{[3.42,2.14,1.45,1.03,0.8,0.]},final_drive:if dct{3.85}else{3.82},
+      curb_kg:curb,wheelbase_m:2.64922,cg_height_m:0.53,front_weight:0.61,tire_radius_m:0.3234,wheel_inertia:1.12,grip:1.42,
+      engine_drive:FOCUS20.drive(),redline:FOCUS20.reference_redline,boost_psi:0.,tank_l:46.94,fuel_position:0.20,
+      gearbox_nm:380.,differential_nm:6200.,halfshaft_nm:2050.,clutch_nm:280.,base_price:price,
+      fit:Fitment{engine_mount:EngineMount::FordDuratec20,gearcase:if dct{Gearcase::FordPowershift6}else{Gearcase::FordMt5},
+        wheel_bolts:5,bolt_circle_mm:108,rim_inches:17,rim_width_mm:178,brake_diameter_mm:277}}
+}
+const fn m6(id:ModelId,key:&'static str,name:&'static str,curb:f32,manual:bool,turbo:bool,price:u32)->Model{
+    let e=if turbo{M6_T}else{M6_NA};
+    Model{id,key,name,drive:DriveLayout::Front,gearbox:if manual{GearboxFamily::Manual}else{GearboxFamily::ConverterAutomatic},forward_gears:6,
+      ratios:if manual{[3.700,1.947,1.300,1.029,0.837,0.680]}else if turbo{[3.487,1.992,1.449,1.,0.707,0.600]}else{[3.552,2.022,1.452,1.,0.708,0.599]},
+      final_drive:if manual{4.105}else if turbo{4.090}else{3.812},curb_kg:curb,wheelbase_m:2.82956,cg_height_m:0.53,
+      front_weight:if manual{0.58}else if turbo{0.60}else{0.59},tire_radius_m:if manual{0.33965}else{0.34255},wheel_inertia:if manual{1.15}else{1.34},
+      grip:1.42,engine_drive:e.drive(),redline:e.reference_redline,boost_psi:e.stock_boost_psi,tank_l:62.08,fuel_position:0.20,
+      gearbox_nm:if turbo{650.}else{450.},differential_nm:if turbo{7800.}else{6700.},halfshaft_nm:if turbo{2900.}else{2300.},clutch_nm:if turbo{550.}else{350.},base_price:price,
+      fit:Fitment{engine_mount:if turbo{EngineMount::Mazda6SkyactivT}else{EngineMount::Mazda6SkyactivNa},
+        gearcase:if manual{Gearcase::Mazda6Mt}else if turbo{Gearcase::Mazda6TAt}else{Gearcase::Mazda6At},wheel_bolts:5,bolt_circle_mm:114,rim_inches:if manual{17}else{19},rim_width_mm:190,brake_diameter_mm:297}}
+}
+
+pub(super) const MODELS:[Model;35]=[
     mazda(ModelId::Mazda3Gx,"mazda3-2025-sedan-gx","Mazda3 GX 2025 · 6AT",1389.,false,false,false,false,175),
     mazda(ModelId::Mazda3GsAwd,"mazda3-2025-sedan-gs-awd","Mazda3 GS 2025 · AWD",1480.,true,false,false,false,215),
     mazda(ModelId::Mazda3GtTurbo,"mazda3-2025-sedan-gt-t","Mazda3 GT Turbo 2025",1548.,true,true,false,true,285),
@@ -193,6 +249,15 @@ pub(super) const MODELS:[Model;26]=[
     accord(ModelId::Accord18SportManual,"accord-2018-sport-15-mt","Accord Sport 1.5T 2018 · 6MT",1447.,true,true,false,190),
     accord(ModelId::Accord18Sport20Manual,"accord-2018-sport-20-mt","Accord Sport 2.0T 2018 · 6MT",1501.,true,true,true,285),
     accord(ModelId::Accord24Ex,"accord-2024-ex","Accord EX 2024 · CVT",1493.,false,false,false,235),
+    vw(ModelId::JettaComfortline19,"jetta-2019-comfortline-mt","Jetta Comfortline 2019 · 6MT",1310.,true,false,false,150),
+    vw(ModelId::GolfComfortline19,"golf-2019-comfortline-mt","Golf Comfortline 2019 · 6MT",1303.,false,false,false,150),
+    vw(ModelId::GolfGtiRabbit19,"golf-gti-2019-rabbit-mt","Golf GTI Rabbit 2019 · 6MT",1389.,false,true,false,270),
+    vw(ModelId::GolfR19,"golf-r-2019-mt","Golf R 2019 · AWD 6MT",1497.,false,false,true,340),
+    focus(ModelId::FocusSeSport16,"focus-2016-se-sport-mt","Focus SE Sport 2016 · 5MT",1337.,false,140),
+    focus(ModelId::FocusTitanium16,"focus-2016-titanium-dct","Focus Titanium 2016 · 6DCT",3043.*0.45359237,true,158),
+    m6(ModelId::Mazda6Sport18,"mazda6-2018-sport-mt","Mazda6 Sport 2018 · 6MT",3326.*0.45359237,true,false,175),
+    m6(ModelId::Mazda6Touring18,"mazda6-2018-touring-at","Mazda6 Touring 2018 · 6AT",3427.*0.45359237,false,false,195),
+    m6(ModelId::Mazda6GrandTouring18,"mazda6-2018-gt-turbo","Mazda6 Grand Touring 2018 · 6AT",3560.*0.45359237,false,true,265),
 ];
 const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:&'static str)->TrimIdentity{
     TrimIdentity{family:"Mazda3 BP",year:2025,body,trim,displacement_cc:2488,engine,rear_brake_mm:265,source}
@@ -200,7 +265,7 @@ const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:
 const fn identity_k(trim:&'static str)->TrimIdentity{
     TrimIdentity{family:"Kia Forte BD",year:2024,body:"Sedan",trim,displacement_cc:1999,engine:FORTE_NA,rear_brake_mm:262,source:FORTE_SOURCE}
 }
-const IDENTITIES:[TrimIdentity;26]=[
+const IDENTITIES:[TrimIdentity;35]=[
     identity_m("Sedan","GX",MAZDA_NA,MAZDA_SOURCE),identity_m("Sedan","GS AWD",MAZDA_NA,MAZDA_SOURCE),
     identity_m("Sedan","GT Turbo AWD",MAZDA_TURBO,MAZDA_SOURCE),
     identity_m("Hatchback","GX",MAZDA_NA,SPORT_SOURCE),identity_m("Hatchback","GT 6MT",MAZDA_NA,SPORT_SOURCE),
@@ -213,6 +278,15 @@ const IDENTITIES:[TrimIdentity;26]=[
     TrimIdentity{family:"Toyota Corolla E170",year:2019,body:"Sedan",trim:"SE Upgrade CVT",displacement_cc:1798,engine:COROLLA,rear_brake_mm:259,source:COROLLA_SOURCE},
     identity_e("Essential",false),identity_e("Preferred",false),identity_e("Luxury",false),identity_e("N Line Ultimate",true),
     identity_a("LX 6MT",true,false),identity_a("Sport 1.5T 6MT",true,false),identity_a("Sport 2.0T 6MT",true,true),identity_a("EX CVT",false,false),
+    TrimIdentity{family:"Volkswagen Jetta A7",year:2019,body:"Sedan",trim:"Comfortline 6MT",displacement_cc:1395,engine:VW14,rear_brake_mm:272,source:JETTA19_SOURCE},
+    TrimIdentity{family:"Volkswagen Golf Mk7",year:2019,body:"Hatchback",trim:"Comfortline 6MT",displacement_cc:1395,engine:VW14,rear_brake_mm:272,source:GOLF19_SOURCE},
+    TrimIdentity{family:"Volkswagen Golf Mk7",year:2019,body:"Hatchback",trim:"GTI Rabbit 6MT",displacement_cc:1984,engine:VW_GTI,rear_brake_mm:310,source:GTI19_SOURCE},
+    TrimIdentity{family:"Volkswagen Golf Mk7",year:2019,body:"Hatchback",trim:"R 6MT AWD",displacement_cc:1984,engine:VW_R,rear_brake_mm:310,source:R19_SOURCE},
+    TrimIdentity{family:"Ford Focus Mk3",year:2016,body:"Hatchback",trim:"SE Sport package 5MT",displacement_cc:1999,engine:FOCUS20,rear_brake_mm:272,source:FOCUS16_SOURCE},
+    TrimIdentity{family:"Ford Focus Mk3",year:2016,body:"Hatchback",trim:"Titanium 6DCT",displacement_cc:1999,engine:FOCUS20,rear_brake_mm:272,source:FOCUS16_SOURCE},
+    TrimIdentity{family:"Mazda6 GJ",year:2018,body:"Sedan",trim:"Sport 6MT",displacement_cc:2488,engine:M6_NA,rear_brake_mm:277,source:MAZDA6_SOURCE},
+    TrimIdentity{family:"Mazda6 GJ",year:2018,body:"Sedan",trim:"Touring 6AT",displacement_cc:2488,engine:M6_NA,rear_brake_mm:277,source:MAZDA6_SOURCE},
+    TrimIdentity{family:"Mazda6 GJ",year:2018,body:"Sedan",trim:"Grand Touring 2.5T 6AT",displacement_cc:2488,engine:M6_T,rear_brake_mm:277,source:MAZDA6_SOURCE},
 ];
 pub(super) fn identity(id:ModelId)->Option<&'static TrimIdentity>{IDENTITIES.get((id as usize).checked_sub(8)?)}
 
@@ -256,6 +330,28 @@ mod tests{
         assert_eq!(d.race_spec().gears.exact_gearset,Some(set));assert_eq!(d.gears().transmission.forward_gears,7);
         assert!(d.fit_new_specialist(163));assert_eq!(d.gears().transmission.dual,spec.gears.transmission.dual);
         assert!(SpecialistWorkshop::quote(id,163).is_some());assert!(SpecialistWorkshop::quote(id,166).is_none());
+    }
+    #[test] fn wave4_dual_final_six_speed_is_not_an_invented_seventh(){
+        for id in [ModelId::GolfGtiRabbit19,ModelId::GolfR19]{
+            let m=id.model();let spec=m.factory_spec();let set=spec.gears.exact_gearset.unwrap();
+            assert!(set.valid_for_count(6));assert!(!set.valid());assert!(set.axle_ratio(7).is_none());
+            assert!(set.internal[4]>set.internal[3]);assert!(set.axle_ratio(5).unwrap()<set.axle_ratio(4).unwrap());
+            assert_eq!(spec.gears.finite(),spec.gears);
+            for g in 1..=6{assert_eq!(crate::race::axle_reduction(spec,g),set.axle_ratio(g).unwrap());}
+            let mut invalid=set;invalid.final_drive[6]=1.;let mut hardware=spec.gears;hardware.exact_gearset=Some(invalid);
+            assert!(hardware.finite().exact_gearset.is_none());
+            let mut d=PlatformDrive::new(id).unwrap();assert!(d.fit_upgrade(crate::platform_upgrade::Upgrade::from_id(307).unwrap(),1.));
+            assert_eq!(d.gears().exact_gearset,Some(set));assert_eq!(d.gears().transmission.forward_gears,6);
+        }
+        let r=ModelId::GolfR19.model().factory_spec();assert_eq!(r.wheels.layout,DriveLayout::AllWheel);
+        assert_eq!(r.gears.center.mode,crate::driveline::CenterMode::ElectronicAuto);
+        assert_eq!(ModelId::GolfGtiRabbit19.model().fit.bolt_circle_mm,112);
+        assert_eq!(ModelId::FocusTitanium16.model().fit.bolt_circle_mm,108);
+        assert_eq!(ModelId::FocusTitanium16.model().gearbox,GearboxFamily::DualClutch);
+        assert!(SpecialistWorkshop::quote(ModelId::FocusTitanium16,163).is_some());
+        assert!(SpecialistWorkshop::quote(ModelId::FocusSeSport16,163).is_none());
+        assert!(SpecialistWorkshop::quote(ModelId::Mazda6GrandTouring18,156).is_some());
+        assert!(SpecialistWorkshop::quote(ModelId::Mazda6Sport18,156).is_none());
     }
     #[test] fn wave3_preserves_distinct_fitment_and_factory_gearset(){
         let hy=ModelId::ElantraNLine.model();let kia=ModelId::ForteGtLimited.model();

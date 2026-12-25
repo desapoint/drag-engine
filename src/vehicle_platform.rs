@@ -40,18 +40,28 @@ pub enum ModelId {
     Accord18SportManual = 31,
     Accord18Sport20Manual = 32,
     Accord24Ex = 33,
+    JettaComfortline19 = 34,
+    GolfComfortline19 = 35,
+    GolfGtiRabbit19 = 36,
+    GolfR19 = 37,
+    FocusSeSport16 = 38,
+    FocusTitanium16 = 39,
+    Mazda6Sport18 = 40,
+    Mazda6Touring18 = 41,
+    Mazda6GrandTouring18 = 42,
+
 
 
 }
 
 impl ModelId {
-    pub const ALL: [Self; 33] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe,
-        Self::Mazda3Gx, Self::Mazda3GsAwd, Self::Mazda3GtTurbo, Self::Mazda3SportGx, Self::Mazda3SportGtManual, Self::Mazda3SportGtTurbo, Self::ForteLx, Self::ForteEx, Self::ForteGtLine,Self::ForteGtLimited,Self::CivicLxB,Self::CivicEx,Self::CivicSport,Self::CivicTouring,Self::CivicSi,Self::SentraSv,Self::SentraSr,Self::CorollaSeUpgrade,Self::ElantraEssential,Self::ElantraPreferred,Self::ElantraLuxury,Self::ElantraNLine,Self::Accord18LxManual,Self::Accord18SportManual,Self::Accord18Sport20Manual,Self::Accord24Ex];
+    pub const ALL: [Self; 42] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe,
+        Self::Mazda3Gx, Self::Mazda3GsAwd, Self::Mazda3GtTurbo, Self::Mazda3SportGx, Self::Mazda3SportGtManual, Self::Mazda3SportGtTurbo, Self::ForteLx, Self::ForteEx, Self::ForteGtLine,Self::ForteGtLimited,Self::CivicLxB,Self::CivicEx,Self::CivicSport,Self::CivicTouring,Self::CivicSi,Self::SentraSv,Self::SentraSr,Self::CorollaSeUpgrade,Self::ElantraEssential,Self::ElantraPreferred,Self::ElantraLuxury,Self::ElantraNLine,Self::Accord18LxManual,Self::Accord18SportManual,Self::Accord18Sport20Manual,Self::Accord24Ex,Self::JettaComfortline19,Self::GolfComfortline19,Self::GolfGtiRabbit19,Self::GolfR19,Self::FocusSeSport16,Self::FocusTitanium16,Self::Mazda6Sport18,Self::Mazda6Touring18,Self::Mazda6GrandTouring18];
     pub fn from_id(id: u16) -> Option<Self> { Self::ALL.into_iter().find(|m| *m as u16 == id) }
     /// Factory vehicle classes for the staged career market. A used
     /// starter is always class 1 regardless of the model it resembles.
-    pub fn factory_class(self)->u32{match self{Self::CivicLegacy=>1,Self::CvtCompact|Self::RearCoupe|Self::RearAutomatic|Self::Mazda3Gx|Self::Mazda3GsAwd|Self::Mazda3SportGx|Self::Mazda3SportGtManual|Self::ForteLx|Self::ForteEx|Self::ForteGtLine|Self::CivicLxB|Self::CivicEx|Self::CivicSport|Self::CivicTouring|Self::SentraSv|Self::SentraSr|Self::CorollaSeUpgrade|Self::ElantraEssential|Self::ElantraPreferred|Self::ElantraLuxury|Self::Accord18LxManual|Self::Accord18SportManual|Self::Accord24Ex=>2,
-        Self::DualClutchHatch|Self::AllWheelSport|Self::Mazda3GtTurbo|Self::Mazda3SportGtTurbo|Self::ForteGtLimited|Self::CivicSi|Self::ElantraNLine|Self::Accord18Sport20Manual=>3,Self::SequentialCoupe=>4}}
+    pub fn factory_class(self)->u32{match self{Self::CivicLegacy=>1,Self::CvtCompact|Self::RearCoupe|Self::RearAutomatic|Self::Mazda3Gx|Self::Mazda3GsAwd|Self::Mazda3SportGx|Self::Mazda3SportGtManual|Self::ForteLx|Self::ForteEx|Self::ForteGtLine|Self::CivicLxB|Self::CivicEx|Self::CivicSport|Self::CivicTouring|Self::SentraSv|Self::SentraSr|Self::CorollaSeUpgrade|Self::ElantraEssential|Self::ElantraPreferred|Self::ElantraLuxury|Self::Accord18LxManual|Self::Accord18SportManual|Self::Accord24Ex|Self::JettaComfortline19|Self::GolfComfortline19|Self::FocusSeSport16|Self::FocusTitanium16|Self::Mazda6Sport18|Self::Mazda6Touring18=>2,
+        Self::DualClutchHatch|Self::AllWheelSport|Self::Mazda3GtTurbo|Self::Mazda3SportGtTurbo|Self::ForteGtLimited|Self::CivicSi|Self::ElantraNLine|Self::Accord18Sport20Manual|Self::GolfGtiRabbit19|Self::Mazda6GrandTouring18=>3,Self::SequentialCoupe|Self::GolfR19=>4}}
     pub fn model(self) -> &'static Model {
         let i=self as usize-1;
         if i<MODELS.len(){&MODELS[i]}else{&daily_roster::MODELS[i-MODELS.len()]}
@@ -66,9 +76,9 @@ impl ModelId {
 
 /// Stable fitment groups, independent of a product's marketing name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4, MazdaSkyactiv25Na, MazdaSkyactiv25Turbo, KiaNu20Mpi, KiaGamma16T,HondaK20C2,HondaL15Turbo,NissanMr20Dd,Toyota2ZrFe, HyundaiNu20Atkinson,HyundaiGamma16Cvvd, HondaAccord18L15T,HondaAccord18K20T,HondaAccord24L15T }
+pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4, MazdaSkyactiv25Na, MazdaSkyactiv25Turbo, KiaNu20Mpi, KiaGamma16T,HondaK20C2,HondaL15Turbo,NissanMr20Dd,Toyota2ZrFe, HyundaiNu20Atkinson,HyundaiGamma16Cvvd, HondaAccord18L15T,HondaAccord18K20T,HondaAccord24L15T,VwEa21114T,VwEa888Gti,VwEa888R,FordDuratec20,Mazda6SkyactivNa,Mazda6SkyactivT }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential, Mazda6AtFwd, Mazda6AtAwd, Mazda6MtFwd, KiaIvt, Kia7Dct,HondaCvt20,HondaCvt15T,HondaSi6Mt,NissanXtronic,ToyotaCvtiS, HyundaiSmartstreamIvt, Hyundai7Dct, HondaAccord18Mt15T,HondaAccord18Mt20T,HondaAccord24Cvt }
+pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential, Mazda6AtFwd, Mazda6AtAwd, Mazda6MtFwd, KiaIvt, Kia7Dct,HondaCvt20,HondaCvt15T,HondaSi6Mt,NissanXtronic,ToyotaCvtiS, HyundaiSmartstreamIvt, Hyundai7Dct, HondaAccord18Mt15T,HondaAccord18Mt20T,HondaAccord24Cvt,VwMq250Jetta,VwMq250Golf,VwMq350Gti,VwMq350R,FordMt5,FordPowershift6,Mazda6Mt,Mazda6At,Mazda6TAt }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fitment {
     pub engine_mount: EngineMount,
@@ -180,7 +190,7 @@ impl Model {
         let all=self.drive==DriveLayout::AllWheel;
         let wheels=crate::powertrain_wheels::Hardware{enabled:true,layout:self.drive,front_weight:self.front_weight,mass_kg:self.curb_kg,wheelbase_m:self.wheelbase_m,cg_height_m:self.cg_height_m,radius_m:self.tire_radius_m,inertia_kgm2:self.wheel_inertia,peak_mu:self.grip,fuel_l:30.,fuel_position:self.fuel_position,..crate::powertrain_wheels::Hardware::FWD};
         let gear=crate::powertrain_gears::Hardware{
-            gear_scale,final_scale,exact_gearset,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if self.id==ModelId::CivicSi{2.5}else if self.id.is_daily_roster(){1.0}else if rear{2.5}else{1.5},
+            gear_scale,final_scale,exact_gearset,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if matches!(self.id,ModelId::CivicSi|ModelId::GolfGtiRabbit19){2.5}else if self.id.is_daily_roster(){1.0}else if rear{2.5}else{1.5},
             center:if all{self.transfer_hardware(if self.id.is_daily_roster(){crate::driveline::TransferPart::ElectronicAuto}else{crate::driveline::TransferPart::Mechanical})}else{TransferCase::NONE},
             rear:if all{RearAxle{ring_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,..if self.id.is_daily_roster(){RearAxle::REFERENCE}else{RearAxle::SPORT}}}else{RearAxle::REFERENCE},
             prop:if rear{PropShaft::STOCK}else{PropShaft::NONE},..crate::powertrain_gears::Hardware::REFERENCE
@@ -379,7 +389,7 @@ impl PlatformDrive {
         let health=|i:usize|self.engine_parts[i-19];
         if gr(19)>0{
             factory.induction_kind=1;
-            let pressure=if matches!(self.model,ModelId::CivicTouring|ModelId::CivicSi|ModelId::Accord18LxManual|ModelId::Accord18SportManual|ModelId::Accord18Sport20Manual|ModelId::Accord24Ex){
+            let pressure=if matches!(self.model,ModelId::CivicTouring|ModelId::CivicSi|ModelId::Accord18LxManual|ModelId::Accord18SportManual|ModelId::Accord18Sport20Manual|ModelId::Accord24Ex|ModelId::GolfGtiRabbit19|ModelId::GolfR19){
                 // New high-boost stock turbo platforms need a genuine upgrade,
                 // not a nominal Street/Drag package below factory pressure.
                 factory.boost_psi+[0.,2.,5.][gr(19)]
@@ -835,7 +845,7 @@ mod tests {
     }
     #[test] fn ids_and_fitments_are_stable_and_distinct() {
         for id in ModelId::ALL {assert_eq!(ModelId::from_id(id as u16),Some(id));assert_eq!(id.model().id,id);}
-        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(34).is_none());
+        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(43).is_none());
         assert_eq!(ModelId::CivicLegacy.model().factory_spec(),civic::STOCK);
         for id in ModelId::ALL.into_iter().skip(1) {
             let m=id.model();let s=m.factory_spec();
