@@ -25,6 +25,7 @@ pub mod powertrain_clutch;
 pub mod powertrain_gears;
 pub mod driveline;
 pub mod vehicle_platform;
+pub mod platform_workshop;
 pub mod powertrain_transmission;
 pub mod powertrain_wheels;
 pub mod wheelie;

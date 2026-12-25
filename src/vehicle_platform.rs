@@ -136,7 +136,28 @@ impl PlatformDrive {
     }
     pub fn model(self)->ModelId{self.model}
     pub fn gears(self)->crate::powertrain_gears::Hardware{self.gears}
+    pub(crate) fn gears_mut(&mut self)->&mut crate::powertrain_gears::Hardware{&mut self.gears}
     pub fn race_spec(self)->CarSpec{CarSpec{gears:self.gears,..self.model.model().factory_spec()}}
+    pub fn healthy_spec(mut self)->CarSpec{self.restore();self.race_spec()}
+    pub fn rating(self)->Option<crate::vehicle_rank::Rating>{
+        let healthy=self.healthy_spec();let current=self.race_spec();
+        let mut r=crate::vehicle_rank::estimate_for_rules(healthy,current,healthy.gears.transmission.forward_gears as u32,crate::campaign::wheel_thresholds(),true)?;
+        if !self.can_race(){r.current_et_seconds=None;}Some(r)
+    }
+    /// Full repair kit restores the installed hardware without replacing it,
+    /// changing the ratio, controller tune, model, or advancing the calendar.
+    pub fn restore(&mut self){
+        let h=&mut self.gears;h.gearbox_health=1.;h.axle_health=1.;h.shaft_health=1.;
+        h.rear.health=1.;h.rear.shaft_health=1.;h.center.health=1.;h.prop.health=1.;
+        let t=&mut h.transmission;t.converter.health=1.;t.internal_health=1.;t.dual.health=[1.;2];t.variator.health=1.;
+        self.cool(f32::INFINITY);
+    }
+    pub fn cool(&mut self,seconds:f32){
+        let h=&mut self.gears;let cool=|temp|crate::powertrain_gears::cool(temp,seconds);
+        h.gearbox_temp=cool(h.gearbox_temp);h.axle_temp=cool(h.axle_temp);h.rear.temperature=cool(h.rear.temperature);h.center.temperature=cool(h.center.temperature);
+        let t=&mut h.transmission;t.converter.temperature=cool(t.converter.temperature);t.internal_temp=cool(t.internal_temp);t.dual.temperature=t.dual.temperature.map(cool);t.variator.temperature=cool(t.variator.temperature);
+    }
+
     pub fn can_race(self)->bool{
         let g=self.gears;let t=g.transmission;let m=self.model.model();
         g.gearbox_health>0.&&g.axle_health>0.&&g.shaft_health>0.
@@ -225,6 +246,9 @@ impl Default for Fleet{
 impl Fleet{
     pub const MAX_CARS:usize=32;
     pub fn cars(&self)->&[VehicleInstance]{&self.cars}
+    pub fn car(&self,id:u16)->Option<&VehicleInstance>{self.cars.iter().find(|v|v.id==id)}
+    pub(crate) fn drive_mut(&mut self,id:u16)->Option<&mut PlatformDrive>{self.cars.iter_mut().find(|v|v.id==id)?.drivetrain.as_mut()}
+    pub fn cool_all(&mut self,seconds:f32){for v in &mut self.cars{if let Some(d)=v.drivetrain.as_mut(){d.cool(seconds);}}}
     pub fn active(&self)->&VehicleInstance{self.cars.iter().find(|v|v.id==self.active).expect("invariant: active vehicle owned")}
     pub fn active_drive_mut(&mut self)->Option<&mut PlatformDrive>{
         self.cars.iter_mut().find(|v|v.id==self.active)?.drivetrain.as_mut()
@@ -310,6 +334,7 @@ mod tests {
         auto.record_pass(crate::powertrain_gears::State::new(g),t,0.);
         assert_eq!(auto.gears().transmission.converter.health,0.7);
         assert!(auto.fit_new_specialist(158));assert_eq!(auto.gears().transmission.converter.health,1.);assert_eq!(auto.gears().transmission.internal_health,0.92);
+        let before=auto.gears();auto.restore();assert_eq!(auto.gears().transmission.converter.rating_nm,before.transmission.converter.rating_nm);assert_eq!(auto.gears().transmission.internal_health,1.);assert_eq!(auto.gears().transmission.converter.temperature,22.);assert_eq!(auto.gears().gear_scale,before.gear_scale);
         assert!(cvt.fit_new_specialist(168));assert_eq!(cvt.gears().transmission.variator.final_drive,4.40);
         assert!(!cvt.fit_new_specialist(176));assert!(!cvt.fit_new_specialist(158));
     }

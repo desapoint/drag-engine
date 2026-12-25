@@ -84,3 +84,13 @@ The core fleet now uses unique instance IDs and the existing Garage wallet for
 paid acquisitions and event-gated switching. These methods are not yet exposed
 through the career journal or UI; their direct regression tests verify atomic
 insufficient-credit rejection and independent state even for duplicate models.
+
+The model-qualified specialist workshop now uses the existing wallet and
+calendar quotes for deliveries and fitting. Each part gets an independent
+serial ID, preserves its own state when removed, and cannot be fitted to a
+different model merely because its product category matches. Professional
+work belongs to the selected vehicle's stable ID and allows another car to
+race; DIY requires expertise and blocks racing until the service is complete.
+The core ownership/workshop path is tested but not yet wired to the career
+screen or serialized action journal. Reinforcement services, generic
+model-specific engine/chassis parts and asset integration remain next.

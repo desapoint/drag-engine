@@ -1,0 +1,171 @@
+//! Model-qualified specialist orders/workshop using the existing run wallet
+//! and clock. The career journal integration must call these same methods;
+//! no invisible free upgrade or Civic-specific part masquerades as a fit.
+use crate::{
+    driveline::{DriveLayout, GearboxFamily, PropShaft, TransferCase},
+    f_garage::{Component, Garage},
+    powertrain_transmission::{Controller, Converter, DualClutchPack, Part, Variator},
+    vehicle_platform::{Fleet,ModelId,PlatformDrive},
+    workshop::FitQuote,
+};
+#[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)]
+pub enum Slot{Converter,AutoClutches,Controller,Dct,Cvt,Center,Prop}
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub enum Payload{
+    Converter(Converter),AutoClutches{capacity:f32,health:f32,temp:f32},
+    Controller(Controller),Dct(DualClutchPack),Cvt(Variator),Center(TransferCase),Prop(PropShaft),
+}
+impl Slot{
+    fn read(self,d:PlatformDrive)->Payload{
+        let h=d.gears();let t=h.transmission;
+        match self{
+            Self::Converter=>Payload::Converter(t.converter),
+            Self::AutoClutches=>Payload::AutoClutches{capacity:t.internal_clutch_nm,health:t.internal_health,temp:t.internal_temp},
+            Self::Controller=>Payload::Controller(t.controller),Self::Dct=>Payload::Dct(t.dual),Self::Cvt=>Payload::Cvt(t.variator),Self::Center=>Payload::Center(h.center),Self::Prop=>Payload::Prop(h.prop),
+        }
+    }
+    fn catalog(id:u16)->Option<Self>{
+        Some(match id{156..=158=>Self::Converter,159..=161=>Self::AutoClutches,162=>Self::Controller,163..=165=>Self::Dct,166..=168=>Self::Cvt,172..=175=>Self::Center,176..=179=>Self::Prop,_=>return None})
+    }
+    fn defaults(model:ModelId)->Vec<(Self,u16)>{
+        let m=model.model();let mut parts=match m.gearbox{
+            GearboxFamily::ConverterAutomatic=>vec![(Self::Converter,156),(Self::AutoClutches,159),(Self::Controller,0)],
+            GearboxFamily::DualClutch=>vec![(Self::Dct,163),(Self::Controller,0)],
+            GearboxFamily::Cvt=>vec![(Self::Cvt,166),(Self::Controller,0)],
+            _=>vec![],
+        };
+        if m.drive==DriveLayout::AllWheel{parts.push((Self::Center,172));}
+        if m.drive!=DriveLayout::Front{parts.push((Self::Prop,176));}
+        parts
+    }
+}
+impl Payload{
+    fn install(self,d:&mut PlatformDrive){
+        let h=d.gears_mut();let t=&mut h.transmission;
+        match self{
+            Self::Converter(v)=>t.converter=v,Self::AutoClutches{capacity,health,temp}=>{t.internal_clutch_nm=capacity;t.internal_health=health;t.internal_temp=temp;},
+            Self::Controller(v)=>t.controller=v,Self::Dct(v)=>t.dual=v,Self::Cvt(v)=>t.variator=Variator{final_drive:t.variator.final_drive,..v},
+            Self::Center(v)=>h.center=TransferCase{final_ratio:h.center.final_ratio,..v},Self::Prop(v)=>h.prop=v,
+        }
+    }
+    pub fn condition(self)->f32{match self{
+        Self::Converter(x)=>x.health,Self::AutoClutches{health,..}=>health,Self::Controller(_)=>1.,Self::Dct(x)=>x.health[0].min(x.health[1]),Self::Cvt(x)=>x.health,Self::Center(x)=>x.health,Self::Prop(x)=>x.health,
+    }}
+}
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct Instance{
+    pub id:u16,pub catalog:u16,pub fit:ModelId,pub slot:Slot,pub payload:Payload,
+}
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct Order{pub part:Instance,pub ready_at:u64}
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct Job{pub car:u16,pub part:Instance,pub ready_at:u64,pub diy:bool}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Error{Vehicle,Incompatible,Unavailable,Busy,Expertise,Funds,Full}
+#[derive(Clone,Debug,PartialEq,Default)]
+pub struct SpecialistWorkshop{
+    next:u32,registered:Vec<u16>,installed:Vec<(u16,Instance)>,spares:Vec<Instance>,orders:Vec<Order>,jobs:Vec<Job>,
+}
+impl SpecialistWorkshop{
+    pub fn spares(&self)->&[Instance]{&self.spares}
+    pub fn orders(&self)->&[Order]{&self.orders}
+    pub fn jobs(&self)->&[Job]{&self.jobs}
+    /// Lazily allocate identities to the factory components exactly once
+    /// for each acquired car. No cost or wear change.
+    pub fn register(&mut self,fleet:&Fleet,car:u16)->Result<(),Error>{
+        if self.registered.contains(&car){return Ok(())}
+        let v=fleet.car(car).ok_or(Error::Vehicle)?;let d=v.drivetrain.ok_or(Error::Vehicle)?;
+        let defaults=Slot::defaults(v.model);
+        if self.next.max(1)+defaults.len() as u32>u16::MAX as u32+1{return Err(Error::Full)}
+        self.next=self.next.max(1);
+        for (slot,catalog) in defaults{
+            let id=self.next as u16;self.next+=1;
+            self.installed.push((car,Instance{id,catalog,fit:v.model,slot,payload:slot.read(d)}));
+        }
+        self.registered.push(car);Ok(())
+    }
+    pub fn installed(&self,fleet:&Fleet,car:u16)->Vec<Instance>{
+        let Some(d)=fleet.car(car).and_then(|v|v.drivetrain)else{return vec![]};
+        self.installed.iter().filter(|(id,_)|*id==car).map(|(_,p)|Instance{payload:p.slot.read(d),..*p}).collect()
+    }
+    pub fn quote(fit:ModelId,catalog:u16)->Option<(u32,FitQuote)>{
+        Slot::catalog(catalog)?;if !fit.model().accepts_specialist(catalog){return None}
+        if let Some(p)=Part::from_id(catalog){return Some(p.quote())}
+        if let Some(p)=crate::driveline::TransferPart::from_id(catalog){return Some(p.quote())}
+        crate::driveline::PropShaftPart::from_id(catalog).map(|p|p.quote())
+    }
+    pub fn order(&mut self,garage:&mut Garage,fit:ModelId,catalog:u16,express:bool)->Result<u16,Error>{
+        let (material,_)=Self::quote(fit,catalog).ok_or(Error::Incompatible)?;
+        let slot=Slot::catalog(catalog).ok_or(Error::Incompatible)?;
+        let mut factory=PlatformDrive::new(fit).ok_or(Error::Vehicle)?;
+        if !factory.fit_new_specialist(catalog){return Err(Error::Incompatible)}
+        if self.next.max(1)>u16::MAX as u32||self.orders.len()+self.spares.len()+self.jobs.len()>=512{return Err(Error::Full)}
+        // Use the ordinary market's existing delivery surcharge and delay,
+        // not a second set of progression/economy rules.
+        let (normal,_)=garage.quote_order(Component::Engine,false);
+        let (delivery,delay)=garage.quote_order(Component::Engine,express);
+        let price=material.saturating_add(delivery.saturating_sub(normal));
+        garage.debit(price).map_err(|_|Error::Funds)?;
+        self.next=self.next.max(1);let id=self.next as u16;self.next+=1;
+        self.orders.push(Order{part:Instance{id,catalog,fit,slot,payload:slot.read(factory)},ready_at:garage.time().saturating_add(u64::from(delay))});Ok(id)
+    }
+    pub fn available_for_race(&self,car:u16)->bool{!self.jobs.iter().any(|j|j.car==car||j.diy)}
+    pub fn start_fit(&mut self,fleet:&Fleet,garage:&mut Garage,car:u16,id:u16,diy:bool,xp:u32)->Result<u32,Error>{
+        if !self.available_for_race(car){return Err(Error::Busy)}
+        let v=fleet.car(car).ok_or(Error::Vehicle)?;
+        let at=self.spares.iter().position(|p|p.id==id).ok_or(Error::Unavailable)?;
+        let part=self.spares[at];if part.fit!=v.model||part.payload.condition()<=0.{return Err(Error::Incompatible)}
+        // Factory stock control modules are reclaimable with same labor as programmable controllers.
+        let quote_id=if part.catalog==0{162}else{part.catalog};
+        let (_,quote)=Self::quote(v.model,quote_id).ok_or(Error::Incompatible)?;
+        if diy&&!quote.self_available(xp){return Err(Error::Expertise)}
+        // Register factory identities only after validation; wallet charge is
+        // atomic with the job and removed spare.
+        let mut next=self.clone();next.register(fleet,car)?;
+        if !next.installed.iter().any(|(c,p)|*c==car&&p.slot==part.slot){return Err(Error::Incompatible)}
+        garage.debit(if diy{0}else{quote.labor}).map_err(|_|Error::Funds)?;
+        let ticks=if diy{quote.self_ticks}else{quote.professional_ticks};
+        next.spares.remove(at);next.jobs.push(Job{car,part,ready_at:garage.time().saturating_add(u64::from(ticks)),diy});*self=next;Ok(ticks)
+    }
+    /// Advance due deliveries/work on the same calendar as the career. Jobs
+    /// belong to a stable vehicle ID, never the currently selected car.
+    pub fn settle(&mut self,fleet:&mut Fleet,now:u64){
+        let mut i=0;while i<self.orders.len(){if self.orders[i].ready_at<=now{self.spares.push(self.orders.remove(i).part);}else{i+=1}}
+        let mut i=0;while i<self.jobs.len(){
+            let job=self.jobs[i];if job.ready_at>now{i+=1;continue}
+            let Some(d)=fleet.drive_mut(job.car)else{i+=1;continue};
+            let Some(at)=self.installed.iter().position(|(c,p)|*c==job.car&&p.slot==job.part.slot)else{i+=1;continue};
+            let old=self.installed[at].1;self.spares.push(Instance{payload:old.slot.read(*d),..old});
+            job.part.payload.install(d);self.installed[at]=(job.car,job.part);self.jobs.remove(i);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;use crate::f_garage::Policy;
+    fn wallet()->Garage{Garage::new(Policy{starting_credits:1000,job_credits:12,job_ticks:2,ticks_per_day:8,service_ticks:2,prices:[10;5],standard_ticks:7,express_ticks:2,express_cost:5,wear_per_pass:[1;5]}).unwrap()}
+    #[test]fn paid_specialist_delivery_fit_and_old_part_reuse(){
+        let mut g=wallet();let mut f=Fleet::default();let a=f.buy(&mut g,ModelId::RearAutomatic as u16).unwrap();let b=f.buy(&mut g,ModelId::RearCoupe as u16).unwrap();
+        let mut w=SpecialistWorkshop::default();let initial=g.credits();
+        assert_eq!(w.order(&mut g,ModelId::RearCoupe,158,false),Err(Error::Incompatible));assert_eq!(g.credits(),initial);
+        let p=w.order(&mut g,ModelId::RearAutomatic,158,true).unwrap();assert_eq!(g.credits(),initial-113);
+        assert_eq!(w.start_fit(&f,&mut g,a,p,false,0),Err(Error::Unavailable));
+        g.workshop_elapsed(2);w.settle(&mut f,g.time());
+        assert_eq!(w.start_fit(&f,&mut g,b,p,false,0),Err(Error::Incompatible));
+        assert_eq!(w.start_fit(&f,&mut g,a,p,true,0),Err(Error::Expertise));
+        w.register(&f,a).unwrap();
+        let d=f.drive_mut(a).unwrap();d.gears_mut().transmission.converter.health=0.64;d.gears_mut().transmission.internal_health=0.88;
+        let stock=w.installed(&f,a).into_iter().find(|p|p.slot==Slot::Converter).unwrap();
+        let ticks=w.start_fit(&f,&mut g,a,p,false,0).unwrap();assert_eq!(ticks,6);assert_eq!(g.credits(),initial-121);
+        assert!(!w.available_for_race(a)&&w.available_for_race(b));
+        f.switch(&mut g,b).unwrap();g.workshop_elapsed(ticks);w.settle(&mut f,g.time());
+        assert_eq!(f.active().id,b);let gears=f.car(a).unwrap().drivetrain.unwrap().gears();
+        assert_eq!(gears.transmission.converter.rating_nm,850.);assert_eq!(gears.transmission.internal_health,0.88);
+        assert_eq!(w.spares().iter().find(|x|x.id==stock.id).unwrap().payload.condition(),0.64);
+        let ticks=w.start_fit(&f,&mut g,a,stock.id,true,6).unwrap();assert!(!w.available_for_race(a)&&!w.available_for_race(b));assert_eq!(g.credits(),initial-121);
+        g.workshop_elapsed(ticks);w.settle(&mut f,g.time());
+        assert_eq!(f.car(a).unwrap().drivetrain.unwrap().gears().transmission.converter.health,0.64);
+        assert!(w.available_for_race(a)&&w.available_for_race(b));assert_eq!(w.spares().iter().find(|x|x.id==p).unwrap().payload.condition(),1.);
+    }
+}
