@@ -50,16 +50,18 @@ public final class DragActivity extends NativeActivity {
     private void bindControllableBars(WindowInsetsController controller) {
         if (barsController==controller) return;
         unbindControllableBars();
-        WindowInsetsController.OnControllableInsetsChangedListener listener=(current,types)->{
-            int bars=types&WindowInsets.Type.systemBars();
-            int gained=bars&~controlledBars;
-            controlledBars=bars;
-            WindowInsets insets=getWindow().getDecorView().getRootWindowInsets();
-            boolean visible=insets!=null&&(insets.isVisible(WindowInsets.Type.statusBars())||insets.isVisible(WindowInsets.Type.navigationBars()));
-            Log.d("DragActivity","Insets control types="+types+" gained="+gained+" resumed="+resumed+" focused="+focused+" visible="+visible);
-            // Reassert only on system-bar control changes while foregrounded,
-            // not on visibility changes from the user's transient edge swipe.
-            if (resumed&&focused&&gained!=0) applyImmersive(current,gained);
+        WindowInsetsController.OnControllableInsetsChangedListener listener=new WindowInsetsController.OnControllableInsetsChangedListener() {
+            @Override public void onControllableInsetsChanged(WindowInsetsController current,int types) {
+                int bars=types&WindowInsets.Type.systemBars();
+                int gained=bars&~controlledBars;
+                controlledBars=bars;
+                WindowInsets insets=getWindow().getDecorView().getRootWindowInsets();
+                boolean visible=insets!=null&&(insets.isVisible(WindowInsets.Type.statusBars())||insets.isVisible(WindowInsets.Type.navigationBars()));
+                Log.d("DragActivity","Insets control types="+types+" gained="+gained+" resumed="+resumed+" focused="+focused+" visible="+visible);
+                // Reassert only on system-bar control changes while foregrounded,
+                // not on visibility changes from the user's transient edge swipe.
+                if (resumed&&focused&&gained!=0) applyImmersive(current,gained);
+            }
         };
         barsController=controller;barsListener=listener;
         controller.addOnControllableInsetsChangedListener(listener);
@@ -80,7 +82,9 @@ public final class DragActivity extends NativeActivity {
             immersive();
             // The decor/insets controller may settle just after a focus event.
             // One foreground-checked reapply, never a periodic hide loop.
-            if (Build.VERSION.SDK_INT>=30) getWindow().getDecorView().post(()->{if(resumed&&focused) immersive();});
+            if (Build.VERSION.SDK_INT>=30) getWindow().getDecorView().post(new Runnable() {
+                @Override public void run(){if(resumed&&focused) immersive();}
+            });
         }
         reportFocus();
     }

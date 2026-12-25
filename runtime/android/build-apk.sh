@@ -57,7 +57,15 @@ for so in "$work/stage/lib/$abi/"*.so; do
   "$host/bin/llvm-readelf" -h "$so" | grep 'Machine:'
 done
 javac -source 8 -target 8 -bootclasspath "$boot" -d "$work/classes" runtime/android/src/com/desapoint/dragengine/DragActivity.java
-"$tools/d8" --min-api 26 --lib "$boot" --output "$work/dex" "$work/classes/com/desapoint/dragengine/DragActivity.class"
+# Include all javac outputs, including the Activity's listener/Runnable classes.
+class_files=("$work/classes/com/desapoint/dragengine/"*.class)
+"$tools/d8" --min-api 26 --lib "$boot" --output "$work/dex" "${class_files[@]}"
+"$tools/dexdump" "$work/dex/classes.dex" > "$work/dex/classes.txt"
+for class_file in "${class_files[@]}"; do
+  class_name="$(basename "$class_file" .class)"
+  grep -F 'Class descriptor' "$work/dex/classes.txt" | grep -F "Lcom/desapoint/dragengine/$class_name;" >/dev/null
+done
+echo "Verified ${#class_files[@]} Activity classes in DEX."
 cp "$work/dex/classes.dex" "$work/stage/"
 "$tools/aapt2" link -I "$boot" --manifest runtime/android/AndroidManifest.xml -o "$work/unsigned.apk"
 (cd "$work/stage" && zip -q -0 -r "$work/unsigned.apk" classes.dex lib assets)
