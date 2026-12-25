@@ -13,7 +13,7 @@ const fs=require('node:fs');
       const p=await b.newPage({viewport:{width,height},deviceScaleFactor:1,offline:true});
       const errors=[];p.on("pageerror",e=>errors.push(e.message));
       const url=pathToFileURL(path.resolve(file));url.searchParams.set("parity",scene);
-      await p.goto(url.href);await p.waitForFunction(()=>!document.getElementById("boot"),null,{timeout:180000});
+      await p.goto(url.href,{timeout:180000});await p.waitForFunction(()=>!document.getElementById("boot"),null,{timeout:180000});
       await p.waitForTimeout(1200);
       await p.screenshot({path:path.join(destination,scene+".png")});
       if(errors.length)throw Error(errors.join("\n"));
