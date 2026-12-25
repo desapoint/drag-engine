@@ -1,5 +1,6 @@
 mod sprite;
 mod mazda_sprite;
+mod roster_sprite;
 mod profile;
 mod run_history;
 mod history_ui;
@@ -54,6 +55,15 @@ fn live_slot_summary()->String{
     else{format!("Rang {rank} · Arbre {tier} {done}/{total}")}
 }
 pub const PARITY_SCENES:&[&str]=&["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","settings-touch","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","race-smoke-launch","race-smoke-upshift","race-smoke-fade","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control","mazda-garage-8","mazda-garage-9","mazda-garage-10","mazda-garage-11","mazda-garage-12","mazda-garage-13","mazda-parts-8","mazda-dyno-10","mazda-hub-13","mazda-race-8"];
+// Explicit test-only names for the expanded real-model roster. The six
+// existing Mazda fixture names remain unchanged; placeholder platforms 2..7
+// are intentionally excluded from the art-integration acceptance matrix.
+fn roster_fixture(name:&str)->Option<(&str,u32)>{
+    let (view,id)=name.strip_prefix("roster-")?.split_once('-')?;
+    let id=id.parse::<u32>().ok()?;
+    (matches!(view,"garage"|"parts"|"dyno"|"hub"|"race"|"paint")&&(id==1||(14..=71).contains(&id))).then_some((view,id))
+}
+pub fn is_parity_scene(name:&str)->bool{PARITY_SCENES.contains(&name)||roster_fixture(name).is_some()}
 fn default_name(saves:&[Save])->String {
     let mut n=saves.len()+1;
     loop {let name=format!("Sauvegarde {n}");if !saves.iter().any(|s|s.name.eq_ignore_ascii_case(&name)){return name} n+=1;}
@@ -104,6 +114,35 @@ impl Runtime {
     }
     pub fn fixture(cc:&eframe::CreationContext<'_>,name:&str)->Self{
         let mut app=Self::new(cc);app.fixture=true;app.saves.clear();app.archives.clear();app.current=None;app.nav=None;
+        if let Some((view,id))=roster_fixture(name){
+            // A real replay-compatible API purchase/select fixture, without
+            // enabling campaign acquisition gating or touching saved careers.
+            let mut save=Save::new("Roster visual fixture".into(),450,0,3);
+            assert!(save.restore());
+            if id!=1{
+                for _ in 0..5000{
+                    if de_f_status(18,0)>=1000{break}
+                    assert!(save.action(5,0),"fixture job failed for {id}");
+                }
+                assert!(de_f_status(18,0)>=1000,"fixture budget for {id}");
+                assert!(save.action(45,0));
+                assert!(save.action(94,id),"fixture model purchase {id}");
+                assert!(save.action(95,2),"fixture model selection {id}");
+            }else{assert!(save.action(45,0));}
+            assert_eq!(de_f_status(400,0),id);
+            app.scene=Scene::Garage;
+            match view{
+                "garage"=>app.garage_tab=0,
+                "paint"=>app.garage_tab=2,
+                "parts"=>app.garage_tab=6,
+                "dyno"=>{app.garage_tab=3;app.dyno=Some(dyno_ui::Dyno::fixture_mode(&cc.egui_ctx,false));},
+                "hub"=>{app.garage_tab=3;app.dyno=Some(dyno_ui::Dyno::fixture_mode(&cc.egui_ctx,true));},
+                "race"=>{assert!(save.action(1,de_f_status(3,0)));assert!(save.tick(1,100));for _ in 0..400{assert!(save.tick(0,100),"fixture race {id}");}app.scene=Scene::Race;},
+                _=>unreachable!(),
+            }
+            app.saves.push(save);app.current=Some(0);app.time=2.;app.scene_time=1.;
+            cc.egui_ctx.set_pixels_per_point(1.);return app
+        }
         if let Some(rest)=name.strip_prefix("mazda-"){
             let (view,id)=rest.split_once('-').expect("Mazda fixture name");
             let id=id.parse::<u32>().expect("Mazda model id");
@@ -762,7 +801,7 @@ pub async fn start(canvas:web_sys::HtmlCanvasElement, fixture:Option<String>,aud
         });
     }
     let runtime_canvas=canvas.clone();
-    runner.start(canvas,options,Box::new(move |cc|{let mut runtime=match fixture.as_deref(){Some(name) if PARITY_SCENES.contains(&name)=>Runtime::fixture(cc,name),_=>Runtime::new(cc)};runtime.touch_canvas=Some(runtime_canvas);runtime.sound.module(audio_module);Ok(Box::new(runtime))})).await?;
+    runner.start(canvas,options,Box::new(move |cc|{let mut runtime=match fixture.as_deref(){Some(name) if is_parity_scene(name)=>Runtime::fixture(cc,name),_=>Runtime::new(cc)};runtime.touch_canvas=Some(runtime_canvas);runtime.sound.module(audio_module);Ok(Box::new(runtime))})).await?;
     // The browser owns the long-lived event loop for this single game canvas.
     std::mem::forget(runner);Ok(())
 }

@@ -3,15 +3,17 @@ const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const fs=require('node:fs');
 (async()=>{
-  const [file,destination]=process.argv.slice(2);if(!file||!destination)throw Error("Usage: node capture-web.cjs offline.html destination");
+  const [file,destination]=process.argv.slice(2);if(!file||!destination)throw Error("Usage: node capture-web.cjs offline.html destination [scene[,scene...]] [width] [height]");
+  const width=Number(process.argv[5]||1920),height=Number(process.argv[6]||1080);
   fs.mkdirSync(destination,{recursive:true});
   const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:["--enable-unsafe-swiftshader","--use-angle=swiftshader","--enable-webgl"]});
+  const rosterScenes=["roster-garage-1",...Array.from({length:58},(_,i)=>`roster-garage-${14+i}`),...[14,52,56].flatMap(id=>["parts","dyno","hub","race","paint"].map(view=>`roster-${view}-${id}`)),"roster-race-17"];
   try{
-    for(const scene of (process.argv[4]?[process.argv[4]]:["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control","mazda-garage-8","mazda-garage-9","mazda-garage-10","mazda-garage-11","mazda-garage-12","mazda-garage-13","mazda-parts-8","mazda-dyno-10","mazda-hub-13","mazda-race-8"])){
-      const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});
+    for(const scene of (process.argv[4]?process.argv[4].split(','):["title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit","ui-kit-variants","ui-kit-dialogs","paint-picker","reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control","mazda-garage-8","mazda-garage-9","mazda-garage-10","mazda-garage-11","mazda-garage-12","mazda-garage-13","mazda-parts-8","mazda-dyno-10","mazda-hub-13","mazda-race-8",...rosterScenes])){
+      const p=await b.newPage({viewport:{width,height},deviceScaleFactor:1,offline:true});
       const errors=[];p.on("pageerror",e=>errors.push(e.message));
       const url=pathToFileURL(path.resolve(file));url.searchParams.set("parity",scene);
-      await p.goto(url.href);await p.waitForFunction(()=>!document.getElementById("boot"),{timeout:30000});
+      await p.goto(url.href);await p.waitForFunction(()=>!document.getElementById("boot"),null,{timeout:180000});
       await p.waitForTimeout(1200);
       await p.screenshot({path:path.join(destination,scene+".png")});
       if(errors.length)throw Error(errors.join("\n"));

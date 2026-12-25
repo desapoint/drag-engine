@@ -147,6 +147,9 @@ impl Smoke{
     pub fn render_axle(&mut self,p:&Painter,l:Layout,active:bool,slip:f32,dt:f32,camera:f32,near:Rect,rear:bool){
         let width=near.width()/l.scale;
         let contact=Self::contact((near.left()-l.origin.x)/l.scale,(near.top()-l.origin.y)/l.scale,width,near.height()/l.scale,rear);
+        self.render_contact(p,l,active,slip,dt,camera,contact,width);
+    }
+    pub fn render_contact(&mut self,p:&Painter,l:Layout,active:bool,slip:f32,dt:f32,camera:f32,contact:Pos2,width:f32){
         self.advance(active,slip,dt,camera,contact,width);
         for q in &self.puffs{
             if q.envelope()>0.002{p.add(Shape::mesh(q.mesh(l)));}

@@ -101,20 +101,23 @@ fn point3(l:Layout,x:f64,y:f64,z:f64)->Pos2{let (u,v)=project3(x,y,z);l.pos(u as
 fn polygon3(p:&Painter,l:Layout,points:&[(f64,f64,f64)],colour:Color32,stroke:Stroke){
     p.add(Shape::convex_polygon(points.iter().map(|&(x,y,z)|point3(l,x,y,z)).collect(),colour,stroke));
 }
-#[derive(Deserialize,Clone)]#[serde(rename_all="camelCase")]struct Geometry{width:f64,height:f64,axles:[f64;2],axle_y:[f64;2],radii:[f64;2],driven_axles:[bool;2],tire_radii_metres:[f64;2]}
+#[derive(Deserialize,Clone)]#[serde(rename_all="camelCase")]struct Geometry{width:f64,height:f64,axles:[f64;2],axle_y:[f64;2],radii:[f64;2],driven_axles:[bool;2],tire_radii_metres:[f64;2],#[serde(default)]body_pivot:Option<[f64;2]>,#[serde(default)]ground_y:Option<f64>}
 #[derive(Clone,Copy,Debug)]struct Drum{x:f64,y:f64,r:f64}
 #[derive(Clone,Copy,Debug)]struct Axle{x:f64,y:f64,r:f64,metres:f64,drums:Option<[Drum;2]>}
 #[derive(Clone,Copy,Debug)]struct Rig{x:f64,y:f64,w:f64,h:f64,axles:[Axle;2],pixel_width:f64,pivot:[f64;2]}
 impl Geometry{fn civic()->Self{serde_json::from_str(include_str!("../../web/civic-sprite/manifest.json")).unwrap()}
-fn active(model:u32)->Self{if let Some((driven_axles,radius))=super::mazda_sprite::geometry(model){Self{width:1190.,height:418.,axles:[237.,971.],axle_y:[310.;2],radii:[91.;2],driven_axles,tire_radii_metres:[radius;2]}}else{Self::civic()}}}
+fn active(model:u32)->Self{if let Some((driven_axles,radius))=super::mazda_sprite::geometry(model){Self{width:1190.,height:418.,axles:[237.,971.],axle_y:[310.;2],radii:[91.;2],driven_axles,tire_radii_metres:[radius;2],body_pivot:Some([595.,252.]),ground_y:None}}else if let Some(g)=super::roster_sprite::geometry(model){
+    let m=drag_engine::vehicle_platform::ModelId::from_id(model as u16).expect("model id validated").model();let d=match m.drive{drag_engine::driveline::DriveLayout::Front=>[false,true],drag_engine::driveline::DriveLayout::Rear=>[true,false],drag_engine::driveline::DriveLayout::AllWheel=>[true,true]};
+    Self{width:g.canvas[0] as f64,height:g.canvas[1] as f64,axles:g.axles.map(|a|a[0]as f64),axle_y:g.axles.map(|a|a[1]as f64),radii:g.radii.map(|r|r as f64),driven_axles:d,tire_radii_metres:[m.tire_radius_m as f64;2],body_pivot:Some(g.body_pivot.map(|v|v as f64)),ground_y:Some(g.ground_y as f64)}
+    }else{Self::civic()}}}
 impl Rig{
     fn fit(g:&Geometry)->Option<Self>{
         if !g.driven_axles.iter().any(|v|*v)||g.width<=0.||g.height<=0.||g.axles[0]>=g.axles[1]||!(0..2).all(|i|g.radii[i]>0.&&g.axles[i]>=g.radii[i]&&g.axles[i]<=g.width-g.radii[i]&&g.axle_y[i]>=g.radii[i]&&g.axle_y[i]+g.radii[i]<=g.height){return None}
         let span=g.axles[1]-g.axles[0]+2.65*(g.radii[0]+g.radii[1]);let scale=(near_scale()*4.35/g.width).min(1080./g.width).min(960./span).min(430./g.height);
-        let (w,h)=(g.width*scale,g.height*scale);let x=(1920.-w)/2.;let y=project3(0.,NEAR_Y,GROUND).1-scale*(g.axle_y[0]+g.radii[0]).max(g.axle_y[1]+g.radii[1]);
+        let (w,h)=(g.width*scale,g.height*scale);let x=(1920.-w)/2.;let y=project3(0.,NEAR_Y,GROUND).1-scale*g.ground_y.unwrap_or((g.axle_y[0]+g.radii[0]).max(g.axle_y[1]+g.radii[1]));
         let axles=std::array::from_fn(|i|{let ax=x+g.axles[i]*scale;let ay=y+g.axle_y[i]*scale;let r=g.radii[i]*scale;let metres=if g.tire_radii_metres[i]>0.{g.tire_radii_metres[i]}else{TIRE};let dr=r*ROLLER/metres;let sep=(dr+2.).max(0.77*r);let depth=((r+dr).powi(2)-sep.powi(2)).sqrt();
         Axle{x:ax,y:ay,r,metres,drums:g.driven_axles[i].then(||[-1.,1.].map(|side|Drum{x:ax+side*sep,y:ay+depth,r:dr}))}});
-        if axles.iter().any(|a|a.drums.is_some_and(|d|d.iter().any(|v|!v.y.is_finite()))){return None}Some(Self{x,y,w,h,axles,pixel_width:g.width,pivot:if g.width==1190.{[595.,252.]}else{[480.,220.]}})
+        if axles.iter().any(|a|a.drums.is_some_and(|d|d.iter().any(|v|!v.y.is_finite()))){return None}Some(Self{x,y,w,h,axles,pixel_width:g.width,pivot:g.body_pivot.unwrap_or([480.,220.])})
     }
     fn angles(self,travel:f64)->[f32;2]{self.axles.map(|a|if a.drums.is_some(){(travel/a.metres%TAU)as f32}else{0.})}
 }
@@ -304,7 +307,7 @@ impl Dyno{
         let sl=Layout::uniform(scene.min,scene.width()/1920.);
         let rig=self.rig;
         let hub=self.bench.kind==BenchType::Hub;
-        let model=de_f_status(400,0);if model>1&&!super::mazda_sprite::has_model(model){super::garage_ui::placeholder(&clip,sl.rect(rig.x as f32,rig.y as f32,rig.w as f32,rig.h as f32),model);return}
+        let model=de_f_status(400,0);if model>1&&!super::mazda_sprite::has_model(model)&&super::roster_sprite::geometry(model).is_none(){super::garage_ui::placeholder(&clip,sl.rect(rig.x as f32,rig.y as f32,rig.w as f32,rig.h as f32),model);return}
         art.shadow(&clip,sl.rect(960.-rig.w as f32*0.5,rig.y as f32+rig.h as f32-55.,rig.w as f32,75.));
         for (i,a) in rig.axles.into_iter().enumerate(){
             if a.drums.is_some(){if hub{
@@ -376,7 +379,7 @@ impl Runtime{
                 }
             }
             txt(p,l,536.,1008.,12.,format!("Réserve simulée : {:.2} kg",(view.car.boost_control.remaining_kg-view.bench.nitrous_used).max(0.)),DIM,TextRole::Mono);
-        }else{txt(p,l,320.,1009.,12.16,if let Some((d,_))=super::mazda_sprite::geometry(status(400)){if d[0]&&d[1]{"TRACTION INTÉGRALE"}else{"TRACTION AVANT"}}else if status(400)>1{"PLATEFORME PROVISOIRE"}else{"TRACTION AVANT"},DIM,TextRole::Kicker);}
+        }else{txt(p,l,320.,1009.,12.16,if let Some(m)=drag_engine::vehicle_platform::ModelId::from_id(status(400) as u16){match m.model().drive{drag_engine::driveline::DriveLayout::Front=>"TRACTION AVANT",drag_engine::driveline::DriveLayout::Rear=>"PROPULSION",drag_engine::driveline::DriveLayout::AllWheel=>"TRACTION INTÉGRALE"}}else{"PLATEFORME PROVISOIRE"},DIM,TextRole::Kicker);}
         let size=ui_layout::ButtonSize{min_width:84.,height:42.,padding:17.,gap:0.,icon:0.};
         let start=size.measure(l,p,"Lancer la passe",l.font(15.2,TextRole::Strong));
         let stop=size.measure(l,p,"Arrêter",l.font(15.2,TextRole::Body));
@@ -539,6 +542,18 @@ impl Runtime{
         for side in 0..2{for (x,y) in strap_points(rig,side,-0.02,-4.){assert!(viewport.contains(to_screen(x,y)));}}
         assert!(viewport.contains(to_screen(rig.x,rig.y)));
         assert!(viewport.contains(to_screen(rig.x+rig.w,rig.y+rig.h)));
+    }
+    #[test]fn all_roster_dyno_geometry_matches_source_and_drivetrain(){
+        for id in std::iter::once(1u32).chain(8..=71){
+            let g=Geometry::active(id);let rig=Rig::fit(&g).unwrap_or_else(||panic!("invalid dyno fit for model {id}"));
+            let m=drag_engine::vehicle_platform::ModelId::from_id(id as u16).unwrap().model();
+            let driven=match m.drive{drag_engine::driveline::DriveLayout::Front=>[false,true],drag_engine::driveline::DriveLayout::Rear=>[true,false],drag_engine::driveline::DriveLayout::AllWheel=>[true,true]};
+            assert_eq!(g.driven_axles,driven,"model {id}");
+            for i in 0..2{let a=rig.axles[i];assert_eq!(a.drums.is_some(),driven[i]);assert!(a.x.is_finite()&&a.y.is_finite()&&a.r>0.);
+                assert!((a.metres-m.tire_radius_m as f64).abs()<0.0001,"model {id}");
+                if let Some(drums)=a.drums{for d in drums{assert!(((d.x-a.x).hypot(d.y-a.y)-(d.r+a.r)).abs()<1e-8);}}
+            }
+        }
     }
     #[test]fn geometry_handles_fwd_rwd_awd(){for mode in [[false,true],[true,false],[true,true]]{let mut g=Geometry::civic();g.driven_axles=mode;let rig=Rig::fit(&g).unwrap();for(i,a)in rig.axles.into_iter().enumerate(){assert_eq!(a.drums.is_some(),mode[i]);if let Some(drums)=a.drums{for d in drums{assert!(((d.x-a.x).hypot(d.y-a.y)-(d.r+a.r)).abs()<1e-8);}}}let angles=rig.angles(1.0);for i in 0..2{assert_eq!(angles[i]!=0.,mode[i]);}}}
 }
