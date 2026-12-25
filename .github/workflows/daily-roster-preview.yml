@@ -1,7 +1,7 @@
 name: Daily driver roster preview
 on:
   push:
-    branches: [daily-roster-preview]
+    branches: [daily-roster-preview, dct7-preview]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,4 +19,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib daily_trim_purchase_part_and_race_replay
+      - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib daily_forte_seven_speed_replay
+      - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib seven_speed_touch_can_shift_to_six_and_seven_but_not_eight
       - run: cargo test --locked --manifest-path runtime/Cargo.toml --lib fresh_civic_uses_real_workshop_and_preserves_old_journal

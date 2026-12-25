@@ -69,7 +69,7 @@ struct Session {
     vehicle_progression:bool,vehicle_prizes:u8,fleet:crate::vehicle_platform::Fleet,platform_shop:crate::platform_workshop::SpecialistWorkshop,
     progression:crate::run_progression::Progression,progression_grant:u32,
     workshop_jobs:[Option<WorkshopJob>;2],ecu_diagnostic:Option<(u32,usize,u64)>,mechanic_xp:u32,workshop_enabled:bool,
-    packages:[u32;2],final_score:[u32;2],final_race:bool,driver:DriverProgress,pass_skills:PassSkills,driver_targets:[f32;6],
+    packages:[u32;2],final_score:[u32;2],final_race:bool,driver:DriverProgress,pass_skills:PassSkills,driver_targets:[f32;8],
     seed:u32, difficulty:u32, assists:u32, route_model:u32, green_wait:u32, launch_delay:u32, run:FRun, garage:Garage, draft:Draft, race:Race, active:Option<Active>,
     driver_times:[f32;4], standings:Vec<Standing>, reward:u32, result:u32, reputation:u32,
     tier:u32, tree_number:u32, highest_tier:u32, rank_preference:u32, race_tier:u32, edition:u32, medals:u32, exhaust:u32, cards:[u16;2], market:Market,
@@ -104,7 +104,7 @@ impl Session {
         let tree=if route_model==2 {seeded_tree(seed,0,50)}else{expanded_tree(0,[C,P],[C,P],50)};
         let mut s=Self {
             vehicle_progression:false,vehicle_prizes:0,fleet:Default::default(),platform_shop:Default::default(),
-            workshop_jobs:[None;2],ecu_diagnostic:None,mechanic_xp:0,workshop_enabled:false,progression:Default::default(),progression_grant:0,packages:[0;2],final_score:[0;2],final_race:false,driver:DriverProgress::default(),pass_skills:PassSkills::default(),driver_targets:[0.;6],
+            workshop_jobs:[None;2],ecu_diagnostic:None,mechanic_xp:0,workshop_enabled:false,progression:Default::default(),progression_grant:0,packages:[0;2],final_score:[0;2],final_race:false,driver:DriverProgress::default(),pass_skills:PassSkills::default(),driver_targets:[0.;8],
             seed,difficulty,assists,route_model,green_wait:0,launch_delay:0,run:FRun::new(tree).unwrap(),
             garage:Garage::new(FIXTURE).unwrap(),draft:Draft::new(seed.into(),BASE_LIMITS),
             race:Race::new(seed,STOCK,19.4,1.),active:None,driver_times:[0.,18.7,16.8,19.8],
@@ -3138,7 +3138,7 @@ mod platform_session_tests {
     }
     #[test]
     fn every_new_model_in_real_career_session() {
-        for model in 2..=16 {
+        for model in 2..=17 {
             let mut s=Session::configured_route(450,0,3,2);
             s.reward_model=3;s.workshop_enabled=true;
             s.garage.award(1000);

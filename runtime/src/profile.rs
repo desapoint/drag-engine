@@ -975,6 +975,26 @@ mod platform_journal {
         assert!(s.action(95,1));assert!(s.action(95,2));assert_eq!(de_f_status(280,7),0);
     }
     #[test]
+    fn daily_forte_seven_speed_replay(){
+        use drag_engine::vehicle_platform::ModelId;
+        let mut s=Save::new("Seven speed fixture".into(),450,0,1);
+        assert!(s.restore());while de_f_status(18,0)<600{assert!(s.action(5,0));}
+        assert!(s.action(45,0));assert!(s.action(94,ModelId::ForteGtLimited as u32));
+        assert!(s.action(95,2));assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));
+        for _ in 0..2000{if de_f_frame(0)==2.{break}assert!(s.tick(0,100));}
+        assert_eq!(de_f_frame(9),1.);
+        // Deliberately early manual shifts test the mechanics/controls through
+        // the actual Session journal, not a claim that this is a fast pass.
+        for next in 2..=7{
+            for _ in 0..50{assert!(s.tick(0,100));}
+            assert!(s.tick(2,100));assert_eq!(de_f_frame(9),next as f32);
+        }
+        for _ in 0..50{assert!(s.tick(0,100));}assert!(s.tick(2,100));assert_eq!(de_f_frame(9),7.);
+        let snapshot=(de_f_frame(9).to_bits(),de_f_frame(2).to_bits(),de_f_frame(4).to_bits(),de_f_frame(5).to_bits());
+        let restored:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();assert!(restored.restore());
+        assert_eq!((de_f_frame(9).to_bits(),de_f_frame(2).to_bits(),de_f_frame(4).to_bits(),de_f_frame(5).to_bits()),snapshot);
+    }
+    #[test]
     fn daily_trim_purchase_part_and_race_replay(){
         use drag_engine::vehicle_platform::ModelId;
         let mut s=Save::new("Daily trim fixture".into(),450,0,3);

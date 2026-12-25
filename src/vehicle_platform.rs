@@ -23,16 +23,17 @@ pub enum ModelId {
     ForteLx = 14,
     ForteEx = 15,
     ForteGtLine = 16,
+    ForteGtLimited = 17,
 }
 
 impl ModelId {
-    pub const ALL: [Self; 16] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe,
-        Self::Mazda3Gx, Self::Mazda3GsAwd, Self::Mazda3GtTurbo, Self::Mazda3SportGx, Self::Mazda3SportGtManual, Self::Mazda3SportGtTurbo, Self::ForteLx, Self::ForteEx, Self::ForteGtLine];
+    pub const ALL: [Self; 17] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe,
+        Self::Mazda3Gx, Self::Mazda3GsAwd, Self::Mazda3GtTurbo, Self::Mazda3SportGx, Self::Mazda3SportGtManual, Self::Mazda3SportGtTurbo, Self::ForteLx, Self::ForteEx, Self::ForteGtLine,Self::ForteGtLimited];
     pub fn from_id(id: u16) -> Option<Self> { Self::ALL.into_iter().find(|m| *m as u16 == id) }
     /// Factory vehicle classes for the staged career market. A used
     /// starter is always class 1 regardless of the model it resembles.
     pub fn factory_class(self)->u32{match self{Self::CivicLegacy=>1,Self::CvtCompact|Self::RearCoupe|Self::RearAutomatic|Self::Mazda3Gx|Self::Mazda3GsAwd|Self::Mazda3SportGx|Self::Mazda3SportGtManual|Self::ForteLx|Self::ForteEx|Self::ForteGtLine=>2,
-        Self::DualClutchHatch|Self::AllWheelSport|Self::Mazda3GtTurbo|Self::Mazda3SportGtTurbo=>3,Self::SequentialCoupe=>4}}
+        Self::DualClutchHatch|Self::AllWheelSport|Self::Mazda3GtTurbo|Self::Mazda3SportGtTurbo|Self::ForteGtLimited=>3,Self::SequentialCoupe=>4}}
     pub fn model(self) -> &'static Model {
         let i=self as usize-1;
         if i<MODELS.len(){&MODELS[i]}else{&daily_roster::MODELS[i-MODELS.len()]}
@@ -47,9 +48,9 @@ impl ModelId {
 
 /// Stable fitment groups, independent of a product's marketing name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4, MazdaSkyactiv25Na, MazdaSkyactiv25Turbo, KiaNu20Mpi }
+pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4, MazdaSkyactiv25Na, MazdaSkyactiv25Turbo, KiaNu20Mpi, KiaGamma16T }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential, Mazda6AtFwd, Mazda6AtAwd, Mazda6MtFwd, KiaIvt }
+pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential, Mazda6AtFwd, Mazda6AtAwd, Mazda6MtFwd, KiaIvt, Kia7Dct }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fitment {
     pub engine_mount: EngineMount,
@@ -141,6 +142,7 @@ impl Model {
                     transmission.converter.lockup_nm=self.clutch_nm;
                     transmission.internal_clutch_nm=self.gearbox_nm;
                 },
+                GearboxFamily::DualClutch=>{transmission.dual.rating_nm=self.clutch_nm;},
                 GearboxFamily::Cvt=>{
                     transmission.variator.min_pulley=0.385;
                     transmission.variator.max_pulley=2.680;
@@ -153,12 +155,13 @@ impl Model {
         let caps=[15.,24.,35.,47.,62.,79.];
         let reference = 6900. * std::f32::consts::TAU / 60. * 0.285;
         let final_scale=if self.gearbox==GearboxFamily::Cvt{1.}else{self.final_drive/3.8};
-        let gear_scale=std::array::from_fn(|i|if self.ratios[i]>0.{self.ratios[i]*3.8*caps[i]/reference}else{1.});
+        let exact_gearset=daily_roster::exact_gearset(self.id);
+        let gear_scale=if exact_gearset.is_some(){[1.;6]}else{std::array::from_fn(|i|if self.ratios[i]>0.{self.ratios[i]*3.8*caps[i]/reference}else{1.})};
         let rear=self.drive!=DriveLayout::Front;
         let all=self.drive==DriveLayout::AllWheel;
         let wheels=crate::powertrain_wheels::Hardware{enabled:true,layout:self.drive,front_weight:self.front_weight,mass_kg:self.curb_kg,wheelbase_m:self.wheelbase_m,cg_height_m:self.cg_height_m,radius_m:self.tire_radius_m,inertia_kgm2:self.wheel_inertia,peak_mu:self.grip,fuel_l:30.,fuel_position:self.fuel_position,..crate::powertrain_wheels::Hardware::FWD};
         let gear=crate::powertrain_gears::Hardware{
-            gear_scale,final_scale,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if self.id.is_daily_roster(){1.0}else if rear{2.5}else{1.5},
+            gear_scale,final_scale,exact_gearset,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if self.id.is_daily_roster(){1.0}else if rear{2.5}else{1.5},
             center:if all{self.transfer_hardware(if self.id.is_daily_roster(){crate::driveline::TransferPart::ElectronicAuto}else{crate::driveline::TransferPart::Mechanical})}else{TransferCase::NONE},
             rear:if all{RearAxle{ring_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,..if self.id.is_daily_roster(){RearAxle::REFERENCE}else{RearAxle::SPORT}}}else{RearAxle::REFERENCE},
             prop:if rear{PropShaft::STOCK}else{PropShaft::NONE},..crate::powertrain_gears::Hardware::REFERENCE
@@ -579,6 +582,7 @@ impl PlatformDrive {
                 let stock=m.factory_spec().gears.transmission;
                 match part{
                     ConverterStock=>fitted.converter=stock.converter,
+                    DctStock=>fitted.dual=stock.dual,
                     AutomaticClutchesStock=>fitted.internal_clutch_nm=stock.internal_clutch_nm,
                     CvtStock=>fitted.variator=stock.variator,
                     CvtStreet|CvtDrag=>{
@@ -804,14 +808,15 @@ mod tests {
     }
     #[test] fn ids_and_fitments_are_stable_and_distinct() {
         for id in ModelId::ALL {assert_eq!(ModelId::from_id(id as u16),Some(id));assert_eq!(id.model().id,id);}
-        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(17).is_none());
+        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(18).is_none());
         assert_eq!(ModelId::CivicLegacy.model().factory_spec(),civic::STOCK);
         for id in ModelId::ALL.into_iter().skip(1) {
             let m=id.model();let s=m.factory_spec();
             assert_eq!(m.key,s.id);assert_eq!(s.wheels.layout,m.drive);assert_eq!(s.gears.transmission.family,m.gearbox);
             assert_eq!(s.wheels,s.wheels.finite());assert_eq!(s.gears,s.gears.finite());
             for g in 1..=usize::from(m.forward_gears) {
-                assert!((crate::race::axle_reduction(s,g)-m.ratios[g-1]*m.final_drive).abs()<0.001,"{} gear {g}",m.key);
+                let expected=s.gears.exact_gearset.and_then(|set|set.axle_ratio(g)).unwrap_or_else(||m.ratios[g-1]*m.final_drive);
+                assert!((crate::race::axle_reduction(s,g)-expected).abs()<0.001,"{} gear {g}",m.key);
             }
             assert!(!m.platform().career_playable);
         }

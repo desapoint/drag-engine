@@ -14,16 +14,22 @@ pub(super) fn active_document()->bool{
 }
 #[derive(Clone,Copy)]pub(super) struct Geometry{pub pedal:Rect,pub gear:Rect,pub gas_hit:Rect,pub gear_hit:Rect,pub nitrous:Rect,pub scale:f32}
 impl Geometry{pub fn new(l:Layout)->Self{Self{pedal:l.rect(92.,705.,164.,345.),gear:l.rect(1523.,666.,361.,382.),gas_hit:l.rect(52.,689.,350.,368.),gear_hit:l.rect(1480.,621.,400.,443.),nitrous:l.rect(1368.,970.,116.,70.),scale:l.scale}}}
-fn gear_point(g:u32)->Vec2{match g{1=>vec2(-1.,-1.),2=>vec2(-1.,1.),3=>vec2(0.,-1.),4=>vec2(0.,1.),5=>vec2(1.,-1.),_=>Vec2::ZERO}}
+fn gear_point(g:u32)->Vec2{match g{1=>vec2(-1.,-1.),2=>vec2(-1.,1.),3=>vec2(0.,-1.),4=>vec2(0.,1.),5=>vec2(1.,-1.),6=>vec2(1.,1.),_=>Vec2::ZERO}}
 fn pose_index(v:Vec2)->usize{
     if v.y.abs()<0.25&&v.x.abs().fract()>0.25&&v.x.abs().fract()<0.75{return if v.x<0.{15}else{16}}
     ((v.x.round()+1.).clamp(0.,2.)as usize)*5+((1.-v.y.clamp(-1.,1.))*2.).round()as usize
 }
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]struct Finger(TouchDeviceId,TouchId);
 struct Drag{finger:Finger,start:Pos2,committed:bool}
-pub(super) struct State{gas:Option<(Finger,Pos2)>,gear:Option<Drag>,nitrous:Option<Finger>,throttle:u32,pedal_visual:f32,pending:bool,visual:Vec2,actual:u32,initialized:bool}
-impl Default for State{fn default()->Self{Self{gas:None,gear:None,nitrous:None,throttle:0,pedal_visual:0.,pending:false,visual:Vec2::ZERO,actual:0,initialized:false}}}
+pub(super) struct State{gas:Option<(Finger,Pos2)>,gear:Option<Drag>,nitrous:Option<Finger>,throttle:u32,pedal_visual:f32,pending:bool,visual:Vec2,actual:u32,initialized:bool,max_gear:u32,show_h:bool}
+impl Default for State{fn default()->Self{Self{gas:None,gear:None,nitrous:None,throttle:0,pedal_visual:0.,pending:false,visual:Vec2::ZERO,actual:0,initialized:false,max_gear:5,show_h:true}}}
 impl State{
+ pub fn set_gearbox(&mut self,model_id:u32){
+   use drag_engine::{vehicle_platform::ModelId,driveline::GearboxFamily};
+   if let Some(id)=u16::try_from(model_id).ok().and_then(ModelId::from_id).filter(|&m|m!=ModelId::CivicLegacy){
+     let m=id.model();self.max_gear=u32::from(m.forward_gears.max(1));self.show_h=m.gearbox==GearboxFamily::Manual;
+   }else{self.max_gear=5;self.show_h=true;}
+ }
  pub fn clear(&mut self){self.gas=None;self.gear=None;self.nitrous=None;self.throttle=0;self.pedal_visual=0.;self.pending=false;}
  pub fn throttle(&self)->u32{self.throttle}
  pub fn nitrous(&self)->bool{self.nitrous.is_some()}
@@ -32,7 +38,7 @@ impl State{
    if !self.initialized{self.initialized=true;self.visual=gear_point(actual);}
    if self.actual!=actual{self.actual=actual;}
    if !active||!focused{self.clear();self.visual=gear_point(actual);return}
-   let can_shift=(phase==1&&actual==0&&assists&1==0)||(phase==2&&actual<5&&assists&2==0);
+   let can_shift=(phase==1&&actual==0&&assists&1==0)||(phase==2&&actual<self.max_gear&&assists&2==0);
    if !can_shift{self.gear=None;self.pending=false;}
    for e in events{
      let Event::Touch{device_id,id,phase:touch_phase,pos,..}=*e else{continue};let finger=Finger(device_id,id);
@@ -80,10 +86,24 @@ impl Art{
  }
  pub fn fits(&self,prefs:display_prefs::Display)->bool{self.styles==[prefs.touch_knob,prefs.touch_pedal]}
  pub fn paint(&self,p:&Painter,l:Layout,g:Geometry,s:&State,actual:u32,phase:u32,assists:u32,nitrous:bool){
-  self.pedal.draw(p,g.pedal,(s.pedal_visual*4.).round()as usize);self.knob.draw(p,g.gear,pose_index(s.visual));
+  self.pedal.draw(p,g.pedal,(s.pedal_visual*4.).round()as usize);
+  if s.show_h{self.knob.draw(p,g.gear,pose_index(s.visual));}
+  else{
+      // A compact cel-shaded upper paddle for sequential/automatic families.
+      // Keep the approved swipe hit area; no false seven-slot H gate.
+      let r=l.rect(1575.,732.,258.,220.);
+      let a=pos2(r.left()+r.width()*0.20,r.top());
+      let b=pos2(r.right(),r.top()+r.height()*0.14);
+      let c=pos2(r.right()-r.width()*0.18,r.bottom());
+      let d=pos2(r.left(),r.bottom()-r.height()*0.18);
+      p.add(Shape::convex_polygon(vec![a,b,c,d],Color32::from_rgb(38,49,58),Stroke::new(3.*l.scale,DIM)));
+      p.line_segment([a,b],Stroke::new(7.*l.scale,Color32::from_rgb(115,137,145)));
+      p.line_segment([d,c],Stroke::new(7.*l.scale,Color32::from_rgb(22,27,32)));
+      p.text(r.center(),Align2::CENTER_CENTER,if actual==0{"D".into()}else if s.max_gear==1{"CVT".into()}else{format!("+  {actual}")},l.font(42.,TextRole::Mono),WHITE);
+  }
   p.text(l.pos(340.,825.),Align2::CENTER_CENTER,"GAZ",l.font(19.,TextRole::Mono),DIM);p.text(l.pos(340.,858.),Align2::CENTER_CENTER,format!("{} %",s.throttle()),l.font(29.,TextRole::Mono),GREEN);
   for i in 0..8{p.rect_filled(l.rect(307.,884.+i as f32*11.,66.,7.),1.*l.scale,if i<(s.throttle()*8+50)/100{GREEN}else{Color32::from_rgb(61,81,92)});}
-  let label=if phase==1&&assists&1!=0||phase==2&&assists&2!=0{"AUTO".into()}else if actual<5{format!("↑ GLISSER · {}",actual+1)}else{"5 · MAX".into()};
+  let label=if phase==1&&assists&1!=0||phase==2&&assists&2!=0{"AUTO".into()}else if phase==2&&s.max_gear==1{"RAPPORT VARIABLE".into()}else if actual<s.max_gear{format!("↑ GLISSER · {}",actual+1)}else{format!("{} · MAX",s.max_gear)};
   p.text(l.pos(1704.,1054.),Align2::CENTER_CENTER,label,l.font(16.,TextRole::Mono),GREEN);
   if nitrous{p.rect_filled(g.nitrous,4.*l.scale,if s.nitrous(){Color32::from_rgb(60,89,82)}else{Color32::from_rgb(23,38,48)});p.rect_stroke(g.nitrous,4.*l.scale,Stroke::new(2.*l.scale,GREEN),StrokeKind::Inside);p.text(g.nitrous.center(),Align2::CENTER_CENTER,"N₂O",l.font(25.,TextRole::Strong),GREEN);}
  }
@@ -104,6 +124,18 @@ impl Art{
   for gear in [1,2]{s.update(&[touch(1,TouchPhase::Start,1700.,880.),touch(1,TouchPhase::Move,1700.,790.)],g,true,2,gear,0,false,true,0.016);assert!(s.take_shift());
   s.update(&[touch(1,TouchPhase::Move,1700.,680.)],g,true,2,gear+1,0,false,true,0.016);assert!(!s.take_shift());
   s.update(&[touch(1,TouchPhase::End,1700.,680.)],g,true,2,gear+1,0,false,true,0.016);assert!(!s.take_shift());}
+ }
+ #[test]fn seven_speed_touch_can_shift_to_six_and_seven_but_not_eight(){
+  let mut s=State::default();let g=geo();
+  s.set_gearbox(drag_engine::vehicle_platform::ModelId::ForteGtLimited as u32);
+  assert_eq!(s.max_gear,7);assert!(!s.show_h);
+  for gear in [5,6,7]{
+    s.update(&[touch(1,TouchPhase::Start,1700.,880.),touch(1,TouchPhase::Move,1700.,790.),touch(1,TouchPhase::End,1700.,790.)],g,true,2,gear,0,false,true,0.016);
+    assert_eq!(s.take_shift(),gear<7);
+  }
+  s.set_gearbox(1);assert_eq!(s.max_gear,5);assert!(s.show_h);
+  s.set_gearbox(drag_engine::vehicle_platform::ModelId::ForteLx as u32);
+  assert_eq!(s.max_gear,1);assert!(!s.show_h);
  }
  #[test]fn short_down_side_cancel_or_assistance_do_not_shift(){let mut s=State::default();let g=geo();
   for (x,y) in [(1700.,850.),(1700.,980.),(1810.,790.)]{s.update(&[touch(1,TouchPhase::Start,1700.,880.),touch(1,TouchPhase::Move,x,y),touch(1,TouchPhase::End,x,y)],g,true,2,1,0,false,true,0.016);assert!(!s.take_shift());}

@@ -56,7 +56,7 @@ pub(crate) fn reference_result_with_traction(seed:u32,car:CarSpec,forward_gears:
     run_reference(seed,car,forward_gears,traction,|_|{})
 }
 fn run_reference(seed:u32,car:CarSpec,forward_gears:u32,traction:bool,mut record:impl FnMut(Frame))->Option<ResultSlip>{
-    if !(1..=6).contains(&forward_gears) || !car.redline.is_finite() {
+    if !(1..=7).contains(&forward_gears) || (forward_gears==7&&(!car.gears.exact_gearset.is_some_and(|g|g.valid())||car.gears.transmission.forward_gears!=7)) || !car.redline.is_finite() {
         return None;
     }
     let mut race = Race::new(seed, car, 19., 1.);

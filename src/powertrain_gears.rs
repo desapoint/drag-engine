@@ -1,9 +1,25 @@
 //! Lumped gear mesh and axle differential. Synthetic, not OEM ratings.
 //! A meshing gear cannot slip continuously: overload accumulates fatigue,
 //! not engine flare. The legacy drag envelope already includes reference losses.
+/// An exact seven-speed transaxle can have different final-drive reductions
+/// on its two output shafts. Only the effective axle ratios must descend;
+/// the individual internal ratios need not (e.g. Forte gears 5 and 6).
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct Gearset7 { pub internal:[f32;7],pub final_drive:[f32;7] }
+impl Gearset7 {
+    pub fn axle_ratio(self,gear:usize)->Option<f32>{
+        let i=gear.checked_sub(1)?;
+        Some(*self.internal.get(i)? * *self.final_drive.get(i)?)
+    }
+    pub fn valid(self)->bool {
+        self.internal.iter().all(|&v|v.is_finite()&&(0.2..=6.).contains(&v))
+            &&self.final_drive.iter().all(|&v|v.is_finite()&&(2.0..=6.).contains(&v))
+            &&(1..7).all(|g|self.axle_ratio(g).unwrap()>self.axle_ratio(g+1).unwrap())
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hardware {
-    pub gear_scale:[f32;6],pub final_scale:f32,
+    pub gear_scale:[f32;6],pub final_scale:f32,pub exact_gearset:Option<Gearset7>,
     pub gearbox_nm:f32,pub axle_nm:f32,pub mesh_eff:f32,pub axle_eff:f32,
     pub bias:f32,pub preload_nm:f32,pub locked:bool,pub gearbox_health:f32,pub axle_health:f32,
     pub gearbox_temp:f32,pub axle_temp:f32,
@@ -12,7 +28,7 @@ pub struct Hardware {
     pub transmission:crate::powertrain_transmission::Hardware,pub prop:crate::driveline::PropShaft,
 }
 impl Hardware {
-    pub const REFERENCE:Self=Self{gear_scale:[1.;6],final_scale:1.,gearbox_nm:1e6,axle_nm:1e6,mesh_eff:0.96,axle_eff:0.97,bias:1.,preload_nm:0.,locked:false,gearbox_health:1.,axle_health:1.,gearbox_temp:22.,axle_temp:22.,shaft_nm:1e6,shaft_health:1.,center:crate::driveline::TransferCase::NONE,rear:crate::driveline::RearAxle::REFERENCE,transmission:crate::powertrain_transmission::Hardware::LEGACY_MANUAL,prop:crate::driveline::PropShaft::NONE};
+    pub const REFERENCE:Self=Self{gear_scale:[1.;6],final_scale:1.,exact_gearset:None,gearbox_nm:1e6,axle_nm:1e6,mesh_eff:0.96,axle_eff:0.97,bias:1.,preload_nm:0.,locked:false,gearbox_health:1.,axle_health:1.,gearbox_temp:22.,axle_temp:22.,shaft_nm:1e6,shaft_health:1.,center:crate::driveline::TransferCase::NONE,rear:crate::driveline::RearAxle::REFERENCE,transmission:crate::powertrain_transmission::Hardware::LEGACY_MANUAL,prop:crate::driveline::PropShaft::NONE};
     pub fn multiplier(self,gear:usize)->f32{self.gear_scale[gear.saturating_sub(1).min(5)]*self.final_scale}
     pub fn gearbox_capacity(self)->f32{self.gearbox_nm*(0.65+0.35*self.gearbox_health.clamp(0.,1.))}
     pub fn axle_capacity(self)->f32{self.axle_nm*(0.65+0.35*self.axle_health.clamp(0.,1.))}
@@ -26,7 +42,9 @@ impl Hardware {
         self.mesh_eff=f(self.mesh_eff,0.96,0.7,1.);self.axle_eff=f(self.axle_eff,0.97,0.7,1.);
         self.bias=f(self.bias,1.,1.,8.);self.preload_nm=f(self.preload_nm,0.,0.,500.);self.gearbox_health=f(self.gearbox_health,1.,0.,1.);self.axle_health=f(self.axle_health,1.,0.,1.);
         self.shaft_nm=f(self.shaft_nm,1e6,50.,1e6);self.shaft_health=f(self.shaft_health,1.,0.,1.);
-        self.gearbox_temp=f(self.gearbox_temp,22.,22.,300.);self.axle_temp=f(self.axle_temp,22.,22.,300.);self.center=self.center.finite();self.rear=self.rear.finite();self.transmission=self.transmission.finite();self.prop=self.prop.finite();self
+        self.gearbox_temp=f(self.gearbox_temp,22.,22.,300.);self.axle_temp=f(self.axle_temp,22.,22.,300.);self.center=self.center.finite();self.rear=self.rear.finite();self.transmission=self.transmission.finite();
+        if self.transmission.family!=crate::driveline::GearboxFamily::DualClutch||self.transmission.forward_gears!=7||!self.exact_gearset.is_some_and(Gearset7::valid){self.exact_gearset=None;self.transmission.forward_gears=self.transmission.forward_gears.min(6);}
+        self.prop=self.prop.finite();self
     }
 }
 /// Maximum torque for two contacts, limited by the bias ratio. Equal surfaces

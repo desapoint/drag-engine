@@ -389,6 +389,7 @@ impl Runtime{
             let hud=Layout::uniform(pos2(screen.center().x-960.*scale,screen.top()),scale);
             let world=Layout::uniform(pos2(hud.origin.x,screen.bottom()-1080.*scale),scale);
             let g=touch_race::Geometry::new(world);
+            self.race.touch.set_gearbox(status(400));
             ctx.input(|i|self.race.touch.update(&i.events,g,i.focused&&touch_race::active_document(),phase,f(9)as u32,status(53),status(255)>0&&status(256)==0,active,dt));
             if self.touch_art.as_ref().is_none_or(|a|!a.fits(self.units)){self.touch_art=Some(touch_race::Art::new(ctx,self.units));}
             (world,hud,&mobile_p)

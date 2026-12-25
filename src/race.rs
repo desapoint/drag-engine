@@ -37,7 +37,7 @@ impl ShiftSync {
 /// No complete measured torque curve or exact boost pressure is implied.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EngineMap{
-    pub peak_nm:f32,pub peak_rpm:f32,pub rated_hp:f32,pub power_rpm:f32,
+    pub peak_nm:f32,pub peak_rpm:f32,pub peak_end_rpm:f32,pub rated_hp:f32,pub power_rpm:f32,
     pub reference_redline:f32,pub stock_boost_psi:f32,
 }
 impl EngineMap{
@@ -52,8 +52,9 @@ impl EngineMap{
         let stock=if rpm<=self.peak_rpm{
             let u=linear(rpm,700.,self.peak_rpm);
             0.52+0.48*u.powf(0.72)
-        }else if rpm<=self.power_rpm{
-            1.+(high-1.)*linear(rpm,self.peak_rpm,self.power_rpm)
+        }else if rpm<=self.peak_end_rpm{1.}
+        else if rpm<=self.power_rpm{
+            1.+(high-1.)*linear(rpm,self.peak_end_rpm,self.power_rpm)
         }else{
             high*(1.-0.21*linear(rpm,self.power_rpm,self.reference_redline))
         };
@@ -159,6 +160,10 @@ fn reference_pull(car:CarSpec, gear:usize)->f32 {
     PULL[gear] * 0.78 * car.drive * (1. + car.power / (1. + car.power * 0.85))
 }
 fn driven_pull(car:CarSpec,gear:usize)->f32{
+    if let Some(q)=car.gears.exact_gearset.and_then(|g|g.axle_ratio(gear)){
+        let reference=6900.*std::f32::consts::TAU/60.*0.285/CAPS[3];
+        return reference_pull(car,3)*q/reference;
+    }
     if car.wheels.enabled{reference_pull(car,3)*CAPS[3]/CAPS[gear]*car.gears.multiplier(gear)}
     else{reference_pull(car,gear)*car.gears.multiplier(gear)}
 }
@@ -166,8 +171,14 @@ fn crank_torque(car:CarSpec,torque_factor:f32)->f32{
     let reference_reduction=6900.*std::f32::consts::TAU/60.*0.285/(CAPS[3]*0.82);
     reference_pull(car,3)*torque_factor*1040.*0.285/reference_reduction
 }
-pub(crate) fn gear_limit(car:CarSpec,gear:usize)->f32{CAPS[gear]*car.spread/car.gears.multiplier(gear)*if car.wheels.enabled{car.redline/6900.*(car.wheels.radius_m/0.285)}else{1.}}
-pub(crate) fn axle_reduction(car:CarSpec,gear:usize)->f32{car.redline*if car.wheels.enabled{1.}else{0.72}*std::f32::consts::TAU/60.*car.wheels.radius_m/gear_limit(car,gear)}
+pub(crate) fn gear_limit(car:CarSpec,gear:usize)->f32{
+    if let Some(q)=car.gears.exact_gearset.and_then(|g|g.axle_ratio(gear)){
+        return car.redline*std::f32::consts::TAU/60.*car.wheels.radius_m/q;
+    }
+    CAPS[gear]*car.spread/car.gears.multiplier(gear)*if car.wheels.enabled{car.redline/6900.*(car.wheels.radius_m/0.285)}else{1.}}
+pub(crate) fn axle_reduction(car:CarSpec,gear:usize)->f32{
+    if let Some(q)=car.gears.exact_gearset.and_then(|g|g.axle_ratio(gear)){return q}
+    car.redline*if car.wheels.enabled{1.}else{0.72}*std::f32::consts::TAU/60.*car.wheels.radius_m/gear_limit(car,gear)}
 pub(crate) fn dyno_third(car:CarSpec,rpm:f32)->(f32,f32){dyno_third_loaded(car,rpm,1.)}
 pub(crate) fn dyno_third_loaded(car:CarSpec,rpm:f32,load:f32)->(f32,f32){
     let (raw,ratio)=dyno_third_uncapped(car,rpm,load);
@@ -437,7 +448,7 @@ impl Race {
         // Leave a small margin against crossing the clean upper bound
         // between samples at the fixed 120 Hz tick rate.
         let high=(high-80.).max(low);
-        if gear==0||gear>=CAPS.len()-1{return high;}
+        if gear==0||gear>=self.car.gears.transmission.forward_gears{return high;}
         let next_ratio=gear_limit(self.car,gear)/gear_limit(self.car,gear+1);
         let current=driven_pull(self.car,gear);
         let next=driven_pull(self.car,gear+1);

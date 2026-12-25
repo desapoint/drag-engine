@@ -94,7 +94,7 @@ impl Hardware{
  pub const DCT_6:Self=Self{family:GearboxFamily::DualClutch,forward_gears:6,..Self::LEGACY_MANUAL};
  pub const CVT:Self=Self{family:GearboxFamily::Cvt,forward_gears:1,..Self::LEGACY_MANUAL};
  pub fn finite(mut self)->Self{
-  self.forward_gears=self.forward_gears.clamp(1,6);self.converter=self.converter.finite();
+  self.forward_gears=self.forward_gears.clamp(1,7);self.converter=self.converter.finite();
   self.internal_clutch_nm=if self.internal_clutch_nm.is_finite(){self.internal_clutch_nm.clamp(50.,1e6)}else{1e6};
   self.internal_health=if self.internal_health.is_finite(){self.internal_health.clamp(0.,1.)}else{1.};
   self.internal_temp=if self.internal_temp.is_finite(){self.internal_temp.clamp(22.,300.)}else{22.};self.dual=self.dual.finite();self.variator=self.variator.finite();if self.family==GearboxFamily::Cvt{self.forward_gears=1}self

@@ -19,9 +19,17 @@ const MAZDA_SOURCE:&str="https://prod.mazda.ca/globalassets/mazda-canada/en/pdf/
 const SPORT_SOURCE:&str="https://www.mazda.ca/globalassets/mazda-canada/en/pdf/brochures/vehicles/mazda3-sport/2025-mazda-mazda3-sport-specs-en.pdf";
 const FORTE_SOURCE:&str="https://www.kia.ca/content/dam/marketing/content/vehicles/brochures/2024/forte/MY24_Forte_ENG.pdf";
 // Regular fuel is the only stock fuel economy currently simulated.
-const MAZDA_NA:EngineMap=EngineMap{peak_nm:186.*1.3558179,peak_rpm:4000.,rated_hp:191.,power_rpm:6000.,reference_redline:6500.,stock_boost_psi:0.};
-const MAZDA_TURBO:EngineMap=EngineMap{peak_nm:310.*1.3558179,peak_rpm:2000.,rated_hp:227.,power_rpm:5000.,reference_redline:6200.,stock_boost_psi:14.};
-const FORTE_NA:EngineMap=EngineMap{peak_nm:132.*1.3558179,peak_rpm:4500.,rated_hp:147.,power_rpm:6200.,reference_redline:6500.,stock_boost_psi:0.};
+const MAZDA_NA:EngineMap=EngineMap{peak_nm:186.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:191.,power_rpm:6000.,reference_redline:6500.,stock_boost_psi:0.};
+const MAZDA_TURBO:EngineMap=EngineMap{peak_nm:310.*1.3558179,peak_rpm:2000.,peak_end_rpm:2000.,rated_hp:227.,power_rpm:5000.,reference_redline:6200.,stock_boost_psi:14.};
+const FORTE_NA:EngineMap=EngineMap{peak_nm:132.*1.3558179,peak_rpm:4500.,peak_end_rpm:4500.,rated_hp:147.,power_rpm:6200.,reference_redline:6500.,stock_boost_psi:0.};
+const FORTE_TURBO:EngineMap=EngineMap{peak_nm:195.*1.3558179,peak_rpm:1500.,peak_end_rpm:4500.,rated_hp:201.,power_rpm:6000.,reference_redline:6500.,stock_boost_psi:12.};
+const FORTE_DCT:crate::powertrain_gears::Gearset7=crate::powertrain_gears::Gearset7{
+    internal:[3.643,2.174,1.826,1.024,0.809,0.854,0.717],
+    final_drive:[4.643,4.643,3.611,4.643,4.643,3.611,3.611],
+};
+pub(crate) fn exact_gearset(id:ModelId)->Option<crate::powertrain_gears::Gearset7>{
+    (id==ModelId::ForteGtLimited).then_some(FORTE_DCT)
+}
 const fn mazda(id:ModelId,key:&'static str,name:&'static str,curb:f32,awd:bool,turbo:bool,manual:bool,gt_wheels:bool,price:u32)->Model{
     let e=if turbo{MAZDA_TURBO}else{MAZDA_NA};
     Model{id,key,name,drive:if awd{DriveLayout::AllWheel}else{DriveLayout::Front},
@@ -50,7 +58,7 @@ const fn forte(id:ModelId,key:&'static str,name:&'static str,curb:f32,inch:u8,wi
       fit:Fitment{engine_mount:EngineMount::KiaNu20Mpi,gearcase:Gearcase::KiaIvt,
         wheel_bolts:5,bolt_circle_mm:114,rim_inches:inch,rim_width_mm:width,brake_diameter_mm:280}}
 }
-pub(super) const MODELS:[Model;9]=[
+pub(super) const MODELS:[Model;10]=[
     mazda(ModelId::Mazda3Gx,"mazda3-2025-sedan-gx","Mazda3 GX 2025 · 6AT",1389.,false,false,false,false,175),
     mazda(ModelId::Mazda3GsAwd,"mazda3-2025-sedan-gs-awd","Mazda3 GS 2025 · AWD",1480.,true,false,false,false,215),
     mazda(ModelId::Mazda3GtTurbo,"mazda3-2025-sedan-gt-t","Mazda3 GT Turbo 2025",1548.,true,true,false,true,285),
@@ -62,6 +70,17 @@ pub(super) const MODELS:[Model;9]=[
     forte(ModelId::ForteLx,"forte-2024-lx","Forte LX 2024 · IVT",1256.,15,152,0.31725,1.03,140),
     forte(ModelId::ForteEx,"forte-2024-ex","Forte EX 2024 · IVT",1280.,16,165,0.31595,1.00,153),
     forte(ModelId::ForteGtLine,"forte-2024-gt-line","Forte GT-Line 2024 · IVT",1319.,17,178,0.31715,1.13,170),
+    // Canadian GT Limited uses the seven-speed dry DCT. US manufacturer
+    // gives the exact internal and dual final-drive ratios; mass here is an
+    // estimate within the corresponding GT 1366–1397 kg curb range.
+    Model{id:ModelId::ForteGtLimited,key:"forte-2024-gt-limited-dct7",name:"Forte GT Limited · 7DCT",
+      drive:DriveLayout::Front,gearbox:GearboxFamily::DualClutch,forward_gears:7,
+      ratios:[3.643,2.174,1.826,1.024,0.809,0.854],final_drive:4.643,curb_kg:1397.,
+      wheelbase_m:2.700,cg_height_m:0.52,front_weight:0.61,tire_radius_m:0.3186,wheel_inertia:1.24,
+      grip:1.45,engine_drive:FORTE_TURBO.drive(),redline:FORTE_TURBO.reference_redline,boost_psi:FORTE_TURBO.stock_boost_psi,
+      tank_l:53.,fuel_position:0.20,gearbox_nm:450.,differential_nm:7300.,halfshaft_nm:2600.,clutch_nm:360.,base_price:255,
+      fit:Fitment{engine_mount:EngineMount::KiaGamma16T,gearcase:Gearcase::Kia7Dct,wheel_bolts:5,bolt_circle_mm:114,rim_inches:18,rim_width_mm:190,brake_diameter_mm:305}},
+
 ];
 const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:&'static str)->TrimIdentity{
     TrimIdentity{family:"Mazda3 BP",year:2025,body,trim,displacement_cc:2488,engine,rear_brake_mm:265,source}
@@ -69,12 +88,13 @@ const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:
 const fn identity_k(trim:&'static str)->TrimIdentity{
     TrimIdentity{family:"Kia Forte BD",year:2024,body:"Sedan",trim,displacement_cc:1999,engine:FORTE_NA,rear_brake_mm:262,source:FORTE_SOURCE}
 }
-const IDENTITIES:[TrimIdentity;9]=[
+const IDENTITIES:[TrimIdentity;10]=[
     identity_m("Sedan","GX",MAZDA_NA,MAZDA_SOURCE),identity_m("Sedan","GS AWD",MAZDA_NA,MAZDA_SOURCE),
     identity_m("Sedan","GT Turbo AWD",MAZDA_TURBO,MAZDA_SOURCE),
     identity_m("Hatchback","GX",MAZDA_NA,SPORT_SOURCE),identity_m("Hatchback","GT 6MT",MAZDA_NA,SPORT_SOURCE),
     identity_m("Hatchback","GT Turbo AWD",MAZDA_TURBO,SPORT_SOURCE),
     identity_k("LX"),identity_k("EX"),identity_k("GT-Line"),
+    TrimIdentity{family:"Kia Forte BD",year:2024,body:"Sedan",trim:"GT Limited",displacement_cc:1591,engine:FORTE_TURBO,rear_brake_mm:262,source:FORTE_SOURCE},
 ];
 pub(super) fn identity(id:ModelId)->Option<&'static TrimIdentity>{IDENTITIES.get((id as usize).checked_sub(8)?)}
 
@@ -98,6 +118,26 @@ mod tests{
         let t=ModelId::Mazda3GtTurbo.model().factory_spec();
         let crank=|c,rpm|{let (t,g)=crate::race::dyno_third_uncapped(c,rpm,1.);t/g};
         assert!(crank(t,2000.)>1.6*crank(n,2000.));
+    }
+    #[test] fn forte_seven_speed_has_both_final_drives_and_a_valid_reference_pass(){
+        let id=ModelId::ForteGtLimited;let spec=id.model().factory_spec();
+        assert_eq!(spec.gears.transmission.forward_gears,7);
+        let set=spec.gears.exact_gearset.unwrap();assert!(set.valid());
+        assert!(set.internal[5]>set.internal[4]); // 6th has a shorter internal ratio...
+        assert!(set.axle_ratio(6).unwrap()<set.axle_ratio(5).unwrap()); // ...but taller effective ratio.
+        for gear in 1..=7{
+            assert_eq!(crate::race::axle_reduction(spec,gear),set.axle_ratio(gear).unwrap());
+        }
+        let normal=crate::civic::reference_pass_with_traction(45,spec,7,true).unwrap();
+        assert_eq!(normal.result.foul,0);
+        let mut malformed=spec.gears;let mut invalid=set;invalid.internal[6]=0.;
+        malformed.exact_gearset=Some(invalid);
+        let clean=malformed.finite();assert!(clean.exact_gearset.is_none());assert_eq!(clean.transmission.forward_gears,6);
+        let mut d=PlatformDrive::new(id).unwrap();
+        assert!(d.fit_new_specialist(165));
+        assert_eq!(d.race_spec().gears.exact_gearset,Some(set));assert_eq!(d.gears().transmission.forward_gears,7);
+        assert!(d.fit_new_specialist(163));assert_eq!(d.gears().transmission.dual,spec.gears.transmission.dual);
+        assert!(SpecialistWorkshop::quote(id,163).is_some());assert!(SpecialistWorkshop::quote(id,166).is_none());
     }
     #[test] fn trim_identity_and_real_hardware_differ_without_universal_parts(){
         let gx=ModelId::Mazda3Gx.model();
