@@ -8,7 +8,7 @@ rows = [r for p in sys.argv[1:] for r in csv.DictReader(open(p, newline=""))]
 groups = collections.defaultdict(list)
 for r in rows:
     groups[(int(r["model"]), int(r["difficulty"]), int(r["policy"]), int(r["opening_mode"]))].append(r)
-print("model difficulty policy opening n wins losses censored other medals_avg races_avg elapsed_avg cash_avg fits_avg services_avg spend_avg earned_avg expenses_avg")
+print("model difficulty policy opening n wins losses censored other medals_avg races_avg elapsed_avg cash_avg fits_avg services_avg spend_avg earned_avg expenses_avg vehicle_spend_avg fleet_buys_avg")
 for key, group in sorted(groups.items()):
     count = collections.Counter(r["outcome"] for r in group)
     avg = lambda name: statistics.mean(int(r[name]) for r in group)
@@ -16,7 +16,7 @@ for key, group in sorted(groups.items()):
     other = len(group) - count["won"] - count["lost"] - count["censored"]
     print(*key, len(group), count["won"], count["lost"], count["censored"], other,
           f"{medals:.2f}", *(f"{avg(field):.1f}" for field in
-          ("races","elapsed_ticks","final_cash","part_fits","services","opening_spent","cash_earned","cash_spent")))
+          ("races","elapsed_ticks","final_cash","part_fits","services","opening_spent","cash_earned","cash_spent")), f"{avg('vehicles_spent'):.1f}", f"{statistics.mean(int(r.get('fleet_buys',0)) for r in group):.2f}")
 print("Total observations:",len(rows))
 print("Opening decisions actually executed:",sum(int(r["opening_spent"])>0 for r in rows))
 print("Wins/losses/censors/other:",dict(collections.Counter(r["outcome"] for r in rows)))

@@ -691,7 +691,7 @@ impl Runtime{
             txt(p,l,x,content_y,16.,format!("Arbre {} #{} · {} / {} étapes terminées",garage_ui::rank(status(44)),status(135),status(5),status(48)),text_color,TextRole::Body);
             if !note.is_empty(){p.galley(l.pos(x,content_y-note_galley.size().y/l.scale-10.),note_galley,text_color);}
             if small(ui,p,l,l.rect(x,content_y+44.,215.,43.),"retry","Recommencer la run",true,true){
-                if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){let next=s.next_run(s.seed);*s=next;assert!(s.restore());}self.store(frame);self.garage_tab=0;self.change(Scene::Garage);
+                if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){let next=s.next_run(s.seed);*s=next;assert!(s.restore_new_run());}self.store(frame);self.garage_tab=0;self.change(Scene::Garage);
             }
             if small(ui,p,l,l.rect(x+224.,content_y+44.,157.,43.),"loss-menu","Menu principal",true,false){self.change(Scene::Title);}
             txt(p,l,x,content_y+104.,13.,if self.current.and_then(|i|self.saves.get(i)).is_some_and(|s|s.meta){"Même seed · XP pilote conservée à la prochaine run."}else{"Même seed · XP pilote réinitialisée à la prochaine run."},DIM,TextRole::Body);

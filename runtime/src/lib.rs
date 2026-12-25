@@ -417,7 +417,7 @@ impl Runtime {
                 if self.current==Some(i)&&de_f_status(1,0)==0&&!self.fixture{
                     if let Some(s)=self.saves.get(i){
                         let mut next=s.next_run(seed);next.starter_model=self.starter_model;
-                        if next.restore(){self.saves[i]=next;self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.route=None;self.parts.reset(parts_ui::View::Inventory);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);}
+                        if next.restore_new_run(){self.saves[i]=next;self.sound.vehicle(de_f_status(15,0));self.sound.silence();self.route=None;self.parts.reset(parts_ui::View::Inventory);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);}
                         else{let _=self.saves[i].restore();self.message="Impossible de recommencer.".into();}
                     }
                 }
@@ -436,7 +436,7 @@ impl Runtime {
         let Ok(seed)=self.seed.parse::<u32>() else{self.message="Seed invalide (0–4294967295)".into();return};
         let name=self.name.trim();if name.is_empty() || name.chars().count()>32 {self.message="Nom requis (32 caractères maximum)".into();return}
         let mut s=Save::new(name.into(),seed,self.difficulty,self.assists);s.meta=self.meta;s.starter_model=self.starter_model;
-        if !start_save(&s){self.message="Impossible de créer la sauvegarde".into();return}
+        if !s.restore_new_run(){self.message="Impossible de créer la sauvegarde".into();return}
         self.sound.vehicle(de_f_status(15,0));self.saves.push(s);self.current=Some(self.saves.len()-1);self.garage_tab=0;self.store(frame);self.change(Scene::Garage);
     }
     fn button(&mut self,ui:&mut Ui,p:&Painter,l:Layout,id:usize,r:Rect,label:&str,dt:f32,_keyboard:bool)->bool {

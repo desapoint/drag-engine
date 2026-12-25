@@ -74,7 +74,7 @@ impl Runtime{
         } else if state==4{if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-advance",&if edition>=status(137)&&status(137)<7{format!("Ouvrir l’arbre {}",rank((edition+1).min(7)))}else{"Revenir aux parcours".into()},true,true){self.run_action(frame,16,0);}}
         else if state==5||state==6{
             if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-new-run","Nouvelle tentative",true,true){
-                if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){let next=s.next_run(s.seed);*s=next;assert!(s.restore());}
+                if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){let next=s.next_run(s.seed);*s=next;assert!(s.restore_new_run());}
                 self.store(frame);self.garage_tab=0;self.change(Scene::Garage);return
             }
         }

@@ -63,6 +63,17 @@ impl Save {
         }
         true
     }
+    /// The Civic's old save journals opted into the expanded workshop
+    /// explicitly. New UI-created careers must journal those same actions,
+    /// rather than silently making fleet purchases impossible only for Civic.
+    /// Never replay or change an existing save with this entry point.
+    pub fn restore_new_run(&mut self)->bool {
+        if !self.events.is_empty()||!self.restore(){return false}
+        if self.starter_model==1 {
+            for op in [45,77] {if !self.action(op,0){return false}}
+        }
+        true
+    }
     /// Called while this is the active restored run. The journal is cleared
     /// only after banking earned skill XP according to the locked save mode.
     pub fn next_run(&self,seed:u32)->Self{
@@ -166,6 +177,22 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         assert!(s.action(50,0));assert_eq!(de_f_status(19,0),clock+ticks);assert_eq!(de_f_status(417,4),100);
         let serialized=serde_json::to_string(&s).unwrap();let loaded:Save=serde_json::from_str(&serialized).unwrap();
         assert!(loaded.restore());assert_eq!(de_f_status(18,0),cash-paid);assert_eq!(de_f_status(19,0),clock+ticks);assert_eq!(de_f_status(417,4),100);
+    }
+    #[test]fn fresh_civic_uses_real_workshop_and_preserves_old_journal(){
+        let mut s=Save::new("Starter Civic".into(),450,0,3);
+        assert!(s.restore_new_run());
+        assert_eq!(de_f_status(200,0),1);
+        assert_eq!(de_f_status(18,0),24);
+        assert_eq!(de_f_status(402,0),1);
+        assert_eq!(s.events.len(),2);
+        assert!(!s.restore_new_run());
+        let copy:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(copy.restore());assert_eq!(de_f_status(200,0),1);
+        assert_eq!(de_f_status(18,0),24);
+        let mut next=copy.next_run(451);assert!(next.restore_new_run());
+        assert_eq!(de_f_status(200,0),1);
+        let old=Save::new("Legacy".into(),450,0,3);
+        assert!(old.restore());assert_eq!(de_f_status(200,0),0);
     }
     #[test]fn starter_selection_roundtrips_without_free_civic(){
         for o in drag_engine::vehicle_platform::STARTERS {
