@@ -1,0 +1,40 @@
+name: Current named acquisition balance
+on:
+  push:
+    branches: [current-acquisition-balance-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  current-careers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [450,451,452,453]
+        policy: [9,11,12]
+    env:
+      BALANCE_CURRENT: '1'
+      BALANCE_FIRST_SEED: ${{ matrix.seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --locked --release --example balance_platform_upgrades
+      - run: target/release/examples/balance_platform_upgrades 1 0 x ${{ matrix.policy }} > careers.csv
+      - run: |
+          python3 - <<'PY'
+          import csv, collections
+          rows=list(csv.DictReader(open('careers.csv')))
+          assert len(rows)==36
+          assert len({(r['model'],r['difficulty'],r['meta']) for r in rows})==36
+          for r in rows:
+              assert int(r['start_cash'])+int(r['cash_earned'])==int(r['final_cash'])+int(r['cash_spent'])
+          print('Outcomes:',collections.Counter((r['difficulty'],r['outcome']) for r in rows))
+          print('Classes:',collections.Counter(r['highest_vehicle_class'] for r in rows))
+          print('Prize claims:',sum(int(r['prize_claims']) for r in rows))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: careers-${{ matrix.seed }}-policy-${{ matrix.policy }}
+          path: careers.csv

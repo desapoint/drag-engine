@@ -12,8 +12,51 @@
 //! Args: seed count, model ID (0 all new starters), optional difficulty,
 //! optional policy, optional opening decision (0 reserve, 1 service, 2 part).
 //! Set BALANCE_OPENINGS=1 to include both extra opening choices with policy 1.
+//! BALANCE_CURRENT=1 uses the actual seed-specific used starter market and
+//! action 104, with model-aware acquisition/upgrade decisions. Without it
+//! the exact historical benchmark (including policies 11/12) is unchanged.
 //! No injected parts, credits, progression or outcomes.
 use drag_engine::{session::*,vehicle_platform::{STARTERS,StarterOffer,ModelId},platform_workshop::SpecialistWorkshop};
+fn current_policy()->bool{std::env::var_os("BALANCE_CURRENT").is_some()}
+/// Compare healthy showroom estimates (not future race RNG/outcomes).
+/// The fixed reference test is public and uses the factory hardware.
+/// A small price penalty preserves a cost/performance trade-off.
+fn value_score(m:ModelId)->f32{
+    thread_local!{static CACHE:std::cell::RefCell<std::collections::HashMap<ModelId,f32>>=Default::default();}
+    CACHE.with(|cache|{
+        if let Some(&v)=cache.borrow().get(&m){return v}
+        let x=m.model();let spec=x.factory_spec();
+        let et=drag_engine::vehicle_rank::estimate(spec,spec,spec.gears.transmission.forward_gears as u32,drag_engine::campaign::wheel_thresholds())
+            .map_or(30.,|r|r.healthy_et_seconds);
+        let score= -et-x.base_price as f32*0.0025;
+        cache.borrow_mut().insert(m,score);score
+    })
+}
+fn compatible_choices(model:ModelId,installed:&[u32],rush:bool,rank:u32)->Vec<u16>{
+    use drag_engine::driveline::{GearboxFamily::*,DriveLayout::*};
+    let m=model.model();
+    let grade=|target:u16|installed.iter().filter(|&&id|id>=300&&(id-300)/3==u32::from(target)).map(|&id|(id-300)%3).max().unwrap_or(0);
+    let mut v=vec![];
+    // Grip, supporting fuel delivery and cooling, then power. Reinforce
+    // the actual gearbox/clutch/axles before stronger induction.
+    let mut targets=vec![3,20,21,22,2,1,13,12];
+    if m.drive==AllWheel{targets.extend([14,15]);}
+    targets.extend([19,23,24,25,26]);
+    if rush {targets=vec![3,19,20,21,2,1,22,13,12,23,24,25,26];}
+    let transmission=match m.gearbox{
+        Manual|Sequential=>vec![],ConverterAutomatic=>vec![157,160,162,158,161],
+        DualClutch=>vec![164,162,165],Cvt=>vec![167,162,168],
+    };
+    v.extend(transmission.iter().copied().filter(|&id|id<=167&&id!=158&&id!=161&&id!=165));
+    for &t in &targets{if grade(t)==0{v.push(301+3*t);}}
+    if rank>=3{
+        v.extend(transmission);
+        for &t in &targets{if grade(t)==1{v.push(302+3*t);}}
+    }
+    if m.drive!=Front{v.push(178);}
+    if m.drive==AllWheel{v.extend([174,175]);}
+    v
+}
 fn st(k:u32)->u32{de_f_status(k,0)}
 // Observed wallet deltas, not synthetic payouts or upgrade prices.
 thread_local!{static LEDGER:std::cell::Cell<[u64;7]>=const{std::cell::Cell::new([0;7])};}
@@ -105,9 +148,9 @@ fn opening(o:StarterOffer,mode:u32)->(u32,u32,u32) {
 }
 fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32){
     let prepared=policy!=0;
-    let rushed=policy==9;let staged=matches!(policy,11|12);let adaptive=policy==10;
+    let rushed=policy==9;let staged=matches!(policy,11|12)||(current_policy()&&policy==9);let adaptive=policy==10;
     let cautious=matches!(policy,1|4|5|6|7|8|10|11|12);let reserve_first=policy>=4;
-    let preventive=matches!(policy,7|8|10|11|12);let fleet_policy=matches!(policy,5|8|11|12);
+    let preventive=matches!(policy,7|8|10|11|12);let fleet_policy=matches!(policy,5|8|11|12)||(current_policy()&&policy==9);
     let race_cap=if adaptive||staged{600}else if policy>=5{300}else{180};
     let random=policy==2;
     let mut rng=seed^0x992381;
@@ -115,7 +158,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
     assert_eq!(de_f_reward_model(3),1);assert_eq!(de_f_launch_model(3),1);
     assert_eq!(de_f_progression_start(meta as u32,0,0),1);
     if o.model==ModelId::CivicLegacy {assert!(act(45,0));assert!(act(77,0));}
-    if staged{assert!(act(102,0));}
+    if staged{assert!(act(102,0));if current_policy(){assert!(act(104,0));}}
     let initial_et=st(37);let initial_cash=st(18);LEDGER.with(|cell|cell.set([0;7]));
     let (opening_spent,opening_service,opening_part)=opening(o,opening_mode);
     let opening_et=st(37);let opening_ticks=st(19);
@@ -165,7 +208,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             let mut serviced=false;
             // An available job is a real time-for-money tradeoff. Do not
             // synthesize credit, reset its availability or bypass workshop.
-            if policy>=5&&!rushed&&st(70)>0&&act(20,0){jobs+=1;continue}
+            if policy>=5&&!rushed&&(!current_policy()||st(18)<45)&&st(70)>0&&act(20,0){jobs+=1;continue}
             let mut reserve=if reserve_first{
                 if model==ModelId::CivicLegacy{(0..5).filter(|&t|health(model,t)<80).map(|t|de_f_status(22,t)+de_f_status(193,t)).max().unwrap_or(24)}
                 else{(0..5).filter(|&t|health(model,t)<80).map(|t|de_f_status(418,t)+de_f_status(419,t)).max().unwrap_or(24)}
@@ -175,7 +218,8 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             if cautious{targets.sort_by_key(|&t|de_f_status(health_key,t).saturating_sub(if t==2{15}else{0}));}
             for target in targets{
                 let h=de_f_status(health_key,target);
-                let limit=if adaptive {
+                let limit=if current_policy()&&!rushed{match target{0|2=>80,1|3|4=>70,5..=18=>45,_=>60}}
+                else if adaptive {
                     match target{0|2=>62,1|3|4=>50,5..=18=>32,_=>40}
                 }else if rushed{match target{0|2=>48,1|3|4=>40,_=>25}}else if preventive {
                     match target{0|2=>75,1|3|4=>65,5..=18=>40,_=>50}
@@ -250,8 +294,17 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                     let index=(seed as usize+o.model as usize)%options.len();
                     options.rotate_left(index);
                     let next=options[0];
+                    let next=if current_policy(){
+                        // A prepared player can save for better advertised
+                        // pace; the rushed player chooses affordable value.
+                        let affordable=options.iter().copied().filter(|m|st(18)>=m.model().base_price+reserve.max(45));
+                        let best=options.iter().copied().max_by(|a,b|value_score(*a).total_cmp(&value_score(*b))).unwrap();
+                        if rushed{affordable.max_by(|a,b|value_score(*a).total_cmp(&value_score(*b))).unwrap_or(best)}else{best}
+                    }else{next};
                     let price=next.model().base_price;
                     let await_prize=policy==12&&class==1&&st(46)&2==0&&st(35)<=2;
+                    // A stronger car is not automatically a viable bracket
+                    // entry. Preserve sufficient reserve for actual repairs.
                     if !await_prize&&(class<3||st(37)>12450)&&st(18)>=price+reserve.max(45)&&act(94,next as u32){
                         let id=de_f_status(403,st(402)-1);assert!(act(95,id));fleet_buys+=1;let i=(st(430)-2)as usize;acquisition_races[i]=races;acquisition_ticks[i]=st(19);continue
                     }
@@ -314,6 +367,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 for (mask,id) in [(1,188),(2,190),(4,192),(8,185),(16,196)]{if safety&mask!=0{choices.push(id);}}
                 let safety_pending=!choices.is_empty();
                 if !safety_pending{
+                if current_policy(){choices=compatible_choices(model,&installed,rushed,rank);}else{
                 match model{
                     ModelId::RearAutomatic=>if reserve_first&&!installed.contains(&158)&&!installed.contains(&157){choices.extend([157,160])}else{choices.extend([158,161])},
                     ModelId::DualClutchHatch=>choices.push(if reserve_first&&!installed.contains(&164)&&!installed.contains(&165){164}else{165}),
@@ -335,8 +389,8 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 if matches!(model,ModelId::RearCoupe|ModelId::RearAutomatic|ModelId::AllWheelSport){choices.push(178);}
                 if model==ModelId::AllWheelSport{choices.extend([174,175,344,347]);}
                 if random&&!choices.is_empty(){let k=pick(&mut rng,choices.len());choices.rotate_left(k);}
-                }
-                let installed_at_least=|id:u16|installed.contains(&u32::from(id))||(id>=300&&installed.iter().any(|&v|v>=300&&(v-300)/3==u32::from(id-300)/3&&v>=u32::from(id)));
+                } }
+                let installed_at_least=|id:u16|installed.contains(&u32::from(id))||(current_policy()&&[(156,158),(159,161),(163,165),(166,168),(172,175),(176,179)].into_iter().any(|(lo,hi)|(lo..=hi).contains(&id)&&installed.iter().any(|&v|v>=u32::from(id)&&v<=u32::from(hi))))||(id>=300&&installed.iter().any(|&v|v>=300&&(v-300)/3==u32::from(id-300)/3&&v>=u32::from(id)));
                 if let Some((candidate,price,q))=choices.into_iter().filter(|&id|!installed_at_least(id)).filter_map(|id|SpecialistWorkshop::quote(model,id).map(|(x,q)|(id,x,q))).find(|(_,p,q)|st(18)>=p+q.labor+reserve){
                     if let Some(id)=(0..st(406)).find(|&i|de_f_status(408,i)==u32::from(candidate)&&de_f_status(409,i)==model as u32).map(|i|de_f_status(407,i)){
                         if act(98,id){purchases+=1;continue}
@@ -376,7 +430,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         let tier=st(35).clamp(1,7);
         // A prepared driver need not enter a three-heat event with a
         // nearly worn-out clutch, even if the car meets the entry rank.
-        let champ_health=!cautious||(0..5).all(|t|health(model,t)>=if t==2{65}else{45});
+        let champ_health=!cautious||(0..5).all(|t|health(model,t)>=if current_policy(){if t==2{85}else{75}}else if t==2{65}else{45});
         let champ_pace=if reserve_first&&!rushed{
             let pace=drag_engine::campaign::wheel_tier(tier);
             let scale=drag_engine::campaign::rival_time_multiplier(true,d,tier)*if meta{drag_engine::campaign::META_RIVAL_FACTOR}else{1.};
@@ -429,8 +483,11 @@ fn main(){
     let policy=std::env::args().nth(4).and_then(|s|s.parse::<u32>().ok());
     let opening_mode=std::env::args().nth(5).and_then(|s|s.parse::<u32>().ok());
     let extra=std::env::var_os("BALANCE_OPENINGS").is_some();
-    for o in STARTERS.into_iter().filter(|o|model==0||o.model as u32==model){for seed in 450..450+n{for d in 0..=2{if difficulty.is_some_and(|v|v!=d){continue}for a in [3]{for meta in [false,true]{for p in [0,1,2,3,4,5,6,7,8,9,10,11,12]{if policy.map_or(p<4,|v|v==p){
+    let first_seed=std::env::var("BALANCE_FIRST_SEED").ok().and_then(|v|v.parse().ok()).unwrap_or(450);
+    let pairs=if current_policy(){(first_seed..first_seed+n).flat_map(|seed|drag_engine::vehicle_platform::starter_offers(seed).into_iter().map(move|o|(o,seed))).collect::<Vec<_>>()}
+        else{STARTERS.into_iter().flat_map(|o|(first_seed..first_seed+n).map(move|seed|(o,seed))).collect()};
+    for (o,seed) in pairs.into_iter().filter(|(o,_)|model==0||o.model as u32==model){for d in 0..=2{if difficulty.is_some_and(|v|v!=d){continue}for a in [3]{for meta in [false,true]{for p in [0,1,2,3,4,5,6,7,8,9,10,11,12]{if policy.map_or(p<4,|v|v==p){
         let modes=if extra&&matches!(p,1|4|5|6|7|8|9|10|11|12){&[0,1,2][..]}else{&[0][..]};
         if let Some(m)=opening_mode {run(o,seed,d,a,meta,p,m)}else{for &m in modes{run(o,seed,d,a,meta,p,m)}}
-    }}}}}}}
+    }}}}}}
 }
