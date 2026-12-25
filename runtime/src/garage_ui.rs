@@ -351,12 +351,16 @@ impl Runtime{
         let right=p.with_clip_rect(ui_layout::garage_right().screen(l));
         match self.garage_tab{
             0=>{
-                txt(&right,l,1270.,197.,12.16,"APERÇU",GREEN,TextRole::Kicker);ui_type::subhead(&right,l,l.pos(1270.,220.),"Fiche technique",48.,WHITE);
+                txt(&right,l,1270.,197.,12.16,"APERÇU",GREEN,TextRole::Kicker);
+                let title_size=ui_type::subhead(&right,l,l.pos(1270.,220.),"Fiche technique",48.,WHITE);
+                // Reserve the actual font height, including wide-view scaling,
+                // before the controls or the first content row.
+                let title_end=220.+title_size.y/l.scale;
                 let summary=[("Rang",rank(status(35)).into()),("Couple",fmt(stat(1),0,"% réf.")),("Potentiel moteur",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(28)as f64*u,0,label)}),("Capacité boîte",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(36)as f64*u,0,label)}),("Capacité diff.",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(37)as f64*u,0,label)}),("Capacité embr.",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(29)as f64*u,0,label)}),("Régime max.",format!("{} tr/min",ui_type::grouped_integer(status(58)))),("Patinage (indice)",fmt(stat(3),0,"/100")),("Inertie roue",fmt(stat(42),2,"kg·m²")),("Pneus AV G/D",format!("{:.0} / {:.0} °C",stat(40),stat(41))),("Pneus AR G/D",format!("{:.0} / {:.0} °C",stat(43),stat(44))),("Température des freins",match status(130){2=>"Très chauds",1=>"Chauds",_=>"Refroidis"}.into()),("Freins froids",if status(117)!=0{fmt(stat(5),2,"m/s²")}else{display_prefs::UNMEASURED.into()})];
                 // Summary and full technical detail share the same pane; the
                 // active vehicle and diagnostic actions stay fixed.
                 let mobile=l.compact();
-                let toggle_y=if mobile{282.}else{870.};
+                let toggle_y=if mobile{(title_end+16.).max(302.)}else{870.};
                 if mobile {
                     let choice=if self.details{1}else{0};
                     for(i,title)in ["Fiche technique","État détaillé"].into_iter().enumerate(){
@@ -366,7 +370,7 @@ impl Runtime{
                     let title=if self.details{"Retour à la fiche technique"}else{"Statistiques détaillées"};
                     if small(ui,&right,l,l.rect(1270.,toggle_y,556.,45.),"details",title,true,false){self.details=!self.details;self.detail_scroll=0.;}
                 }
-                let rows_top=if mobile{355.}else{292.};
+                let rows_top=if mobile{toggle_y+52.+20.}else{(title_end+16.).max(292.)};
                 let rows_bottom=if mobile{865.}else{855.};
                 if !self.details{
                     txt(&right,l,1275.,rows_top,15.,"MOTEUR & TRANSMISSION",GREEN,TextRole::Kicker);

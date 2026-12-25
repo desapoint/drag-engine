@@ -13,7 +13,7 @@ const [file,out]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});
  const shot=n=>p.screenshot({path:path.join(out,n+'.png')});
  const journal=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
  await fit(350,750);await fit(350,310);await shot('garage-s24');
- await wide(1540,308);await shot('garage-technical-detail-s24');
+ await wide(1690,338);await shot('garage-technical-detail-s24');
  await wide(1120,125);await shot('parts-s24');
  await wide(270,300);await shot('category-menu-s24');
  await wide(270,550);await shot('category-selected-s24');

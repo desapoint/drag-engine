@@ -38,8 +38,8 @@ const [file,out]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});
     await click(touch?1100:1632,49);await click(touch?973:1517,49);
     await p.screenshot({path:path.join(out,`${touch?'touch':'mouse'}-${width}x${height}-garage.png`)});
     if(touch&&i===0){
-      await click(1690,308); // État détaillé, on a 16:9 touch viewport
-      const min=await coords(1266,355),max=await coords(1850,865);
+      await click(1690,338); // État détaillé, on a 16:9 touch viewport
+      const min=await coords(1266,390),max=await coords(1850,865);
       const clip={x:Math.ceil(min.x),y:Math.ceil(min.y),width:Math.floor(max.x-min.x)-2,height:Math.floor(max.y-min.y)-2};
       const before=await p.screenshot({clip,path:path.join(out,'16x9-touch-detail-before-pan.png')});
       const cdp=await p.context().newCDPSession(p);const start=await coords(1500,780),end=await coords(1500,405);
