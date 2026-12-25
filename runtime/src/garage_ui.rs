@@ -80,7 +80,7 @@ impl Runtime{
         txt(p,l,68.,205.,16.,"GARAGE / PLATEFORMES",GREEN,TextRole::Kicker);
         ui_type::draw(p,l,l.pos(68.,235.),model.name,50.,ui_type::Role::Display,-0.075,WHITE);
         let r=l.art_rect(141.,360.,987.,365.);
-        if active==1{self.art.vehicle(p,r,status(41)!=0,0.,0.,WHITE);}else{placeholder(p,r,active);}
+        if active==1{self.art.vehicle(p,r,status(41)!=0,0.,0.,WHITE);}else if !self.art.platform_vehicle(p,r,active){placeholder(p,r,active);}
         if active!=1{
             txt(p,l,68.,753.,18.,format!("Rang {} · Carburant {:.2} L · Pneus {:.0} %",rank(status(35)),status(405)as f32/1000.,stat(11)),WHITE,TextRole::Body);
             txt(p,l,68.,785.,16.,if model.forward_gears==0{format!("{} tr/min · CVT",model.redline)}else{format!("{} tr/min · {} rapports",model.redline,model.forward_gears)},DIM,TextRole::Body);
@@ -156,7 +156,7 @@ impl Runtime{
         let model=ModelId::from_id(status(400)as u16).unwrap();let m=model.model();let free=status(73)!=0;
         txt(p,l,68.,205.,16.,"GARAGE / PIÈCES COMPATIBLES",GREEN,TextRole::Kicker);
         ui_type::draw(p,l,l.pos(68.,235.),m.name,52.,ui_type::Role::Display,-0.075,WHITE);
-        placeholder(p,l.art_rect(145.,420.,985.,340.),model as u32);
+        let r=l.art_rect(145.,420.,985.,340.);if !self.art.platform_vehicle(p,r,model as u32){placeholder(p,r,model as u32);}
         let part_name=|id:u16|->String{
             if let Some(p)=drag_engine::platform_upgrade::Upgrade::from_id(id){p.name()}
             else if let Some(p)=drag_engine::powertrain_transmission::Part::from_id(id){format!("{p:?}")}
