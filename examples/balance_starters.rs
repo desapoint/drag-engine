@@ -24,7 +24,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,prepared:bool){
     assert_eq!(de_f_progression_start(meta as u32,0,0),1);
     let initial_et=st(37);let initial_cash=st(18);
     let mut races=0;let mut jobs=0;let mut purchases=0;let mut tries=0;let mut last_attempt=0;let mut wins=0;
-    let mut result="censored";let mut bought=false;
+    let mut result="censored";let mut bought=false;let mut services=0;
     for _ in 0..240{
         if st(46)!=0 {result="first_medal";break}
         if st(0)==5 {result="lost";break}
@@ -44,6 +44,20 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,prepared:bool){
         if st(0)==4{if !act(16,0){result="blocked_tree";break}continue}
         if st(0)!=0 {result="unexpected_state";break}
         if prepared{
+            let mut serviced=false;
+            for target in 0..if o.model==ModelId::CivicLegacy{5}else{19}{
+                let h=de_f_status(if o.model==ModelId::CivicLegacy{20}else{417},target);
+                if h>45{continue}
+                if o.model==ModelId::CivicLegacy{
+                    if de_f_status(21,target)>0&&act(7,target){services+=1;serviced=true;break}
+                    if de_f_status(29,target)>0&&act(11,0){serviced=true;break}
+                    if st(18)>=de_f_status(22,target)&&act(6,target){serviced=true;break}
+                }else{
+                    let cost=de_f_status(418,target)+de_f_status(419,target);
+                    if st(18)>=cost&&act(100,target){services+=1;serviced=true;break}
+                }
+            }
+            if serviced{continue}
             if st(69)>0&&de_f_status(20,3)<75{act(19,0);}
             if st(410)>0{if !act(50,0){result="blocked_order";break}continue}
             if !bought && o.model!=ModelId::CivicLegacy {
@@ -62,7 +76,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,prepared:bool){
             if st(159)>0{act(38,1);}
         }
         if st(405)>0&&st(405)<5000{act(96,0);}
-        if st(27)==0 {result="immobilized";break}
+        if st(27)==0 {if prepared&&st(70)>0&&act(20,0){jobs+=1;continue}result="immobilized";break}
         // The rushed profile enters as soon as the rank allows. Preparation
         // takes at least four ordinary passes, then uses the same eligibility.
         if tries==0&&(!prepared||races>=4)||tries>0&&races>=last_attempt+3{
@@ -78,10 +92,10 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,prepared:bool){
         if st(70)>0&&act(20,0){jobs+=1;continue}
         result="blocked_route";break
     }
-    println!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",o.model as u32,seed,d,a,meta,prepared,result,initial_et,initial_cash,races,wins,tries,jobs,purchases,st(18),st(19),st(46),st(35));
+    println!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",o.model as u32,seed,d,a,meta,prepared,result,initial_et,initial_cash,races,wins,tries,jobs,purchases,st(18),st(19),st(46),st(35),services);
 }
 fn main(){
-    println!("model,seed,difficulty,assists,meta,prepared,outcome,start_et_ms,start_cash,races,race_wins,champ_attempts,jobs,part_fits,final_cash,elapsed_ticks,medals,final_rank");
+    println!("model,seed,difficulty,assists,meta,prepared,outcome,start_et_ms,start_cash,races,race_wins,champ_attempts,jobs,part_fits,final_cash,elapsed_ticks,medals,final_rank,services");
     let n=std::env::args().nth(1).and_then(|s|s.parse::<u32>().ok()).unwrap_or(4);
     for o in STARTERS{for seed in 450..450+n{for d in 0..=2{for a in [0,3]{for meta in [false,true]{for prepared in [false,true]{run(o,seed,d,a,meta,prepared)}}}}}}
 }

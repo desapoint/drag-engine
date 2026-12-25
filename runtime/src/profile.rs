@@ -47,7 +47,7 @@ impl Save {
         drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
-        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=99&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=6&&cmd&3<=2&&throttle<=100})
+        self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=101&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=6&&cmd&3<=2&&throttle<=100})
     }
     pub fn restore_base(&self)->bool{
         if !self.valid()||de_f_configure_starter_route(self.seed,self.difficulty,self.assists,2,self.starter_model)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
@@ -75,7 +75,7 @@ impl Save {
         next
     }
     pub fn action(&mut self,op:u32,arg:u32)->bool{
-        if op>99||arg>65535||de_f_action(op,arg)==0{return false}
+        if op>101||arg>65535||de_f_action(op,arg)==0{return false}
         self.events.push(Event::Action(op,arg));self.finish_if_terminal();true
     }
     pub fn tick(&mut self,cmd:u32,throttle:u32)->bool{
@@ -151,6 +151,22 @@ pub fn delete_legacy_slot(s:&Save)->bool{if let Some(key)=s.legacy_key.as_deref(
 pub fn delete_legacy_slot(_: &Save)->bool{true}
 #[cfg(test)] mod tests{
     use super::*;
+    #[test]fn platform_maintenance_journal_replays_cost_time_and_condition(){
+        let mut s=Save::new("Starter service".into(),450,0,3);
+        s.starter_model=drag_engine::vehicle_platform::ModelId::RearCoupe as u32;
+        assert!(s.restore());
+        assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));
+        for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}
+        while de_f_status(23,0)>0{assert!(s.action(8,de_f_status(24,0)));}
+        assert_eq!(de_f_status(0,0),0);
+        let h=de_f_status(417,4);assert!(h<100);
+        let paid=de_f_status(418,4)+de_f_status(419,4);let ticks=de_f_status(420,4);assert!(ticks>0);
+        let cash=de_f_status(18,0);let clock=de_f_status(19,0);assert!(s.action(100,4));
+        assert_eq!(de_f_status(18,0),cash-paid);assert_eq!(de_f_status(417,4),h);assert!(!s.action(100,4));
+        assert!(s.action(50,0));assert_eq!(de_f_status(19,0),clock+ticks);assert_eq!(de_f_status(417,4),100);
+        let serialized=serde_json::to_string(&s).unwrap();let loaded:Save=serde_json::from_str(&serialized).unwrap();
+        assert!(loaded.restore());assert_eq!(de_f_status(18,0),cash-paid);assert_eq!(de_f_status(19,0),clock+ticks);assert_eq!(de_f_status(417,4),100);
+    }
     #[test]fn starter_selection_roundtrips_without_free_civic(){
         for o in drag_engine::vehicle_platform::STARTERS {
             let mut s=Save::new("Starter".into(),450,0,3);s.starter_model=o.model as u32;

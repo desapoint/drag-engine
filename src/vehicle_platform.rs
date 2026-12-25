@@ -148,6 +148,9 @@ impl StarterOffer{
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlatformCondition {
     pub chassis_health:f32,
+    pub engine_health:f32,
+    pub fluids_health:f32,
+    pub gearbox_service_health:f32,
     pub fuel_l:f32,
     pub heat:crate::powertrain_thermal::State,
     pub clutch_health:f32,
@@ -160,7 +163,7 @@ pub struct PlatformCondition {
 }
 impl PlatformCondition {
     fn new(model:ModelId)->Self{Self{
-        chassis_health:1.,fuel_l:30_f32.min(model.model().tank_l),heat:crate::powertrain_thermal::State::COLD,
+        chassis_health:1.,engine_health:1.,fluids_health:1.,gearbox_service_health:1.,fuel_l:30_f32.min(model.model().tank_l),heat:crate::powertrain_thermal::State::COLD,
         clutch_health:1.,clutch_temperature:22.,tire_health:1.,tire_temperature:[22.;4],
         brake_health:[1.;6],brake_thermal:[crate::f_shutdown::Thermal::default();2],
     }}
@@ -183,6 +186,12 @@ impl PlatformCondition {
         spec.wheels.temperatures=[self.tire_temperature[0],self.tire_temperature[1]];
         spec.wheels.rear_temperatures=[self.tire_temperature[2],self.tire_temperature[3]];
         spec.wheels.peak_mu*=0.60+0.40*self.tire_health;
+        // These are the same campaign-level service impairments as the Civic.
+        // The physical specialist components remain independent.
+        spec.drive*=1.-0.20*(1.-self.engine_health)-0.07*(1.-self.fluids_health);
+        spec.shift_lag+=0.10*(1.-self.gearbox_service_health);
+        let fluid_scale=0.65+0.35*self.fluids_health;
+        spec.cooling.radiator*=fluid_scale;spec.cooling.oil*=fluid_scale;
         spec.heat=self.heat.prepared();spec.clutch.health=self.clutch_health;
         spec.clutch.temperature=self.clutch_temperature;
         spec
@@ -269,7 +278,7 @@ impl PlatformDrive {
         if race.car_id()!=self.model.model().key{return None}
         let c=self.condition;
         let thermal=c.brake_thermal;
-        let hardware=crate::f_shutdown::Hardware{grip:0.88,health:1.,fluid_health:1.,bite:1.,fade:0.60,cooling:1.,wear:3};
+        let hardware=crate::f_shutdown::Hardware{grip:0.88,health:1.,fluid_health:c.fluids_health,bite:1.,fade:0.60,cooling:1.,wear:3};
         let runoff=crate::f_shutdown::simulate_axles(slip.trap,thermal[0],hardware,crate::f_shutdown::pavement(tier),
             race.wheel_hardware(),race.wheel_state(),[c.tire_temperature[2],c.tire_temperature[3]],
             race.wheel_asymmetry(),race.coast_engine(),Some((c.brake_axles(self.model),thermal)));
@@ -293,6 +302,55 @@ impl PlatformDrive {
         if let Some(t)=runoff.axle_thermal{c.brake_thermal=t;}
         Some(runoff)
     }
+    /// Career service wear is separate from solver-derived component overload,
+    /// slip and heat. Use the very same policy/card values as the Civic;
+    /// only the coupling's maintenance interval varies by actual architecture.
+    pub fn apply_career_wear(&mut self,base:[u8;5],extra:[i16;5],peak:crate::powertrain_thermal::State,completed:bool){
+        let wear=|b:u8,i:usize|(f32::from((i16::from(b)+extra[i]).clamp(0,100)))/100.;
+        let c=&mut self.condition;
+        c.engine_health=(c.engine_health-wear(base[0],0)-if completed{f32::from(peak.wear())/100.}else{0.}).max(0.);
+        c.fluids_health=(c.fluids_health-wear(base[4],4)).max(0.);
+        c.gearbox_service_health=(c.gearbox_service_health-wear(base[1],1)).max(0.);
+        c.tire_health=(c.tire_health-wear(base[3],3)).max(0.);
+        let t=&mut self.gears.transmission;
+        match t.family{
+            GearboxFamily::Manual|GearboxFamily::Sequential=>c.clutch_health=(c.clutch_health-wear(base[2],2)).max(0.),
+            // Wet clutch packs/variators have their own service interval.
+            // The solver's additional overload damage is not charged twice.
+            GearboxFamily::ConverterAutomatic=>t.internal_health=(t.internal_health-wear(base[2].div_ceil(3),2)).max(0.),
+            GearboxFamily::DualClutch=>for h in &mut t.dual.health{*h=(*h-wear(base[2].div_ceil(2),2)).max(0.);},
+            GearboxFamily::Cvt=>t.variator.health=(t.variator.health-wear(base[2].div_ceil(3),2)).max(0.),
+        }
+    }
+    pub fn service_health(self,target:u32)->Option<f32>{
+        let c=self.condition;let g=self.gears;let t=g.transmission;let m=self.model.model();
+        Some(match target{
+            0=>c.engine_health,1=>c.gearbox_service_health.min(g.gearbox_health),
+            2=>match t.family{GearboxFamily::Manual|GearboxFamily::Sequential=>c.clutch_health, GearboxFamily::ConverterAutomatic=>t.internal_health,GearboxFamily::DualClutch=>t.dual.health[0].min(t.dual.health[1]),GearboxFamily::Cvt=>t.variator.health},
+            3=>c.tire_health,4=>c.fluids_health,5=>c.chassis_health,
+            6..=11=>c.brake_health[(target-6)as usize],
+            12=>g.axle_health,13=>g.shaft_health,
+            14 if m.drive==DriveLayout::AllWheel=>g.rear.health,
+            15 if m.drive==DriveLayout::AllWheel=>g.rear.shaft_health,
+            16 if m.drive==DriveLayout::AllWheel=>g.center.health,
+            17 if m.drive!=DriveLayout::Front=>g.prop.health,
+            18 if m.gearbox==GearboxFamily::ConverterAutomatic=>t.converter.health,
+            _=>return None,
+        })
+    }
+    pub(crate) fn service(&mut self,target:u32)->bool{
+        if self.service_health(target).is_none_or(|h|h>=1.){return false}
+        let c=&mut self.condition;let g=&mut self.gears;let t=&mut g.transmission;
+        match target{
+            0=>c.engine_health=1.,1=>{c.gearbox_service_health=1.;g.gearbox_health=1.;g.gearbox_temp=22.;},
+            2=>match t.family{GearboxFamily::Manual|GearboxFamily::Sequential=>{c.clutch_health=1.;c.clutch_temperature=22.;},GearboxFamily::ConverterAutomatic=>{t.internal_health=1.;t.internal_temp=22.;},GearboxFamily::DualClutch=>{t.dual.health=[1.;2];t.dual.temperature=[22.;2];},GearboxFamily::Cvt=>{t.variator.health=1.;t.variator.temperature=22.;}},
+            3=>{c.tire_health=1.;c.tire_temperature=[22.;4];},4=>c.fluids_health=1.,5=>c.chassis_health=1.,
+            6..=11=>c.brake_health[(target-6)as usize]=1.,12=>g.axle_health=1.,13=>g.shaft_health=1.,
+            14=>g.rear.health=1.,15=>g.rear.shaft_health=1.,16=>g.center.health=1.,17=>g.prop.health=1.,18=>{t.converter.health=1.;t.converter.temperature=22.;},
+            _=>return false,
+        }true
+    }
+    pub const SERVICE_TARGETS:u32=19;
     pub fn healthy_spec(mut self)->CarSpec{self.restore();self.race_spec()}
     pub fn rating(self)->Option<crate::vehicle_rank::Rating>{
         let healthy=self.healthy_spec();let current=self.race_spec();
@@ -317,7 +375,7 @@ impl PlatformDrive {
 
     pub fn can_race(self)->bool{
         let g=self.gears;let t=g.transmission;let m=self.model.model();
-        self.condition.fuel_l>=0.25&&self.condition.chassis_health>0.&&self.condition.tire_health>0.&&self.condition.brake_health.iter().all(|h|*h>0.)&&self.condition.clutch_health>0.
+        self.condition.fuel_l>=0.25&&self.condition.engine_health>0.&&self.condition.fluids_health>0.&&self.condition.gearbox_service_health>0.&&self.condition.chassis_health>0.&&self.condition.tire_health>0.&&self.condition.brake_health.iter().all(|h|*h>0.)&&self.condition.clutch_health>0.
         &&g.gearbox_health>0.&&g.axle_health>0.&&g.shaft_health>0.
         &&(m.drive==DriveLayout::Front||g.prop.health>0.)
         &&(m.drive!=DriveLayout::AllWheel||g.center.health>0.&&g.rear.health>0.&&g.rear.shaft_health>0.)
@@ -556,4 +614,3 @@ mod tests {
         }
     }
 }
-

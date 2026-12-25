@@ -247,7 +247,7 @@ impl Session {
             return match key{
                 0=>self.rating_for(healthy).map_or(-1.,|r|r.rank as u32 as f32+1.),
                 2=>healthy.redline,4=>current.wheels.peak_mu,6=>1.,7=>0.6,8=>1.,
-                11=>c.tire_health*100.,12=>c.clutch_health*100.,16=>self.kits.saturating_add(u8::from(id==REPAIR_KIT)).min(2).into(),
+                11=>c.tire_health*100.,12=>d.service_health(2).unwrap_or(0.)*100.,16=>self.kits.saturating_add(u8::from(id==REPAIR_KIT)).min(2).into(),
                 18=>healthy.shift_lag,19=>healthy.launch,22=>current.boost_psi,23=>current.fuel_pump.min(current.fuel_injectors)*100.,
                 25=>current.cooling.radiator*100.,26=>current.cooling.oil*100.,27=>current.cooling.charge*100.,
                 28=>(0..=40).map(|i|{let(n,r)=crate::race::dyno_third_uncapped(healthy,healthy.redline*i as f32/40.,1.);n/r}).fold(0.,f32::max),
@@ -577,8 +577,8 @@ impl Session {
         let original=self.modified;
         let now=self.garage.time();
         let mut changed=false;
-        if self.platform_shop.jobs().iter().any(|j|j.ready_at<=now){changed=true;}
-        self.mechanic_xp=self.mechanic_xp.saturating_add(self.platform_shop.jobs().iter().filter(|j|j.diy&&j.ready_at<=now).count()as u32);
+        if self.platform_shop.complete_count(now)>0||self.platform_shop.jobs().iter().any(|j|j.ready_at<=now)||self.platform_shop.services().iter().any(|j|j.ready_at<=now){changed=true;}
+        self.mechanic_xp=self.mechanic_xp.saturating_add(self.platform_shop.complete_count(now));
         self.platform_shop.settle(&mut self.fleet,now);
         for car in 0..2{
             if !self.workshop_jobs[car].is_some_and(|j|j.ready_at<=now){continue}
@@ -596,7 +596,11 @@ impl Session {
         if changed{self.rate();}
     }
     fn recovery_job(&self)->bool {
-        if let Some(d)=self.platform_drive(){return !self.active_ready()&&d.condition().fuel_l<0.25&&self.garage.credits()<2&&self.platform_shop.available_for_race(self.fleet.active().id);}
+        if let Some(d)=self.platform_drive(){
+            if self.active_ready()||!self.platform_shop.available_for_race(self.fleet.active().id){return false}
+            let cost:u32=(0..19).filter(|&i|d.service_health(i)==Some(0.)).filter_map(|i|self.platform_shop.service_quote(&self.fleet,&self.garage,self.fleet.active().id,i)).map(|(m,q)|m+if q.self_available(self.mechanic_xp){0}else{q.labor}).sum();
+            return self.garage.credits()<cost+if d.condition().fuel_l<0.25{2}else{0};
+        }
         if self.workshop_jobs.iter().any(Option::is_some)||self.active_ready() || (self.second && self.parked_health.iter().all(|&v|v>0) && self.garage.parked_brake_health()>0 && self.garage.parked_chassis()>0 && self.garage.parked_fuel_operable()) {return false;}
         let brakes=if self.garage.split_brakes(){11..=16}else{1..=1};
         let failed_internals=(19..=23).filter(|&i|self.garage.internal_family_enabled(i)&&self.garage.fitted_family(i).health==0);
@@ -646,6 +650,7 @@ impl Session {
     }
     fn observed_condition(&self)->u32 {
         if !self.active_ready(){return 2;}
+        if let Some(d)=self.platform_drive(){return u32::from((0..19).any(|i|d.service_health(i).is_some_and(|h|h<=0.6)));}
         if self.garage.clutch_overload_observed(){return 3;}
         let degraded=DIAG_COMPONENTS.iter().zip(DIAG_LIMITS).any(|(&c,limit)|self.garage.condition(c)<=limit)
             || (self.garage.shafts_enabled()&&self.garage.fitted_family(38).health<=60) || (self.garage.service_enabled()&&(30..35).any(|i|self.garage.fitted_family(i).health<=60)) || (self.garage.airpath_enabled()&&(27..30).any(|i|self.garage.fitted_family(i).health<=60)) || (self.garage.intake_enabled()&&self.garage.fitted_family(26).health<=60) || (self.garage.ignition_enabled()&&self.garage.fitted_family(25).health<=60) || ((19..=23).any(|i|self.garage.internal_family_enabled(i)&&self.garage.fitted_family(i).health<=60)) || self.garage.fitted_family(5).health<=60 || self.garage.fitted_family(6).health<=60 || self.garage.fitted_family(7).health<=60 || self.garage.fitted_family(8).health<=60 || self.garage.fitted_family(10).health<=60 || self.garage.powertrain_heat().coolant>103. || self.garage.powertrain_heat().oil>120. || self.garage.fitted_family(3).health<=60 || self.garage.fitted_family(4).health<=60 || self.garage.fitted_induction().health<=60 || self.garage.brake_health()<=60 || self.garage.chassis()<=65 || self.garage.condition(Component::Fluids)<=60 || self.garage.condition(Component::Gearbox)<=60;
@@ -682,7 +687,7 @@ impl Session {
         let ready=self.active_ready();
         // The fleet shares the wallet and calendar, but never writes hardware
         // or repairs into the parked legacy Civic by accident.
-        if (94..=99).contains(&op){
+        if (94..=101).contains(&op){
             if !free||!self.workshop_enabled||self.reward_model!=3||arg>65535{return false}
             let accepted=match op{
                 94=>self.fleet.buy(&mut self.garage,arg as u16).is_ok_and(|id|self.platform_shop.register(&self.fleet,id).is_ok()),
@@ -690,6 +695,7 @@ impl Session {
                 96 if arg==0=>self.platform_shop.available_for_race(self.fleet.active().id)&&self.fleet.refuel_active(&mut self.garage).is_ok(),
                 97=>self.platform_shop.order(&mut self.garage,self.fleet.active().model,(arg&32767)as u16,arg&32768!=0).is_ok(),
                 98|99=>self.platform_shop.start_fit(&self.fleet,&mut self.garage,self.fleet.active().id,arg as u16,op==99,self.mechanic_xp).is_ok(),
+                100|101=>self.platform_shop.start_service(&self.fleet,&mut self.garage,self.fleet.active().id,arg,op==101,self.mechanic_xp).is_ok(),
                 _=>false
             };
             if accepted{self.rate();}return accepted
@@ -699,7 +705,7 @@ impl Session {
                 let d=self.fleet.active_drive_mut().unwrap();let before=*d;d.restore();if before==*d{return false}self.kits-=1;self.rate();return true
             }
             if !matches!(op,1|2|3|5|11|12|20|34|36|37|38|50){return false}
-            if op==50 {if state(self.run.state())==2&&self.pit_ticks>0{self.garage.workshop_elapsed(self.pit_ticks);self.pit_ticks=0;return true}let Some(t)=self.platform_shop.jobs().iter().map(|j|j.ready_at).chain(self.platform_shop.orders().iter().map(|o|o.ready_at)).min()else{return false};if !free||t<=self.garage.time(){return false}self.garage.workshop_elapsed((t-self.garage.time())as u32);return true}
+            if op==50 {if state(self.run.state())==2&&self.pit_ticks>0{self.garage.workshop_elapsed(self.pit_ticks);self.pit_ticks=0;return true}let Some(t)=self.platform_shop.next_due()else{return false};if !free||t<=self.garage.time(){return false}self.garage.workshop_elapsed((t-self.garage.time())as u32);return true}
         }
         if self.busy(usize::from(self.modified))&&matches!(op,4|7|17|18|19|21|23|27|31|32|35|39..=44|52..=56|59..=62|72..=75|79..=82|90..=93){return false}
         // Developer rules gate while the cost-aware balance policies and UI
@@ -962,8 +968,10 @@ impl Session {
         let Some(slip)=after.result else {return;};
         self.driver.finish(self.pass_skills,slip.foul==0,slip.reaction,self.assists);
         let pass=PassTime::from_slip(slip).unwrap_or(PassTime::NoTime);
+        let platform_wear=self.current_card_effects().wear_points();
         if let Some(d)=self.fleet.active_drive_mut(){
             self.runoff=d.complete_pass(&self.race,self.race_tier).expect("matching fleet race");
+            if slip.foul==0||slip.foul==4{let mut base=FIXTURE.wear_per_pass;base[0]+=match d.race_spec().induction_kind{1=>2,2=>1,_=>0};d.apply_career_wear(base,platform_wear,self.race.peak_temperatures(),slip.foul==0);}
             self.runoff_profile=[0.88,1.,0.60,1.,1.];self.active=None;self.job_available=true;self.garage.no_launch();
         }else{
         let [grip,bite,fade,cooling]=[4,6,7,8].map(|key|self.vehicle_stat(0,key));
@@ -1077,13 +1085,16 @@ impl Session {
             407=>self.platform_shop.spares().get(j).map_or(0,|p|p.id.into()),
             408=>self.platform_shop.spares().get(j).map_or(0,|p|p.catalog.into()),
             409=>self.platform_shop.spares().get(j).map_or(0,|p|p.fit as u32),
-            410=>self.platform_shop.jobs().iter().map(|j|j.ready_at).chain(self.platform_shop.orders().iter().map(|o|o.ready_at)).min().map_or(0,|t|t.saturating_sub(self.garage.time())as u32),
+            410=>self.platform_shop.next_due().map_or(0,|t|t.saturating_sub(self.garage.time())as u32),
             411=>self.platform_shop.installed(&self.fleet,self.fleet.active().id).len()as u32,
             412=>self.platform_shop.installed(&self.fleet,self.fleet.active().id).get(j).map_or(0,|p|p.catalog.into()),
             413=>self.platform_shop.installed(&self.fleet,self.fleet.active().id).get(j).map_or(0,|p|(p.payload.condition()*100.)as u32),
             414=>self.platform_shop.spares().get(j).map_or(0,|p|(p.payload.condition()*100.)as u32),
             415=>self.platform_drive().map_or(0,|d|(d.tank_capacity()*1000.)as u32),
             416=>self.platform_drive().is_some_and(|d|d.is_starter()).into(),
+            417=>self.platform_drive().and_then(|d|d.service_health(i)).map_or(101,|h|(100.*h).ceil()as u32),
+            418..=422=>self.platform_shop.service_quote(&self.fleet,&self.garage,self.fleet.active().id,i).map_or(0,|(material,q)|match k{418=>material,419=>q.labor,420=>q.professional_ticks,421=>q.self_ticks,_=>q.expertise_required}),
+            423=>self.platform_shop.available_for_race(self.fleet.active().id).into(),
             0=>state(self.run.state()),1=>self.active.is_some().into(),
             2=>if cards.is_empty(){options.len() as u32}else{0},3=>options.get(j).map_or(0,|n|n.id.into()),
             4=>options.get(j).map_or(0,|n|prize(n.reward_kind)),5=>self.run.stages_done() as u32,
@@ -1094,7 +1105,7 @@ impl Session {
             14=>standing.and_then(|s|s.qualified).map_or(0,|b|if b {1}else{2}),
             15=>if self.garage.airpath_enabled(){self.garage.airpath_exhaust_variant()}else{self.exhaust},17=>self.reputation,
             18=>self.garage.credits(),19=>self.garage.time().min(u32::MAX as u64) as u32,
-            20 if self.platform_drive().is_some()=>{let d=self.platform_drive().unwrap();let c=d.condition();let g=d.gears();match i{1=>(100.*g.gearbox_health)as u32,2=>(100.*c.clutch_health)as u32,3=>(100.*c.tire_health)as u32,_=>101}},
+            20 if self.platform_drive().is_some()=>self.platform_drive().and_then(|d|d.service_health(i)).map_or(101,|h|(100.*h).ceil()as u32),
             20=>part.map_or(0,|p|self.garage.condition(p).into()),21=>part.map_or(0,|p|self.garage.stock(p).into()),
             22=>part.map_or(0,|p|self.garage.quote_order(p,false).0),23=>cards.len() as u32,
             24=>cards.get(j).copied().unwrap_or(0).into(),25=>self.draft.bans_left().into(),

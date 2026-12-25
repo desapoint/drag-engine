@@ -73,6 +73,7 @@ impl Runtime{
         use drag_engine::vehicle_platform::ModelId;
         let active=status(400);let current=status(401);let free=status(73)!=0;
         let model=ModelId::from_id(active as u16).unwrap_or(ModelId::CivicLegacy).model();
+        if active>1&&self.garage_tab==5{self.platform_maintenance(ctx,frame,ui,p,l);return}
         if active>1&&self.garage_tab==6{
             self.platform_parts(ctx,frame,ui,p,l);return
         }
@@ -104,6 +105,35 @@ impl Runtime{
             let m=id.model();let label=format!("{} · {} cr",m.name,m.base_price);
             if small(ui,p,l,l.rect(1270.,413.+i as f32*70.,560.,58.),("fleet-buy",id as u16),&label,free&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
         }
+    }
+    fn platform_maintenance(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
+        use drag_engine::{vehicle_platform::ModelId,driveline::GearboxFamily};
+        let m=ModelId::from_id(status(400)as u16).unwrap().model();
+        let coupling=match m.gearbox{GearboxFamily::ConverterAutomatic=>"Embrayages internes",GearboxFamily::DualClutch=>"Double embrayage",GearboxFamily::Cvt=>"Variateur",_=>"Embrayage"};
+        let names=["Moteur","Boîte",coupling,"Pneus","Fluides","Châssis","Plaquettes AV","Disques AV","Étriers AV","Plaquettes AR","Disques AR","Étriers AR","Différentiel principal","Demi-arbres principaux","Différentiel AR","Demi-arbres AR","Boîte de transfert","Arbre de transmission","Convertisseur"];
+        let targets=(0..19u32).filter(|&i|de_f_status(417,i)<=100).collect::<Vec<_>>();
+        txt(p,l,68.,205.,16.,"GARAGE / ENTRETIEN",GREEN,TextRole::Kicker);
+        ui_type::draw(p,l,l.pos(68.,235.),m.name,50.,ui_type::Role::Display,-0.075,WHITE);
+        for (row,&i) in targets.iter().enumerate(){
+            let h=de_f_status(417,i);let x=68.+(row/10)as f32*570.;let y=340.+(row%10)as f32*58.;
+            txt(p,l,x,y,19.,names[i as usize],DIM,TextRole::Body);
+            txt(p,l,x+360.,y,19.,format!("{h} %"),if h<=25{Color32::LIGHT_RED}else{WHITE},TextRole::Body);
+        }
+        let key=Id::new(("fleet-service",status(401)));let mut selected=ctx.data(|d|d.get_temp::<usize>(key)).unwrap_or(0).min(targets.len().saturating_sub(1));
+        let labels=targets.iter().map(|&i|names[i as usize]).collect::<Vec<_>>();
+        let layer=ctx.layer_painter(LayerId::new(Order::Foreground,Id::new("fleet-service-dropdown"))).with_clip_rect(l.full());
+        txt(p,l,1270.,205.,16.,"INTERVENTION",GREEN,TextRole::Kicker);
+        if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1270.,250.,560.,55.),key,&labels,selected,true){selected=i;ctx.data_mut(|d|d.insert_temp(key,i));}
+        if let Some(&i)=targets.get(selected){
+            let material=de_f_status(418,i);let labor=de_f_status(419,i);let ticks=de_f_status(420,i);let diy=de_f_status(421,i);let xp=de_f_status(422,i);let free=status(73)!=0&&status(423)!=0&&ticks>0;
+            txt(p,l,1270.,340.,19.,format!("Pièces / entretien · {material} cr"),WHITE,TextRole::Body);
+            txt(p,l,1270.,380.,19.,format!("Main-d’œuvre · {labor} cr"),DIM,TextRole::Body);
+            txt(p,l,1270.,420.,19.,format!("Expertise · {xp} requise"),DIM,TextRole::Body);
+            if small(ui,p,l,l.rect(1270.,480.,560.,58.),"fleet-service-paid",&format!("Garage · {} cr · {ticks} unités",material+labor),free&&status(18)>=material+labor,false){self.run_action(frame,100,i);}
+            if small(ui,p,l,l.rect(1270.,550.,560.,58.),"fleet-service-diy",&format!("Moi-même · {material} cr · {diy} unités"),free&&status(18)>=material&&status(197)>=xp,false){self.run_action(frame,101,i);}
+        }
+        let pending=status(410);
+        if small(ui,p,l,l.rect(1270.,650.,560.,58.),"fleet-service-wait",&format!("Attendre · {pending} unités"),status(73)!=0&&pending>0,false){self.run_action(frame,50,0);}
     }
     fn platform_parts(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         use drag_engine::{vehicle_platform::ModelId,platform_workshop::SpecialistWorkshop};

@@ -62,15 +62,60 @@ pub struct Order{pub part:Instance,pub ready_at:u64}
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub struct Job{pub car:u16,pub part:Instance,pub ready_at:u64,pub diy:bool}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct ServiceJob{pub car:u16,pub target:u32,pub ready_at:u64,pub diy:bool}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Error{Vehicle,Incompatible,Unavailable,Busy,Expertise,Funds,Full}
 #[derive(Clone,Debug,PartialEq,Default)]
 pub struct SpecialistWorkshop{
-    next:u32,registered:Vec<u16>,installed:Vec<(u16,Instance)>,spares:Vec<Instance>,orders:Vec<Order>,jobs:Vec<Job>,
+    next:u32,registered:Vec<u16>,installed:Vec<(u16,Instance)>,spares:Vec<Instance>,orders:Vec<Order>,jobs:Vec<Job>,services:Vec<ServiceJob>,
 }
 impl SpecialistWorkshop{
     pub fn spares(&self)->&[Instance]{&self.spares}
     pub fn orders(&self)->&[Order]{&self.orders}
     pub fn jobs(&self)->&[Job]{&self.jobs}
+    pub fn services(&self)->&[ServiceJob]{&self.services}
+    pub fn next_due(&self)->Option<u64>{self.jobs.iter().map(|j|j.ready_at).chain(self.orders.iter().map(|o|o.ready_at)).chain(self.services.iter().map(|j|j.ready_at)).min()}
+    pub fn complete_count(&self,now:u64)->u32{(self.jobs.iter().filter(|j|j.diy&&j.ready_at<=now).count()+self.services.iter().filter(|j|j.diy&&j.ready_at<=now).count())as u32}
+    /// Real quoted materials and labor. Standard parts use the original
+    /// career economy; specialist rebuilds use the actually installed grade.
+    pub fn service_quote(&self,fleet:&Fleet,garage:&Garage,car:u16,target:u32)->Option<(u32,FitQuote)>{
+        let d=fleet.car(car)?.drivetrain?;let h=d.service_health(target)?;
+        if h>=1.{return None}
+        let m=d.model().model();
+        let slot=match target{
+            2=>match m.gearbox{GearboxFamily::ConverterAutomatic=>Some(Slot::AutoClutches),GearboxFamily::DualClutch=>Some(Slot::Dct),GearboxFamily::Cvt=>Some(Slot::Cvt),_=>None},
+            16=>Some(Slot::Center),17=>Some(Slot::Prop),18=>Some(Slot::Converter),_=>None,
+        };
+        if let Some(slot)=slot{
+            let p=self.installed.iter().find(|(c,p)|*c==car&&p.slot==slot)?.1;
+            return Self::quote(m.id,p.catalog);
+        }
+        let component=match target{0=>Some(Component::Engine),1=>Some(Component::Gearbox),2=>Some(Component::Clutch),3=>Some(Component::Tires),4=>Some(Component::Fluids),_=>None};
+        if let Some(c)=component{
+            let q=crate::workshop::generic_quote(c);let (mut material,_)=garage.quote_order(c,false);
+            if target==3{material=(material*u32::from(m.fit.rim_width_mm)).div_ceil(178);}
+            return Some((material,q))
+        }
+        if target==5{
+            return Some((((1.-h)*100./3.).ceil()as u32,FitQuote{labor:0,professional_ticks:1,self_ticks:2,expertise_required:4}))
+        }
+        let k=match target{6=>RunningPartKind::FrontPadsStock,7=>RunningPartKind::FrontRotorStock,8=>RunningPartKind::FrontCaliperStock,9=>RunningPartKind::RearPadsStock,10=>RunningPartKind::RearRotorStock,11=>RunningPartKind::RearCaliperStock,12|14=>RunningPartKind::StockDifferential,13|15=>RunningPartKind::StockHalfshafts,_=>return None};
+        let q=crate::workshop::running_quote(k);
+        let mut total=k.price(if matches!(target,12|14){38}else{0});
+        if (6..=11).contains(&target){total=(total*u32::from(m.fit.brake_diameter_mm)).div_ceil(262);}
+        Some((crate::workshop::part_only(total,q.labor,true),q))
+    }
+    pub fn start_service(&mut self,fleet:&Fleet,garage:&mut Garage,car:u16,target:u32,diy:bool,xp:u32)->Result<u32,Error>{
+        if !self.available_for_race(car){return Err(Error::Busy)}
+        let (material,q)=self.service_quote(fleet,garage,car,target).ok_or(Error::Unavailable)?;
+        if diy&&!q.self_available(xp){return Err(Error::Expertise)}
+        let cost=material.saturating_add(if diy{0}else{q.labor});
+        garage.debit(cost).map_err(|_|Error::Funds)?;
+        let ticks=if diy{q.self_ticks}else{q.professional_ticks};
+        // Service is a timed job on a stable owned car, not a free heal.
+        self.services.push(ServiceJob{car,target,ready_at:garage.time().saturating_add(u64::from(ticks)),diy});
+        Ok(ticks)
+    }
     /// Lazily allocate identities to the factory components exactly once
     /// for each acquired car. No cost or wear change.
     pub fn register(&mut self,fleet:&Fleet,car:u16)->Result<(),Error>{
@@ -118,7 +163,7 @@ impl SpecialistWorkshop{
         self.next=self.next.max(1);let id=self.next as u16;self.next+=1;
         self.orders.push(Order{part:Instance{id,catalog,fit,slot,payload:slot.read(factory)},ready_at:garage.time().saturating_add(u64::from(delay))});Ok(id)
     }
-    pub fn available_for_race(&self,car:u16)->bool{!self.jobs.iter().any(|j|j.car==car||j.diy)}
+    pub fn available_for_race(&self,car:u16)->bool{!self.jobs.iter().any(|j|j.car==car||j.diy)&&!self.services.iter().any(|j|j.car==car||j.diy)}
     pub fn start_fit(&mut self,fleet:&Fleet,garage:&mut Garage,car:u16,id:u16,diy:bool,xp:u32)->Result<u32,Error>{
         if !self.available_for_race(car){return Err(Error::Busy)}
         let v=fleet.car(car).ok_or(Error::Vehicle)?;
@@ -147,6 +192,11 @@ impl SpecialistWorkshop{
             let old=self.installed[at].1;self.spares.push(Instance{payload:old.slot.read(*d),..old});
             job.part.payload.install(d);self.installed[at]=(job.car,job.part);self.jobs.remove(i);
         }
+        let mut i=0;while i<self.services.len(){
+            let job=self.services[i];if job.ready_at>now{i+=1;continue}
+            let Some(d)=fleet.drive_mut(job.car)else{i+=1;continue};
+            d.service(job.target);self.services.remove(i);
+        }
     }
 }
 
@@ -154,6 +204,23 @@ impl SpecialistWorkshop{
 mod tests{
     use super::*;use crate::f_garage::Policy;
     fn wallet()->Garage{Garage::new(Policy{starting_credits:1000,job_credits:12,job_ticks:2,ticks_per_day:8,service_ticks:2,prices:[10;5],standard_ticks:7,express_ticks:2,express_cost:5,wear_per_pass:[1;5]}).unwrap()}
+    #[test]fn service_preserves_part_grade_and_is_timed_and_paid(){
+        let mut g=wallet();let mut f=Fleet::starter(ModelId::RearAutomatic).unwrap();let mut w=SpecialistWorkshop::default();w.register(&f,1).unwrap();
+        let b=f.buy(&mut g,ModelId::RearCoupe as u16).unwrap();
+        let initial=g.credits();let d=f.car(1).unwrap().drivetrain.unwrap();
+        let grade=d.gears().transmission.converter.rating_nm;
+        let (material,q)=w.service_quote(&f,&g,1,18).unwrap();
+        assert!(w.start_service(&f,&mut g,1,18,true,0).is_err());assert_eq!(g.credits(),initial);
+        let ticks=w.start_service(&f,&mut g,1,18,false,0).unwrap();
+        assert_eq!(g.credits(),initial-material-q.labor);
+        assert_eq!(w.start_service(&f,&mut g,1,18,false,0),Err(Error::Busy));
+        assert!(!w.available_for_race(1)&&w.available_for_race(b));
+        g.workshop_elapsed(ticks-1);w.settle(&mut f,g.time());assert_eq!(f.car(1).unwrap().drivetrain.unwrap().service_health(18),d.service_health(18));
+        g.workshop_elapsed(1);w.settle(&mut f,g.time());
+        let healed=f.car(1).unwrap().drivetrain.unwrap();assert_eq!(healed.service_health(18),Some(1.));assert_eq!(healed.gears().transmission.converter.rating_nm,grade);
+        assert_eq!(healed.condition().fuel_l,d.condition().fuel_l);assert_eq!(healed.service_health(2),d.service_health(2));
+        assert!(w.service_quote(&f,&g,1,18).is_none());
+    }
     #[test]fn paid_specialist_delivery_fit_and_old_part_reuse(){
         let mut g=wallet();let mut f=Fleet::default();let a=f.buy(&mut g,ModelId::RearAutomatic as u16).unwrap();let b=f.buy(&mut g,ModelId::RearCoupe as u16).unwrap();
         let mut w=SpecialistWorkshop::default();let initial=g.credits();
