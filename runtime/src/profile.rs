@@ -5,6 +5,8 @@ use crate::run_history::{self,Record,Outcome};
 pub const RULESET_VERSION:u32=28;
 fn current_rules()->u32{RULESET_VERSION}
 fn is_false(v:&bool)->bool{!*v}
+fn default_starter()->u32{1}
+fn is_default_starter(v:&u32)->bool{*v==1}
 // No cumulative run/event cap. Individual tick records are bounded by
 // the run-length encoder; storage failures are handled by JournalStore.
 pub const DEFAULT_PAINT:[[u32;8];2]=[[0;8],[2,2,0,0,1,1,1,2]];
@@ -24,6 +26,7 @@ pub struct Save {
     #[serde(default,skip_serializing_if="Option::is_none")] pub incompatible_raw:Option<serde_json::Value>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub legacy_key:Option<String>,
     pub name:String,pub seed:u32,pub difficulty:u32,pub assists:u32,
+    #[serde(default="default_starter",skip_serializing_if="is_default_starter")] pub starter_model:u32,
     #[serde(default)] pub meta:bool,
     #[serde(default)] pub start_xp:[u32;4],
     #[serde(default)] pub start_progression_points:u32,
@@ -37,17 +40,17 @@ pub struct Save {
 }
 impl Save {
     pub fn new(name:String,seed:u32,difficulty:u32,assists:u32)->Self{
-        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,meta:false,start_xp:[0;4],start_progression_points:0,start_progression_levels:0,started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,events:Vec::new(),paint:DEFAULT_PAINT}
+        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,starter_model:1,meta:false,start_xp:[0;4],start_progression_points:0,start_progression_levels:0,started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,events:Vec::new(),paint:DEFAULT_PAINT}
     }
     pub fn valid(&self)->bool{
-        !self.archive_only&&self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&
+        !self.archive_only&&self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&drag_engine::vehicle_platform::STARTERS.iter().any(|o|o.model as u32==self.starter_model)&&
         drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
         self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=99&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=6&&cmd&3<=2&&throttle<=100})
     }
     pub fn restore_base(&self)->bool{
-        if !self.valid()||de_f_configure_route(self.seed,self.difficulty,self.assists,2)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
+        if !self.valid()||de_f_configure_starter_route(self.seed,self.difficulty,self.assists,2,self.starter_model)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
         true
     }
     pub fn restore(&self)->bool{
@@ -148,6 +151,17 @@ pub fn delete_legacy_slot(s:&Save)->bool{if let Some(key)=s.legacy_key.as_deref(
 pub fn delete_legacy_slot(_: &Save)->bool{true}
 #[cfg(test)] mod tests{
     use super::*;
+    #[test]fn starter_selection_roundtrips_without_free_civic(){
+        for o in drag_engine::vehicle_platform::STARTERS {
+            let mut s=Save::new("Starter".into(),450,0,3);s.starter_model=o.model as u32;
+            let encoded=serde_json::to_string(&s).unwrap();let s:Save=serde_json::from_str(&encoded).unwrap();
+            assert!(s.restore());assert_eq!(de_f_status(400,0),s.starter_model);
+            assert_eq!(de_f_status(402,0),1);assert_eq!(de_f_status(18,0),o.remaining_credits());
+            assert!(!s.meta);assert_eq!(s.next_run(451).starter_model,s.starter_model);
+        }
+        let old:Save=serde_json::from_str(r#"{"name":"Legacy","seed":450,"difficulty":0,"assists":3}"#).unwrap();
+        assert_eq!(old.starter_model,1);
+    }
     #[test]fn canonical_pit_kit_and_mystery_preserve_time(){
         let mut s:Save=serde_json::from_str(include_str!("../tests/fixtures/pit-kit.json")).unwrap();
         assert!(s.restore());assert_eq!(de_f_status(0,0),2);assert_eq!(de_f_status(43,0),1);assert_eq!(de_f_status(69,0),1);

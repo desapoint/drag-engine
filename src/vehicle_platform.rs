@@ -122,6 +122,28 @@ impl Model {
     }
 }
 
+/// Starter trims are lower-output versions of the same mechanically
+/// compatible platforms. The later factory market retains its higher trims.
+pub const STARTER_BUDGET:u32=109;
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct StarterOffer{
+    pub model:ModelId,pub price:u32,pub drive:f32,pub boost_psi:f32,
+    pub used_part:u16,pub part_health:f32,pub tire_health:f32,pub clutch_health:f32,
+    pub description:&'static str,
+}
+pub const STARTERS:[StarterOffer;6]=[
+    StarterOffer{model:ModelId::CivicLegacy,price:85,drive:0.51,boost_psi:0.,used_part:0,part_health:1.,tire_health:1.,clutch_health:1.,description:"Origine · entretien abordable"},
+    StarterOffer{model:ModelId::RearCoupe,price:89,drive:0.584,boost_psi:0.,used_part:181,part_health:1.,tire_health:0.89,clutch_health:0.93,description:"Habitacle allégé · pneus 89 %"},
+    StarterOffer{model:ModelId::RearAutomatic,price:92,drive:0.68,boost_psi:0.,used_part:157,part_health:0.84,tire_health:0.96,clutch_health:1.,description:"Convertisseur Street 84 %"},
+    StarterOffer{model:ModelId::AllWheelSport,price:88,drive:0.60,boost_psi:3.,used_part:0,part_health:1.,tire_health:0.94,clutch_health:0.95,description:"Origine · intégrale · turbo basse pression"},
+    StarterOffer{model:ModelId::DualClutchHatch,price:94,drive:0.62,boost_psi:3.,used_part:164,part_health:0.86,tire_health:0.95,clutch_health:1.,description:"Double embrayage Street 86 %"},
+    StarterOffer{model:ModelId::CvtCompact,price:81,drive:0.55,boost_psi:0.,used_part:0,part_health:1.,tire_health:0.96,clutch_health:1.,description:"Origine · budget de réserve"},
+];
+impl StarterOffer{
+    pub fn by_model(model:ModelId)->Option<Self>{STARTERS.into_iter().find(|o|o.model==model)}
+    pub fn remaining_credits(self)->u32{STARTER_BUDGET-self.price}
+}
+
 /// Independent persistent mechanical condition of an acquired non-legacy car.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlatformCondition {
@@ -181,6 +203,7 @@ impl PlatformCondition {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlatformDrive {
     model: ModelId,
+    starter_trim:bool,
     gears: crate::powertrain_gears::Hardware,
     condition: PlatformCondition,
     chassis:[crate::f_garage::RunningPartKind;8],
@@ -188,8 +211,23 @@ pub struct PlatformDrive {
 impl PlatformDrive {
     /// Legacy Civic retains its existing Garage state and journal.
     pub fn new(model:ModelId)->Option<Self>{
-        (model!=ModelId::CivicLegacy).then(||Self{model,gears:model.model().factory_spec().gears,condition:PlatformCondition::new(model),chassis:Self::stock_chassis()})
+        (model!=ModelId::CivicLegacy).then(||Self{model,starter_trim:false,gears:model.model().factory_spec().gears,condition:PlatformCondition::new(model),chassis:Self::stock_chassis()})
     }
+    pub fn starter(model:ModelId)->Option<Self>{
+        let o=StarterOffer::by_model(model)?;let mut d=Self::new(model)?;d.starter_trim=true;
+        d.condition.tire_health=o.tire_health;d.condition.clutch_health=o.clutch_health;
+        if o.used_part!=0{
+            if let Some(kind)=crate::f_garage::RunningPartKind::from_id(o.used_part.into()).filter(|k|k.chassis_part()){
+                if !d.fit_chassis(kind){return None}
+            }else{
+                if !d.fit_new_specialist(o.used_part){return None}
+                match o.used_part{157=>d.gears.transmission.converter.health=o.part_health,164=>d.gears.transmission.dual.health=[o.part_health;2],_=>return None}
+            }
+        }
+        Some(d)
+    }
+    pub fn is_starter(self)->bool{self.starter_trim}
+    pub fn initial_used_part(self)->u16{if self.starter_trim{StarterOffer::by_model(self.model).map_or(0,|o|o.used_part)}else{0}}
     pub fn model(self)->ModelId{self.model}
     pub fn gears(self)->crate::powertrain_gears::Hardware{self.gears}
     pub(crate) fn gears_mut(&mut self)->&mut crate::powertrain_gears::Hardware{&mut self.gears}
@@ -211,7 +249,9 @@ impl PlatformDrive {
     }
     pub fn race_spec(self)->CarSpec{
         use crate::f_garage::RunningPartKind::*;
-        let mut c=self.condition.apply(self.model,CarSpec{gears:self.gears,..self.model.model().factory_spec()});
+        let mut factory=self.model.model().factory_spec();
+        if self.starter_trim{let o=StarterOffer::by_model(self.model).expect("starter trim");factory.drive=o.drive;factory.boost_psi=o.boost_psi;factory.induction_kind=u8::from(o.boost_psi>0.);}
+        let mut c=self.condition.apply(self.model,CarSpec{gears:self.gears,..factory});
         let h=&mut c.wheels;let mut x=h.mass_kg*h.front_weight;let mut z=h.mass_kg*h.cg_height_m;
         for (i,p) in self.chassis.into_iter().enumerate(){let delta=p.chassis_delta_kg();let (front,height)=crate::chassis::location(i);h.mass_kg+=delta;x+=delta*front;z+=delta*height;}
         // Factory fuel location is model-specific, and its original tank is
@@ -363,6 +403,11 @@ impl Default for Fleet{
 }
 impl Fleet{
     pub const MAX_CARS:usize=32;
+    pub fn starter(model:ModelId)->Option<Self>{
+        if model==ModelId::CivicLegacy{return Some(Self::default())}
+        let o=StarterOffer::by_model(model)?;
+        Some(Self{cars:vec![VehicleInstance{id:1,model,paid_price:o.price,drivetrain:Some(PlatformDrive::starter(model)?)}],active:1,next:2})
+    }
     pub fn cars(&self)->&[VehicleInstance]{&self.cars}
     pub fn car(&self,id:u16)->Option<&VehicleInstance>{self.cars.iter().find(|v|v.id==id)}
     pub(crate) fn drive_mut(&mut self,id:u16)->Option<&mut PlatformDrive>{self.cars.iter_mut().find(|v|v.id==id)?.drivetrain.as_mut()}
@@ -511,3 +556,4 @@ mod tests {
         }
     }
 }
+

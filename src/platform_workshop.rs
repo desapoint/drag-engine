@@ -76,7 +76,9 @@ impl SpecialistWorkshop{
     pub fn register(&mut self,fleet:&Fleet,car:u16)->Result<(),Error>{
         if self.registered.contains(&car){return Ok(())}
         let v=fleet.car(car).ok_or(Error::Vehicle)?;let d=v.drivetrain.ok_or(Error::Vehicle)?;
-        let defaults=Slot::defaults(v.model);
+        let mut defaults=Slot::defaults(v.model);
+        let initial=d.initial_used_part();
+        if let Some(slot)=Slot::catalog(initial){if let Some(entry)=defaults.iter_mut().find(|(s,_)|*s==slot){entry.1=initial;}else{return Err(Error::Incompatible)}}
         if self.next.max(1)+defaults.len() as u32>u16::MAX as u32+1{return Err(Error::Full)}
         self.next=self.next.max(1);
         for (slot,catalog) in defaults{

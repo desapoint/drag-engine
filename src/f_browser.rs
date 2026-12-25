@@ -113,6 +113,19 @@ impl Session {
         };
         s.rate(); s
     }
+    fn configured_starter(seed:u32,difficulty:u32,assists:u32,route_model:u32,model:crate::vehicle_platform::ModelId)->Option<Self>{
+        use crate::vehicle_platform::{Fleet,ModelId,StarterOffer};
+        let offer=StarterOffer::by_model(model)?;
+        let mut s=Self::configured_route(seed,difficulty,assists,route_model);
+        if model==ModelId::CivicLegacy{return Some(s)}
+        // Exactly one financed starter. The inaccessible legacy Garage
+        // remains only the shared wallet/calendar, not an owned spare car.
+        s.fleet=Fleet::starter(model)?;
+        s.garage=Garage::new(Policy{starting_credits:offer.remaining_credits(),..FIXTURE}).ok()?;
+        s.workshop_enabled=true;s.garage.enable_workshop_pricing();
+        s.platform_shop.register(&s.fleet,1).ok()?;
+        s.rate();Some(s)
+    }
     fn market_price(&self,l:crate::f_market::Listing)->u32{
         let price=l.part_price();
         let labor=if let Some(k)=RunningPartKind::from_id(l.running_kind.into()).filter(|k|k.compatible()){
@@ -1070,6 +1083,7 @@ impl Session {
             413=>self.platform_shop.installed(&self.fleet,self.fleet.active().id).get(j).map_or(0,|p|(p.payload.condition()*100.)as u32),
             414=>self.platform_shop.spares().get(j).map_or(0,|p|(p.payload.condition()*100.)as u32),
             415=>self.platform_drive().map_or(0,|d|(d.tank_capacity()*1000.)as u32),
+            416=>self.platform_drive().is_some_and(|d|d.is_starter()).into(),
             0=>state(self.run.state()),1=>self.active.is_some().into(),
             2=>if cards.is_empty(){options.len() as u32}else{0},3=>options.get(j).map_or(0,|n|n.id.into()),
             4=>options.get(j).map_or(0,|n|prize(n.reward_kind)),5=>self.run.stages_done() as u32,
@@ -1435,6 +1449,25 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
 #[no_mangle] pub extern "C" fn de_f_configure_route(seed:u32,difficulty:u32,assists:u32,model:u32)->u32 {
     if difficulty>2 || assists>3 || !matches!(model,1|2) {return 0;}
     HOST.with(|h| *h.borrow_mut()=Session::configured_route(seed,difficulty,assists,model));1
+}
+#[no_mangle] pub extern "C" fn de_f_configure_starter_route(seed:u32,difficulty:u32,assists:u32,route_model:u32,starter_model:u32)->u32{
+    if difficulty>2||assists>3||!matches!(route_model,1|2){return 0}
+    let Some(model)=u16::try_from(starter_model).ok().and_then(crate::vehicle_platform::ModelId::from_id)else{return 0};
+    let Some(s)=Session::configured_starter(seed,difficulty,assists,route_model,model)else{return 0};
+    HOST.with(|h|*h.borrow_mut()=s);1
+}
+/// Reference estimates for the actual opening configuration; never changes
+/// the active session, the route RNG, or the player's wallet.
+#[no_mangle] pub extern "C" fn de_f_starter_preview(model:u32,key:u32)->u32 {
+    thread_local!{static PREVIEWS:std::cell::OnceCell<[(u32,u32,u32);6]>=const{std::cell::OnceCell::new()};}
+    let Some(index)=crate::vehicle_platform::STARTERS.iter().position(|o|o.model as u32==model)else{return 0};
+    PREVIEWS.with(|p|{
+        let row=p.get_or_init(||crate::vehicle_platform::STARTERS.map(|o|{
+            let mut s=Session::configured_starter(450,1,0,2,o.model).expect("validated starter offer");
+            s.reward_model=3;s.rate();(s.status(35,0),s.status(36,0),s.status(37,0))
+        }))[index];
+        match key{0=>row.0,1=>row.1,2=>row.2,_=>0}
+    })
 }
 #[no_mangle] pub extern "C" fn de_f_launch_model(version:u32)->u32 {
     if !matches!(version,1..=3) {return 0;}
@@ -2962,6 +2995,31 @@ mod combined_parts_tests {
 #[cfg(test)]
 mod platform_session_tests {
     use super::*;
+    #[test]
+    fn starter_roster_owns_exactly_one_real_car_and_part_conditions() {
+        use crate::vehicle_platform::{STARTERS,STARTER_BUDGET,ModelId};
+        for o in STARTERS {
+            let mut s=Session::configured_starter(450,0,3,2,o.model).unwrap();
+            s.reward_model=3;s.rate();
+            assert_eq!(s.status(18,0)+o.price,STARTER_BUDGET);
+            assert_eq!(s.status(402,0),1);assert_eq!(s.status(400,0),o.model as u32);
+            assert_eq!(s.status(40,0),0);
+            assert!(!s.action(95,2));assert!(!s.action(94,1));
+            assert_eq!(s.status(35,0),1,"{:?}: {:?}",o.model,s.rating);
+            assert!(s.status(37,0)>0);
+            eprintln!("STARTER {:?} cash={} healthy={} current={}",o.model,s.status(18,0),s.status(36,0),s.status(37,0));
+            if o.model!=ModelId::CivicLegacy {
+                let d=s.platform_drive().unwrap();assert!(d.is_starter());
+                assert_eq!(d.condition().tire_health,o.tire_health);
+                if o.used_part!=0{
+                    let i=s.platform_shop.installed(&s.fleet,1).into_iter().find(|p|p.catalog==o.used_part).expect("actual fitted catalog");
+                    assert!((i.payload.condition()-o.part_health).abs()<0.0001);
+                }
+                assert_eq!(s.status(406,0),0);
+            }
+        }
+        assert!(Session::configured_starter(450,0,3,2,ModelId::SequentialCoupe).is_none());
+    }
     #[test]
     fn every_new_model_in_real_career_session() {
         for model in 2..=7 {
