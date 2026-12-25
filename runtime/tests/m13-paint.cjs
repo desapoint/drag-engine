@@ -3,7 +3,7 @@ const {frameClick}=require("./frame-click.cjs");
 const [file,out]=process.argv.slice(2);if(!file||!out)throw Error("Usage: node m13-paint.cjs offline.html screenshot-directory");fs.mkdirSync(out,{recursive:true});
 (async()=>{const b=await chromium.launch({args:["--no-sandbox","--enable-unsafe-swiftshader","--use-angle=swiftshader","--enable-webgl"]});try{
  const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on("pageerror",e=>errors.push(e.message));
- await p.addInitScript(()=>{window.paintFixtureInjected=false;if(performance.getEntriesByType('navigation')[0]?.type!=='reload'&&!sessionStorage.getItem('m13-seeded')&&!localStorage.getItem('drag-runtime-preview-v1')){sessionStorage.setItem('m13-seeded','1');window.paintFixtureInjected=true;localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{name:'Peinture',seed:450,difficulty:1,assists:0,events:[]}]))}});
+ await p.addInitScript(()=>{window.paintFixtureInjected=false;if(performance.getEntriesByType('navigation')[0]?.type!=='reload'&&!sessionStorage.getItem('m13-seeded')&&!localStorage.getItem('drag-runtime-preview-v1')){sessionStorage.setItem('m13-seeded','1');window.paintFixtureInjected=true;localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{rules_version:29,name:'Peinture',seed:450,difficulty:1,assists:0,events:[]}]))}});
  await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById("boot"),null,{timeout:60000});await p.waitForTimeout(1800);
  const click=frameClick(p);
  const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);

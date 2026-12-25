@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');const {pathToFileURL}=require('node:url');const path=require('node:path');const fs=require('node:fs');const assert=require('node:assert/strict');
 const [file,out]=process.argv.slice(2);if(!file||!out)throw Error('Usage: node m7-edges.cjs offline.html screenshot-directory');fs.mkdirSync(out,{recursive:true});
 const url=pathToFileURL(path.resolve(file)).href;
-const base=(name,seed,difficulty,assists,events)=>({name,seed,difficulty,assists,events});
+const base=(name,seed,difficulty,assists,events)=>({rules_version:29,name,seed,difficulty,assists,events});
 const A=(a,b)=>({Action:[a,b]}),T=(n,c,g)=>({Ticks:[n,c,g]});
 const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2400,0,100),A(1,206),T(1,1,100),T(2396,0,100)]);
 (async()=>{

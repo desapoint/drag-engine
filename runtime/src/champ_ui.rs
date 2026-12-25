@@ -71,9 +71,16 @@ impl Runtime{
             if status(69)>0&&small(ui,p,l,l.rect(94.,860.,365.,44.),"champ-kit",&format!("Kit secours complet · {}",status(69)),status(125)>0,false){self.run_action(frame,19,0);}
             if status(43)>0{
                 if small(ui,p,l,l.rect(470.,743.,289.,54.),"champ-pit","Atelier / pièces aux puits",true,false){self.garage_tab=6;self.parts.reset(parts_ui::View::Inventory);self.change(Scene::Garage);return}
+                if status(400)>1{
+                    let labor=status(439);
+                    if small(ui,p,l,l.rect(470.,860.,310.,44.),"named-pit-fluids",&format!("Fluides · {} cr · {} en stock",labor,de_f_status(21,4)),de_f_status(21,4)>0&&de_f_status(417,4)<100&&status(18)>=labor,false){self.run_action(frame,15,4);}
+                    let id=status(440);let labor=de_f_status(441,id);
+                    if small(ui,p,l,l.rect(470.,915.,310.,44.),"named-pit-tires",&format!("Pneus en réserve · {labor} cr"),id>0&&status(18)>=labor,false){self.run_action(frame,30,id);}
+                }else{
                 if de_f_status(21,4)>0&&small(ui,p,l,l.rect(470.,860.,257.,44.),"pit-fluids","Aux puits · Fluides",true,false){self.run_action(frame,15,4);}
                 if de_f_status(21,3)>0&&small(ui,p,l,l.rect(470.,915.,257.,44.),"pit-tires","Aux puits · Pneus",true,false){self.run_action(frame,15,3);}
                 if status(100)>0{let mut y=915.;for i in 0..status(100).min(3){let kind=de_f_status(102,i);let id=de_f_status(101,i);if kind>=4{continue}let name=RUNNING.get(kind as usize).copied().unwrap_or("Pneus");if small(ui,p,l,l.rect(94.,y,420.,38.),("pit-running",id),&format!("{name} · {} %",de_f_status(103,i)),de_f_status(116,kind)!=0&&de_f_status(103,i)>0,false){self.run_action(frame,30,id);}y+=43.;}}
+                }
             }
         } else if state==4{if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-advance",&if edition>=status(137)&&status(137)<7{format!("Ouvrir l’arbre {}",rank((edition+1).min(7)))}else{"Revenir aux parcours".into()},true,true){self.run_action(frame,16,0);}}
         else if state==5||state==6{

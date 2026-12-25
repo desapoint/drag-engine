@@ -201,6 +201,25 @@ impl SpecialistWorkshop{
         let ticks=if diy{quote.self_ticks}else{quote.professional_ticks};
         next.spares.remove(at);next.jobs.push(Job{car,part,ready_at:garage.time().saturating_add(u64::from(ticks)),diy});*self=next;Ok(ticks)
     }
+    /// A race-window tire swap uses an already delivered, model-qualified
+    /// tire assembly. Retain the exact removal condition and identity.
+    pub(crate) fn pit_fit_tire(&mut self,fleet:&mut Fleet,garage:&mut Garage,car:u16,id:u16,remaining:u32)->Result<u32,Error>{
+        if !self.available_for_race(car){return Err(Error::Busy)}
+        let v=fleet.car(car).ok_or(Error::Vehicle)?;
+        let d=v.drivetrain.ok_or(Error::Vehicle)?;
+        let at=self.spares.iter().position(|p|p.id==id).ok_or(Error::Unavailable)?;
+        let part=self.spares[at];
+        if part.fit!=v.model||part.slot!=Slot::Upgrade(3)||part.payload.condition()<=0.{return Err(Error::Incompatible)}
+        let (_,quote)=Self::quote(v.model,part.catalog).ok_or(Error::Incompatible)?;
+        let installed=self.installed.iter().position(|(c,p)|*c==car&&p.slot==part.slot).ok_or(Error::Incompatible)?;
+        let old=self.installed[installed].1;
+        let left=garage.named_pit_paid(false,quote.labor,remaining).map_err(|_|Error::Funds)?;
+        self.spares.remove(at);
+        self.spares.push(Instance{payload:old.slot.read(d),..old});
+        part.payload.install(fleet.drive_mut(car).expect("validated owned platform"));
+        self.installed[installed]=(car,part);
+        Ok(left)
+    }
     /// Advance due deliveries/work on the same calendar as the career. Jobs
     /// belong to a stable vehicle ID, never the currently selected car.
     pub fn settle(&mut self,fleet:&mut Fleet,now:u64){

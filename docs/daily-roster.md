@@ -188,6 +188,135 @@ Class matrix (named / legacy non-starter definitions): class 1: 0/1; class 2: 41
 ### M95: acquisition coverage without economy rebalance
 The 25-family/64-trim production roster is unchanged. A new seeded, six-slot starter market always includes Civic plus five actual named daily-driver offers drawn from six transmission/layout roles. The 13 curated used candidates are Lancer ES 5MT, Cruze L 6MT, Forte EX IVT, Sentra SV CVT, Corolla SE Upgrade CVT, Civic LX-B CVT, Mazda3 GX 6AT, Camry LE 6AT, Cruze LS 6AT, Impreza Base AWD CVT, Legacy 2.5i AWD 6MT, BMW 323i 6MT, Focus Titanium DCT. All are F-rated on the measured healthy reference, class 1 as used starter offers, and from actual class-2 factory definitions; no class-3/4 factory model is offered in the new starter market. The 109-credit wallet pays one starter exactly once; prices 68–97 for named cars, reserve 12–41, plus original Civic 85/24. Seed stream is independent of race/tree RNG; same seed gives same six unique IDs. No artificial detuning of factory engines: actual wear reduces current performance, and the Cruze/Focus can come with a real partially worn Street converter/DCT. Garage stock registration uses actual installed catalogs. Old six starter records remain valid without changing their IDs or costs. The old 6-row screen geometry is retained.
 
-The original E/B winner prize policy remains for any journal without new opt-in action 104. A newly created/reset career journals this action after 102 (Civic still journals 45 and 77 first). New E winners receive a seeded actual class 2 model; B winners receive a seeded actual class 3. Prize pools exclude already owned model IDs including the selected starter, freeze the shown prize on entry, and use exact one-time entitlement (128-bit mask accommodates all stable IDs). If the player owns every model in the pool, no duplicate is offered; no alternate compensation is fabricated. Claim adds exactly one factory vehicle, charges zero, never grants again; class ownership prerequisites are still enforced. No changes to route RNG, initial budget, rival pacing, prices of ordinary factory cars or permanent economy.
+Historical M95 baseline: the original E/B winner prize policy remains for any journal without opt-in action 104. A newly created/reset career journals this action after 102 (Civic still journals 45 and 77 first). In that baseline E winners receive a seeded actual class 2 model; B winners receive a seeded actual class 3. The later unpublished rank-scaled experiment is documented below. Prize pools exclude already owned model IDs including the selected starter, freeze the shown prize on entry, and use exact one-time entitlement (128-bit mask accommodates all stable IDs). If the player owns every model in the pool, no duplicate is offered; no alternate compensation is fabricated. Claim adds exactly one factory vehicle, charges zero, never grants again; class ownership prerequisites are still enforced. No changes to route RNG, initial budget, rival pacing, prices of ordinary factory cars or permanent economy.
 
 Validation: 128 seeds (six unique offers and all 13 variants encountered), all 13 actual F-rated reference measurements (healthy 16.177–18.584 seconds, used 16.476–19.062 seconds in the game's calibration), actual first race, one-car wallet, condition and used-part catalogs. An actual three-heat E championship exercised stable preview/entry/payout and free one-time claim, with slower test-fixture opponents to isolate reward semantics rather than claim competitive balance. B grant/claim and legacy policy covered separately. Native save round-trip includes initial action104, actual first race and stable named prize preview, plus pre-M95 staged journal without action104. No new dedicated drag-only cars or three-tier economy mechanics are part of this milestone.
+
+## Stock specification fidelity audit (current roster, December 2026)
+The current named roster is 64 OEM trims plus the intentionally approximate
+EK-inspired Civic. Six older generic drivetrain/career topology fixtures
+are retained for old save compatibility (71 stable internal IDs). They are
+not named production cars and must not be assigned fictitious OEM data.
+The new stock_roster_audit example records a reproducible assisted full
+pass without cards for every named model, including the original Civic
+fixture, plus the actual used starter variants. Output includes speed,
+quarter mile, gear/axle/shaft overload, coolant/oil/intake temperature,
+peak live crank output and consumption. OEM rated horsepower means crank
+output; trap and ET are gameplay measurements, not manufacturer claims.
+
+MY2025 actual [Mazda US specification deck](https://filecache.mediaroom.com/mr5mr_mazdausa2/224117/download/2025%20Mazda3%20Spec%20Deck%20.pdf#page=15)
+now replaces the older 2019 representative gearing: 3.422 FWD NA automatic
+final drive, 3.626 AWD NA, 3.583 turbo AWD. The Sport manual remains 3.850;
+turbo has different internal ratios (3.487 / 1.992 / 1.449 / 1 / .707 / .600)
+and 6300-rpm stock redline. Canadian trim masses, dimensions, regular-fuel
+output and equipment remain sourced from the Canadian brochures.
+[BMW Canada's 2011 product guide](https://www.press.bmwgroup.com/canada/article/attachment/T0081855EN/123793#page=6)
+confirms 323i 16x7 205/55 tires and 328i 17x8 225/45 tires; these are the
+standard square fitments, not an optional staggered sport package.
+328i rolling inertia remains estimated; its nominal tire radius and rim
+fitment now use the actual standard size. Both retain the published
+engine/gear ratios, masses, and axle split.
+
+A physical output audit previously sampled only OEM peak torque and rated
+power RPM; a full RPM sweep identifies interpolation artifacts between
+anchors (e.g. 228-hp GTI map yielded roughly 249 hp near its redline).
+The stock reference torque curve is now bounded by the published crank
+power envelope. This is not a modified-engine power cap: boost, internals,
+fuel, temperatures, wear and cards still modify actual output after the
+reference normalization. A regression checks actual uncapped crank output
+over every OEM trim's operating band, not merely the two interpolation
+anchors. It also locks the corrected source-backed Mazda and BMW facts.
+
+Open fidelity limitations: manufacturer data in earlier sections does not
+establish every exact stock dyno curve, measured rolling radius, tire
+traction on a prepared drag strip, component fatigue capacities, aero drag
+area, or thermal curve. The present simulation uses game estimates. Curb
+mass is currently normalized to the 30-litre gameplay reference; a
+manufacturer-specific fuel/driver weighing convention and actual strip
+time calibration need their own verified data and balance pass. The EK
+fixture remains unchanged until an exact engine/trim choice is approved.
+
+The campaign harness additionally exposes policy 13, a budget-aware
+staged preparation strategy. It uses the same public actions, actual
+prices, purchase gates, worn components, earned prizes and lower-rank
+regeneration as players. It prioritizes saving for vehicle progression
+over replacing merely moderately worn starter components. This is a
+benchmark policy, not a game bonus, forced win or automatic game rule.
+
+The actual unmodified turbo quarter-mile logs uncovered stock charge
+temperature reaching 89–133 C in a single pass on generic NA thermal hardware.
+This caused, for example, the higher-output Civic Touring to be slower than
+its naturally aspirated LX-B counterpart. Named production turbo models
+now estimate their factory charge cooler from ideal compression heating,
+72% compressor efficiency and 72% intercooler effectiveness at ambient.
+This is an explicit estimation of already-installed hardware, not an
+increase in advertised output. Stress, airflow, actual temperature,
+cooling upgrades and wear still interact. The generic aftermarket engine
+maintenance surcharge applies above factory rated boost, not merely because
+a production model happens to have a turbocharger. Real heat/overload wear
+remains. No undocumented OEM thermal measurement is claimed.
+
+Stock converter automatics also exposed early upshift during launch
+slippage: on the Cruze LS, 5,600 rpm converter/turbine speed at about
+13 km/h incorrectly commanded second gear, leaving the car in fifth at
+69 km/h. The named-model assisted shift uses turbine and equivalent road
+RPM, permitting realistic converter slip but not an upshift from an
+uncoupled flare. Manual commands remain legal. The original fictional
+converter fixture and DCT criteria are preserved. A regression checks
+the Cruze actually shifts above 35 km/h and completes its quarter-mile.
+
+Policy 14 additionally measures a competent fast strategy: no
+intentional lower-rank farming, immediate eligible championships,
+risk-aware route choice in the active automatic tree, maintenance of
+materially worn components, and actual fleet acquisition. The historical
+blind and reckless rush policies are preserved separately.
+
+Routine-service experiment: the earlier base condition decrease
+(7/5/12/8/6 points for engine/gearbox/clutch/tires/fluids), plus independently
+simulated heat, slip and wear, made service expenditure dominate career
+income in multiple matched traces. The current roster rule (acquisition
+opt-in) uses a smaller positive routine floor (5/3/7/6/4), leaving the
+actual solver-derived wear, component limits and prices intact. Legacy
+unopted rule retains its historical cadence. This is game economy
+calibration, not a claim that 400 m of real driving causes 5% engine wear.
+Journal-based saves under changed race/economy rules must not silently
+replay as if unchanged; the runtime rules version/archive decision must
+be made before release.
+
+### Separate first-place prize and hardware candidates (unpublished)
+Current E/B championship prize pacing uses fixed absolute total ET for the
+fastest opponent: E16.15/16.02/15.90 and B14.45/14.26/14.12 seconds across
+Easy/Normal/Hard, before persistent-mode multiplier. No other championship
+opponent, ordinary tree or final is changed. Actual first-place witness
+races validate the claim path; an underprepared B car loses. The proposed
+current E prize pool consists of twelve source-backed class2 models with
+measured stock E-or-better reference, and B pool four actual class4 models.
+B entitlement remains pending until actual class3 ownership, with no
+duplicate award, pending-model purchase or failed-claim consumption.
+The previous unopted prize rule and IDs remain. Current Fleet has no car
+resale; prize paid_price is zero, never a cash award.
+
+Paid TCU presets now use the actual fitted programmable controller on
+DCT, CVT and conventional automatic models. Current acquisition-mode
+journal action 105 selects Stock/Sport/Drag; paid garage costs 12 credits
+and two existing calendar units, DIY requires expertise8 and takes three.
+No tune during racing, no repeated identical preset and no repeated
+expertise from changing presets. The preset affects physical pressure,
+shift time/torque reduction and torque converter lockup/CVT target RPM;
+the driver assist selecting gear commands is independent. Full custom TCU
+maps are not yet implemented. Existing user interfaces expose the paid
+preset service and its requirements.
+
+Named factory-turbo upgrade packages now use their identity's actual
+positive stock boost as base, with the existing +2/+5 psi Sport/Drag
+increments instead of a brittle model whitelist. This corrects packages
+which previously charged for a nominal upgrade yet commanded no extra
+boost. Stock specifications are unchanged. A paid new induction package
+does not grant fuel delivery, charge cooling, clutch or gearbox capacity:
+those must be purchased separately to sustain any new load. An explicitly
+installed compatible NA conversion keeps its previous range; stock NA
+vehicles obtain no boost.
+
+All above changes alter deterministic race/journal outcomes or accepted
+actions: release requires an explicit ruleset bump and prior-save archive
+decision. Version28 is not silently migrated by this review branch.

@@ -236,6 +236,8 @@ impl Garage {
             running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5,reserved_clutches:0,reserved_running:0,workshop_pricing:false,remembered_kits:Vec::new(),reserved_parts:Vec::new() })
     }
     pub fn credits(&self) -> u32 { self.credits }
+    pub(crate) fn set_roster_service_wear(&mut self){self.policy.wear_per_pass=crate::campaign::ROSTER_SERVICE_WEAR;}
+    pub(crate) fn service_wear(&self)->[u8;COMPONENTS]{self.policy.wear_per_pass}
     pub(crate) fn enable_internals(&mut self)->bool{if self.internal_enabled{return false}self.internal_enabled=true;true}
     pub fn internals_enabled(&self)->bool{self.internal_enabled}
     pub(crate) fn enable_crank(&mut self)->bool{if !self.internal_enabled||self.crank_enabled{return false}self.crank_enabled=true;true}
@@ -854,6 +856,18 @@ impl Garage {
         if component==Component::Clutch{self.clutch_temperature[0]=22.;self.last_clutch_overload[0]=0.;}
         self.advance(self.policy.service_ticks);
         Ok(())
+    }
+    /// Shared-wallet quick pit job for a named platform. Consume only the
+    /// portable fluid supply (when requested), never the parked Civic's
+    /// mechanical condition. Costs and time commit together.
+    pub(crate) fn named_pit_paid(&mut self,fluid:bool,labor:u32,remaining:u32)->Result<u32,Error>{
+        if !self.in_event||remaining<self.policy.service_ticks{return Err(Error::InEvent)}
+        if fluid&&self.stock(Component::Fluids)==0{return Err(Error::NoReplacement)}
+        let credits=self.credits.checked_sub(labor).ok_or(Error::InsufficientCredits)?;
+        self.credits=credits;
+        if fluid{self.stock[Component::Fluids as usize]-=1;}
+        self.advance(self.policy.service_ticks);
+        Ok(remaining-self.policy.service_ticks)
     }
     /// Quick service only: event controls the length of the available window.
     pub fn pit_service(&mut self, component: Component, remaining: u32) -> Result<u32,Error> {

@@ -1,7 +1,7 @@
 const {chromium}=require('playwright');const {pathToFileURL}=require('node:url');const path=require('node:path');const fs=require('node:fs');const assert=require('node:assert/strict');
 const [file,destination]=process.argv.slice(2);if(!file||!destination)throw Error('Usage: node m5-pad.cjs offline.html screenshot-directory');fs.mkdirSync(destination,{recursive:true});
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--enable-webgl']});try{const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message)});
-await p.addInitScript(()=>{localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{name:'Controller 450',seed:450,difficulty:1,assists:0,events:[]}]));window.fixturePad={connected:true,mapping:'standard',buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]};window.fixturePadPolls=0;Object.defineProperty(navigator,'getGamepads',{value:()=>{window.fixturePadPolls++;return [window.fixturePad,null,null,null]},configurable:true});});
+await p.addInitScript(()=>{localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{rules_version:29,name:'Controller 450',seed:450,difficulty:1,assists:0,events:[]}]));window.fixturePad={connected:true,mapping:'standard',buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]};window.fixturePadPolls=0;Object.defineProperty(navigator,'getGamepads',{value:()=>{window.fixturePadPolls++;return [window.fixturePad,null,null,null]},configurable:true});});
 const wait=ms=>p.waitForTimeout(ms);
 // Software-rendered CI can miss a fixed-duration press between frames.
 // Require real gamepad polls during both the pressed and released phases.
@@ -13,7 +13,8 @@ await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=
 // Navigate to load, open seeded save, then move focus from the new
 // Progression shortcut to Carte. Keep the entire path controller-only.
 await push(13);await push(13);await shot('pad-title-focus');await push(0);await wait(500);await shot('pad-slots');
-await push(0);await wait(700);await shot('pad-garage');await push(15);await push(15);await shot('pad-garage-map-focus');await push(0);await wait(700);await shot('pad-map');
+// First direction establishes focus on Actives; second moves to the actual save row.
+await push(13);await push(13);await shot('pad-save-focus');await push(0);await wait(700);await shot('pad-garage');await push(15);await push(15);await shot('pad-garage-map-focus');await push(0);await wait(700);await shot('pad-map');
 await push(13);await shot('pad-map-focus');await pedal(.85);await push(0);try{await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.events?.[0]?.Action?.[0]===1,null,{timeout:30000});}catch(e){await shot('pad-race-entry-timeout');throw e;}await shot('pad-stage');
 // Active race ticks are persisted at checkpoints, not necessarily on the
 // next frame. Keep the physical input sequence short and assert the journal
