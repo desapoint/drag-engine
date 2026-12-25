@@ -3138,7 +3138,7 @@ mod platform_session_tests {
     }
     #[test]
     fn every_new_model_in_real_career_session() {
-        for model in 2..=17 {
+        for model in crate::vehicle_platform::ModelId::ALL.into_iter().skip(1).map(|id|id as u32) {
             let mut s=Session::configured_route(450,0,3,2);
             s.reward_model=3;s.workshop_enabled=true;
             s.garage.award(1000);

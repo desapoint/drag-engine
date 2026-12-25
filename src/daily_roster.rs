@@ -58,7 +58,55 @@ const fn forte(id:ModelId,key:&'static str,name:&'static str,curb:f32,inch:u8,wi
       fit:Fitment{engine_mount:EngineMount::KiaNu20Mpi,gearcase:Gearcase::KiaIvt,
         wheel_bolts:5,bolt_circle_mm:114,rim_inches:inch,rim_width_mm:width,brake_diameter_mm:280}}
 }
-pub(super) const MODELS:[Model;10]=[
+
+const HONDA_SOURCE:&str="https://hondanews.ca/en-CA/hci-automobiles/releases/release-1128768177ab00a73471b1938c154799-2024-honda-civic-sedan-specifications";
+const SI_SOURCE:&str="https://hondanews.ca/en-CA/releases/release-1128768177ab00a73471b1938c15637f-2024-civic-si-specifications";
+const SENTRA_SOURCE:&str="https://canada.nissannews.com/en-CA/releases/2024-nissan-sentra-specifications";
+const COROLLA_SOURCE:&str="https://media.toyota.ca/content/dam/media-toyota/general/unassigned/20145/2019_Toyota_Corolla__CVT_Transmission.pdf";
+const CIVIC_NA:EngineMap=EngineMap{peak_nm:138.*1.3558179,peak_rpm:4200.,peak_end_rpm:4200.,rated_hp:158.,power_rpm:6500.,reference_redline:6800.,stock_boost_psi:0.};
+const CIVIC_TURBO:EngineMap=EngineMap{peak_nm:177.*1.3558179,peak_rpm:1700.,peak_end_rpm:4500.,rated_hp:180.,power_rpm:6000.,reference_redline:6600.,stock_boost_psi:16.5};
+const CIVIC_SI:EngineMap=EngineMap{peak_nm:192.*1.3558179,peak_rpm:1800.,peak_end_rpm:5000.,rated_hp:200.,power_rpm:6000.,reference_redline:6600.,stock_boost_psi:18.};
+const SENTRA:EngineMap=EngineMap{peak_nm:146.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:149.,power_rpm:6000.,reference_redline:6600.,stock_boost_psi:0.};
+const COROLLA:EngineMap=EngineMap{peak_nm:128.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:132.,power_rpm:6000.,reference_redline:6400.,stock_boost_psi:0.};
+pub(super) fn cvt_range(id:ModelId)->Option<(f32,f32)>{
+    match id{
+        ModelId::ForteLx|ModelId::ForteEx|ModelId::ForteGtLine=>Some((0.385,2.680)),
+        ModelId::CivicLxB|ModelId::CivicEx|ModelId::CivicSport=>Some((0.408,2.526)),
+        ModelId::CivicTouring=>Some((0.405,2.645)),
+        ModelId::SentraSv|ModelId::SentraSr=>Some((0.357,2.805)),
+        ModelId::CorollaSeUpgrade=>Some((0.396,2.480)),
+        _=>None
+    }
+}
+const fn honda(id:ModelId,key:&'static str,name:&'static str,curb:f32,turbo:bool,si:bool,large:bool,inertia:f32,price:u32)->Model{
+    let e=if si{CIVIC_SI}else if turbo{CIVIC_TURBO}else{CIVIC_NA};
+    Model{id,key,name,drive:DriveLayout::Front,gearbox:if si{GearboxFamily::Manual}else{GearboxFamily::Cvt},
+        forward_gears:if si{6}else{0},ratios:if si{[3.643,2.080,1.361,1.024,0.830,0.686]}else{[0.;6]},
+        final_drive:if si{4.350}else if turbo{3.238}else{3.941},curb_kg:curb,wheelbase_m:2.735,cg_height_m:0.52,
+        front_weight:if si{0.60}else{0.61},tire_radius_m:if large{0.3226}else{0.32145},wheel_inertia:inertia,grip:if si{1.48}else{1.42},
+        engine_drive:e.drive(),redline:e.reference_redline,boost_psi:e.stock_boost_psi,tank_l:46.9,fuel_position:0.20,
+        gearbox_nm:if si{440.}else if turbo{400.}else{360.},differential_nm:if si{7200.}else{6200.},halfshaft_nm:if si{2600.}else{2100.},clutch_nm:if si{340.}else if turbo{300.}else{245.},base_price:price,
+        fit:Fitment{engine_mount:if turbo||si{EngineMount::HondaL15Turbo}else{EngineMount::HondaK20C2},
+            gearcase:if si{Gearcase::HondaSi6Mt}else if turbo{Gearcase::HondaCvt15T}else{Gearcase::HondaCvt20},
+            wheel_bolts:5,bolt_circle_mm:114,rim_inches:if large{18}else{16},rim_width_mm:if large{203}else{178},
+            brake_diameter_mm:if si{312}else{282}}}
+}
+const fn sentra(id:ModelId,key:&'static str,name:&'static str,curb:f32,sport:bool,price:u32)->Model{
+    Model{id,key,name,drive:DriveLayout::Front,gearbox:GearboxFamily::Cvt,forward_gears:0,ratios:[0.;6],final_drive:5.034,
+        curb_kg:curb,wheelbase_m:2.70764,cg_height_m:0.53,front_weight:0.61,tire_radius_m:if sport{0.32535}else{0.3262},
+        wheel_inertia:if sport{1.18}else{1.05},grip:1.40,engine_drive:SENTRA.drive(),redline:SENTRA.reference_redline,boost_psi:0.,
+        tank_l:46.94,fuel_position:0.20,gearbox_nm:360.,differential_nm:6200.,halfshaft_nm:2100.,clutch_nm:255.,base_price:price,
+        fit:Fitment{engine_mount:EngineMount::NissanMr20Dd,gearcase:Gearcase::NissanXtronic,wheel_bolts:5,bolt_circle_mm:114,
+        rim_inches:if sport{18}else{16},rim_width_mm:165,brake_diameter_mm:279}}
+}
+const fn identity_h(trim:&'static str,engine:EngineMap,cc:u16,si:bool)->TrimIdentity{
+    TrimIdentity{family:"Honda Civic FE",year:2024,body:"Sedan",trim,displacement_cc:cc,engine,rear_brake_mm:if si{282}else{259},source:if si{SI_SOURCE}else{HONDA_SOURCE}}
+}
+const fn identity_n(trim:&'static str)->TrimIdentity{
+    TrimIdentity{family:"Nissan Sentra B18",year:2024,body:"Sedan",trim,displacement_cc:1997,engine:SENTRA,rear_brake_mm:259,source:SENTRA_SOURCE}
+}
+
+pub(super) const MODELS:[Model;18]=[
     mazda(ModelId::Mazda3Gx,"mazda3-2025-sedan-gx","Mazda3 GX 2025 · 6AT",1389.,false,false,false,false,175),
     mazda(ModelId::Mazda3GsAwd,"mazda3-2025-sedan-gs-awd","Mazda3 GS 2025 · AWD",1480.,true,false,false,false,215),
     mazda(ModelId::Mazda3GtTurbo,"mazda3-2025-sedan-gt-t","Mazda3 GT Turbo 2025",1548.,true,true,false,true,285),
@@ -80,7 +128,21 @@ pub(super) const MODELS:[Model;10]=[
       grip:1.45,engine_drive:FORTE_TURBO.drive(),redline:FORTE_TURBO.reference_redline,boost_psi:FORTE_TURBO.stock_boost_psi,
       tank_l:53.,fuel_position:0.20,gearbox_nm:450.,differential_nm:7300.,halfshaft_nm:2600.,clutch_nm:360.,base_price:255,
       fit:Fitment{engine_mount:EngineMount::KiaGamma16T,gearcase:Gearcase::Kia7Dct,wheel_bolts:5,bolt_circle_mm:114,rim_inches:18,rim_width_mm:190,brake_diameter_mm:305}},
-
+    honda(ModelId::CivicLxB,"civic-2024-lx-b","Civic LX-B 2024 · CVT",1313.,false,false,false,1.12,160),
+    honda(ModelId::CivicEx,"civic-2024-ex","Civic EX 2024 · CVT",1330.,false,false,false,1.06,175),
+    honda(ModelId::CivicSport,"civic-2024-sport","Civic Sport 2024 · CVT",1345.,false,false,true,1.22,185),
+    honda(ModelId::CivicTouring,"civic-2024-touring","Civic Touring 2024 · CVT",1371.,true,false,true,1.22,235),
+    honda(ModelId::CivicSi,"civic-2024-si","Civic Si 2024 · 6MT",1360.,true,true,true,1.22,260),
+    sentra(ModelId::SentraSv,"sentra-2024-sv","Sentra SV 2024 · CVT",3038.*0.45359237,false,155),
+    sentra(ModelId::SentraSr,"sentra-2024-sr","Sentra SR 2024 · CVT",3084.*0.45359237,true,172),
+    // Canadian SE Upgrade is equipped with rear discs and 17-inch wheels;
+    // base SE/LE use drums, omitted until drum brake simulation exists.
+    Model{id:ModelId::CorollaSeUpgrade,key:"corolla-2019-se-upgrade",name:"Corolla SE Upgrade 2019 · CVT",
+      drive:DriveLayout::Front,gearbox:GearboxFamily::Cvt,forward_gears:0,ratios:[0.;6],final_drive:4.761,
+      curb_kg:1315.,wheelbase_m:2.700,cg_height_m:0.53,front_weight:0.62,tire_radius_m:0.31265,wheel_inertia:1.10,grip:1.40,
+      engine_drive:COROLLA.drive(),redline:COROLLA.reference_redline,boost_psi:0.,tank_l:50.,fuel_position:0.20,
+      gearbox_nm:340.,differential_nm:6000.,halfshaft_nm:1900.,clutch_nm:230.,base_price:135,
+      fit:Fitment{engine_mount:EngineMount::Toyota2ZrFe,gearcase:Gearcase::ToyotaCvtiS,wheel_bolts:5,bolt_circle_mm:100,rim_inches:17,rim_width_mm:178,brake_diameter_mm:275}},
 ];
 const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:&'static str)->TrimIdentity{
     TrimIdentity{family:"Mazda3 BP",year:2025,body,trim,displacement_cc:2488,engine,rear_brake_mm:265,source}
@@ -88,13 +150,17 @@ const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:
 const fn identity_k(trim:&'static str)->TrimIdentity{
     TrimIdentity{family:"Kia Forte BD",year:2024,body:"Sedan",trim,displacement_cc:1999,engine:FORTE_NA,rear_brake_mm:262,source:FORTE_SOURCE}
 }
-const IDENTITIES:[TrimIdentity;10]=[
+const IDENTITIES:[TrimIdentity;18]=[
     identity_m("Sedan","GX",MAZDA_NA,MAZDA_SOURCE),identity_m("Sedan","GS AWD",MAZDA_NA,MAZDA_SOURCE),
     identity_m("Sedan","GT Turbo AWD",MAZDA_TURBO,MAZDA_SOURCE),
     identity_m("Hatchback","GX",MAZDA_NA,SPORT_SOURCE),identity_m("Hatchback","GT 6MT",MAZDA_NA,SPORT_SOURCE),
     identity_m("Hatchback","GT Turbo AWD",MAZDA_TURBO,SPORT_SOURCE),
     identity_k("LX"),identity_k("EX"),identity_k("GT-Line"),
     TrimIdentity{family:"Kia Forte BD",year:2024,body:"Sedan",trim:"GT Limited",displacement_cc:1591,engine:FORTE_TURBO,rear_brake_mm:262,source:FORTE_SOURCE},
+    identity_h("LX-B",CIVIC_NA,1996,false),identity_h("EX",CIVIC_NA,1996,false),
+    identity_h("Sport",CIVIC_NA,1996,false),identity_h("Touring",CIVIC_TURBO,1498,false),identity_h("Si",CIVIC_SI,1498,true),
+    identity_n("SV"),identity_n("SR"),
+    TrimIdentity{family:"Toyota Corolla E170",year:2019,body:"Sedan",trim:"SE Upgrade CVT",displacement_cc:1798,engine:COROLLA,rear_brake_mm:259,source:COROLLA_SOURCE},
 ];
 pub(super) fn identity(id:ModelId)->Option<&'static TrimIdentity>{IDENTITIES.get((id as usize).checked_sub(8)?)}
 
@@ -138,6 +204,26 @@ mod tests{
         assert_eq!(d.race_spec().gears.exact_gearset,Some(set));assert_eq!(d.gears().transmission.forward_gears,7);
         assert!(d.fit_new_specialist(163));assert_eq!(d.gears().transmission.dual,spec.gears.transmission.dual);
         assert!(SpecialistWorkshop::quote(id,163).is_some());assert!(SpecialistWorkshop::quote(id,166).is_none());
+    }
+    #[test] fn wave2_distinct_cvt_ranges_and_real_stock_restoration(){
+        for id in [ModelId::CivicLxB,ModelId::CivicTouring,ModelId::SentraSv,ModelId::CorollaSeUpgrade]{
+            let model=id.model();let mut drive=PlatformDrive::new(id).unwrap();
+            let stock=drive.gears().transmission.variator;
+            let range=cvt_range(id).unwrap();
+            assert_eq!((stock.min_pulley,stock.max_pulley),range);
+            assert_eq!(stock.final_drive,model.final_drive);
+            assert!(drive.fit_new_specialist(167));
+            assert_eq!(drive.gears().transmission.variator.final_drive,stock.final_drive);
+            assert!(drive.fit_new_specialist(166));assert_eq!(drive.gears().transmission.variator,stock);
+            assert!(SpecialistWorkshop::quote(id,163).is_none());
+        }
+        let si=ModelId::CivicSi.model();
+        assert_eq!(si.factory_spec().gears.bias,2.5);
+        assert_eq!(si.gearbox,GearboxFamily::Manual);
+        assert!(SpecialistWorkshop::quote(si.id,166).is_none());
+        assert_ne!(si.fit.engine_mount,ModelId::CivicSport.model().fit.engine_mount);
+        assert_ne!(ModelId::SentraSv.model().fit.gearcase,ModelId::CivicLxB.model().fit.gearcase);
+        assert_ne!(ModelId::CorollaSeUpgrade.model().fit.bolt_circle_mm,ModelId::CivicSport.model().fit.bolt_circle_mm);
     }
     #[test] fn trim_identity_and_real_hardware_differ_without_universal_parts(){
         let gx=ModelId::Mazda3Gx.model();

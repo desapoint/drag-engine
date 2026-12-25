@@ -24,16 +24,25 @@ pub enum ModelId {
     ForteEx = 15,
     ForteGtLine = 16,
     ForteGtLimited = 17,
+    CivicLxB = 18,
+    CivicEx = 19,
+    CivicSport = 20,
+    CivicTouring = 21,
+    CivicSi = 22,
+    SentraSv = 23,
+    SentraSr = 24,
+    CorollaSeUpgrade = 25,
+
 }
 
 impl ModelId {
-    pub const ALL: [Self; 17] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe,
-        Self::Mazda3Gx, Self::Mazda3GsAwd, Self::Mazda3GtTurbo, Self::Mazda3SportGx, Self::Mazda3SportGtManual, Self::Mazda3SportGtTurbo, Self::ForteLx, Self::ForteEx, Self::ForteGtLine,Self::ForteGtLimited];
+    pub const ALL: [Self; 25] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe,
+        Self::Mazda3Gx, Self::Mazda3GsAwd, Self::Mazda3GtTurbo, Self::Mazda3SportGx, Self::Mazda3SportGtManual, Self::Mazda3SportGtTurbo, Self::ForteLx, Self::ForteEx, Self::ForteGtLine,Self::ForteGtLimited,Self::CivicLxB,Self::CivicEx,Self::CivicSport,Self::CivicTouring,Self::CivicSi,Self::SentraSv,Self::SentraSr,Self::CorollaSeUpgrade];
     pub fn from_id(id: u16) -> Option<Self> { Self::ALL.into_iter().find(|m| *m as u16 == id) }
     /// Factory vehicle classes for the staged career market. A used
     /// starter is always class 1 regardless of the model it resembles.
-    pub fn factory_class(self)->u32{match self{Self::CivicLegacy=>1,Self::CvtCompact|Self::RearCoupe|Self::RearAutomatic|Self::Mazda3Gx|Self::Mazda3GsAwd|Self::Mazda3SportGx|Self::Mazda3SportGtManual|Self::ForteLx|Self::ForteEx|Self::ForteGtLine=>2,
-        Self::DualClutchHatch|Self::AllWheelSport|Self::Mazda3GtTurbo|Self::Mazda3SportGtTurbo|Self::ForteGtLimited=>3,Self::SequentialCoupe=>4}}
+    pub fn factory_class(self)->u32{match self{Self::CivicLegacy=>1,Self::CvtCompact|Self::RearCoupe|Self::RearAutomatic|Self::Mazda3Gx|Self::Mazda3GsAwd|Self::Mazda3SportGx|Self::Mazda3SportGtManual|Self::ForteLx|Self::ForteEx|Self::ForteGtLine|Self::CivicLxB|Self::CivicEx|Self::CivicSport|Self::CivicTouring|Self::SentraSv|Self::SentraSr|Self::CorollaSeUpgrade=>2,
+        Self::DualClutchHatch|Self::AllWheelSport|Self::Mazda3GtTurbo|Self::Mazda3SportGtTurbo|Self::ForteGtLimited|Self::CivicSi=>3,Self::SequentialCoupe=>4}}
     pub fn model(self) -> &'static Model {
         let i=self as usize-1;
         if i<MODELS.len(){&MODELS[i]}else{&daily_roster::MODELS[i-MODELS.len()]}
@@ -48,9 +57,9 @@ impl ModelId {
 
 /// Stable fitment groups, independent of a product's marketing name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4, MazdaSkyactiv25Na, MazdaSkyactiv25Turbo, KiaNu20Mpi, KiaGamma16T }
+pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4, MazdaSkyactiv25Na, MazdaSkyactiv25Turbo, KiaNu20Mpi, KiaGamma16T,HondaK20C2,HondaL15Turbo,NissanMr20Dd,Toyota2ZrFe }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential, Mazda6AtFwd, Mazda6AtAwd, Mazda6MtFwd, KiaIvt, Kia7Dct }
+pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential, Mazda6AtFwd, Mazda6AtAwd, Mazda6MtFwd, KiaIvt, Kia7Dct,HondaCvt20,HondaCvt15T,HondaSi6Mt,NissanXtronic,ToyotaCvtiS }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fitment {
     pub engine_mount: EngineMount,
@@ -144,8 +153,9 @@ impl Model {
                 },
                 GearboxFamily::DualClutch=>{transmission.dual.rating_nm=self.clutch_nm;},
                 GearboxFamily::Cvt=>{
-                    transmission.variator.min_pulley=0.385;
-                    transmission.variator.max_pulley=2.680;
+                    let (min,max)=daily_roster::cvt_range(self.id).expect("daily roster CVT ratio range");
+                    transmission.variator.min_pulley=min;
+                    transmission.variator.max_pulley=max;
                     transmission.variator.rating_nm=self.clutch_nm;
                 },_=>{}
             }
@@ -161,7 +171,7 @@ impl Model {
         let all=self.drive==DriveLayout::AllWheel;
         let wheels=crate::powertrain_wheels::Hardware{enabled:true,layout:self.drive,front_weight:self.front_weight,mass_kg:self.curb_kg,wheelbase_m:self.wheelbase_m,cg_height_m:self.cg_height_m,radius_m:self.tire_radius_m,inertia_kgm2:self.wheel_inertia,peak_mu:self.grip,fuel_l:30.,fuel_position:self.fuel_position,..crate::powertrain_wheels::Hardware::FWD};
         let gear=crate::powertrain_gears::Hardware{
-            gear_scale,final_scale,exact_gearset,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if self.id.is_daily_roster(){1.0}else if rear{2.5}else{1.5},
+            gear_scale,final_scale,exact_gearset,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if self.id==ModelId::CivicSi{2.5}else if self.id.is_daily_roster(){1.0}else if rear{2.5}else{1.5},
             center:if all{self.transfer_hardware(if self.id.is_daily_roster(){crate::driveline::TransferPart::ElectronicAuto}else{crate::driveline::TransferPart::Mechanical})}else{TransferCase::NONE},
             rear:if all{RearAxle{ring_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,..if self.id.is_daily_roster(){RearAxle::REFERENCE}else{RearAxle::SPORT}}}else{RearAxle::REFERENCE},
             prop:if rear{PropShaft::STOCK}else{PropShaft::NONE},..crate::powertrain_gears::Hardware::REFERENCE
@@ -358,7 +368,15 @@ impl PlatformDrive {
         if self.starter_trim{let o=StarterOffer::by_model(self.model).expect("starter trim");factory.drive=o.drive;factory.boost_psi=o.boost_psi;factory.induction_kind=u8::from(o.boost_psi>0.);}
         let gr=|i:usize|self.grades[i]as usize;
         let health=|i:usize|self.engine_parts[i-19];
-        if gr(19)>0{factory.induction_kind=1;factory.boost_psi=factory.boost_psi.max([0.,9.,17.][gr(19)])*(0.65+0.35*health(19));}
+        if gr(19)>0{
+            factory.induction_kind=1;
+            let pressure=if matches!(self.model,ModelId::CivicTouring|ModelId::CivicSi){
+                // New high-boost stock turbo platforms need a genuine upgrade,
+                // not a nominal Street/Drag package below factory pressure.
+                factory.boost_psi+[0.,2.,5.][gr(19)]
+            }else{factory.boost_psi.max([0.,9.,17.][gr(19)])};
+            factory.boost_psi=pressure*(0.65+0.35*health(19));
+        }
         factory.fuel_pump=if gr(20)>0{factory.fuel_pump.max([0.,2.7,4.0][gr(20)])}else{factory.fuel_pump};factory.fuel_pump*=0.65+0.35*health(20);
         factory.fuel_injectors=if gr(21)>0{factory.fuel_injectors.max([0.,2.65,4.0][gr(21)])}else{factory.fuel_injectors};factory.fuel_injectors*=0.65+0.35*health(21);
         let cool=[1.,1.4,1.9][gr(22)]*(0.7+0.3*health(22));factory.cooling.radiator*=cool;factory.cooling.oil*=cool;factory.cooling.charge*=cool;
@@ -808,7 +826,7 @@ mod tests {
     }
     #[test] fn ids_and_fitments_are_stable_and_distinct() {
         for id in ModelId::ALL {assert_eq!(ModelId::from_id(id as u16),Some(id));assert_eq!(id.model().id,id);}
-        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(18).is_none());
+        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(26).is_none());
         assert_eq!(ModelId::CivicLegacy.model().factory_spec(),civic::STOCK);
         for id in ModelId::ALL.into_iter().skip(1) {
             let m=id.model();let s=m.factory_spec();

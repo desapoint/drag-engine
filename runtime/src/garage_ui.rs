@@ -83,7 +83,7 @@ impl Runtime{
         if active==1{self.art.vehicle(p,r,status(41)!=0,0.,0.,WHITE);}else{placeholder(p,r,active);}
         if active!=1{
             txt(p,l,68.,753.,18.,format!("Rang {} · Carburant {:.2} L · Pneus {:.0} %",rank(status(35)),status(405)as f32/1000.,stat(11)),WHITE,TextRole::Body);
-            txt(p,l,68.,785.,16.,format!("{} tr/min · {} rapports",model.redline,model.forward_gears),DIM,TextRole::Body);
+            txt(p,l,68.,785.,16.,if model.forward_gears==0{format!("{} tr/min · CVT",model.redline)}else{format!("{} tr/min · {} rapports",model.redline,model.forward_gears)},DIM,TextRole::Body);
             if small(ui,p,l,l.rect(68.,830.,270.,56.),"fleet-fuel","Carburant +5 L",free&&status(405)<status(415),false){self.run_action(frame,96,0);}
             if small(ui,p,l,l.rect(350.,830.,270.,56.),"fleet-wait","Jour suivant",free,false){self.run_action(frame,11,0);}
             if small(ui,p,l,l.rect(632.,830.,270.,56.),"fleet-kit","Kit de réparation",status(69)>0&&free,false){self.run_action(frame,19,0);}

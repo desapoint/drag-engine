@@ -995,6 +995,25 @@ mod platform_journal {
         assert_eq!((de_f_frame(9).to_bits(),de_f_frame(2).to_bits(),de_f_frame(4).to_bits(),de_f_frame(5).to_bits()),snapshot);
     }
     #[test]
+    fn wave2_cvt_purchase_workshop_and_race_replay(){
+        use drag_engine::vehicle_platform::ModelId;
+        for id in [ModelId::CivicTouring,ModelId::SentraSr,ModelId::CorollaSeUpgrade]{
+            let mut s=Save::new("Wave 2 CVT fixture".into(),450,0,3);
+            assert!(s.restore());while de_f_status(18,0)<700{assert!(s.action(5,0));}
+            assert!(s.action(45,0));let before=de_f_status(18,0);
+            assert!(s.action(94,id as u32));assert_eq!(de_f_status(18,0),before-id.model().base_price);
+            assert!(s.action(95,2));assert!(!s.action(97,163));assert!(s.action(97,167));assert!(s.action(50,0));
+            let part=(0..de_f_status(406,0)).find(|&i|de_f_status(408,i)==167).unwrap();
+            assert!(s.action(98,de_f_status(407,part)));assert!(s.action(50,0));
+            assert!(s.action(1,de_f_status(3,0)));assert!(s.tick(1,100));
+            for _ in 0..8000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}
+            assert_eq!(de_f_status(1,0),0);assert!(de_f_status(405,0)<30000);
+            let snapshot=(de_f_status(18,0),de_f_status(19,0),de_f_status(400,0),de_f_status(405,0),de_f_status(8,0));
+            let restored:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+            assert!(restored.restore());assert_eq!((de_f_status(18,0),de_f_status(19,0),de_f_status(400,0),de_f_status(405,0),de_f_status(8,0)),snapshot);
+        }
+    }
+    #[test]
     fn daily_trim_purchase_part_and_race_replay(){
         use drag_engine::vehicle_platform::ModelId;
         let mut s=Save::new("Daily trim fixture".into(),450,0,3);

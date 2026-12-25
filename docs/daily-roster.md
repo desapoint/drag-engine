@@ -14,3 +14,43 @@ The existing staged career gates apply: all non-turbo daily trims are class 2, M
 
 ## M87 seven-speed extension
 Forte GT Limited becomes stable trim ID 17, using the Canadian brochure's 1.6 turbo (201 hp, 195 lb-ft from 1500–4500 RPM), dry seven-speed DCT, FWD and 18-inch wheel. The official [2024 Kia US technical table](https://www.kiamedia.com/us/en/models/forte/2024/specifications) records internal ratios 3.643, 2.174, 1.826, 1.024, 0.809, 0.854, 0.717 and two separate final reductions (4.643 on gears 1/2/4/5 and 3.611 on gears 3/6/7). Both paths enter the physical effective ratios, so sixth is taller despite its higher internal ratio. The source model's specific curb mass, drag grip, front rotor diameter, boost pressure and capacities remain game estimates. It is a class-3 factory market purchase, not an initial starter. The previous six-speed model and old journals retain their original ratios. The exact seven-ratio path is only used for the new FWD DCT. Touch swipes use the platform's real maximum gear; DCT and other nonmanual gearboxes use a separate simple upper paddle while retaining the approved H gate for manuals. No new car sprite or false 7-slot gate.
+
+## Wave 2 — modern Honda, Nissan, and previous-generation Toyota
+
+Append-only IDs 18–25: Canadian 2024 Honda Civic FE sedan LX-B, EX, Sport,
+Touring and Si, Canadian 2024 Nissan Sentra B18 SV and SR (CVT), Canadian
+2019 Toyota Corolla E170 SE **Upgrade** CVT (rear discs, not base SE).
+All remain factory market cars; classes and credit costs are preliminary
+game design, not MSRP. Rectangle placeholder art is unchanged.
+
+Primary references:
+
+- [Honda Canada 2024 Civic sedan specs](https://hondanews.ca/en-CA/hci-automobiles/releases/release-1128768177ab00a73471b1938c154799-2024-honda-civic-sedan-specifications)
+  for Canadian trim engines, tires, mass, wheelbase, tank.
+- [Honda US 2024 Civic sedan specs](https://hondanews.com/en-US/releases/release-5003aaa39c009393f5d06d620f091c7d-2024-honda-civic-sedan-specifications-features)
+  for matching 2.0 and 1.5T powertrain ranges, final drives, engine speed,
+  front/rear disc dimensions and representative axle weight distribution.
+  Canadian EX keeps the naturally aspirated engine, **not** US EX turbo.
+- [Honda Canada Civic Si specs](https://hondanews.ca/en-CA/releases/release-1128768177ab00a73471b1938c15637f-2024-civic-si-specifications)
+  and [Honda US Si specs](https://hondanews.com/en-US/releases/release-5003aaa39c009393f5d06d620f0936fc-2024-honda-civic-si-specifications-features)
+  for 200 hp, 192 lb-ft torque plateau, ratios, final drive, helical LSD,
+  dimensions and curb weight. LSD bias 2.5 and boost 18 psi are game estimates;
+  estimated turbo packages for these two new models raise stock pressure by
+  2 or 5 psi rather than using a lower-than-stock generic value.
+- [Nissan Canada 2024 Sentra specifications](https://canada.nissannews.com/en-CA/releases/2024-nissan-sentra-specifications)
+  for 149 hp/146 lb-ft, CVT ratios, tires, mass, brakes and capacities.
+  Sentra S has rear drums; omit it until supported. Canadian SR 6MT is real
+  but official gearset numbers have not been established in this tranche.
+- [Toyota Canada 2019 Corolla CVT](https://media.toyota.ca/content/dam/media-toyota/general/unassigned/20145/2019_Toyota_Corolla__CVT_Transmission.pdf)
+  for SE base specifications and Upgrade package 17-inch tires/rear discs.
+  [Toyota US same-generation launch](https://pressroom.toyota.com/toyota-reveals-next-generation-corolla-june6/)
+  provides CVTi-S pulley range and final drive and same-generation brake
+  dimensions. SE Upgrade mass estimated 1315 kg (10 kg above base).
+  Newer K120 launch-gear CVT requires actual launch-gear support; not faked.
+
+CG height, grip/inertia, component torque capacities, pricing, Toyota boost
+zero/redline and estimated physical tuning values are game calibrations, not
+unpublished manufacturer measurements. Torque curves use published anchors,
+not an assertion of measured OEM dyno traces. Stock replacement restores
+model-specific CVT ranges; upgrades preserve model final drive. No parts
+interchange based only on a marketing name.
