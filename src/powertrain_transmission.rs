@@ -73,7 +73,7 @@ impl Variator{
  pub fn capacity(self,temp:f32,controller:Controller)->f32{self.rating_nm*(0.60+0.40*self.health)*controller.clutch_pressure()*(1.-0.55*((temp-120.)/100.).clamp(0.,1.))}
  pub fn target_rpm(self,controller:Controller,redline:f32,throttle:f32)->f32{let high=match controller.tune{TcuTune::Stock=>0.76,TcuTune::Street=>0.83,TcuTune::Drag=>0.90};redline*(0.28+(high-0.28)*throttle.clamp(0.,1.).sqrt())}
  fn finite(mut self)->Self{let f=|x:f32,d:f32,l:f32,h:f32|if x.is_finite(){x.clamp(l,h)}else{d};
-  self.min_pulley=f(self.min_pulley,0.52,0.25,1.);self.max_pulley=f(self.max_pulley,2.65,1.1,4.);self.final_drive=f(self.final_drive,4.4,2.,6.);
+  self.min_pulley=f(self.min_pulley,0.52,0.25,1.);self.max_pulley=f(self.max_pulley,2.65,1.1,4.2);self.final_drive=f(self.final_drive,4.4,2.,6.);
   self.pulley_slew=f(self.pulley_slew,1.2,0.1,4.);self.rating_nm=f(self.rating_nm,300.,50.,1500.);self.health=f(self.health,1.,0.,1.);self.temperature=f(self.temperature,22.,22.,300.);self.thermal_mass=f(self.thermal_mass,9500.,1500.,30000.);self.primary_inertia=f(self.primary_inertia,0.12,0.04,0.5);self
  }
 }

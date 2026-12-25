@@ -34,6 +34,8 @@ pub(crate) fn exact_gearset(id:ModelId)->Option<crate::powertrain_gears::Gearset
             internal:[3.76,2.08,1.46,1.08,1.09,0.91,0.],final_drive:[3.24,3.24,3.24,3.24,2.62,2.62,0.]}),
         ModelId::GolfR19=>Some(crate::powertrain_gears::Gearset7{
             internal:[3.36,2.09,1.48,1.09,1.1,0.91,0.],final_drive:[4.24,4.24,4.24,4.24,3.27,3.27,0.]}),
+        ModelId::Mx5Sport19|ModelId::Mx5Club19=>Some(crate::powertrain_gears::Gearset7{
+            internal:[5.087,2.991,2.035,1.594,1.286,1.,0.],final_drive:[2.866,2.866,2.866,2.866,2.866,2.866,0.]}),
         _=>None
     }
 }
@@ -82,6 +84,7 @@ pub(super) fn cvt_range(id:ModelId)->Option<(f32,f32)>{
         ModelId::CivicTouring|ModelId::Accord24Ex=>Some((0.405,2.645)),
         ModelId::SentraSv|ModelId::SentraSr=>Some((0.357,2.805)),
         ModelId::CorollaSeUpgrade=>Some((0.396,2.480)),
+        ModelId::ImprezaBase24|ModelId::ImprezaSport24|ModelId::ImprezaRs24=>Some((0.503,4.066)),
         _=>None
     }
 }
@@ -203,7 +206,49 @@ const fn m6(id:ModelId,key:&'static str,name:&'static str,curb:f32,manual:bool,t
         gearcase:if manual{Gearcase::Mazda6Mt}else if turbo{Gearcase::Mazda6TAt}else{Gearcase::Mazda6At},wheel_bolts:5,bolt_circle_mm:114,rim_inches:if manual{17}else{19},rim_width_mm:190,brake_diameter_mm:297}}
 }
 
-pub(super) const MODELS:[Model;35]=[
+const MX5_SOURCE:&str="https://news.mazdausa.com/download/2019-Mazda-MX-5-Spec-Deck.pdf";
+const BRZ_SOURCE:&str="https://s3.amazonaws.com/subarumedia.iconicweb.com/mediasite/attachments/24MY_BRZ_tS_-_Specs_-FINAL.pdf";
+const GR86_SOURCE:&str="https://www.toyota.com/content/dam/toyota/brochures/pdf/2024/gr86_ebrochure.pdf";
+const IMPREZA_SOURCE:&str="https://s3.amazonaws.com/subarumedia.iconicweb.com/mediasite/attachments/24MY_Impreza_-Specs_-FINAL.pdf";
+const WRX_SOURCE:&str="https://s3.amazonaws.com/subarumedia.iconicweb.com/mediasite/specs/2021_WRX_Specs-FINAL2.pdf";
+const MX5:EngineMap=EngineMap{peak_nm:151.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:181.,power_rpm:7000.,reference_redline:7500.,stock_boost_psi:0.};
+const FA24:EngineMap=EngineMap{peak_nm:184.*1.3558179,peak_rpm:3700.,peak_end_rpm:3700.,rated_hp:228.,power_rpm:7000.,reference_redline:7500.,stock_boost_psi:0.};
+const FB20:EngineMap=EngineMap{peak_nm:145.*1.3558179,peak_rpm:4000.,peak_end_rpm:4000.,rated_hp:152.,power_rpm:6000.,reference_redline:6500.,stock_boost_psi:0.};
+const FB25:EngineMap=EngineMap{peak_nm:178.*1.3558179,peak_rpm:3700.,peak_end_rpm:3700.,rated_hp:182.,power_rpm:5800.,reference_redline:6200.,stock_boost_psi:0.};
+const FA20T:EngineMap=EngineMap{peak_nm:258.*1.3558179,peak_rpm:2000.,peak_end_rpm:5200.,rated_hp:268.,power_rpm:5600.,reference_redline:6700.,stock_boost_psi:15.9};
+const fn mx5(id:ModelId,key:&'static str,name:&'static str,curb:f32,manual:bool,large:bool,price:u32)->Model{
+    Model{id,key,name,drive:DriveLayout::Rear,gearbox:if manual{GearboxFamily::Manual}else{GearboxFamily::ConverterAutomatic},forward_gears:6,
+      ratios:if manual{[5.087,2.991,2.035,1.594,1.286,1.]}else{[3.538,2.060,1.404,1.,0.713,0.582]},
+      final_drive:if manual{2.866}else{3.583},curb_kg:curb,wheelbase_m:2.30886,cg_height_m:0.46,front_weight:if manual{0.52}else{0.51},
+      tire_radius_m:if large{0.30815}else{0.3007},wheel_inertia:if large{0.99}else{0.90},grip:1.46,engine_drive:MX5.drive(),redline:MX5.reference_redline,boost_psi:0.,
+      tank_l:45.,fuel_position:0.20,gearbox_nm:380.,differential_nm:6200.,halfshaft_nm:2300.,clutch_nm:310.,base_price:price,
+      fit:Fitment{engine_mount:EngineMount::MazdaMx5Pe,gearcase:if manual{Gearcase::Mx5Mt}else{Gearcase::Mx5At},wheel_bolts:4,bolt_circle_mm:100,rim_inches:if large{17}else{16},rim_width_mm:if large{178}else{165},brake_diameter_mm:279}}
+}
+const fn boxer_coupe(id:ModelId,key:&'static str,name:&'static str,curb:f32,brz:bool,manual:bool,large:bool,price:u32)->Model{
+    Model{id,key,name,drive:DriveLayout::Rear,gearbox:if manual{GearboxFamily::Manual}else{GearboxFamily::ConverterAutomatic},forward_gears:6,
+      ratios:if manual{[3.626,2.189,1.541,1.213,1.,0.767]}else{[3.538,2.060,1.404,1.,0.713,0.582]},
+      final_drive:if manual{4.1}else{3.909},curb_kg:curb,wheelbase_m:2.57556,cg_height_m:0.45593,front_weight:0.53,
+      tire_radius_m:if large{0.3146}else{0.31265},wheel_inertia:if large{1.16}else{1.06},grip:1.50,engine_drive:FA24.drive(),redline:FA24.reference_redline,boost_psi:0.,
+      tank_l:50.,fuel_position:0.20,gearbox_nm:460.,differential_nm:7500.,halfshaft_nm:2600.,clutch_nm:360.,base_price:price,
+      fit:Fitment{engine_mount:if brz{EngineMount::SubaruFa24}else{EngineMount::ToyotaFa24},gearcase:if brz{Gearcase::Brz6Mt}else if manual{Gearcase::Gr86Mt}else{Gearcase::Gr86At},wheel_bolts:5,bolt_circle_mm:100,rim_inches:if large{18}else{17},rim_width_mm:if large{190}else{178},brake_diameter_mm:if brz{325}else{294}}}
+}
+const fn impreza(id:ModelId,key:&'static str,name:&'static str,curb:f32,large:bool,rs:bool,price:u32)->Model{
+    let e=if rs{FB25}else{FB20};
+    Model{id,key,name,drive:DriveLayout::AllWheel,gearbox:GearboxFamily::Cvt,forward_gears:0,ratios:[0.;6],final_drive:3.7,
+      curb_kg:curb,wheelbase_m:2.66954,cg_height_m:0.52,front_weight:0.58,tire_radius_m:if large{0.3186}else{0.31595},wheel_inertia:if large{1.23}else{1.06},grip:1.42,
+      engine_drive:e.drive(),redline:e.reference_redline,boost_psi:0.,tank_l:62.8,fuel_position:0.20,
+      gearbox_nm:if rs{420.}else{360.},differential_nm:7200.,halfshaft_nm:2400.,clutch_nm:if rs{340.}else{270.},base_price:price,
+      fit:Fitment{engine_mount:if rs{EngineMount::SubaruFb25}else{EngineMount::SubaruFb20},gearcase:Gearcase::ImprezaTr580,wheel_bolts:5,bolt_circle_mm:114,rim_inches:if large{18}else{16},rim_width_mm:if large{178}else{165},brake_diameter_mm:if large{315}else{295}}}
+}
+const fn wrx(id:ModelId,key:&'static str,name:&'static str,curb:f32,large:bool,price:u32)->Model{
+    Model{id,key,name,drive:DriveLayout::AllWheel,gearbox:GearboxFamily::Manual,forward_gears:6,ratios:[3.454,1.947,1.296,0.972,0.780,0.666],final_drive:4.111,
+      curb_kg:curb,wheelbase_m:2.64922,cg_height_m:0.50,front_weight:0.58,tire_radius_m:if large{0.3266}else{0.32165},wheel_inertia:if large{1.28}else{1.14},grip:1.52,
+      engine_drive:FA20T.drive(),redline:FA20T.reference_redline,boost_psi:FA20T.stock_boost_psi,tank_l:60.2,fuel_position:0.20,
+      gearbox_nm:600.,differential_nm:8000.,halfshaft_nm:2800.,clutch_nm:450.,base_price:price,
+      fit:Fitment{engine_mount:EngineMount::SubaruFa20T,gearcase:Gearcase::WrxTy75,wheel_bolts:5,bolt_circle_mm:114,rim_inches:if large{18}else{17},rim_width_mm:if large{216}else{203},brake_diameter_mm:315}}
+}
+
+pub(super) const MODELS:[Model;46]=[
     mazda(ModelId::Mazda3Gx,"mazda3-2025-sedan-gx","Mazda3 GX 2025 · 6AT",1389.,false,false,false,false,175),
     mazda(ModelId::Mazda3GsAwd,"mazda3-2025-sedan-gs-awd","Mazda3 GS 2025 · AWD",1480.,true,false,false,false,215),
     mazda(ModelId::Mazda3GtTurbo,"mazda3-2025-sedan-gt-t","Mazda3 GT Turbo 2025",1548.,true,true,false,true,285),
@@ -258,6 +303,17 @@ pub(super) const MODELS:[Model;35]=[
     m6(ModelId::Mazda6Sport18,"mazda6-2018-sport-mt","Mazda6 Sport 2018 · 6MT",3326.*0.45359237,true,false,175),
     m6(ModelId::Mazda6Touring18,"mazda6-2018-touring-at","Mazda6 Touring 2018 · 6AT",3427.*0.45359237,false,false,195),
     m6(ModelId::Mazda6GrandTouring18,"mazda6-2018-gt-turbo","Mazda6 Grand Touring 2018 · 6AT",3560.*0.45359237,false,true,265),
+    mx5(ModelId::Mx5Sport19,"mx5-2019-sport-mt","MX-5 Sport 2019 · 6MT",2339.*0.45359237,true,false,190),
+    mx5(ModelId::Mx5Club19,"mx5-2019-club-mt","MX-5 Club 2019 · 6MT",1068.,true,true,216),
+    mx5(ModelId::Mx5RfGt19,"mx5-2019-rf-gt-at","MX-5 RF Grand Touring 2019 · 6AT",2493.*0.45359237,false,true,235),
+    boxer_coupe(ModelId::BrzTs24,"brz-2024-ts-mt","BRZ tS 2024 · 6MT",2850.*0.45359237,true,true,true,280),
+    boxer_coupe(ModelId::Gr86Base24,"gr86-2024-base-mt","GR86 2024 · 6MT",2811.*0.45359237,false,true,false,250),
+    boxer_coupe(ModelId::Gr86Premium24,"gr86-2024-premium-at","GR86 Premium 2024 · 6AT",2868.*0.45359237,false,false,true,265),
+    impreza(ModelId::ImprezaBase24,"impreza-2024-base-cvt","Impreza Base 2024 · AWD CVT",3171.*0.45359237,false,false,175),
+    impreza(ModelId::ImprezaSport24,"impreza-2024-sport-cvt","Impreza Sport 2024 · AWD CVT",3249.*0.45359237,true,false,190),
+    impreza(ModelId::ImprezaRs24,"impreza-2024-rs-cvt","Impreza RS 2024 · AWD CVT",3275.*0.45359237,true,true,220),
+    wrx(ModelId::WrxBase21,"wrx-2021-base-mt","WRX 2021 · AWD 6MT",3294.*0.45359237,false,285),
+    wrx(ModelId::WrxPremium21,"wrx-2021-premium-mt","WRX Premium 2021 · AWD 6MT",3340.*0.45359237,true,300),
 ];
 const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:&'static str)->TrimIdentity{
     TrimIdentity{family:"Mazda3 BP",year:2025,body,trim,displacement_cc:2488,engine,rear_brake_mm:265,source}
@@ -265,7 +321,7 @@ const fn identity_m(body:&'static str,trim:&'static str,engine:EngineMap,source:
 const fn identity_k(trim:&'static str)->TrimIdentity{
     TrimIdentity{family:"Kia Forte BD",year:2024,body:"Sedan",trim,displacement_cc:1999,engine:FORTE_NA,rear_brake_mm:262,source:FORTE_SOURCE}
 }
-const IDENTITIES:[TrimIdentity;35]=[
+const IDENTITIES:[TrimIdentity;46]=[
     identity_m("Sedan","GX",MAZDA_NA,MAZDA_SOURCE),identity_m("Sedan","GS AWD",MAZDA_NA,MAZDA_SOURCE),
     identity_m("Sedan","GT Turbo AWD",MAZDA_TURBO,MAZDA_SOURCE),
     identity_m("Hatchback","GX",MAZDA_NA,SPORT_SOURCE),identity_m("Hatchback","GT 6MT",MAZDA_NA,SPORT_SOURCE),
@@ -287,6 +343,17 @@ const IDENTITIES:[TrimIdentity;35]=[
     TrimIdentity{family:"Mazda6 GJ",year:2018,body:"Sedan",trim:"Sport 6MT",displacement_cc:2488,engine:M6_NA,rear_brake_mm:277,source:MAZDA6_SOURCE},
     TrimIdentity{family:"Mazda6 GJ",year:2018,body:"Sedan",trim:"Touring 6AT",displacement_cc:2488,engine:M6_NA,rear_brake_mm:277,source:MAZDA6_SOURCE},
     TrimIdentity{family:"Mazda6 GJ",year:2018,body:"Sedan",trim:"Grand Touring 2.5T 6AT",displacement_cc:2488,engine:M6_T,rear_brake_mm:277,source:MAZDA6_SOURCE},
+    TrimIdentity{family:"Mazda MX-5 ND",year:2019,body:"Roadster",trim:"Sport 6MT",displacement_cc:1998,engine:MX5,rear_brake_mm:279,source:MX5_SOURCE},
+    TrimIdentity{family:"Mazda MX-5 ND",year:2019,body:"Roadster",trim:"Club 6MT",displacement_cc:1998,engine:MX5,rear_brake_mm:279,source:MX5_SOURCE},
+    TrimIdentity{family:"Mazda MX-5 ND",year:2019,body:"RF",trim:"Grand Touring 6AT",displacement_cc:1998,engine:MX5,rear_brake_mm:279,source:MX5_SOURCE},
+    TrimIdentity{family:"Subaru BRZ ZD8",year:2024,body:"Coupe",trim:"tS 6MT",displacement_cc:2387,engine:FA24,rear_brake_mm:315,source:BRZ_SOURCE},
+    TrimIdentity{family:"Toyota GR86 ZN8",year:2024,body:"Coupe",trim:"Base 6MT",displacement_cc:2387,engine:FA24,rear_brake_mm:290,source:GR86_SOURCE},
+    TrimIdentity{family:"Toyota GR86 ZN8",year:2024,body:"Coupe",trim:"Premium 6AT",displacement_cc:2387,engine:FA24,rear_brake_mm:290,source:GR86_SOURCE},
+    TrimIdentity{family:"Subaru Impreza GU",year:2024,body:"Hatchback",trim:"Base CVT AWD",displacement_cc:1995,engine:FB20,rear_brake_mm:284,source:IMPREZA_SOURCE},
+    TrimIdentity{family:"Subaru Impreza GU",year:2024,body:"Hatchback",trim:"Sport CVT AWD",displacement_cc:1995,engine:FB20,rear_brake_mm:284,source:IMPREZA_SOURCE},
+    TrimIdentity{family:"Subaru Impreza GU",year:2024,body:"Hatchback",trim:"RS CVT AWD",displacement_cc:2498,engine:FB25,rear_brake_mm:284,source:IMPREZA_SOURCE},
+    TrimIdentity{family:"Subaru WRX VA",year:2021,body:"Sedan",trim:"Base 6MT AWD",displacement_cc:1998,engine:FA20T,rear_brake_mm:287,source:WRX_SOURCE},
+    TrimIdentity{family:"Subaru WRX VA",year:2021,body:"Sedan",trim:"Premium 6MT AWD",displacement_cc:1998,engine:FA20T,rear_brake_mm:287,source:WRX_SOURCE},
 ];
 pub(super) fn identity(id:ModelId)->Option<&'static TrimIdentity>{IDENTITIES.get((id as usize).checked_sub(8)?)}
 
@@ -294,6 +361,50 @@ pub(super) fn identity(id:ModelId)->Option<&'static TrimIdentity>{IDENTITIES.get
 mod tests{
     use super::*;
     use crate::{platform_workshop::SpecialistWorkshop,vehicle_platform::PlatformDrive};
+    #[test] fn wave5_real_gears_boxer_layout_and_awd_center(){
+        use crate::{audio::EngineLayout,race::{Race,Action,Phase}};
+        for id in &ModelId::ALL[42..]{
+            let m=id.model();let c=m.factory_spec();
+            assert_eq!(c.clutch.inertia,id.engine_inertia());
+            assert_eq!(PlatformDrive::new(*id).unwrap().race_spec().clutch.inertia,c.clutch.inertia);
+            let acoustics=id.engine_acoustics().unwrap();
+            if matches!(id,ModelId::Mx5Sport19|ModelId::Mx5Club19|ModelId::Mx5RfGt19){assert_eq!(acoustics.layout,EngineLayout::InlineFour);}
+            else{assert_eq!(acoustics.layout,EngineLayout::BoxerFour);assert_eq!(acoustics.order,&[0,2,1,3]);assert_eq!(&acoustics.banks[..4],&[0,1,0,1]);}
+            if m.gearbox!=GearboxFamily::Cvt{
+                let physical=c.gears.finite();let c=crate::race::CarSpec{gears:physical,..c};
+                for n in 1..=6{let expected=m.ratios[n-1]*m.final_drive;
+                    assert!((crate::race::axle_reduction(c,n)/expected-1.).abs()<0.0001,"{id:?} gear {n}");}
+            }else{
+                let stock=c.gears.finite().transmission.variator;
+                assert_eq!((stock.min_pulley,stock.max_pulley),(0.503,4.066));
+                let mut d=PlatformDrive::new(*id).unwrap();assert!(d.fit_new_specialist(167));
+                assert!(d.gears().transmission.variator.max_pulley>=stock.max_pulley);
+                assert!(d.fit_new_specialist(166));assert_eq!(d.gears().transmission.variator,stock);
+            }
+            if m.drive==DriveLayout::AllWheel{
+                let max=if m.gearbox==GearboxFamily::Cvt{4.066}else{m.ratios[0]};
+                assert!(c.gears.center.input_nm>=m.clutch_nm*max);
+                assert!(c.gears.center.input_nm>1000.);
+                let mechanical=id.mechanical_center();
+                assert_eq!(c.gears.center.mode,if mechanical{crate::driveline::CenterMode::MechanicalLsd}else{crate::driveline::CenterMode::ElectronicAuto});
+                if mechanical{assert_eq!(c.gears.center.front_share,0.5);}
+                let mut r=Race::new(77,c,30.,1.);r.configure_launch(true,0);r.configure_strict_launch_motion(true);r.configure_traction_feedback();
+                let mut green=0;let mut completed=false;
+                for _ in 0..12000{
+                    let f=r.frame();let cmd=match f.phase{Phase::Ready=>Action::Stage,Phase::Staged if f.green&&f.gear==0=>{green+=1;if green>=14{Action::Launch}else{Action::None}},
+                        Phase::Racing if m.gearbox==GearboxFamily::Manual&&f.gear<6&&f.rpm>c.redline*0.858=>Action::Shift,_=>Action::None};
+                    let f=r.step_controlled(cmd,1.);
+                    if let Some(result)=f.result{assert_eq!(result.foul,0,"{id:?}");assert!(result.et>0.);completed=true;break}
+                }
+                let stress=r.gear_state();assert!(completed&&stress.multi_axle&&stress.center_peak_nm>100.&&stress.rear_peak_nm>100.,"{id:?} {stress:?}");
+                assert_eq!(stress.center_overload_s,0.,"{id:?} {stress:?}");
+            }
+        }
+        assert_eq!(ModelId::Mx5Sport19.model().factory_spec().gears.bias,1.);
+        assert_eq!(ModelId::Mx5Club19.model().factory_spec().gears.bias,2.5);
+        assert_eq!(ModelId::BrzTs24.model().factory_spec().gears.bias,2.5);
+        assert_ne!(ModelId::ImprezaBase24.model().fit.engine_mount,ModelId::ImprezaRs24.model().fit.engine_mount);
+    }
     #[test] fn source_anchors_are_used_by_actual_powertrain(){
         for &id in &ModelId::ALL[7..]{
             let spec=id.model().factory_spec();

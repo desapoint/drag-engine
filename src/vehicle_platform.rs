@@ -49,28 +49,46 @@ pub enum ModelId {
     Mazda6Sport18 = 40,
     Mazda6Touring18 = 41,
     Mazda6GrandTouring18 = 42,
+    Mx5Sport19 = 43,
+    Mx5Club19 = 44,
+    Mx5RfGt19 = 45,
+    BrzTs24 = 46,
+    Gr86Base24 = 47,
+    Gr86Premium24 = 48,
+    ImprezaBase24 = 49,
+    ImprezaSport24 = 50,
+    ImprezaRs24 = 51,
+    WrxBase21 = 52,
+    WrxPremium21 = 53,
+
 
 
 
 }
 
 impl ModelId {
-    pub const ALL: [Self; 42] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe,
-        Self::Mazda3Gx, Self::Mazda3GsAwd, Self::Mazda3GtTurbo, Self::Mazda3SportGx, Self::Mazda3SportGtManual, Self::Mazda3SportGtTurbo, Self::ForteLx, Self::ForteEx, Self::ForteGtLine,Self::ForteGtLimited,Self::CivicLxB,Self::CivicEx,Self::CivicSport,Self::CivicTouring,Self::CivicSi,Self::SentraSv,Self::SentraSr,Self::CorollaSeUpgrade,Self::ElantraEssential,Self::ElantraPreferred,Self::ElantraLuxury,Self::ElantraNLine,Self::Accord18LxManual,Self::Accord18SportManual,Self::Accord18Sport20Manual,Self::Accord24Ex,Self::JettaComfortline19,Self::GolfComfortline19,Self::GolfGtiRabbit19,Self::GolfR19,Self::FocusSeSport16,Self::FocusTitanium16,Self::Mazda6Sport18,Self::Mazda6Touring18,Self::Mazda6GrandTouring18];
+    pub const ALL: [Self; 53] = [Self::CivicLegacy, Self::RearCoupe, Self::RearAutomatic, Self::AllWheelSport, Self::DualClutchHatch, Self::CvtCompact, Self::SequentialCoupe,
+        Self::Mazda3Gx, Self::Mazda3GsAwd, Self::Mazda3GtTurbo, Self::Mazda3SportGx, Self::Mazda3SportGtManual, Self::Mazda3SportGtTurbo, Self::ForteLx, Self::ForteEx, Self::ForteGtLine,Self::ForteGtLimited,Self::CivicLxB,Self::CivicEx,Self::CivicSport,Self::CivicTouring,Self::CivicSi,Self::SentraSv,Self::SentraSr,Self::CorollaSeUpgrade,Self::ElantraEssential,Self::ElantraPreferred,Self::ElantraLuxury,Self::ElantraNLine,Self::Accord18LxManual,Self::Accord18SportManual,Self::Accord18Sport20Manual,Self::Accord24Ex,Self::JettaComfortline19,Self::GolfComfortline19,Self::GolfGtiRabbit19,Self::GolfR19,Self::FocusSeSport16,Self::FocusTitanium16,Self::Mazda6Sport18,Self::Mazda6Touring18,Self::Mazda6GrandTouring18,Self::Mx5Sport19,Self::Mx5Club19,Self::Mx5RfGt19,Self::BrzTs24,Self::Gr86Base24,Self::Gr86Premium24,Self::ImprezaBase24,Self::ImprezaSport24,Self::ImprezaRs24,Self::WrxBase21,Self::WrxPremium21];
     pub fn from_id(id: u16) -> Option<Self> { Self::ALL.into_iter().find(|m| *m as u16 == id) }
     /// Factory vehicle classes for the staged career market. A used
     /// starter is always class 1 regardless of the model it resembles.
-    pub fn factory_class(self)->u32{match self{Self::CivicLegacy=>1,Self::CvtCompact|Self::RearCoupe|Self::RearAutomatic|Self::Mazda3Gx|Self::Mazda3GsAwd|Self::Mazda3SportGx|Self::Mazda3SportGtManual|Self::ForteLx|Self::ForteEx|Self::ForteGtLine|Self::CivicLxB|Self::CivicEx|Self::CivicSport|Self::CivicTouring|Self::SentraSv|Self::SentraSr|Self::CorollaSeUpgrade|Self::ElantraEssential|Self::ElantraPreferred|Self::ElantraLuxury|Self::Accord18LxManual|Self::Accord18SportManual|Self::Accord24Ex|Self::JettaComfortline19|Self::GolfComfortline19|Self::FocusSeSport16|Self::FocusTitanium16|Self::Mazda6Sport18|Self::Mazda6Touring18=>2,
-        Self::DualClutchHatch|Self::AllWheelSport|Self::Mazda3GtTurbo|Self::Mazda3SportGtTurbo|Self::ForteGtLimited|Self::CivicSi|Self::ElantraNLine|Self::Accord18Sport20Manual|Self::GolfGtiRabbit19|Self::Mazda6GrandTouring18=>3,Self::SequentialCoupe|Self::GolfR19=>4}}
+    pub fn factory_class(self)->u32{match self{Self::CivicLegacy=>1,Self::CvtCompact|Self::RearCoupe|Self::RearAutomatic|Self::Mazda3Gx|Self::Mazda3GsAwd|Self::Mazda3SportGx|Self::Mazda3SportGtManual|Self::ForteLx|Self::ForteEx|Self::ForteGtLine|Self::CivicLxB|Self::CivicEx|Self::CivicSport|Self::CivicTouring|Self::SentraSv|Self::SentraSr|Self::CorollaSeUpgrade|Self::ElantraEssential|Self::ElantraPreferred|Self::ElantraLuxury|Self::Accord18LxManual|Self::Accord18SportManual|Self::Accord24Ex|Self::JettaComfortline19|Self::GolfComfortline19|Self::FocusSeSport16|Self::FocusTitanium16|Self::Mazda6Sport18|Self::Mazda6Touring18|Self::Mx5Sport19|Self::Mx5Club19|Self::Mx5RfGt19|Self::ImprezaBase24|Self::ImprezaSport24|Self::ImprezaRs24=>2,
+        Self::DualClutchHatch|Self::AllWheelSport|Self::Mazda3GtTurbo|Self::Mazda3SportGtTurbo|Self::ForteGtLimited|Self::CivicSi|Self::ElantraNLine|Self::Accord18Sport20Manual|Self::GolfGtiRabbit19|Self::Mazda6GrandTouring18|Self::BrzTs24|Self::Gr86Base24|Self::Gr86Premium24|Self::WrxBase21|Self::WrxPremium21=>3,Self::SequentialCoupe|Self::GolfR19=>4}}
     pub fn model(self) -> &'static Model {
         let i=self as usize-1;
         if i<MODELS.len(){&MODELS[i]}else{&daily_roster::MODELS[i-MODELS.len()]}
     }
     pub fn identity(self)->Option<&'static daily_roster::TrimIdentity>{daily_roster::identity(self)}
     pub fn is_daily_roster(self)->bool{self.identity().is_some()}
-    /// Explicit layout, used by the common acoustic geometry. All currently
-    /// catalogued production models are four-cylinder inline engines.
-    pub fn engine_layout(self)->crate::audio::EngineLayout{crate::audio::EngineLayout::InlineFour}
+    /// Physical engine layout determines firing cadence and exhaust banks.
+    pub fn engine_layout(self)->crate::audio::EngineLayout{if matches!(self,Self::BrzTs24|Self::Gr86Base24|Self::Gr86Premium24|Self::ImprezaBase24|Self::ImprezaSport24|Self::ImprezaRs24|Self::WrxBase21|Self::WrxPremium21){crate::audio::EngineLayout::BoxerFour}else{crate::audio::EngineLayout::InlineFour}}
+    /// Estimated combined crank/flywheel/clutch inertia; mass is already included in OEM curb mass.
+    pub fn engine_inertia(self)->f32{match self{
+        Self::Mx5Sport19|Self::Mx5Club19=>0.21,Self::Mx5RfGt19=>0.26,
+        Self::BrzTs24|Self::Gr86Base24=>0.24,Self::Gr86Premium24=>0.28,
+        Self::ImprezaBase24|Self::ImprezaSport24=>0.26,Self::ImprezaRs24=>0.30,
+        Self::WrxBase21|Self::WrxPremium21=>0.31,_=>0.27}}
+    pub fn mechanical_center(self)->bool{matches!(self,Self::WrxBase21|Self::WrxPremium21)}
     pub fn engine_acoustics(self)->Option<crate::audio::EngineAcoustics>{
         let trim=self.identity()?;let m=self.model();
         let liters=trim.displacement_cc as f32/1000.;
@@ -78,23 +96,24 @@ impl ModelId {
         // Approximate header dimensions from displacement per cylinder and
         // exhaust layout, not a manufactured audio pitch difference.
         let scale=(liters/2.).cbrt();
-        let primary=if turbo{[0.24,0.27,0.25,0.28]}else{[0.43,0.48,0.44,0.50]};
+        let boxer=self.engine_layout()==crate::audio::EngineLayout::BoxerFour;
+        let primary=if boxer{if turbo{[0.32,0.33,0.32,0.33]}else{[0.46,0.47,0.46,0.47]}}else if turbo{[0.24,0.27,0.25,0.28]}else{[0.43,0.48,0.44,0.50]};
         let mut runners=[0.5;8];for (target,v) in runners[..4].iter_mut().zip(primary){*target=v*scale;}
         let collector=if turbo{0.30}else{0.39};
-        Some(crate::audio::EngineAcoustics{layout:self.engine_layout(),liters,order:&[0,2,3,1],banks:[0;8],
+        Some(crate::audio::EngineAcoustics{layout:self.engine_layout(),liters,order:if boxer{&[0,2,1,3]}else{&[0,2,3,1]},banks:if boxer{[0,1,0,1,0,0,0,0]}else{[0;8]},
             primary_m:runners,collector_m:[collector*scale;2],exhaust_m:(m.wheelbase_m*0.64).clamp(0.2,2.5),turbocharged:turbo})
     }
     pub fn market_family(self)->&'static str{self.identity().map_or("Legacy platform",|i|i.family)}
-    pub fn stock_center_id(self)->u16{if self.is_daily_roster()&&self.model().drive==DriveLayout::AllWheel{174}else{172}}
+    pub fn stock_center_id(self)->u16{if self.is_daily_roster()&&self.model().drive==DriveLayout::AllWheel&&!self.mechanical_center(){174}else{172}}
     pub fn prize_bit(self)->Option<u8>{if (1..=7).contains(&(self as u16)){Some(1u8<<(self as u16-1))}else{None}}
 
 }
 
 /// Stable fitment groups, independent of a product's marketing name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4, MazdaSkyactiv25Na, MazdaSkyactiv25Turbo, KiaNu20Mpi, KiaGamma16T,HondaK20C2,HondaL15Turbo,NissanMr20Dd,Toyota2ZrFe, HyundaiNu20Atkinson,HyundaiGamma16Cvvd, HondaAccord18L15T,HondaAccord18K20T,HondaAccord24L15T,VwEa21114T,VwEa888Gti,VwEa888R,FordDuratec20,Mazda6SkyactivNa,Mazda6SkyactivT }
+pub enum EngineMount { CivicI4, LongitudinalI4, TransverseSportI4, TransverseCompactI4, MazdaSkyactiv25Na, MazdaSkyactiv25Turbo, KiaNu20Mpi, KiaGamma16T,HondaK20C2,HondaL15Turbo,NissanMr20Dd,Toyota2ZrFe, HyundaiNu20Atkinson,HyundaiGamma16Cvvd, HondaAccord18L15T,HondaAccord18K20T,HondaAccord24L15T,VwEa21114T,VwEa888Gti,VwEa888R,FordDuratec20,Mazda6SkyactivNa,Mazda6SkyactivT,MazdaMx5Pe,SubaruFa24,ToyotaFa24,SubaruFb20,SubaruFb25,SubaruFa20T }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential, Mazda6AtFwd, Mazda6AtAwd, Mazda6MtFwd, KiaIvt, Kia7Dct,HondaCvt20,HondaCvt15T,HondaSi6Mt,NissanXtronic,ToyotaCvtiS, HyundaiSmartstreamIvt, Hyundai7Dct, HondaAccord18Mt15T,HondaAccord18Mt20T,HondaAccord24Cvt,VwMq250Jetta,VwMq250Golf,VwMq350Gti,VwMq350R,FordMt5,FordPowershift6,Mazda6Mt,Mazda6At,Mazda6TAt }
+pub enum Gearcase { CivicManual, RearManual, RearAutomatic, AwdManual, TransverseDct, TransverseCvt, RearSequential, Mazda6AtFwd, Mazda6AtAwd, Mazda6MtFwd, KiaIvt, Kia7Dct,HondaCvt20,HondaCvt15T,HondaSi6Mt,NissanXtronic,ToyotaCvtiS, HyundaiSmartstreamIvt, Hyundai7Dct, HondaAccord18Mt15T,HondaAccord18Mt20T,HondaAccord24Cvt,VwMq250Jetta,VwMq250Golf,VwMq350Gti,VwMq350R,FordMt5,FordPowershift6,Mazda6Mt,Mazda6At,Mazda6TAt,Mx5Mt,Mx5At,Brz6Mt,Gr86Mt,Gr86At,ImprezaTr580,WrxTy75 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fitment {
     pub engine_mount: EngineMount,
@@ -158,12 +177,13 @@ impl Model {
     /// with a modest transient reserve; preserve relative specialist grades.
     fn transfer_hardware(&self,part:crate::driveline::TransferPart)->TransferCase {
         let mut h=part.hardware();
-        let stock_output=self.clutch_nm*self.ratios[0]*1.15;
+        let max_reduction=if self.gearbox==GearboxFamily::Cvt{daily_roster::cvt_range(self.id).map_or(2.65,|(_,max)|max)}else{self.ratios[0]};
+        let stock_output=self.clutch_nm*max_reduction*1.15;
         h.input_nm*=stock_output/TransferCase::MECHANICAL.input_nm;
         h.final_ratio=self.final_drive;
         // Model-specific front-biased electronically coupled AWD; base split is
         // a transparent game fixture, not a reverse-engineered i-Activ map.
-        if self.id.is_daily_roster(){h.front_share=0.60;}
+        if self.id.mechanical_center(){h.front_share=0.50;}else if self.id.is_daily_roster(){h.front_share=0.60;}
         h
     }
     pub fn platform(&self) -> Platform { Platform{id:self.key,drive:self.drive,gearbox:self.gearbox,career_playable:self.id==ModelId::CivicLegacy} }
@@ -206,14 +226,14 @@ impl Model {
         let all=self.drive==DriveLayout::AllWheel;
         let wheels=crate::powertrain_wheels::Hardware{enabled:true,layout:self.drive,front_weight:self.front_weight,mass_kg:self.curb_kg,wheelbase_m:self.wheelbase_m,cg_height_m:self.cg_height_m,radius_m:self.tire_radius_m,inertia_kgm2:self.wheel_inertia,peak_mu:self.grip,fuel_l:30.,fuel_position:self.fuel_position,..crate::powertrain_wheels::Hardware::FWD};
         let gear=crate::powertrain_gears::Hardware{
-            gear_scale,final_scale,exact_gearset,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if matches!(self.id,ModelId::CivicSi|ModelId::GolfGtiRabbit19){2.5}else if self.id.is_daily_roster(){1.0}else if rear{2.5}else{1.5},
-            center:if all{self.transfer_hardware(if self.id.is_daily_roster(){crate::driveline::TransferPart::ElectronicAuto}else{crate::driveline::TransferPart::Mechanical})}else{TransferCase::NONE},
+            gear_scale,final_scale,exact_gearset,transmission,gearbox_nm:self.gearbox_nm,axle_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,bias:if matches!(self.id,ModelId::CivicSi|ModelId::GolfGtiRabbit19|ModelId::Mx5Club19|ModelId::BrzTs24|ModelId::Gr86Base24|ModelId::Gr86Premium24){2.5}else if self.id.is_daily_roster(){1.0}else if rear{2.5}else{1.5},
+            center:if all{self.transfer_hardware(if self.id.stock_center_id()==174{crate::driveline::TransferPart::ElectronicAuto}else{crate::driveline::TransferPart::Mechanical})}else{TransferCase::NONE},
             rear:if all{RearAxle{ring_nm:self.differential_nm,shaft_nm:self.halfshaft_nm,..if self.id.is_daily_roster(){RearAxle::REFERENCE}else{RearAxle::SPORT}}}else{RearAxle::REFERENCE},
             prop:if rear{PropShaft::STOCK}else{PropShaft::NONE},..crate::powertrain_gears::Hardware::REFERENCE
         };
         CarSpec{id:self.key,name:self.name,redline:self.redline,drive:self.engine_drive,engine_map:self.id.identity().map(|i|i.engine),spread:1.,boost_psi:self.boost_psi,induction_kind:u8::from(self.boost_psi>0.),
             fuel_pump:if self.id.is_daily_roster()&&self.boost_psi>0.{3.0}else if self.boost_psi>0.{2.0}else{1.34},
-            fuel_injectors:if self.id.is_daily_roster()&&self.boost_psi>0.{3.0}else if self.boost_psi>0.{2.0}else{1.29},clutch:crate::powertrain_clutch::Hardware{nominal_nm:self.clutch_nm,..crate::powertrain_clutch::Hardware::UNLIMITED},wheels,gears:gear,..civic::STOCK}
+            fuel_injectors:if self.id.is_daily_roster()&&self.boost_psi>0.{3.0}else if self.boost_psi>0.{2.0}else{1.29},clutch:crate::powertrain_clutch::Hardware{nominal_nm:self.clutch_nm,inertia:self.id.engine_inertia(),..crate::powertrain_clutch::Hardware::UNLIMITED},wheels,gears:gear,..civic::STOCK}
     }
     pub fn accepts_specialist(&self,id:u16)->bool{
         let p=self.platform();
@@ -405,7 +425,7 @@ impl PlatformDrive {
         let health=|i:usize|self.engine_parts[i-19];
         if gr(19)>0{
             factory.induction_kind=1;
-            let pressure=if matches!(self.model,ModelId::CivicTouring|ModelId::CivicSi|ModelId::Accord18LxManual|ModelId::Accord18SportManual|ModelId::Accord18Sport20Manual|ModelId::Accord24Ex|ModelId::GolfGtiRabbit19|ModelId::GolfR19){
+            let pressure=if matches!(self.model,ModelId::CivicTouring|ModelId::CivicSi|ModelId::Accord18LxManual|ModelId::Accord18SportManual|ModelId::Accord18Sport20Manual|ModelId::Accord24Ex|ModelId::GolfGtiRabbit19|ModelId::GolfR19|ModelId::WrxBase21|ModelId::WrxPremium21){
                 // New high-boost stock turbo platforms need a genuine upgrade,
                 // not a nominal Street/Drag package below factory pressure.
                 factory.boost_psi+[0.,2.,5.][gr(19)]
@@ -861,7 +881,7 @@ mod tests {
     }
     #[test] fn ids_and_fitments_are_stable_and_distinct() {
         for id in ModelId::ALL {assert_eq!(ModelId::from_id(id as u16),Some(id));assert_eq!(id.model().id,id);}
-        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(43).is_none());
+        assert!(ModelId::from_id(0).is_none());assert!(ModelId::from_id(54).is_none());
         assert_eq!(ModelId::CivicLegacy.model().factory_spec(),civic::STOCK);
         for id in ModelId::ALL.into_iter().skip(1) {
             let m=id.model();let s=m.factory_spec();
