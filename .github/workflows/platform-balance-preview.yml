@@ -28,10 +28,10 @@ jobs:
       - name: Matched full-career trials
         run: |
           mkdir -p results
-          BALANCE_OPENINGS=1 target/release/examples/balance_platform_upgrades 4 ${{ matrix.model }} all 7 > results/preventive-single.csv
-          BALANCE_OPENINGS=1 target/release/examples/balance_platform_upgrades 4 ${{ matrix.model }} all 8 > results/preventive-fleet.csv
-          target/release/examples/balance_platform_upgrades 4 ${{ matrix.model }} all 0 > results/rushed.csv
-          python3 scripts/platform_balance_report.py results/preventive-single.csv results/preventive-fleet.csv results/rushed.csv | tee results/summary.txt
+          target/release/examples/balance_platform_upgrades 4 ${{ matrix.model }} all 9 0 > results/competent-rushed.csv
+          target/release/examples/balance_platform_upgrades 4 ${{ matrix.model }} all 10 0 > results/adaptive-reserve.csv
+          target/release/examples/balance_platform_upgrades 4 ${{ matrix.model }} all 10 2 > results/adaptive-initial-part.csv
+          python3 scripts/platform_balance_report.py results/competent-rushed.csv results/adaptive-reserve.csv results/adaptive-initial-part.csv | tee results/summary.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
