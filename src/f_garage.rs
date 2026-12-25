@@ -610,6 +610,7 @@ impl Garage {
         }
     }
     pub fn workshop_elapsed(&mut self,ticks:u32){self.advance(ticks);}
+    pub(crate) fn elapsed_seconds(&self,ticks:u32)->f32{if self.in_event{40.*ticks as f32}else{86400.*ticks as f32/self.policy.ticks_per_day as f32}}
     /// Initial commercial kit purchase delivers independent catalogue parts.
     /// This first core slice reuses the standard/express delivery path; market
     /// offers and the player-facing grouped install/maintenance are later UI.
@@ -875,7 +876,7 @@ impl Garage {
         let factor=if self.in_event{0.84_f32}else{0.40_f32}.powi(ticks.min(64) as i32);
         for heat in &mut self.thermal{heat.cool(factor);}
         for car in &mut self.axle_thermal{for heat in car{heat.cool(factor);}}
-        let seconds=if self.in_event{40.*ticks as f32}else{86400.*ticks as f32/self.policy.ticks_per_day as f32};
+        let seconds=self.elapsed_seconds(ticks);
         for heat in &mut self.heat{heat.cool(seconds);}
         for ts in &mut self.tire_temperature{for t in ts{*t=crate::powertrain_wheels::cool(*t,seconds);}}
         for ts in &mut self.gear_temperatures{for t in ts{*t=crate::powertrain_gears::cool(*t,seconds);}}

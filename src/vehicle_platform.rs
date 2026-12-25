@@ -122,22 +122,107 @@ impl Model {
     }
 }
 
+/// Independent persistent mechanical condition of an acquired non-legacy car.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlatformCondition {
+    pub fuel_l:f32,
+    pub heat:crate::powertrain_thermal::State,
+    pub clutch_health:f32,
+    pub clutch_temperature:f32,
+    pub tire_health:f32,
+    pub tire_temperature:[f32;4],
+    /// Front pads, discs, calipers, then rear.
+    pub brake_health:[f32;6],
+    pub brake_thermal:[crate::f_shutdown::Thermal;2],
+}
+impl PlatformCondition {
+    fn new(model:ModelId)->Self{Self{
+        fuel_l:30_f32.min(model.model().tank_l),heat:crate::powertrain_thermal::State::COLD,
+        clutch_health:1.,clutch_temperature:22.,tire_health:1.,tire_temperature:[22.;4],
+        brake_health:[1.;6],brake_thermal:[crate::f_shutdown::Thermal::default();2],
+    }}
+    fn cool(&mut self,seconds:f32){
+        let seconds=seconds.max(0.);
+        self.heat.cool(seconds);
+        self.clutch_temperature=crate::powertrain_clutch::cool(self.clutch_temperature,seconds);
+        self.tire_temperature=self.tire_temperature.map(|t|crate::powertrain_wheels::cool(t,seconds));
+        for t in &mut self.brake_thermal{t.cool((-seconds/180.).exp());}
+    }
+    fn apply(self,model:ModelId,mut spec:CarSpec)->CarSpec{
+        let m=model.model();let fuel=self.fuel_l;
+        // Factory mass and static axle moment include the initial 30L.
+        let delta=(fuel-30_f32.min(m.tank_l))*crate::chassis::FUEL_KG_L;
+        let previous=spec.wheels.mass_kg;
+        spec.wheels.mass_kg+=delta;
+        spec.wheels.front_weight=(previous*spec.wheels.front_weight+delta*m.fuel_position)/spec.wheels.mass_kg;
+        spec.wheels.cg_height_m=(previous*spec.wheels.cg_height_m+delta*0.30)/spec.wheels.mass_kg;
+        spec.wheels.fuel_l=fuel;
+        spec.wheels.temperatures=[self.tire_temperature[0],self.tire_temperature[1]];
+        spec.wheels.rear_temperatures=[self.tire_temperature[2],self.tire_temperature[3]];
+        spec.wheels.peak_mu*=0.60+0.40*self.tire_health;
+        spec.heat=self.heat.prepared();spec.clutch.health=self.clutch_health;
+        spec.clutch.temperature=self.clutch_temperature;
+        spec
+    }
+    fn brake_axles(self,model:ModelId)->[crate::brake_parts::Axle;2]{
+        let diameter=model.model().fit.brake_diameter_mm as f32;
+        std::array::from_fn(|axle|{
+            let [pad,disc,caliper]=[self.brake_health[axle*3],self.brake_health[axle*3+1],self.brake_health[axle*3+2]];
+            crate::brake_parts::Axle{bite:0.34+0.66*pad,fade:0.60,cooling:1.,
+                heat_capacity:(diameter/262.)*(0.55+0.45*disc),clamp:(diameter/262.)*(0.35+0.65*caliper),
+                pad_wear:3.,rotor_wear:0.85}
+        })
+    }
+}
+
 /// State belongs to one acquired vehicle. The campaign inventory/journal
 /// will own this value, rather than using global "active drivetrain" state.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlatformDrive {
     model: ModelId,
     gears: crate::powertrain_gears::Hardware,
+    condition: PlatformCondition,
 }
 impl PlatformDrive {
     /// Legacy Civic retains its existing Garage state and journal.
     pub fn new(model:ModelId)->Option<Self>{
-        (model!=ModelId::CivicLegacy).then(||Self{model,gears:model.model().factory_spec().gears})
+        (model!=ModelId::CivicLegacy).then(||Self{model,gears:model.model().factory_spec().gears,condition:PlatformCondition::new(model)})
     }
     pub fn model(self)->ModelId{self.model}
     pub fn gears(self)->crate::powertrain_gears::Hardware{self.gears}
     pub(crate) fn gears_mut(&mut self)->&mut crate::powertrain_gears::Hardware{&mut self.gears}
-    pub fn race_spec(self)->CarSpec{CarSpec{gears:self.gears,..self.model.model().factory_spec()}}
+    pub fn condition(self)->PlatformCondition{self.condition}
+    pub fn race_spec(self)->CarSpec{self.condition.apply(self.model,CarSpec{gears:self.gears,..self.model.model().factory_spec()})}
+    /// Called only for a completed race with the matching model. The returned
+    /// runoff is the same solver used for the historic Civic career. The
+    /// calling journal must ensure this completion is applied exactly once.
+    pub fn complete_pass(&mut self,race:&crate::race::Race,tier:u32)->Option<crate::f_shutdown::Runoff>{
+        let slip=race.frame().result?;
+        if race.car_id()!=self.model.model().key{return None}
+        let c=self.condition;
+        let thermal=c.brake_thermal;
+        let hardware=crate::f_shutdown::Hardware{grip:0.88,health:1.,fluid_health:1.,bite:1.,fade:0.60,cooling:1.,wear:3};
+        let runoff=crate::f_shutdown::simulate_axles(slip.trap,thermal[0],hardware,crate::f_shutdown::pavement(tier),
+            race.wheel_hardware(),race.wheel_state(),[c.tire_temperature[2],c.tire_temperature[3]],
+            race.wheel_asymmetry(),race.coast_engine(),Some((c.brake_axles(self.model),thermal)));
+        let coast=runoff.seconds;
+        self.record_pass(race.gear_state(),race.transmission_state(),coast);
+        let clutch_h=self.race_spec().clutch;
+        let c=&mut self.condition;
+        c.fuel_l=(c.fuel_l-race.fuel_used_l()).max(0.);
+        c.heat=race.temperatures();c.heat.cool(coast);
+        let cs=race.clutch_state();
+        c.clutch_temperature=crate::powertrain_clutch::cool(cs.temperature,coast);
+        if matches!(self.model.model().gearbox,GearboxFamily::Manual|GearboxFamily::Sequential){
+            c.clutch_health=(c.clutch_health-f32::from(cs.wear(clutch_h))/100.).max(0.);
+        }
+        let c=&mut self.condition;
+        c.tire_health=(c.tire_health-(f32::from(race.wheel_wear())+runoff.slip_wear_points)/100.).max(0.);
+        c.tire_temperature=runoff.tire_temperatures;
+        for i in 0..6{c.brake_health[i]=(c.brake_health[i]-runoff.component_wear[i]/100.).max(0.);}
+        if let Some(t)=runoff.axle_thermal{c.brake_thermal=t;}
+        Some(runoff)
+    }
     pub fn healthy_spec(mut self)->CarSpec{self.restore();self.race_spec()}
     pub fn rating(self)->Option<crate::vehicle_rank::Rating>{
         let healthy=self.healthy_spec();let current=self.race_spec();
@@ -150,9 +235,11 @@ impl PlatformDrive {
         let h=&mut self.gears;h.gearbox_health=1.;h.axle_health=1.;h.shaft_health=1.;
         h.rear.health=1.;h.rear.shaft_health=1.;h.center.health=1.;h.prop.health=1.;
         let t=&mut h.transmission;t.converter.health=1.;t.internal_health=1.;t.dual.health=[1.;2];t.variator.health=1.;
+        let fuel=self.condition.fuel_l;self.condition=PlatformCondition::new(self.model);self.condition.fuel_l=fuel;
         self.cool(f32::INFINITY);
     }
     pub fn cool(&mut self,seconds:f32){
+        self.condition.cool(seconds);
         let h=&mut self.gears;let cool=|temp|crate::powertrain_gears::cool(temp,seconds);
         h.gearbox_temp=cool(h.gearbox_temp);h.axle_temp=cool(h.axle_temp);h.rear.temperature=cool(h.rear.temperature);h.center.temperature=cool(h.center.temperature);
         let t=&mut h.transmission;t.converter.temperature=cool(t.converter.temperature);t.internal_temp=cool(t.internal_temp);t.dual.temperature=t.dual.temperature.map(cool);t.variator.temperature=cool(t.variator.temperature);
@@ -160,7 +247,8 @@ impl PlatformDrive {
 
     pub fn can_race(self)->bool{
         let g=self.gears;let t=g.transmission;let m=self.model.model();
-        g.gearbox_health>0.&&g.axle_health>0.&&g.shaft_health>0.
+        self.condition.fuel_l>=0.25&&self.condition.tire_health>0.&&self.condition.brake_health.iter().all(|h|*h>0.)&&self.condition.clutch_health>0.
+        &&g.gearbox_health>0.&&g.axle_health>0.&&g.shaft_health>0.
         &&(m.drive==DriveLayout::Front||g.prop.health>0.)
         &&(m.drive!=DriveLayout::AllWheel||g.center.health>0.&&g.rear.health>0.&&g.rear.shaft_health>0.)
         &&match m.gearbox{
@@ -249,6 +337,19 @@ impl Fleet{
     pub fn car(&self,id:u16)->Option<&VehicleInstance>{self.cars.iter().find(|v|v.id==id)}
     pub(crate) fn drive_mut(&mut self,id:u16)->Option<&mut PlatformDrive>{self.cars.iter_mut().find(|v|v.id==id)?.drivetrain.as_mut()}
     pub fn cool_all(&mut self,seconds:f32){for v in &mut self.cars{if let Some(d)=v.drivetrain.as_mut(){d.cool(seconds);}}}
+    /// Same price and service tick as ordinary career refueling, paid out of
+    /// the existing run wallet. Only the selected non-legacy car gets fuel.
+    pub fn refuel_active(&mut self,garage:&mut crate::f_garage::Garage)->Result<u32,FleetError>{
+        let id=self.active;
+        let d=self.drive_mut(id).ok_or(FleetError::LegacyOnly)?;
+        let amount=(d.model.model().tank_l-d.condition.fuel_l).clamp(0.,5.);
+        if amount<=0.{return Ok(0)}
+        let price=(amount/4.).ceil()as u32;
+        garage.debit(price).map_err(|_|FleetError::Wallet)?;
+        d.condition.fuel_l+=amount;
+        let seconds=garage.elapsed_seconds(1);garage.workshop_elapsed(1);self.cool_all(seconds);
+        Ok(price)
+    }
     pub fn active(&self)->&VehicleInstance{self.cars.iter().find(|v|v.id==self.active).expect("invariant: active vehicle owned")}
     pub fn active_drive_mut(&mut self)->Option<&mut PlatformDrive>{
         self.cars.iter_mut().find(|v|v.id==self.active)?.drivetrain.as_mut()
@@ -311,6 +412,11 @@ mod tests {
         g.set_in_event(true);assert_eq!(f.switch(&mut g,a),Err(FleetError::Wallet));assert_eq!(f.active().id,b);
         g.set_in_event(false);f.switch(&mut g,a).unwrap();assert_eq!(f.active().drivetrain.unwrap().gears().prop,PropShaft::DRAG);
         assert_eq!(g.credits(),140);
+        let old=g.time();let b_fuel=f.car(b).unwrap().drivetrain.unwrap().condition().fuel_l;
+        assert_eq!(f.refuel_active(&mut g),Ok(2));
+        assert_eq!(g.credits(),138);assert_eq!(g.time(),old+1);
+        assert_eq!(f.active().drivetrain.unwrap().condition().fuel_l,35.);
+        assert_eq!(f.car(b).unwrap().drivetrain.unwrap().condition().fuel_l,b_fuel);
     }
     #[test] fn fitted_specialists_and_residual_state_are_vehicle_specific() {
         let mut awd=PlatformDrive::new(ModelId::AllWheelSport).unwrap();
@@ -339,8 +445,9 @@ mod tests {
         assert!(!cvt.fit_new_specialist(176));assert!(!cvt.fit_new_specialist(158));
     }
     #[test] fn real_passes_use_actual_axles_and_transmission_family() {
-        for id in ModelId::ALL.into_iter().skip(1) {let m=id.model();let c=m.factory_spec();
+        for id in ModelId::ALL.into_iter().skip(1) {let m=id.model();
             for seed in [7,45,91] { for assist in [false,true] {
+                let mut owned=PlatformDrive::new(id).unwrap();let c=owned.race_spec();
                 let mut race=Race::new(seed,c,50.,1.);race.configure_launch(true,0);race.configure_strict_launch_motion(true);race.configure_shift_assist(assist);
                 let mut green=0;let mut result=None;let mut peak=[0f32;2];
                 for _ in 0..12000 {
@@ -355,6 +462,20 @@ mod tests {
                 eprintln!("{} seed={seed} assist={assist} ET {:.3}, trap {:.1} m/s, axle torque {:?}",m.key,e.et,e.trap,peak);
                 match m.drive{DriveLayout::Front=>assert!(peak[0]>100.&&peak[1]<0.01),DriveLayout::Rear=>assert!(peak[1]>100.&&peak[0]<0.01),DriveLayout::AllWheel=>assert!(peak[0]>100.&&peak[1]>100.)}
                 if m.gearbox==GearboxFamily::Cvt{let t=race.transmission_state();assert_eq!(race.frame().gear,1);assert!(t.variator_max_seen>t.variator_min_seen+0.1)}
+                let wrong_id=if id==ModelId::RearCoupe{ModelId::AllWheelSport}else{ModelId::RearCoupe};
+                let mut wrong=PlatformDrive::new(wrong_id).unwrap();let unchanged=wrong;
+                assert!(wrong.complete_pass(&race,1).is_none());assert_eq!(wrong,unchanged);
+                let fresh=owned;let runoff=owned.complete_pass(&race,1).expect("real completed pass");
+                assert!(runoff.physical&&runoff.seconds>0.);
+                assert!(owned.condition().fuel_l<fresh.condition().fuel_l);
+                assert!(owned.condition().brake_health.iter().any(|h|*h<1.));
+                assert!(owned.condition().brake_thermal.iter().any(|t|t.rotor>0.));
+                assert!(owned.race_spec().wheels.mass_kg<fresh.race_spec().wheels.mass_kg);
+                let after=owned;owned.cool(86400.);assert_eq!(owned.condition().brake_health,after.condition().brake_health);
+                assert!(owned.condition().brake_thermal[0].rotor<after.condition().brake_thermal[0].rotor);
+                owned.restore();assert_eq!(owned.condition().brake_health,[1.;6]);
+                assert_eq!(owned.condition().fuel_l,after.condition().fuel_l);
+                assert_eq!(owned.gears().gear_scale,fresh.gears().gear_scale);
             }}
         }
     }

@@ -94,3 +94,15 @@ race; DIY requires expertise and blocks racing until the service is complete.
 The core ownership/workshop path is tested but not yet wired to the career
 screen or serialized action journal. Reinforcement services, generic
 model-specific engine/chassis parts and asset integration remain next.
+
+M70 extends each acquired platform's physical condition. Real completed passes
+now record fuel consumption, static mass/axle moment, temperature, manual
+clutch condition, tire condition/temperature, six separate brake condition
+values, axle brake heat, and the existing specialist drivetrain wear. The
+runoff uses the actual four-wheel shutdown solver and measured race slip;
+fuel purchase uses the shared wallet and calendar. Repair resets condition
+and thermal state without replacing hardware or adding fuel. All six
+platforms are regression-tested over 36 actual passes including wear,
+shutdown and restoration, with incompatible model results rejected.
+This remains an isolated simulation/fleet path until the career action
+journal, full model-qualified engine/chassis components and visuals are wired.

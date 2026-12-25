@@ -508,6 +508,7 @@ impl Race {
         self.frame()
     }
 
+    pub fn car_id(&self)->&'static str{self.car.id}
     pub fn fuel_used_l(&self)->f32{self.fuel_used_l}
     fn advance_wheels(&mut self){
         let fixed_ratio=axle_reduction(self.car,self.gear);
