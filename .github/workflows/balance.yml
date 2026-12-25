@@ -289,7 +289,7 @@ jobs:
       - name: Compare paid manual gearbox strengthening on matched careers
         if: ${{ matrix.group == 'manual-strengthening' }}
         run: |
-          cargo test --locked --release --lib manual_build
+          cargo test --locked --release --lib manual_strength
           cargo build --locked --release --example balance_campaign
           for manual in 0 1; do
             BALANCE_MANUAL_BUILD=$manual BALANCE_SHAFTS=drag BALANCE_DIFFERENTIAL=adjustable BALANCE_SAFETY=light BALANCE_FITMENT=big BALANCE_CHASSIS_PARTS=sport BALANCE_WORKSHOP_MODES=1,2 BALANCE_DIFFICULTIES=0,1,2 BALANCE_ASSISTS=3 BALANCE_METAS=0,1 BALANCE_RACE_LIMIT=240 BALANCE_DECISION_LIMIT=1800 target/release/examples/balance_campaign --workshop 1 39000 14,23 > "balance-results/manual-build-$manual.csv"

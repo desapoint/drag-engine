@@ -737,7 +737,7 @@ fn prepare_gears(m:&mut Metrics,policy:u32){
     }
 }
 fn prepare_manual_build(m:&mut Metrics){
-    if std::env::var_os("BALANCE_MANUAL_BUILD").is_none()||shop_mode()==0||st(199)>0||st(137)<3||st(300)==0{return}
+    if std::env::var("BALANCE_MANUAL_BUILD").as_deref()!=Ok("1")||shop_mode()==0||st(199)>0||st(137)<3||st(300)==0{return}
     // Keep a real maintenance reserve, and buy only a real workshop service.
     let diy=shop_mode()==2&&st(197)>=st(304);
     let fee=st(if diy{302}else{301});
