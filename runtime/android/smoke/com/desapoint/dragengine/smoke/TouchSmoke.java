@@ -105,7 +105,7 @@ public final class TouchSmoke extends Instrumentation {
     // A successful UiAutomation injection does not prove Android delivered the
     // tap to the game's navigation; the OS status bar can intercept it.
     // Verify the actual highlighted Map tab before sending any race commands.
-    private void waitForMapSelected() {
+    private void waitForMapSelected() throws Exception {
         long deadline=SystemClock.uptimeMillis()+10000;
         while(SystemClock.uptimeMillis()<deadline) {
             Bitmap b=ui.takeScreenshot();
@@ -124,6 +124,7 @@ public final class TouchSmoke extends Instrumentation {
             } finally {b.recycle();}
             waitMs(500);
         }
+        snap("08-touch-map"); // Retain the actual failure state, not a fabricated Map image.
         throw new IllegalStateException("Map navigation did not visibly activate; input may be blocked by Android system UI");
     }
     private void tap(float[] p) {
