@@ -253,7 +253,7 @@ impl Runtime{
         if self.session_header(ctx,ui,p,l,None){return}
         txt(p,l,68.,113.,34.,"PARCOURS",WHITE,TextRole::Display);
         txt(p,l,68.,164.,18.,format!("Arbre {} · {} / {} étapes",rank(route.rank),status(5),status(48)),DIM,TextRole::Body);
-        if !l.wide(){self.session_budget(p,l,200.);}
+        if !l.compact(){self.session_budget(p,l,200.);}
         let rank_label=ui_type::galley(p,l,&format!("RANG {}",rank(route.rank)),14.4,TextRole::Mono,-0.035,rgb(0xbdcad9));
         p.galley(l.pos(1535.,142.)-vec2(rank_label.size().x,rank_label.size().y*0.5),rank_label,rgb(0xbdcad9));
         for i in 0..8{

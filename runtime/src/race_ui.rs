@@ -119,7 +119,6 @@ impl RaceView {
     }
     pub(super) fn fixture_instruments(&mut self){self.fixture_instruments=Some((7,[12.5,63.,91.]));}
     pub(super) fn cancel_draft_block(&mut self){self.reward.cancel_block();}
-    #[cfg(target_arch="wasm32")] pub(super) fn touch_reset(&mut self){self.touch.clear();}
     pub(super) fn release(&mut self){self.touch.clear();self.gas=0;self.command=0;self.carry=0.;}
 }
 fn draw_texture(p:&Painter,t:&TextureHandle,r:Rect,alpha:u8){p.image(t.id(),r,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::from_white_alpha(alpha));}
@@ -382,12 +381,10 @@ impl Runtime{
         let phase=f(0)as u32;
         let active=status(1)!=0;
         let screen=ui.max_rect();let desktop_l=l;
-        let mobile=self.touch_enabled&&!self.race.result_visible&&screen.width()/screen.height()>=1.6;
+        let touch_layout=if self.touch_enabled&&!self.race.result_visible{Layout::race_touch(screen)}else{None};
+        let mobile=touch_layout.is_some();
         let mobile_p=ui.painter().with_clip_rect(screen);
-        let (l,hud_l,p)=if mobile{
-            let scale=(screen.width()/1920.).min(screen.height()/850.);
-            let hud=Layout::uniform(pos2(screen.center().x-960.*scale,screen.top()),scale);
-            let world=Layout::uniform(pos2(hud.origin.x,screen.bottom()-1080.*scale),scale);
+        let (l,hud_l,p)=if let Some((world,hud))=touch_layout{
             let g=touch_race::Geometry::new(world);
             self.race.touch.set_gearbox(status(400));
             ctx.input(|i|self.race.touch.update(&i.events,g,i.focused&&touch_race::active_document(),phase,f(9)as u32,status(53),status(255)>0&&status(256)==0,active,dt));

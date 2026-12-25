@@ -330,7 +330,7 @@ impl Runtime {
     fn sound_settings(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
         if self.session_header(ctx,ui,p,l,Some(self.settings_origin)){return}
-        let wide=l.wide();
+        let wide=l.compact();
         let tab_key=Id::new("mobile-settings-tab");
         let mut tab=ctx.data(|d|d.get_temp::<usize>(tab_key)).unwrap_or(0);
         if wide{
@@ -509,7 +509,7 @@ impl Runtime {
     }
     fn draw(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui) {
         let r=ui.max_rect();
-        let l=if matches!(self.scene,Scene::Garage|Scene::Market|Scene::Map|Scene::Champ|Scene::Settings){Layout::responsive(r)}else{Layout::new(r)};
+        let l=if matches!(self.scene,Scene::Garage|Scene::Market|Scene::Map|Scene::Champ|Scene::Settings){Layout::session(r,self.touch_enabled)}else{Layout::new(r)};
         let p=ui.painter().with_clip_rect(l.full());
         let t=ctx.input(|i|i.time);let dt=if self.fixture{0.}else{self.last_time.map_or(0.,|previous|(t-previous).max(0.) as f32)};self.last_time=Some(t);self.time+=dt;self.scene_time+=dt;self.copied=(self.copied-dt).max(0.);
         let (mouse,moved,pressed,key_up,key_down,key_left,key_right,tab,back_tab,confirm_key,escape)=ctx.input(|i|(i.pointer.hover_pos(),i.pointer.any_pressed()||i.pointer.delta()!=Vec2::ZERO,i.pointer.any_pressed(),i.key_pressed(Key::ArrowUp),i.key_pressed(Key::ArrowDown),i.key_pressed(Key::ArrowLeft),i.key_pressed(Key::ArrowRight),i.key_pressed(Key::Tab),i.modifiers.shift,i.key_pressed(Key::Enter)||i.key_pressed(Key::Space),i.key_pressed(Key::Escape)));
@@ -524,7 +524,7 @@ impl Runtime {
         }
         if direction!=input::Direction::None&&(self.pad_frame.direction!=input::Direction::None||tab||!editing){ctx.memory_mut(|m|{if let Some(id)=m.focused(){m.surrender_focus(id)}});}
 
-        let scope=self.scene as u64*1000+(if self.scene==Scene::Garage{self.garage_tab as u64*10}else if self.scene==Scene::Market{self.parts.view as u64*10}else{0})+modal;
+        let scope=2*(self.scene as u64*1000+(if self.scene==Scene::Garage{self.garage_tab as u64*10}else if self.scene==Scene::Market{self.parts.view as u64*10}else{0})+modal)+u64::from(l.compact());
         let enter=false; // activation is routed to the registered control only
         nav_ui::begin(ctx,scope,modal!=0,direction,!editing&&confirm_key&&(!racing||modal==5||modal==6||modal==7)||menu_nav&&self.pad_frame.a,pointer,self.scene!=Scene::Map);
         let esc=escape||self.pad_frame.b;
@@ -670,8 +670,8 @@ impl eframe::App for Runtime {
         }
         if !self.fixture&&ctx.input(|i|i.events.iter().any(|e|matches!(e,Event::Touch{..}))){self.touch_enabled=true;}
         #[cfg(target_arch="wasm32")]
-        if self.touch_enabled{
-            // Some mobile/browser-emulated ResizeObserver implementations
+        {
+            // Some browser-emulated ResizeObserver implementations
             // report CSS pixels for devicePixelContentBoxSize. Eframe then
             // divides the backing extent by DPR, while pointer positions
             // are still CSS coordinates. Correct the actual backing extent
@@ -681,12 +681,13 @@ impl eframe::App for Runtime {
                 if dpr.is_finite()&&dpr>0.{
                     let w=(canvas.client_width()as f64*dpr).round()as u32;let h=(canvas.client_height()as f64*dpr).round()as u32;
                     if w>0&&h>0&&(canvas.width()!=w||canvas.height()!=h){
-                        canvas.set_width(w);canvas.set_height(h);self.race.touch_reset();
+                        canvas.set_width(w);canvas.set_height(h);self.race.release();
                         ctx.request_repaint();
                     }
                 }
             }
         }
+        if self.touch_enabled&&ui_layout::viewport_changed(ctx){self.race.release();}
         self.pad_frame=if self.fixture{input::PadFrame::default()}else{self.pad.poll(self.scene==Scene::Race,ctx.input(|i|i.focused))};
         if !self.fixture{ctx.request_repaint_after(std::time::Duration::from_millis(16));}
         if !self.fixture&&(self.pad_frame.used()||ctx.input(|i|i.pointer.any_pressed()||i.events.iter().any(|e|matches!(e,Event::Key{pressed:true,..}|Event::Touch{phase:TouchPhase::Start,..})))){self.sound.unlock(if self.current.is_some(){de_f_status(15,0)}else{0});}

@@ -309,7 +309,7 @@ impl Runtime{
     /// remain intact, including the race resume gate and modal focus block.
     pub(super) fn session_header(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,back:Option<Scene>)->bool{
         p.rect_filled(l.rect(0.,0.,1920.,98.),0.,Color32::from_rgb(16,26,36));
-        let wide=l.wide();let x=if wide&&back.is_none(){52.}else{ui_layout::SESSION_LOGO_X};
+        let wide=l.compact();let x=if wide&&back.is_none(){52.}else{ui_layout::SESSION_LOGO_X};
         if let Some(dest)=back{if Self::back_at(ui,p,l,l.rect(ui_layout::HUD_GUTTER,26.,44.,44.),true){
             self.session_back(dest);return true
         }}
@@ -358,7 +358,7 @@ impl Runtime{
         self.change(dest);
     }
     pub(super) fn session_budget(&self,p:&Painter,l:Layout,y:f32){
-        if l.wide(){return}
+        if l.compact(){return}
         let day=garage_ui::status(30).max(1);let time=garage_ui::status(19);
         p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} crédits · {} pts · Jour {} · {}/{}",garage_ui::status(18),garage_ui::status(159),1+time/day,time%day,day),l.font(17.,TextRole::Body),GREEN);
     }

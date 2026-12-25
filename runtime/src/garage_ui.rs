@@ -210,7 +210,7 @@ impl Runtime{
         let day=status(30).max(1);
         self.session_budget(p,l,125.);
         let mut choice=None;
-        if l.wide(){
+        if l.compact(){
             for(i,label)in TABS[..7].iter().enumerate(){
                 if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,153.,52.,4.,i),("garage-tab",i),label,self.garage_tab==i){choice=Some(i);}
             }
@@ -284,10 +284,10 @@ impl Runtime{
             p.line_segment([l.pos(68.,982.),l.pos(1200.,982.)],Stroke::new(l.scale,Color32::from_rgb(59,79,92)));
             let message=format!("Contrat · +{} cr · {}/{} j",status(32),status(31),day);let job=ButtonContent::new(&message).icon(Icon::Wrench).density(ControlDensity::Standard);let job_size=job.measure(p,l,ButtonRole::Primary);
             let wait=ButtonContent::new("Attendre une journée").icon(Icon::Clock).density(ControlDensity::Standard);let wait_size=wait.measure(p,l,ButtonRole::Secondary);
-            let (job_w,wait_w,h)=if l.wide(){(550.,570.,58.)}else{(job_size.x,wait_size.x,ControlDensity::Standard.height())};
+            let (job_w,wait_w,h)=if l.compact(){(550.,570.,58.)}else{(job_size.x,wait_size.x,ControlDensity::Standard.height())};
             if ui_style::content_button(ui,p,l,l.rect(68.,998.,job_w,h),"job",job,ControlSpec::new(ButtonRole::Primary).enabled(free&&status(70)!=0)){self.run_action(frame,20,0);}
             if ui_style::content_button(ui,p,l,l.rect(68.+job_w+10.,998.,wait_w,h),"wait",wait,ControlSpec::new(ButtonRole::Secondary).enabled(free)){self.run_action(frame,11,0);}
-            if !l.wide(){p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(12.48,TextRole::Body),DIM);}
+            if !l.compact(){p.text(l.pos(1200.,1019.),Align2::RIGHT_CENTER,if status(70)!=0{"Contrat disponible"}else{"Nouveau contrat après une passe"},l.font(12.48,TextRole::Body),DIM);}
         }else if self.garage_tab==2{ui_layout::divider(p,l,68.,1200.,982.,Color32::from_rgb(59,79,92));txt(p,l,68.,1019.,12.48,"La peinture ne change pas les performances.",DIM,TextRole::Body);}
         let right=p.with_clip_rect(ui_layout::garage_right().screen(l));
         match self.garage_tab{
@@ -296,7 +296,7 @@ impl Runtime{
                 let summary=[("Rang",rank(status(35)).into()),("Couple",fmt(stat(1),0,"% réf.")),("Potentiel moteur",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(28)as f64*u,0,label)}),("Capacité boîte",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(36)as f64*u,0,label)}),("Capacité diff.",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(37)as f64*u,0,label)}),("Capacité embr.",{let(u,label)=self.units.torque();display_prefs::value_unit64(stat(29)as f64*u,0,label)}),("Régime max.",format!("{} tr/min",ui_type::grouped_integer(status(58)))),("Patinage (indice)",fmt(stat(3),0,"/100")),("Inertie roue",fmt(stat(42),2,"kg·m²")),("Pneus AV G/D",format!("{:.0} / {:.0} °C",stat(40),stat(41))),("Pneus AR G/D",format!("{:.0} / {:.0} °C",stat(43),stat(44))),("Température des freins",match status(130){2=>"Très chauds",1=>"Chauds",_=>"Refroidis"}.into()),("Freins froids",if status(117)!=0{fmt(stat(5),2,"m/s²")}else{display_prefs::UNMEASURED.into()})];
                 // Summary and full technical detail share the same pane; the
                 // active vehicle and diagnostic actions stay fixed.
-                let mobile=l.wide();
+                let mobile=l.compact();
                 let toggle_y=if mobile{282.}else{870.};
                 if mobile {
                     let choice=if self.details{1}else{0};

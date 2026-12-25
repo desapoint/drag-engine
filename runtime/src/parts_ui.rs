@@ -366,7 +366,7 @@ impl Runtime{
         let data=parts(v).into_iter().filter(|item|(self.parts.category==99||item.cat==self.parts.category)&&match (v,self.parts.filter){(View::Inventory,1)=>item.at==Where::Installed,(View::Inventory,2)=>item.at==Where::Spare,(View::Market,1)=>item.compatible(),(View::Market,2)=>item.health==Some(100),(View::Market,3)=>item.health.is_some_and(|h|h<100),_=>true}).collect::<Vec<_>>();
         if !self.parts.selected.as_ref().is_some_and(|key|data.iter().any(|i|&i.key==key)){self.parts.selected=data.first().map(|i|i.key.clone());self.parts.info_scroll=0.;}
         let selected=data.iter().find(|p|Some(&p.key)==self.parts.selected.as_ref()).cloned();
-        let wide=l.wide();
+        let wide=l.compact();
         p.rect_filled(ui_layout::PARTS_DETAIL.screen(l),0.,Color32::from_rgb(19,31,41));
         if !wide{
         p.rect_filled(ui_layout::PARTS_RAIL.screen(l),0.,Color32::from_rgb(19,31,41));

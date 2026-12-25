@@ -1,0 +1,48 @@
+name: Responsive Rust foundation preview
+on:
+  push:
+    branches: [responsive-foundation-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --manifest-path runtime/Cargo.toml --locked --lib
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked --release --target wasm32-unknown-unknown --lib
+      - run: cargo build --manifest-path runtime/Cargo.toml --locked --release --target wasm32-unknown-unknown --lib
+      - name: Install locked wasm-bindgen CLI
+        run: |
+          version=$(awk '/^name = "wasm-bindgen"$/{getline;gsub(/"/,"",$3);print $3;exit}' runtime/Cargo.lock)
+          curl --fail --location --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" -o /tmp/bindgen.tar.gz
+          tar -xzf /tmp/bindgen.tar.gz -C /tmp
+          echo "/tmp/wasm-bindgen-${version}-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+      - run: |
+          mkdir -p out
+          wasm-bindgen --target no-modules --out-dir out runtime/target/wasm32-unknown-unknown/release/drag_runtime.wasm
+          cp target/wasm32-unknown-unknown/release/drag_engine.wasm out/audio_core.wasm
+          python3 runtime/web/bundle.py out
+      - run: npm install --no-save playwright@1.52.0
+      - run: npx playwright install --with-deps chromium
+      - run: node runtime/tests/m90-viewport-matrix.cjs out/Drag-Engine-Rust-Offline.html viewport-matrix
+      - run: node runtime/tests/m59-responsive.cjs out/Drag-Engine-Rust-Offline.html s24-regression
+      - run: node runtime/tests/m58-touch.cjs out/Drag-Engine-Rust-Offline.html race-touch-regression
+      - run: node runtime/tests/m9-layout.cjs out/Drag-Engine-Rust-Offline.html desktop-regression
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Responsive-Foundation-Results
+          path: |
+            viewport-matrix
+            s24-regression
+            race-touch-regression
+            desktop-regression

@@ -16,8 +16,8 @@ const [file,out]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});const 
  for(const [width,height] of [[1366,768],[1280,1024],[2560,1080]]){
   await p.setViewportSize({width,height});await p.waitForTimeout(900);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight),false,'no DOM overflow');
-  await click(width/height>=1.90?973:1510,51);await shot('garage-'+width+'x'+height);
-  await click(width/height>=1.90?810:1380,51);await shot('champ-'+width+'x'+height);
+  await click(1510,51);await shot('garage-'+width+'x'+height);
+  await click(1380,51);await shot('champ-'+width+'x'+height);
   assert.deepEqual(await events(),[...failed.events,A(2,1)],'resizing/viewing does not mutate journal');
  }
  assert.equal(errors.length,0,errors.join(';'));console.log('Failed qualifying, disabled higher tier, F reentry, 1366x768 / 1280x1024 / 2560x1080 transformed input and no scrollbar passed.');
