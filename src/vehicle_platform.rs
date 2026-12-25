@@ -636,23 +636,32 @@ impl PlatformDrive {
     /// Career service wear is separate from solver-derived component overload,
     /// slip and heat. Use the very same policy/card values as the Civic;
     /// only the coupling's maintenance interval varies by actual architecture.
-    pub fn apply_career_wear(&mut self,base:[u8;5],extra:[i16;5],peak:crate::powertrain_thermal::State,completed:bool){
-        let wear=|b:u8,i:usize|(f32::from((i16::from(b)+extra[i]).clamp(0,100)))/100.;
+    /// Predict the exact non-thermal per-pass wear from the installed
+    /// architecture/grade and the offered card's real cumulative effects.
+    /// The independent thermal and component overload solvers remain active.
+    pub fn career_service_wear(self,base:[u8;5],extra:[i16;5])->[u8;5]{
         let clutch_grade=[crate::f_garage::ClutchKind::Standard,crate::f_garage::ClutchKind::Reinforced,crate::f_garage::ClutchKind::Drag][self.grades[2]as usize];
-        let drag_tires=self.grades[3]==2;
+        let coupling=match self.gears.transmission.family{
+            GearboxFamily::Manual|GearboxFamily::Sequential=>base[2].saturating_sub(clutch_grade.wear_reduction()),
+            GearboxFamily::ConverterAutomatic|GearboxFamily::Cvt=>base[2].div_ceil(3),
+            GearboxFamily::DualClutch=>base[2].div_ceil(2),
+        };
+        let routine=[base[0],base[1],coupling,base[3].saturating_add(if self.grades[3]==2{3}else{0}),base[4]];
+        std::array::from_fn(|i|(i16::from(routine[i])+extra[i]).clamp(0,100)as u8)
+    }
+    pub fn apply_career_wear(&mut self,base:[u8;5],extra:[i16;5],peak:crate::powertrain_thermal::State,completed:bool){
+        let wear=self.career_service_wear(base,extra).map(|x|f32::from(x)/100.);
         let c=&mut self.condition;
-        c.engine_health=(c.engine_health-wear(base[0],0)-if completed{f32::from(peak.wear())/100.}else{0.}).max(0.);
-        c.fluids_health=(c.fluids_health-wear(base[4],4)).max(0.);
-        c.gearbox_service_health=(c.gearbox_service_health-wear(base[1],1)).max(0.);
-        c.tire_health=(c.tire_health-wear(base[3].saturating_add(if drag_tires{3}else{0}),3)).max(0.);
+        c.engine_health=(c.engine_health-wear[0]-if completed{f32::from(peak.wear())/100.}else{0.}).max(0.);
+        c.fluids_health=(c.fluids_health-wear[4]).max(0.);
+        c.gearbox_service_health=(c.gearbox_service_health-wear[1]).max(0.);
+        c.tire_health=(c.tire_health-wear[3]).max(0.);
         let t=&mut self.gears.transmission;
         match t.family{
-            GearboxFamily::Manual|GearboxFamily::Sequential=>c.clutch_health=(c.clutch_health-wear(base[2].saturating_sub(clutch_grade.wear_reduction()),2)).max(0.),
-            // Wet clutch packs/variators have their own service interval.
-            // The solver's additional overload damage is not charged twice.
-            GearboxFamily::ConverterAutomatic=>t.internal_health=(t.internal_health-wear(base[2].div_ceil(3),2)).max(0.),
-            GearboxFamily::DualClutch=>for h in &mut t.dual.health{*h=(*h-wear(base[2].div_ceil(2),2)).max(0.);},
-            GearboxFamily::Cvt=>t.variator.health=(t.variator.health-wear(base[2].div_ceil(3),2)).max(0.),
+            GearboxFamily::Manual|GearboxFamily::Sequential=>c.clutch_health=(c.clutch_health-wear[2]).max(0.),
+            GearboxFamily::ConverterAutomatic=>t.internal_health=(t.internal_health-wear[2]).max(0.),
+            GearboxFamily::DualClutch=>for h in &mut t.dual.health{*h=(*h-wear[2]).max(0.);},
+            GearboxFamily::Cvt=>t.variator.health=(t.variator.health-wear[2]).max(0.),
         }
     }
     pub fn service_health(self,target:u32)->Option<f32>{

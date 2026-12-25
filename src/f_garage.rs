@@ -857,6 +857,18 @@ impl Garage {
         self.advance(self.policy.service_ticks);
         Ok(())
     }
+    /// Shared-wallet quick pit job for a named platform. Consume only the
+    /// portable fluid supply (when requested), never the parked Civic's
+    /// mechanical condition. Costs and time commit together.
+    pub(crate) fn named_pit_paid(&mut self,fluid:bool,labor:u32,remaining:u32)->Result<u32,Error>{
+        if !self.in_event||remaining<self.policy.service_ticks{return Err(Error::InEvent)}
+        if fluid&&self.stock(Component::Fluids)==0{return Err(Error::NoReplacement)}
+        let credits=self.credits.checked_sub(labor).ok_or(Error::InsufficientCredits)?;
+        self.credits=credits;
+        if fluid{self.stock[Component::Fluids as usize]-=1;}
+        self.advance(self.policy.service_ticks);
+        Ok(remaining-self.policy.service_ticks)
+    }
     /// Quick service only: event controls the length of the available window.
     pub fn pit_service(&mut self, component: Component, remaining: u32) -> Result<u32,Error> {
         if !self.in_event || !matches!(component,Component::Tires|Component::Fluids) ||

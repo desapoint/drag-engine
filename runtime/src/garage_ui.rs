@@ -80,7 +80,7 @@ impl Runtime{
         txt(p,l,68.,205.,16.,"GARAGE / PLATEFORMES",GREEN,TextRole::Kicker);
         ui_type::draw(p,l,l.pos(68.,235.),model.name,50.,ui_type::Role::Display,-0.075,WHITE);
         let r=l.art_rect(141.,360.,987.,365.);
-        if active==1{self.art.vehicle(p,r,status(41)!=0,0.,0.,WHITE);}else{placeholder(p,r,active);}
+        if active==1{self.art.vehicle(p,r,status(41)!=0,0.,0.,WHITE);}else if !self.art.platform_vehicle(p,r,active){placeholder(p,r,active);}
         if active!=1{
             txt(p,l,68.,753.,18.,format!("Rang {} · Carburant {:.2} L · Pneus {:.0} %",rank(status(35)),status(405)as f32/1000.,stat(11)),WHITE,TextRole::Body);
             txt(p,l,68.,785.,16.,if model.forward_gears==0{format!("{} tr/min · CVT",model.redline)}else{format!("{} tr/min · {} rapports",model.redline,model.forward_gears)},DIM,TextRole::Body);
@@ -150,6 +150,10 @@ impl Runtime{
             txt(p,l,1270.,420.,19.,format!("Expertise · {xp} requise"),DIM,TextRole::Body);
             if small(ui,p,l,l.rect(1270.,480.,560.,58.),"fleet-service-paid",&format!("Garage · {} cr · {ticks} unités",material+labor),free&&status(18)>=material+labor,false){self.run_action(frame,100,i);}
             if small(ui,p,l,l.rect(1270.,550.,560.,58.),"fleet-service-diy",&format!("Moi-même · {material} cr · {diy} unités"),free&&status(18)>=material&&status(197)>=xp,false){self.run_action(frame,101,i);}
+            if i==4&&status(429)!=0{
+                let cost=de_f_status(22,4);let labor=status(439);
+                if small(ui,p,l,l.rect(1270.,610.,560.,34.),"fleet-order-pit-fluid",&format!("Réserve aux puits : {} · achat {cost} cr · montage {labor} cr",de_f_status(21,4)),status(73)!=0&&status(18)>=cost,false){self.run_action(frame,6,4);}
+            }
         }
         let pending=status(410);
         if small(ui,p,l,l.rect(1270.,650.,560.,58.),"fleet-service-wait",&format!("Attendre · {pending} unités"),status(73)!=0&&pending>0,false){self.run_action(frame,50,0);}
@@ -175,7 +179,7 @@ impl Runtime{
         let model=ModelId::from_id(status(400)as u16).unwrap();let m=model.model();let free=status(73)!=0;
         txt(p,l,68.,205.,16.,"GARAGE / PIÈCES COMPATIBLES",GREEN,TextRole::Kicker);
         ui_type::draw(p,l,l.pos(68.,235.),m.name,52.,ui_type::Role::Display,-0.075,WHITE);
-        placeholder(p,l.art_rect(145.,420.,985.,340.),model as u32);
+        let r=l.art_rect(145.,420.,985.,340.);if !self.art.platform_vehicle(p,r,model as u32){placeholder(p,r,model as u32);}
         let part_name=|id:u16|->String{
             if let Some(p)=drag_engine::platform_upgrade::Upgrade::from_id(id){p.name()}
             else if let Some(p)=drag_engine::powertrain_transmission::Part::from_id(id){format!("{p:?}")}
@@ -209,7 +213,8 @@ impl Runtime{
             let quote=SpecialistWorkshop::quote(model,if cat==0{162}else{cat});
             txt(p,l,1270.,y,16.,format!("{} · {} %",part_name(cat),de_f_status(414,i)),WHITE,TextRole::Body);
             if let Some((_,q))=quote {
-                if small(ui,p,l,l.rect(1270.,y+27.,270.,45.),("fleet-fit",id),&format!("Garage · {} cr",q.labor),free&&status(18)>=q.labor,false){self.run_action(frame,98,id);}
+                let pit_tire=status(43)>0&&drag_engine::platform_upgrade::Upgrade::from_id(cat).is_some_and(|p|p.target==3);
+                if small(ui,p,l,l.rect(1270.,y+27.,270.,45.),("fleet-fit",id),&format!("{} · {} cr",if pit_tire{"Aux puits"}else{"Garage"},q.labor),(free||pit_tire)&&status(18)>=q.labor,false){self.run_action(frame,if pit_tire{30}else{98},id);}
                 if small(ui,p,l,l.rect(1558.,y+27.,270.,45.),("fleet-diy",id),"Installer soi-même",free&&q.self_available(status(197)),false){self.run_action(frame,99,id);}
             }
         }

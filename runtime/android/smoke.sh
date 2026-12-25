@@ -88,6 +88,27 @@ adb exec-out screencap -p > android-evidence/04-reopened.png
 adb exec-out run-as "$pkg" cat files/runs.json > android-evidence/run-after.json
 cmp android-evidence/run-before.json android-evidence/run-after.json
 echo "Native APK boot, touch create, private save, process restart passed."
+# Upgrade an actual private app journal on the disposable device. The
+# unsupported run is never replayed and its exact bytes are backed up.
+adb shell am force-stop "$pkg"
+python3 - <<'PYARCHIVE'
+import json
+rows=json.load(open('android-evidence/run-before.json'))
+rows.append({"rules_version":28,"name":"Archive bank","seed":450,"difficulty":0,"assists":3,"meta":True,"start_xp":[0,0,20,30],"start_progression_points":4,"start_progression_levels":1,"events":[{"Action":[20,0]}]})
+open('android-evidence/v28-source.json','w').write(json.dumps(rows,indent=2))
+PYARCHIVE
+adb exec-in run-as "$pkg" sh -c "'cat > files/runs.json'" < android-evidence/v28-source.json
+adb shell am start -W -n "$act"
+sleep 12
+adb exec-out run-as "$pkg" cat files/runs-archive-v29-0.json > android-evidence/v28-archive.json
+cmp android-evidence/v28-source.json android-evidence/v28-archive.json
+adb shell am force-stop "$pkg"
+adb shell am start -W -n "$act"
+sleep 10
+adb exec-out run-as "$pkg" cat files/runs-archive-v29-0.json > android-evidence/v28-archive-reloaded.json
+cmp android-evidence/v28-archive.json android-evidence/v28-archive-reloaded.json
+echo "Android app-private exact-byte v28 archive survives process recreation."
+
 
 # The first launch above validates ordinary APK entry and persistence. Then
 # use a clean disposable emulator save for genuine two-finger Android input.

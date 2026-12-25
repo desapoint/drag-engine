@@ -129,3 +129,91 @@ new runs. If continued active old runs are required, retain old ruleset
 execution or implement a separately verified migration. Do not silently
 replay an old journal under these changed rules. No migration, merge or
 release was performed by this change.
+
+## v29 save policy (approved: archive old runs and start fresh)
+
+Current native desktop and Android app-private `runs.json` are backed up
+byte-for-byte to numbered `runs-archive-v29-N.json` siblings before any
+replacement. Browser localStorage uses `drag-runtime-preview-v1-archive-v29-N`
+and retains older legacy keys. Backup names are immutable; an identical
+backup is reused, a different original receives a new number. A failed
+backup blocks changes rather than pretending no saves exist.
+Current slot storage retains the original structured event/journal content
+and marks unsupported versions visibly archived, nonplayable and ineligible
+for current rules records; no legacy replay or reinterpretation occurs.
+The archive list permits one explicit fresh v29 career per eligible v28
+meta bank. Only the already serialized, validated beginning-of-attempt
+XP/points/perk levels carry; the v28 schema lacks a separately persisted
+current/end-of-attempt bank, so those unbanked values cannot safely migrate
+without replay. A single committed transaction consumes this carry and
+creates the fresh save, with original events/history untouched. On failure
+the archive remains unclaimed. Driver-assist settings and meta mode remain
+locked for the transfer; new seed, named car and difficulty may be chosen.
+Preferences storage is independent and unchanged. Unknown/versionless
+journals remain archived without carry. New careers start at the full
+initial ruleset v29; ordinary new saves still start with zero bank.
+
+### v29 holdout, named pit parity, and informed reward previews
+
+The new holdout (EK starter, seeds452–455; 48 actual careers, all
+three difficulties and both zero-bank economy modes) exposed the limits of
+the earlier narrow sample. Matched tests used policy16 prepared and
+policy21 emergency fast. The historical card score is reproduced only
+with `BALANCE_HISTORICAL_CARD_SCORE=1`, because the old key3 meant
+Civic launch slip but named-car ET. The table below uses the historical
+score to isolate pit service and longer-cooling experiments.
+
+| Mode | Easy prepared | Easy fast | Normal prepared | Normal fast | Hard prepared | Hard fast |
+|---|---|---|---|---|---|---|
+| Original draft | 4/8 | 1/8 | 4/8 | 0/8 | 4/8 | 0/8 |
+| Real named pit service | 5/8 | 2/8 | 7/8 | 0/8 | 2/8 | 0/8 |
+| Isolated 180-second cooldown trial | 6/8 | 2/8 | 7/8 | 0/8 | 3/8 | 0/8 |
+
+Counts are victories out of all observed careers, not inferred odds. Some
+remaining fast cases are immobilized (not converted to defeats); individual
+raw outcomes are preserved. The longer fixed cooling experiment was not
+selected: it did not improve rushed robustness, and no competitor pace or
+instant-loss protection was changed. Engine wear decomposition on the
+trial showed many Mustang passes at 96–98 C coolant/oil, thermal wear zero,
+but base 5 plus 3–4 points from intentionally chosen cumulative performance
+cards. This is a real tradeoff, not an unexplained thermal bug.
+
+Named-car quick pit service now uses a previously delivered model-qualified
+tire assembly or a prepaid portable fluids supply, a real labor fee, and
+exactly the existing one-unit pit window. The removed tire identity and
+condition stay in inventory; neither parked Civic state nor other parts
+are repaired. A single quick service and elapsed cooling consume the
+same original time budget, not a free bonus. Native real-race regression
+and profile journal reload cover actual wallet, time, condition and
+inventory. The separate fixture `BALANCE_PIT=1` allows the benchmark to
+prepare these supplies legitimately.
+
+The correct common preview key45 now reports current reference quarter-mile
+ET in seconds on both Civic and named cars; key3 is launch slip percentage.
+Named preview keys9/10/13/14/20 now share the exact architecture-specific
+routine wear implementation used by the real career solver. Thermal,
+transmission overload, shutdown wear and actual damage remain separate.
+The card interface distinguishes estimated ET and routine wear, and the
+benchmark scores the actual ET rather than accidentally minimizing Civic
+launch slip. `BALANCE_WEAR=1` compares a deliberate wear-conscious policy;
+`BALANCE_PRACTICAL_RANK=1` permits rushed ordinary tree selection using the
+current measured car capability, never deliberate farming below that
+capability and never delaying an eligible championship.
+
+DCT segment evidence: actual class3 Forte GT (model17) acquisition and
+real DCT races before normal class4 replacement on seeds450–451, both
+economy modes, gave 4/4 prepared Easy wins. This is viable **vehicle
+progression**, not proof that the Forte alone can win the final. The
+current roster has no class4 DCT; a strictly DCT-only S completion is
+not yet supported by the named roster. Earlier strict Forte-only samples
+were censored, not losses. A deliberately early fleet-first rush experiment
+(policy22) lost 12/12 Easy on seeds450–455, so it is not a recommended
+strategy.
+
+At this stage the target of 60–70% competent fast Easy wins and
+80–90% prepared Easy wins remains unverified. See final matched raw
+evidence for practical-rank, wear-aware and additional holdout outcomes.
+No artwork or approved Mazda bytes differ from current main
+`c96f5a240b3defe2df8f5dce8cc07317263009ae`. Test fixtures are explicitly
+v29 synthetic journals with the same original event sequences and
+assertions; real v28 journals are never relabeled or replayed.

@@ -98,6 +98,7 @@ fn mechanical_uv(index:u32)->Rect{
     Rect::from_min_max(Pos2::new(x as f32/n,y as f32/n),Pos2::new((x+TILE)as f32/n,(y+TILE)as f32/n))
 }
 pub struct CarArt{
+    mazda:super::mazda_sprite::MazdaArt,
     material:Material,body:TextureHandle,title:TextureHandle,rival_body:TextureHandle,under:TextureHandle,mechanical:TextureHandle,steel:TextureHandle,sport16:TextureHandle,drag15:TextureHandle,light_panels:TextureHandle,light_wing:TextureHandle,
     cache:VecDeque<([u32;8],TextureHandle)>,active:[u32;8],active_texture:TextureHandle, shadow:TextureHandle, panel_highlights:[Option<TextureHandle>;8],
 }
@@ -108,7 +109,7 @@ impl CarArt{
         let rival_body=texture(ctx,"race-rival-violet",material.body([3;8],false));
         let light_panels=texture(ctx,"composite-panel-mask",material.light_panels());
         let light_wing=texture(ctx,"drag-wing-vector",svg(include_bytes!("../assets/drag-wing.svg"),W,H));
-        Self{material,light_panels,light_wing,active_texture:body.clone(),body,title,rival_body,active:[0;8],cache:VecDeque::new(),panel_highlights:std::array::from_fn(|_|None),
+        Self{mazda:super::mazda_sprite::MazdaArt::new(ctx),material,light_panels,light_wing,active_texture:body.clone(),body,title,rival_body,active:[0;8],cache:VecDeque::new(),panel_highlights:std::array::from_fn(|_|None),
             shadow:texture(ctx,"soft-ground-shadow",RgbaImage::from_fn(256,64,|x,y|{
                 let u=(x as f32-127.5)/127.5;let v=(y as f32-31.5)/31.5;
                 let d=(u*u+v*v).sqrt();let k=(1.-d).clamp(0.,1.);
@@ -143,6 +144,15 @@ impl CarArt{
         if let Some(t)=&self.panel_highlights[panel]{
             p.image(t.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::from_rgba_unmultiplied(230,255,226,68));
         }
+    }
+    pub fn platform_vehicle(&self,p:&egui::Painter,rect:Rect,model:u32)->bool{
+        self.mazda.draw(p,rect,model,[0.;2],0.,0.,Color32::WHITE,[true;2])
+    }
+    pub fn platform_race(&self,p:&egui::Painter,rect:Rect,model:u32,pose:super::race_fx::Pose)->bool{
+        self.mazda.draw(p,rect,model,pose.angles,pose.pitch,pose.heave,Color32::WHITE,[true;2])
+    }
+    pub fn platform_dyno(&self,p:&egui::Painter,rect:Rect,model:u32,pose:super::race_fx::Pose,wheels:[bool;2])->bool{
+        self.mazda.draw(p,rect,model,pose.angles,pose.pitch,pose.heave,Color32::WHITE,wheels)
     }
     pub fn shadow(&self,p:&egui::Painter,rect:Rect){
         p.image(self.shadow.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::WHITE);

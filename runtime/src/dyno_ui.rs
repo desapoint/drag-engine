@@ -104,16 +104,17 @@ fn polygon3(p:&Painter,l:Layout,points:&[(f64,f64,f64)],colour:Color32,stroke:St
 #[derive(Deserialize,Clone)]#[serde(rename_all="camelCase")]struct Geometry{width:f64,height:f64,axles:[f64;2],axle_y:[f64;2],radii:[f64;2],driven_axles:[bool;2],tire_radii_metres:[f64;2]}
 #[derive(Clone,Copy,Debug)]struct Drum{x:f64,y:f64,r:f64}
 #[derive(Clone,Copy,Debug)]struct Axle{x:f64,y:f64,r:f64,metres:f64,drums:Option<[Drum;2]>}
-#[derive(Clone,Copy,Debug)]struct Rig{x:f64,y:f64,w:f64,h:f64,axles:[Axle;2]}
-impl Geometry{fn civic()->Self{serde_json::from_str(include_str!("../../web/civic-sprite/manifest.json")).unwrap()}}
+#[derive(Clone,Copy,Debug)]struct Rig{x:f64,y:f64,w:f64,h:f64,axles:[Axle;2],pixel_width:f64,pivot:[f64;2]}
+impl Geometry{fn civic()->Self{serde_json::from_str(include_str!("../../web/civic-sprite/manifest.json")).unwrap()}
+fn active(model:u32)->Self{if let Some((driven_axles,radius))=super::mazda_sprite::geometry(model){Self{width:1190.,height:418.,axles:[237.,971.],axle_y:[310.;2],radii:[91.;2],driven_axles,tire_radii_metres:[radius;2]}}else{Self::civic()}}}
 impl Rig{
     fn fit(g:&Geometry)->Option<Self>{
         if !g.driven_axles.iter().any(|v|*v)||g.width<=0.||g.height<=0.||g.axles[0]>=g.axles[1]||!(0..2).all(|i|g.radii[i]>0.&&g.axles[i]>=g.radii[i]&&g.axles[i]<=g.width-g.radii[i]&&g.axle_y[i]>=g.radii[i]&&g.axle_y[i]+g.radii[i]<=g.height){return None}
-        let span=g.axles[1]-g.axles[0]+2.65*(g.radii[0]+g.radii[1]);let scale=(near_scale()*4.35/963.).min(1080./g.width).min(960./span).min(430./g.height);
+        let span=g.axles[1]-g.axles[0]+2.65*(g.radii[0]+g.radii[1]);let scale=(near_scale()*4.35/g.width).min(1080./g.width).min(960./span).min(430./g.height);
         let (w,h)=(g.width*scale,g.height*scale);let x=(1920.-w)/2.;let y=project3(0.,NEAR_Y,GROUND).1-scale*(g.axle_y[0]+g.radii[0]).max(g.axle_y[1]+g.radii[1]);
         let axles=std::array::from_fn(|i|{let ax=x+g.axles[i]*scale;let ay=y+g.axle_y[i]*scale;let r=g.radii[i]*scale;let metres=if g.tire_radii_metres[i]>0.{g.tire_radii_metres[i]}else{TIRE};let dr=r*ROLLER/metres;let sep=(dr+2.).max(0.77*r);let depth=((r+dr).powi(2)-sep.powi(2)).sqrt();
         Axle{x:ax,y:ay,r,metres,drums:g.driven_axles[i].then(||[-1.,1.].map(|side|Drum{x:ax+side*sep,y:ay+depth,r:dr}))}});
-        if axles.iter().any(|a|a.drums.is_some_and(|d|d.iter().any(|v|!v.y.is_finite()))){return None}Some(Self{x,y,w,h,axles})
+        if axles.iter().any(|a|a.drums.is_some_and(|d|d.iter().any(|v|!v.y.is_finite()))){return None}Some(Self{x,y,w,h,axles,pixel_width:g.width,pivot:if g.width==1190.{[595.,252.]}else{[480.,220.]}})
     }
     fn angles(self,travel:f64)->[f32;2]{self.axles.map(|a|if a.drums.is_some(){(travel/a.metres%TAU)as f32}else{0.})}
 }
@@ -129,8 +130,8 @@ fn strap_points(rig:Rig,side:usize,pitch:f64,heave:f64)->[(f64,f64);9]{
     let from=sign*(rig.w/(2.*near_scale())+0.755).min(3.45);
     let start=project3(from,-1.57,0.035);
     let neutral=(if side==0{axle.x-1.53*axle.r}else{axle.x+1.72*axle.r},axle.y+0.24*axle.r);
-    let scale=rig.w/963.;
-    let pivot=(rig.x+480.*scale,rig.y+220.*scale);
+    let scale=rig.w/rig.pixel_width;
+    let pivot=(rig.x+rig.pivot[0]*scale,rig.y+rig.pivot[1]*scale);
     let (sin,cos)=pitch.sin_cos();
     let (dx,dy)=(neutral.0-pivot.0,neutral.1-pivot.1);
     let end=(pivot.0+dx*cos-dy*sin,pivot.1+dx*sin+dy*cos+heave*scale);
@@ -278,7 +279,7 @@ impl Dyno{
     pub(super) fn fixture_mode(ctx:&Context,hub:bool)->Self{let mut view=Self::new(ctx);if hub{view.switch_kind(BenchType::Hub);}view.bench.start();for _ in 0..14400{if view.bench.phase==Phase::Idle{break}view.bench.step(view.car);}view.hover=Some(3720.);view}
     fn signature(car:Car)->Vec<u32>{let mut s=vec![car.redline as u32,(car.gear as f32).to_bits(),status(41),status(400),status(401),car.operable as u32,car.engine as u32,car.clutch.nominal_nm.to_bits(),car.clutch.inertia.to_bits(),car.clutch.temperature.to_bits(),(car.gear_eff as f32).to_bits(),car.gears.gearbox_nm.to_bits(),car.gears.axle_nm.to_bits(),car.gears.gearbox_temp.to_bits(),car.gears.axle_temp.to_bits()];s.extend([car.boost_control.remaining_kg.to_bits(),car.boost_control.shot.to_bits(),car.boost_control.health[2].to_bits(),car.service.oil_flow.to_bits(),car.service.sump_l.to_bits(),car.service.water_flow.to_bits(),car.service.thermostat_c.to_bits(),car.service.hose_flow.to_bits(),car.inlet_delta.to_bits()]);s.extend(car.service.health.map(f32::to_bits));s.extend((0..41).map(|i|(torque(car.first+(car.redline-car.first)*i as f64/40.)as f32).to_bits()));s}
     fn new(ctx:&Context)->Self{
-        let car=Car::read();let rig=Rig::fit(&Geometry::civic()).expect("validated Civic axle manifest");
+        let car=Car::read();let rig=Rig::fit(&Geometry::active(de_f_status(400,0))).expect("validated vehicle axle manifest");
         let mut forecast=Bench::new(car);forecast.start();if car.operable{for _ in 0..7200{if forecast.phase!=Phase::Pull{break}forecast.step(car);}}
         let complete=car.operable&&forecast.outcome=="PASSE TERMINÉE"&&forecast.samples.len()>=2;
         let (mut nm,mut hp)=(40_f64,40_f64);
@@ -303,7 +304,7 @@ impl Dyno{
         let sl=Layout::uniform(scene.min,scene.width()/1920.);
         let rig=self.rig;
         let hub=self.bench.kind==BenchType::Hub;
-        if de_f_status(400,0)>1{super::garage_ui::placeholder(&clip,sl.rect(rig.x as f32,rig.y as f32,rig.w as f32,rig.h as f32),de_f_status(400,0));return}
+        let model=de_f_status(400,0);if model>1&&!super::mazda_sprite::has_model(model){super::garage_ui::placeholder(&clip,sl.rect(rig.x as f32,rig.y as f32,rig.w as f32,rig.h as f32),model);return}
         art.shadow(&clip,sl.rect(960.-rig.w as f32*0.5,rig.y as f32+rig.h as f32-55.,rig.w as f32,75.));
         for (i,a) in rig.axles.into_iter().enumerate(){
             if a.drums.is_some(){if hub{
@@ -314,7 +315,9 @@ impl Dyno{
         }
         if !hub{for side in 0..2{strap_art(&clip,sl,strap_points(rig,side,self.bench.pitch,self.bench.heave),art);}}
         let wheels=rig.axles.map(|a|!hub||a.drums.is_none());
-        art.dyno_vehicle(&clip,sl.rect(rig.x as f32,rig.y as f32,rig.w as f32,rig.h as f32),modified,race_fx::Pose{pitch:self.bench.pitch as f32,heave:self.bench.heave as f32,angles:rig.angles(self.bench.travel)},wheels);
+        let pose=race_fx::Pose{pitch:self.bench.pitch as f32,heave:self.bench.heave as f32,angles:rig.angles(self.bench.travel)};
+        let rect=sl.rect(rig.x as f32,rig.y as f32,rig.w as f32,rig.h as f32);
+        if model>1{art.platform_dyno(&clip,rect,model,pose,wheels);}else{art.dyno_vehicle(&clip,rect,modified,pose,wheels);}
         if hub{for (i,a) in rig.axles.into_iter().enumerate(){if a.drums.is_some(){self.art.front[i].draw(&clip,sl,a);}}}
     }
     fn chart(&mut self,ctx:&Context,ui:&mut Ui,p:&Painter,l:Layout,units:display_prefs::Display){
@@ -373,7 +376,7 @@ impl Runtime{
                 }
             }
             txt(p,l,536.,1008.,12.,format!("Réserve simulée : {:.2} kg",(view.car.boost_control.remaining_kg-view.bench.nitrous_used).max(0.)),DIM,TextRole::Mono);
-        }else{txt(p,l,320.,1009.,12.16,if status(400)>1{"PLATEFORME PROVISOIRE"}else{"TRACTION AVANT"},DIM,TextRole::Kicker);}
+        }else{txt(p,l,320.,1009.,12.16,if let Some((d,_))=super::mazda_sprite::geometry(status(400)){if d[0]&&d[1]{"TRACTION INTÉGRALE"}else{"TRACTION AVANT"}}else if status(400)>1{"PLATEFORME PROVISOIRE"}else{"TRACTION AVANT"},DIM,TextRole::Kicker);}
         let size=ui_layout::ButtonSize{min_width:84.,height:42.,padding:17.,gap:0.,icon:0.};
         let start=size.measure(l,p,"Lancer la passe",l.font(15.2,TextRole::Strong));
         let stop=size.measure(l,p,"Arrêter",l.font(15.2,TextRole::Body));

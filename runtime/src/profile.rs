@@ -2,8 +2,8 @@
 use drag_engine::session::*;
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
-pub const RULESET_VERSION:u32=28;
-fn current_rules()->u32{RULESET_VERSION}
+pub const RULESET_VERSION:u32=29;
+fn unknown_rules()->u32{0}
 fn is_false(v:&bool)->bool{!*v}
 fn default_starter()->u32{1}
 fn is_default_starter(v:&u32)->bool{*v==1}
@@ -22,7 +22,7 @@ fn default_paint()->[[u32;8];2]{DEFAULT_PAINT}
 pub enum Event { Action(u32,u32), Ticks(u32,u32,u32) }
 #[derive(Clone,Serialize,Deserialize,Debug,PartialEq,Eq)]
 pub struct Save {
-    #[serde(default="current_rules")] pub rules_version:u32,
+    #[serde(default="unknown_rules")] pub rules_version:u32,
     #[serde(default,skip_serializing_if="Option::is_none")] pub incompatible_raw:Option<serde_json::Value>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub legacy_key:Option<String>,
     pub name:String,pub seed:u32,pub difficulty:u32,pub assists:u32,
@@ -35,12 +35,14 @@ pub struct Save {
     #[serde(default,skip_serializing_if="Option::is_none")] pub terminal:Option<Record>,
     #[serde(default,skip_serializing_if="Vec::is_empty")] pub history:Vec<Record>,
     #[serde(default,skip_serializing_if="is_false")] pub archive_only:bool,
+    #[serde(default,skip_serializing_if="is_false")] pub migration_claimed:bool,
+    #[serde(default,skip_serializing_if="is_false")] pub archived_by_v29:bool,
     #[serde(default)] pub events:Vec<Event>,
     #[serde(default="default_paint")] pub paint:[[u32;8];2],
 }
 impl Save {
     pub fn new(name:String,seed:u32,difficulty:u32,assists:u32)->Self{
-        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,starter_model:1,meta:false,start_xp:[0;4],start_progression_points:0,start_progression_levels:0,started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,events:Vec::new(),paint:DEFAULT_PAINT}
+        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,starter_model:1,meta:false,start_xp:[0;4],start_progression_points:0,start_progression_levels:0,started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,migration_claimed:false,archived_by_v29:false,events:Vec::new(),paint:DEFAULT_PAINT}
     }
     pub fn valid(&self)->bool{
         !self.archive_only&&self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&u16::try_from(self.starter_model).ok().and_then(drag_engine::vehicle_platform::ModelId::from_id).and_then(drag_engine::vehicle_platform::StarterOffer::by_model).is_some()&&
@@ -49,6 +51,30 @@ impl Save {
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
         self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=105&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=6&&cmd&3<=2&&throttle<=100})
     }
+    /// Only v28 banked values have an established compatible schema. No
+    /// event replay or unbanked current-run award extraction is performed.
+    pub fn migration_bank(&self)->Option<([u32;4],u32,u32)>{
+        if !self.archive_only||self.migration_claimed||self.rules_version!=28||self.legacy_key.is_some()
+            ||self.name.trim().is_empty()||self.name.chars().count()>32||self.difficulty>2||self.assists>3
+            ||!self.meta||self.start_xp.iter().any(|&x|x>drag_engine::driver_progress::MAX_XP)
+            ||self.start_xp[if self.assists&1==0{2}else{0}]!=0||self.start_xp[if self.assists&2==0{3}else{1}]!=0
+            ||drag_engine::run_progression::Progression::from_start(true,self.start_progression_points,self.start_progression_levels).is_none(){return None}
+        // Decode a genuinely typed original, never award from synthesized metadata.
+        let original:Save=serde_json::from_value(self.incompatible_raw.clone()?).ok()?;
+        if original.archive_only||original.migration_claimed||original.rules_version!=28||original.meta!=self.meta
+            ||original.start_xp!=self.start_xp||original.start_progression_points!=self.start_progression_points
+            ||original.start_progression_levels!=self.start_progression_levels||original.assists!=self.assists{return None}
+        Some((self.start_xp,self.start_progression_points,self.start_progression_levels))
+    }
+    pub fn migration_fresh(&self,seed:u32)->Option<Self>{
+        let (xp,points,levels)=self.migration_bank()?;
+        let mut s=Self::new(self.name.clone(),seed,self.difficulty,self.assists);
+        s.meta=true;s.start_xp=xp;s.start_progression_points=points;s.start_progression_levels=levels;
+        let offers=drag_engine::vehicle_platform::starter_offers(seed);
+        s.starter_model=offers.iter().find(|o|o.model as u32==self.starter_model).unwrap_or(&offers[0]).model as u32;
+        Some(s)
+    }
+
     pub fn restore_base(&self)->bool{
         if !self.valid()||de_f_configure_starter_route(self.seed,self.difficulty,self.assists,2,self.starter_model)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
         true
@@ -114,12 +140,15 @@ pub fn decode_slots(raw:&str)->Vec<Save>{
     let Ok(values)=serde_json::from_str::<Vec<serde_json::Value>>(raw)else{return Vec::new()};
     values.into_iter().map(|v|{
         if let Ok(mut s)=serde_json::from_value::<Save>(v.clone()){
-            if !s.archive_only&&!s.valid()&&s.incompatible_raw.is_none(){s.incompatible_raw=Some(v);}
+            if (!s.archive_only&&!s.valid())||(s.archive_only&&s.rules_version!=RULESET_VERSION&&!s.archived_by_v29){
+                if s.incompatible_raw.is_none(){s.incompatible_raw=Some(v);}
+                s.archive_only=true;s.archived_by_v29=true;
+            }
             s
         }else{
             let name=v.get("name").and_then(|n|n.as_str()).filter(|n|!n.trim().is_empty()).unwrap_or("Sauvegarde incompatible").chars().take(32).collect();
             let seed=v.get("seed").and_then(|n|n.as_u64()).and_then(|n|u32::try_from(n).ok()).unwrap_or(0);
-            let mut s=Save::new(name,seed,1,0);s.rules_version=0;s.incompatible_raw=Some(v);s
+            let mut s=Save::new(name,seed,1,0);s.rules_version=0;s.incompatible_raw=Some(v);s.archive_only=true;s.archived_by_v29=true;s
         }
     }).collect()
 }
@@ -140,7 +169,7 @@ fn convert_legacy(key:&str,raw:serde_json::Value)->Option<Save>{
     let mut s=Save::new(name,seed,difficulty,assists);s.legacy_key=Some(key.into());s.rules_version=version;
     // All legacy browser saves predate driver progression. Preserve only
     // metadata and raw content for display/deletion, not old gameplay rules.
-    let _=id;s.incompatible_raw=Some(raw);
+    let _=id;s.incompatible_raw=Some(raw);s.archive_only=true;s.archived_by_v29=true;
     Some(s)
 }
 #[cfg(target_arch="wasm32")]
@@ -162,6 +191,26 @@ pub fn delete_legacy_slot(s:&Save)->bool{if let Some(key)=s.legacy_key.as_deref(
 pub fn delete_legacy_slot(_: &Save)->bool{true}
 #[cfg(test)] mod tests{
     use super::*;
+    #[test]fn named_pit_service_journal_replays_actual_paid_inventory_and_calendar(){
+        let mut s=Save::new("Named pit witness".into(),450,0,3);
+        s.starter_model=drag_engine::vehicle_platform::ModelId::FocusTitanium16 as u32;
+        assert!(s.restore_new_run());
+        while de_f_status(18,0)<120{assert!(s.action(20,0));assert!(s.action(11,0));}
+        assert!(s.action(97,310));assert!(s.action(6,4));assert!(s.action(11,0));assert!(s.action(11,0));
+        let id=(0..de_f_status(406,0)).find(|&i|de_f_status(408,i)==310).map(|i|de_f_status(407,i)).unwrap();
+        assert!(s.action(2,de_f_status(35,0)));
+        assert!(!s.action(30,id));assert!(s.action(3,0));assert!(s.tick(1,100));
+        for _ in 0..12000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}
+        assert_eq!(de_f_status(43,0),1);let money=de_f_status(18,0);let ticks=de_f_status(19,0);let labor=de_f_status(441,id);
+        assert!(s.action(30,id));assert_eq!(de_f_status(18,0),money-labor);assert_eq!(de_f_status(19,0),ticks+1);
+        assert_eq!(de_f_status(417,3),100);assert!(!s.action(15,4));
+        assert!(s.action(3,0));assert!(s.tick(1,100));
+        for _ in 0..12000{if de_f_status(1,0)==0{break}assert!(s.tick(0,100));}
+        assert!(s.action(15,4));assert!(!s.action(15,4));
+        let state=(de_f_status(18,0),de_f_status(19,0),de_f_status(417,3),de_f_status(417,4),de_f_status(21,4),de_f_status(406,0),de_f_status(43,0));
+        let copy:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(copy.restore());assert_eq!(state,(de_f_status(18,0),de_f_status(19,0),de_f_status(417,3),de_f_status(417,4),de_f_status(21,4),de_f_status(406,0),de_f_status(43,0)));
+    }
     #[test]fn platform_maintenance_journal_replays_cost_time_and_condition(){
         let mut s=Save::new("Starter service".into(),450,0,3);
         s.starter_model=drag_engine::vehicle_platform::ModelId::RearCoupe as u32;
@@ -363,7 +412,7 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
     }
     #[test]fn incompatible_records_remain_isolated(){
         let raw=serde_json::json!([
-            {"name":"Current","seed":450,"difficulty":1,"assists":0},
+            {"name":"Current","seed":450,"difficulty":1,"assists":0,"rules_version":RULESET_VERSION},
             {"name":"Future","seed":123,"difficulty":1,"assists":0,"rules_version":RULESET_VERSION+1,"events":[]},
             {"name":"Broken","seed":789,"difficulty":"bad","assists":0}
         ]);
@@ -377,7 +426,7 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         assert_eq!(paint_rgb(s.paint[1][7]),[0,32,255]);assert_eq!(paint_rgb(s.paint[0][0]),[0;3]);
         s.paint[0][2]=5;assert!(!s.valid());
     }
-    #[test]fn old_preview_loads(){let s:Save=serde_json::from_str(r#"{"name":"Old","seed":450,"difficulty":1,"assists":0}"#).unwrap();assert!(s.restore());assert_eq!(s.paint,DEFAULT_PAINT);}
+    #[test]fn old_preview_is_archived_without_replay(){let rows=decode_slots(r#"[{"name":"Old","seed":450,"difficulty":1,"assists":0}]"#);assert!(rows[0].archive_only);assert!(!rows[0].restore());assert_eq!(rows[0].paint,DEFAULT_PAINT);}
 }
 
 #[cfg(test)]

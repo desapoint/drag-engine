@@ -238,17 +238,32 @@ impl Session {
         p[usize::from((id-9)/3)]=id;
         Some((p,self.build_for_perks(p)))
     }
+    fn preview_launch_slip(&self,c:crate::race::CarSpec)->f32{
+        let mut race=Race::new(crate::civic::SEED,c,20.,1.);
+        race.configure_launch(true,0);
+        if self.reward_model>=2{race.configure_traction_feedback();}
+        let mut f=race.step_controlled(Action::Stage,1.);
+        while !f.green{f=race.step_controlled(Action::None,1.);}
+        let mut peak=race.step_controlled(Action::Launch,1.).slip;
+        for _ in 0..120{peak=peak.max(race.step_controlled(Action::None,1.).slip);}
+        peak*100.
+    }
     fn vehicle_stat(&self,id:u16,key:u32)->f32{
         if id!=0 && !self.draft.visible().is_some_and(|v|v.contains(&id)){return -1.;}
         let Some((p,mut healthy))=self.projected(id) else{return -1.;};healthy.wheels.enabled=self.reward_model==3;
         if id==0 && (30..35).contains(&key){return self.runoff_profile[(key-30) as usize];}
         if let Some(d)=self.platform_drive(){
-            let c=d.condition();let current=self.preview_collection(id).unwrap_or(self.cumulative).effects(self.equipment()).apply(d.race_spec());
+            let c=d.condition();let effects=self.preview_collection(id).unwrap_or(self.cumulative).effects(self.equipment());
+            let current=effects.apply(d.race_spec());
+            let mut base=self.garage.service_wear();base[0]+=d.induction_service_surcharge();
+            let wear=d.career_service_wear(base,effects.wear_points());
             return match key{
                 0=>self.rating_for(healthy).map_or(-1.,|r|r.rank as u32 as f32+1.),
                 2=>healthy.redline,
-                3=>self.platform_reference(healthy,current,d.gears().transmission.forward_gears as u32).and_then(|r|r.current_et_seconds).unwrap_or(-1.),
+                3=>if d.can_race(){self.preview_launch_slip(current)}else{-1.},
+                45=>if d.can_race(){self.platform_reference(healthy,current,d.gears().transmission.forward_gears as u32).and_then(|r|r.current_et_seconds).unwrap_or(-1.)}else{-1.},
                 4=>current.wheels.peak_mu,
+                9=>wear[3]as f32,10=>wear[2]as f32,13=>wear[0]as f32,14=>wear[1]as f32,20=>wear[4]as f32,
                 6..=8=>{let a=d.brake_axles(self.preview_collection(id).unwrap_or(self.cumulative).effects(self.equipment()));
                     match key{6=>0.7*a[0].bite*a[0].clamp+0.3*a[1].bite*a[1].clamp,
                         7=>0.7*a[0].fade+0.3*a[1].fade,_=>0.7*a[0].cooling+0.3*a[1].cooling}},
@@ -280,16 +295,8 @@ impl Session {
             0=>if id==0{self.rating}else{self.rating_for(healthy)}.map_or(-1.,|r|r.rank as u32 as f32+1.),
             1=>current.map_or(-1.,|c|{let peak=|car:crate::race::CarSpec|(0..=40).map(|i|{let (nm,ratio)=crate::race::dyno_third(car,car.redline*i as f32/40.);nm/ratio}).fold(0.,f32::max);100.*peak(c)/peak(STOCK).max(1.)}),
             2=>healthy.redline,
-            3=>current.map_or(-1.,|c| {
-                let mut race=Race::new(crate::civic::SEED,c,20.,1.);
-                race.configure_launch(true,0);
-                if self.reward_model>=2{race.configure_traction_feedback();}
-                let mut f=race.step_controlled(Action::Stage,1.);
-                while !f.green{f=race.step_controlled(Action::None,1.);}
-                let mut peak=race.step_controlled(Action::Launch,1.).slip;
-                for _ in 0..120{peak=peak.max(race.step_controlled(Action::None,1.).slip);}
-                peak*100.
-            }),
+            3=>current.map_or(-1.,|c|self.preview_launch_slip(c)),
+            45=>self.rating_for(healthy).and_then(|r|r.current_et_seconds).unwrap_or(-1.),
             4=>grip,
             5=>brake_force,
             6=>brake.bite,
@@ -814,6 +821,25 @@ impl Session {
             if accepted{self.rate();}return accepted
         }
         if self.platform_drive().is_some(){
+            // Named-car parity with existing quick pit maintenance. Portable
+            // fluids are prepaid through the shared market; tires retain the
+            // exact model-specific inventory identities. No parked Civic
+            // condition mutation, extra pit time or free installation.
+            if self.acquisition_model&&op==6&&free&&arg&!0x100==4{
+                return self.garage.place_order(Component::Fluids,arg&0x100!=0).is_ok()
+            }
+            if self.acquisition_model&&state(self.run.state())==2&&self.pit_ticks>0&&self.platform_shop.available_for_race(self.fleet.active().id){
+                if op==15&&arg==4&&self.platform_drive().is_some_and(|d|d.service_health(4).is_some_and(|h|h<1.)){
+                    let q=crate::workshop::generic_quote(Component::Fluids);
+                    let Ok(left)=self.garage.named_pit_paid(true,q.labor,self.pit_ticks)else{return false};
+                    self.pit_ticks=left;assert!(self.fleet.active_drive_mut().unwrap().service(4));self.rate();return true
+                }
+                if op==30&&arg>0&&arg<=u16::MAX as u32{
+                    let car=self.fleet.active().id;
+                    let Ok(left)=self.platform_shop.pit_fit_tire(&mut self.fleet,&mut self.garage,car,arg as u16,self.pit_ticks)else{return false};
+                    self.pit_ticks=left;self.rate();return true
+                }
+            }
             if op==19&&arg==0&&self.kits>0&&(free||state(self.run.state())==2)&&self.platform_shop.available_for_race(self.fleet.active().id){
                 let d=self.fleet.active_drive_mut().unwrap();let before=*d;d.restore();if before==*d{return false}self.kits-=1;self.rate();return true
             }
@@ -1225,6 +1251,13 @@ impl Session {
             425=>crate::vehicle_platform::ModelId::from_id(i as u16).map_or(0,|m|m.factory_class()),
             426=>crate::vehicle_platform::ModelId::from_id(i as u16).is_some_and(|m|self.vehicle_unlock(m)).into(),
             427=>crate::vehicle_platform::ModelId::from_id(i as u16).and_then(|m|m.prize_bit()).is_some_and(|bit|self.vehicle_prizes&bit!=0).into(),
+            439=>if self.acquisition_model&&self.platform_drive().is_some(){crate::workshop::generic_quote(Component::Fluids).labor}else{0},
+            440=>if self.acquisition_model&&self.platform_drive().is_some(){
+                let model=self.fleet.active().model;
+                self.platform_shop.spares().iter().filter(|p|p.fit==model&&p.slot==crate::platform_workshop::Slot::Upgrade(3)&&p.payload.condition()>0.)
+                    .max_by_key(|p|((p.payload.condition()*10000.)as u32,std::cmp::Reverse(p.id))).map_or(0,|p|u32::from(p.id))
+            }else{0},
+            441=>if self.acquisition_model&&self.platform_drive().is_some(){self.platform_shop.spares().iter().find(|p|u32::from(p.id)==i&&p.fit==self.fleet.active().model&&p.slot==crate::platform_workshop::Slot::Upgrade(3)).and_then(|p|crate::platform_workshop::SpecialistWorkshop::quote(p.fit,p.catalog)).map_or(0,|(_,q)|q.labor)}else{0},
             428=>self.final_vehicle_ok().into(),
             429=>self.fleet.active_class(),
             430=>self.fleet.highest_class(),
@@ -3429,6 +3462,66 @@ mod staged_vehicle_progression_tests {
         let mut old=Session::configured_starter(450,0,3,2,ModelId::CivicLegacy).unwrap();
         old.reward_model=3;assert!(old.action(102,0));assert!(old.action(20,0));assert!(old.action(11,0));
         assert!(!old.action(20,0)); // old unopted journal retains prior rule
+    }
+    #[test]
+    fn card_preview_has_consistent_et_slip_and_exact_architecture_wear(){
+        use crate::vehicle_platform::{ModelId,starter_offers};
+        for model in [ModelId::CivicLegacy,ModelId::LancerEsMt17,ModelId::Mazda3Gx,ModelId::SentraSv,ModelId::FocusTitanium16]{
+            let seed=(450..900).find(|&seed|starter_offers(seed).iter().any(|o|o.model==model)).unwrap();
+            let mut s=Session::configured_starter(seed,0,3,2,model).unwrap();
+            s.reward_model=3;
+            if model==ModelId::CivicLegacy{assert!(s.action(45,0));assert!(s.action(77,0));}
+            assert!(s.action(102,0));assert!(s.action(104,0));
+            s.draft.open(&[1,6,9]).unwrap();
+            let id=s.draft.visible().unwrap()[0];
+            let before=(s.garage.credits(),s.garage.time(),s.cumulative);
+            let et=s.vehicle_stat(id,45);let slip=s.vehicle_stat(id,3);
+            assert!(et>9.&&et<30.&&slip>=0.,"{:?} ET={et} slip={slip}",model);
+            let wear=[13,14,10,9,20].map(|k|s.vehicle_stat(id,k));
+            assert!(wear.iter().all(|x|*x>=0.));
+            assert_eq!(before,(s.garage.credits(),s.garage.time(),s.cumulative));
+            assert!(s.action(8,id.into()));
+            assert!((et-s.status(37,0)as f32/1000.).abs()<0.002,"{:?}: {et} / {}",model,s.status(37,0));
+            assert_eq!(slip,s.vehicle_stat(0,3));
+            assert_eq!(wear,[13,14,10,9,20].map(|k|s.vehicle_stat(0,k)));
+            assert_eq!((before.0,before.1),(s.garage.credits(),s.garage.time()));
+            if let Some(mut d)=s.platform_drive(){
+                d.restore();let mut base=s.garage.service_wear();base[0]+=d.induction_service_surcharge();
+                d.apply_career_wear(base,s.current_card_effects().wear_points(),crate::powertrain_thermal::State::COLD,true);
+                for t in 0..5{let h=d.service_health(t).unwrap();assert!(((1.-h)*100.-wear[t as usize]).abs()<0.001,"{:?} target {t}",model);}
+            }
+        }
+    }
+    #[test]
+    fn named_pit_uses_paid_owned_tires_and_fluids_without_touching_parked_civic(){
+        use crate::vehicle_platform::ModelId;
+        let mut s=Session::configured_starter(450,0,3,2,ModelId::FocusTitanium16).unwrap();
+        s.reward_model=3;assert!(s.action(102,0));assert!(s.action(104,0));
+        while s.garage.credits()<180{assert!(s.action(20,0));assert!(s.action(11,0));}
+        assert!(s.action(97,309));assert!(s.action(97,310));assert!(s.action(97,303));
+        assert!(s.action(6,4));assert!(s.action(11,0));assert!(s.action(11,0));
+        let car=s.fleet.active().id;
+        let original=s.platform_shop.installed(&s.fleet,car).into_iter().find(|p|p.slot==crate::platform_workshop::Slot::Upgrade(3)).unwrap();
+        let spare=s.platform_shop.spares().iter().find(|p|p.catalog==310).unwrap().id;
+        let wrong=s.platform_shop.spares().iter().find(|p|p.catalog==303).unwrap().id;
+        let tier=s.status(35,0);assert!(s.action(2,tier));assert!(!s.action(30,u32::from(spare)));assert!(s.action(3,0));
+        s.step(1,1.);for _ in 0..12000{if s.active.is_none(){break}s.step(0,1.);}
+        assert!(s.active.is_none());assert_eq!(s.pit_ticks,1);
+        let health=s.platform_drive().unwrap().service_health(3).unwrap();
+        let parked=s.garage.condition(Component::Tires);let cash=s.garage.credits();let clock=s.garage.time();
+        assert!(!s.action(30,u32::from(wrong)));assert_eq!(s.garage.credits(),cash);assert_eq!(s.garage.time(),clock);
+        let labor=s.status(441,u32::from(spare));assert!(labor>0);
+        assert!(s.action(30,u32::from(spare)));assert_eq!(s.garage.credits(),cash-labor);assert_eq!(s.garage.time(),clock+1);
+        assert_eq!(s.pit_ticks,0);assert_eq!(s.platform_drive().unwrap().service_health(3),Some(1.));
+        assert_eq!(s.garage.condition(Component::Tires),parked);
+        assert_eq!(s.platform_shop.spares().iter().find(|p|p.id==original.id).unwrap().payload.condition(),health);
+        assert!(!s.action(30,u32::from(spare)));assert!(!s.action(15,4));assert!(s.action(3,0));
+        s.step(1,1.);for _ in 0..12000{if s.active.is_none(){break}s.step(0,1.);}
+        assert_eq!(s.pit_ticks,1);let cash=s.garage.credits();let time=s.garage.time();
+        let stock=s.garage.stock(Component::Fluids);let parked=s.garage.condition(Component::Fluids);let labor=s.status(439,0);
+        assert!(s.action(15,4));assert_eq!(s.garage.credits(),cash-labor);assert_eq!(s.garage.time(),time+1);
+        assert_eq!(s.garage.stock(Component::Fluids),stock-1);assert_eq!(s.platform_drive().unwrap().service_health(4),Some(1.));
+        assert_eq!(s.garage.condition(Component::Fluids),parked);assert!(!s.action(15,4));
     }
     #[test]
     fn roster_pit_cools_before_race_snapshot_and_wait_refreshes_et(){
