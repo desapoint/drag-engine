@@ -16,7 +16,8 @@ deletions and both sides of renames) and the PR **source** branch
 | Economy, progression, challenges, rewards | Targeted core, progression, economy, Easy-risk, paid workshop, retry and rank balance; core/runtime tests and relevant actual UI/journal checks. |
 | Mixed changes | Union of every affected scope. Shared state/physics, compatibility, build, workflow, unclassified or unreadable changes default to comprehensive validation rather than a guessed narrower scope. |
 | `bal/*` source PR or manual **deep** option | All 32 balance groups and comprehensive cross-platform gates, using the existing full seed profile (larger core campaign/tree/specialist and rank-matrix coverage; fixed witnessed regression cases remain unchanged). |
-| Release candidate (`release/*`, `release`, `main-integration-preview`), main push or ordinary manual comprehensive run | All 32 regression-depth balance suites, Windows/Linux/macOS and Android core, native/Web build, all existing desktop/mobile smoke and full-play/parity tests, real ARM64/x86_64 APK packaging, x86_64 emulator save/archive/race replay, exact APK checksum/ABI checks. Manual deep optionally expands the existing full profile. |
+| Release candidate (`release/*`, `release`, `main-integration-preview`), ordinary manual comprehensive run, or main push without verified identical-tree evidence | All 32 regression-depth balance suites, Windows/Linux/macOS and Android core, native/Web build, all existing desktop/mobile smoke and full-play/parity tests, real ARM64/x86_64 APK packaging, x86_64 emulator save/archive/race replay, exact APK checksum/ABI checks. Manual deep optionally expands the existing full profile. |
+| Verified identical-tree main push | Reuse only completed comprehensive PR regression evidence from the exact tested Git tree and unchanged trusted CI policy. Rebuild all new Web/Windows/Linux/macOS/Android artifacts; run four-scene native/Web framebuffer parity, desktop and mobile actual save/reload smoke, all portable executable checks, Android APK packaging/emulator/save/replay and permanent signer/checksum checks. |
 
 ## Balance branch workflow
 
@@ -29,8 +30,7 @@ pass and the balance changes are approved, merge that balance PR into the
 feature branch. Then open or update the ordinary feature PR targeting main.
 Do not directly merge a balance-only branch into main by default. The planner
 recognizes `bal/*` from `github.head_ref` regardless of the destination branch.
-The normal feature PR uses changed-scope validation; its eventual main merge
-still triggers all 32 regression-depth balance suites and the full release gate.
+The normal feature PR uses changed-scope validation; a comprehensive pre-merge release gate is still required. Main will run all 32 suites again unless the exact validated-tree evidence qualifies under the rules below.
 
 ## Explicit release-candidate gate before main merge
 
@@ -46,8 +46,48 @@ the deeper engineering calibration path, not the normal release regression
 profile. Do not broaden every ordinary PR merely because its destination is
 main. A targeted PR check is sufficient only for its identified change scope;
 it cannot substitute for the explicit comprehensive pre-merge release gate.
-Main still independently reruns comprehensive quick validation before Pages or
-release publication, using the resulting exact main commit and same-run APK.
+Main independently rebuilds its exact commit and validates all release outputs
+before Pages or release publication. The full comprehensive quick regression
+is the default; an optimization may reuse expensive prior regressions only
+under the following fail-closed, main-push-only policy.
+
+### Trusted validated-tree fast path
+
+A same-repository PR to main with all 32 balance jobs, every required full
+native/Web/Android/portable gate, and the successful **Drag Engine CI** check
+may record the actual Git merge commit and tree checked out by Actions. The
+scope job uploads a small structured immutable receipt. On a later ordinary
+main push, the trusted installed policy discovers the uniquely associated
+merged PR using GitHub's authenticated API. It must verify the exact workflow
+ID/path, same repository and PR/head/base, completed successful first run
+attempt before merge, exact job-name/conclusion matrix including balance
+coverage aggregate, and the required nonexpired matching artifacts. Receipt
+ZIP size and GitHub artifact SHA-256 are checked, and the actual tested Git
+commit's parent identities and full tree are independently queried from
+GitHub. The pushed main tree must match that actual checked-out tree exactly
+(commit hashes may differ for a squash). Main must be adjacent to its previous
+commit and the installed CI/build/test policy fingerprint must be unchanged.
+Evidence older than seven days, missing, expired, ambiguous, a rerun/partial
+attempt, failed/cancelled/targeted PR, fork, direct/forced push, policy or
+configuration change, manual dispatch, or API failure means the full original
+regression runs. Never provide a manual reuse flag or accept a user-provided
+run ID/receipt. The first policy merge therefore reruns everything.
+
+A verified main run reuses the prior 32 balance suites, full Web playthrough,
+large parity/UI suites and per-platform unit regression. It does not reuse
+release binaries: freshly build exact main Windows EXE/ZIP, offline WASM,
+Linux/Windows/macOS portable CLI, and both Android ABIs. Check the built
+portable executables on the corresponding Linux/Windows/macOS CI targets;
+this validates the runner's ABI, not compatibility with every older Linux
+distribution/glibc. Measure actual native/Web framebuffers for title,
+creation, garage and race; execute desktop and mobile Web save/reload/race
+smoke; keep real Android emulator installation, archive/journal replay and
+manual shift smoke. Validate the permanent signer on the exact downloaded
+APK, compare same-run checksums, and publish Pages/release only after the
+stable aggregate passes. The aggregate names the reused PR/run/tree, and
+explicitly distinguishes reused from rerun checks. Full validation remains
+unchanged for ordinary PRs, release candidates, balance branches, and any
+unverified main run.
 
 All previously required release assertions, exact journal/simulation fixtures,
 artifacts and checks remain. None may be weakened to obtain a green run. The
@@ -78,7 +118,8 @@ manual standalone Portable Rust and Headless gameplay balance workflows availabl
 for intentional diagnostics; normal PR runs invoke their selected reusable jobs
 rather than duplicating the same matrices.
 
-When changing CI scope, run `python3 scripts/test_ci_scope.py`, lint the workflows,
+When changing CI scope, run `python3 scripts/test_ci_scope.py` and
+`python3 scripts/test_ci_release_reuse.py`, lint the workflows,
 and check both positive/negative gate plans, fallback, selected job/artifact
 coverage, publication dependencies, and concurrency behavior. Treat new paths
 as comprehensive until an explicit safe category is verified. User-approved
