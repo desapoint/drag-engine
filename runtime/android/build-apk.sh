@@ -8,6 +8,8 @@ case "$target" in
  x86_64-linux-android) abi=x86_64;;
  *) echo "Unsupported Android target $target" >&2; exit 1;;
 esac
+source runtime/android/signing-policy.sh
+resolve_android_signing
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK required}}"
 ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$sdk/ndk/28.2.13676358}}"
 tools="$sdk/build-tools/35.0.0"
@@ -70,17 +72,23 @@ cp "$work/dex/classes.dex" "$work/stage/"
 "$tools/aapt2" link -I "$boot" --manifest runtime/android/AndroidManifest.xml -o "$work/unsigned.apk"
 (cd "$work/stage" && zip -q -0 -r "$work/unsigned.apk" classes.dex lib assets)
 "$tools/zipalign" -P 16 -f 4 "$work/unsigned.apk" "$work/aligned.apk"
-if [[ -n "${ANDROID_PREVIEW_KEYSTORE_B64:-}" ]]; then
+if [[ "$ANDROID_SIGNING_MODE" == stable ]]; then
   printf '%s' "$ANDROID_PREVIEW_KEYSTORE_B64" | base64 -d > "$work/debug.keystore"
 else
-  # Ephemeral preview fallback. Never publish signing-key material.
+  # Only an explicitly permitted local/fork preview can use this fallback.
   keytool -genkeypair -keystore "$work/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=Drag Engine Preview,O=Development,C=CA'
+  ANDROID_PREVIEW_STOREPASS=android ANDROID_PREVIEW_KEYPASS=android
 fi
-export ANDROID_PREVIEW_STOREPASS="${ANDROID_PREVIEW_STOREPASS:-android}" ANDROID_PREVIEW_KEYPASS="${ANDROID_PREVIEW_KEYPASS:-android}"
+export ANDROID_PREVIEW_STOREPASS ANDROID_PREVIEW_KEYPASS
 apk="$out/Drag-Engine-Preview-$abi.apk"
-"$tools/apksigner" sign --ks "$work/debug.keystore" --ks-key-alias "${ANDROID_PREVIEW_KEY_ALIAS:-androiddebugkey}" --ks-pass env:ANDROID_PREVIEW_STOREPASS --key-pass env:ANDROID_PREVIEW_KEYPASS --out "$apk" "$work/aligned.apk"
-"$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$out/signature-$abi.txt"
-"$tools/zipalign" -c -P 16 4 "$apk"
+# Do not put an unverified or wrong-signer APK at the deliverable path.
+signed="$work/signed.apk"
+"$tools/apksigner" sign --ks "$work/debug.keystore" --ks-key-alias "${ANDROID_PREVIEW_KEY_ALIAS:-androiddebugkey}" --ks-pass env:ANDROID_PREVIEW_STOREPASS --key-pass env:ANDROID_PREVIEW_KEYPASS --out "$signed" "$work/aligned.apk"
+"$tools/apksigner" verify --verbose --print-certs "$signed" | tee "$work/signature.txt"
+verify_android_signer_report "$work/signature.txt" "$ANDROID_SIGNING_MODE"
+"$tools/zipalign" -c -P 16 4 "$signed"
+cp "$signed" "$apk"
+cp "$work/signature.txt" "$out/signature-$abi.txt"
 "$tools/aapt2" dump badging "$apk" | tee "$out/manifest-$abi.txt"
 unzip -l "$apk" | tee "$out/contents-$abi.txt"
 sha256sum "$apk" | tee "$out/checksum-$abi.txt"
