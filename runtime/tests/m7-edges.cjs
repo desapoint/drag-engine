@@ -71,7 +71,27 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2400,0,100),A(1,206)
   await sampled(p,()=>{testPad.axes[0]=.85;return testPadPolls});await sampled(p,()=>{testPad.axes[0]=0;return testPadPolls});await shot(p,'stick-preview');
   await sampled(p,()=>{testPad.buttons[0]={pressed:true,value:1};return testPadPolls});await sampled(p,()=>{testPad.buttons[0]={pressed:false,value:0};return testPadPolls});await last(p,[8,4]);await p.close();
 
-  p=await page(base('Défaite',6,0,0,[A(1,1),T(1,1,100),T(1,2,100)]));await load(p);await shot(p,'loss');await click(p,760,605,1200);assert.deepEqual(await journal(p),require('./current-civic-journal.cjs'));await shot(p,'fresh-run-after-loss');await p.close();
+  // Complete current-schema Save defaults so a first serde normalization
+  // cannot be confused with a changed terminal slot during retry.
+  const lossSave={...base('Défaite',6,0,0,[A(1,1),T(1,1,100),T(1,2,100)]),meta:false,start_xp:[0,0,0,0],start_progression_points:0,start_progression_levels:0,started_ms:0,paint:[[0,0,0,0,0,0,0,0],[2,2,0,0,1,1,1,2]]};
+  p=await page(lossSave);await load(p);await shot(p,'loss');
+  const terminalSlot=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);
+  const terminal=await terminalSlot();
+  await click(p,760,605,1200);await shot(p,'retry-dealer');
+  assert.deepEqual(await terminalSlot(),terminal,'Retry opens dealer without replacing the terminal save');
+  await click(p,1690,1010,900);assert.deepEqual(await terminalSlot(),terminal,'No selection means no restart');
+  await click(p,70,51,900);assert.deepEqual(await terminalSlot(),terminal,'Back cancels retry without replacing terminal save');
+  await click(p,760,605,1200);assert.deepEqual(await terminalSlot(),terminal,'Reopening the same seed does not acquire a car');
+  // Civic is the deterministic first offer for every seed. Selection and the
+  // purchase-confirmation dialog do not replace the terminal slot by themselves.
+  await click(p,250,318,900);assert.deepEqual(await terminalSlot(),terminal,'Preview is not a purchase');
+  await click(p,1690,1010,900);await shot(p,'retry-confirm');assert.deepEqual(await terminalSlot(),terminal);
+  await click(p,750,672,900);assert.deepEqual(await terminalSlot(),terminal,'Cancelled purchase preserves the exact terminal slot');
+  await click(p,1690,1010,900);await click(p,1145,672,1200);
+  assert.deepEqual(await journal(p),require('./current-civic-journal.cjs'));
+  const restarted=await terminalSlot();assert.equal(restarted.seed,6);assert.equal(restarted.starter_model??1,1);
+  assert.equal(restarted.difficulty,terminal.difficulty);assert.equal(restarted.assists,terminal.assists);
+  await shot(p,'fresh-run-after-loss');await p.close();
 
   p=await page(base('Mystère',450,0,3,[A(1,1),T(1,1,100),T(2400,0,100)]));await load(p);await click(p,1250,51);await shot(p,'reachable-mystery');const beforeMystery=await journal(p);await click(p,704,334,1900);await last(p,[34,204]);assert.equal((await journal(p)).length,beforeMystery.length+1,'mystery selected: exactly one canonical claim, no confirmation');await shot(p,'claim');await click(p,960,677,900);await last(p,[34,204]);assert.equal((await journal(p)).length,beforeMystery.length+1,'closing the reveal does not claim again');await p.close();
 
