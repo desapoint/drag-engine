@@ -1,10 +1,13 @@
 name: Headless gameplay balance
 on:
-  push:
-    branches: [main, gameplay-dev, main-integration-preview]
-    paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'scripts/rank_balance.py', 'scripts/rank_matrix.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
-  pull_request:
-    paths: ['src/**', 'examples/**', 'scripts/balance.py', 'scripts/balance-baseline-v*-quick.json', 'scripts/balance-progression-v*.json', 'scripts/test_balance_report.py', 'scripts/easy_balance_guard.py', 'scripts/workshop_balance.py', 'scripts/rank_balance.py', 'scripts/rank_matrix.py', 'Cargo.toml', 'Cargo.lock', '.github/workflows/balance.yml']
+  workflow_call:
+    inputs:
+      groups:
+        type: string
+        required: true
+      profile:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       profile:
@@ -21,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, progression, economy, engine, thermal, drivetrain, wheels, braking, easy-calibration, workshop-economy, workshop-parts, workshop-retries, rank-economy, axle-brakes, chassis-parts, internal-parts, crank-parts, stroker-saving, valvetrain, ecu, ignition, intake, airpath, service-parts, boost-control, shaft-parts, differential-parts, transmission-engineering, chassis-safety, suspension-fitment, wheelie-contact, manual-strengthening]
+        group: ${{ fromJSON(inputs.groups || '["core","progression","economy","engine","thermal","drivetrain","wheels","braking","easy-calibration","workshop-economy","workshop-parts","workshop-retries","rank-economy","axle-brakes","chassis-parts","internal-parts","crank-parts","stroker-saving","valvetrain","ecu","ignition","intake","airpath","service-parts","boost-control","shaft-parts","differential-parts","transmission-engineering","chassis-safety","suspension-fitment","wheelie-contact","manual-strengthening"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -348,3 +351,33 @@ jobs:
         with:
           name: Drag-Engine-Balance-${{ matrix.group }}
           path: balance-results/
+  balance-summary:
+    name: Verify balance suite coverage
+    needs: headless
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: Drag-Engine-Balance-*
+          path: selected-balance
+      - name: Require exact selected balance results
+        env:
+          EXPECTED_GROUPS: ${{ inputs.groups || '["core","progression","economy","engine","thermal","drivetrain","wheels","braking","easy-calibration","workshop-economy","workshop-parts","workshop-retries","rank-economy","axle-brakes","chassis-parts","internal-parts","crank-parts","stroker-saving","valvetrain","ecu","ignition","intake","airpath","service-parts","boost-control","shaft-parts","differential-parts","transmission-engineering","chassis-safety","suspension-fitment","wheelie-contact","manual-strengthening"]' }}
+          MATRIX_RESULT: ${{ needs.headless.result }}
+        run: |
+          python3 - <<'PYBALANCE'
+          import json, os, pathlib
+          groups=json.loads(os.environ['EXPECTED_GROUPS'])
+          root=pathlib.Path('selected-balance')
+          expected={'Drag-Engine-Balance-'+g for g in groups}
+          actual={p.name for p in root.iterdir() if p.is_dir() and any(f.is_file() and f.stat().st_size>0 for f in p.rglob('*'))} if root.exists() else set()
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              print('## Balance matrix coverage',file=f)
+              print('Expected: '+', '.join(sorted(expected)),file=f)
+              print('Completed artifacts: '+', '.join(sorted(actual)),file=f)
+          assert groups and len(set(groups))==len(groups),'Missing or duplicate balance selection'
+          assert os.environ['MATRIX_RESULT']=='success','Selected balance job did not pass'
+          assert actual==expected,('Balance coverage mismatch',sorted(expected-actual),sorted(actual-expected))
+          PYBALANCE

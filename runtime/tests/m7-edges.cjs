@@ -43,12 +43,30 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2400,0,100),A(1,206)
   }
   assert(visible,'Receipt continuation is visibly ready');await click(p,1777,610,1300);
  };
+ // Key down/up must straddle actual animation frames. A fixed ms hold
+ // can finish entirely between slow rendered frames; do not retry a Tab
+ // or bypass the exact three-key traversal if one input is not delivered.
+ const frames=(p,n)=>p.evaluate(n=>new Promise(resolve=>{const next=()=>--n===0?resolve():requestAnimationFrame(next);requestAnimationFrame(next)}),n);
+ const frameKey=async(p,key)=>{await frames(p,2);await p.keyboard.down(key);await frames(p,3);await p.keyboard.up(key);await frames(p,3);};
+ const rerollFocus=async p=>{
+  const png=await p.screenshot({clip:{x:466,y:780,width:6,height:4}});
+  return p.evaluate(async b64=>{const data=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const bitmap=await createImageBitmap(new Blob([data],{type:'image/png'}));const canvas=document.createElement('canvas');canvas.width=6;canvas.height=4;const c=canvas.getContext('2d');c.drawImage(bitmap,0,0);const rgba=c.getImageData(0,0,6,4).data;let green=0;for(let i=0;i<rgba.length;i+=4){const [r,g,b]=rgba.subarray(i,i+3);if(r>170&&g>185&&b>100&&b<200&&g>r+5&&r>b+10)green++;}return {green,total:rgba.length/4,active:document.activeElement?.id||document.activeElement?.tagName};},png.toString('base64'));
+ };
  const sampled=async(p,change,arg)=>{const before=await p.evaluate(change,arg);await wait(p,350);await p.waitForFunction(n=>window.testPadPolls>=n+2,before,{timeout:30000});};
  try{
   let p=await page(reward);await draft(p);await p.keyboard.press('3',{delay:200});await wait(p,900);await shot(p,'digit-preview');await p.keyboard.press('Enter',{delay:200});await last(p,[8,7]);await p.close();
   p=await page(reward);await draft(p);
-  for(let i=0;i<3;i++){await p.keyboard.press('Tab',{delay:150});await wait(p,650);}
-  await shot(p,'tab-reroll');await p.keyboard.press('Enter',{delay:200});await last(p,[10,0]);await p.close();
+  const beforeTab=await journal(p);
+  await shot(p,'tab-before');
+  for(let i=0;i<3;i++){await frameKey(p,'Tab');await wait(p,650);await shot(p,`tab-step-${i+1}`);assert.deepEqual(await journal(p),beforeTab,'Tab moves focus without any gameplay transaction');}
+  await shot(p,'tab-reroll');
+  const focus=await rerollFocus(p);
+  console.log('Three Tab presses, visible reroll focus:',JSON.stringify(focus));
+  assert(focus.green>=20,`Three Tab presses must visibly focus the reroll tool before Enter: ${JSON.stringify(focus)}`);
+  await frameKey(p,'Enter');
+  try{await last(p,[10,0]);assert.equal((await journal(p)).length,beforeTab.length+1,'Keyboard reroll appends exactly one transaction');}
+  catch(e){await shot(p,'tab-enter-failure');fs.writeFileSync(path.join(out,'tab-enter-journal.json'),JSON.stringify(await journal(p),null,2));throw e}
+  await p.close();
   p=await page(reward,true);await draft(p);
   await sampled(p,()=>{testPad.axes[0]=.85;return testPadPolls});await sampled(p,()=>{testPad.axes[0]=0;return testPadPolls});await shot(p,'stick-preview');
   await sampled(p,()=>{testPad.buttons[0]={pressed:true,value:1};return testPadPolls});await sampled(p,()=>{testPad.buttons[0]={pressed:false,value:0};return testPadPolls});await last(p,[8,4]);await p.close();
