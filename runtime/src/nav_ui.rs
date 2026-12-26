@@ -56,6 +56,9 @@ pub(super) fn begin(ctx:&Context,scope:u64,blocking:bool,dir:Direction,confirm:b
 pub(super) fn overlay(ctx:&Context){
     ctx.data_mut(|d|{let mut n=d.get_temp::<Nav>(key()).unwrap_or_default();n.next.clear();n.blocked=false;n.overlay=true;d.insert_temp(key(),n);});
 }
+/// Preserve the already registered popup options, but keep later content
+/// from stealing their touch hitboxes or accepting clicks through the popup.
+pub(super) fn block_underlay(ctx:&Context){ctx.data_mut(|d|{let mut n=d.get_temp::<Nav>(key()).unwrap_or_default();n.blocked=true;d.insert_temp(key(),n);});}
 pub(super) fn finish(ctx:&Context){
     ctx.data_mut(|d|{let mut n=d.get_temp::<Nav>(key()).unwrap_or_default();n.previous=std::mem::take(&mut n.next);if n.selected.is_some_and(|id|!n.previous.iter().any(|t|t.id==id)){n.selected=if n.pointer{None}else{choose(&n.previous,None,Direction::None,n.wrap)};}
         // A direction on the first frame establishes focus but must not
@@ -126,6 +129,18 @@ pub(super) fn focused_rect(ctx:&Context)->Option<Rect>{ctx.data(|d|{let n=d.get_
         frame(vec![ev(TouchPhase::End)],old,screen,false); // Android lifecycle
         frame(vec![],old,screen,false);
         frame(vec![ev(TouchPhase::Start),ev(TouchPhase::End)],old,screen,true);
+    }
+    #[test]fn popup_touch_cannot_activate_overlapping_later_control(){
+        let ctx=Context::default();let popup=Id::new("popup");let behind=Id::new("behind");
+        let r=Rect::from_min_size(pos2(10.,10.),vec2(100.,60.));
+        let event=|phase|Event::Touch{device_id:TouchDeviceId(0),id:TouchId(1),phase,pos:pos2(30.,30.),force:None};
+        for (events,expected) in [(vec![],false),(vec![event(TouchPhase::Start),event(TouchPhase::End)],true)]{
+            let _=ctx.run(RawInput{events,focused:true,..Default::default()},|ctx|{
+                begin(ctx,1,false,Direction::None,false,false,true);
+                overlay(ctx);assert_eq!(register(ctx,popup,r,false,false,false).1,expected);
+                block_underlay(ctx);assert!(!register(ctx,behind,r,false,false,false).1);finish(ctx);
+            });
+        }
     }
     #[test]fn directional_geometry_and_disabled_controls(){let ids:[Id;3]=std::array::from_fn(Id::new);let t=[Target{id:ids[0],rect:Rect::from_min_size(pos2(0.,0.),vec2(10.,10.)),editor:false,adjust:false,preferred:false},Target{id:ids[1],rect:Rect::from_min_size(pos2(80.,0.),vec2(10.,10.)),editor:false,adjust:false,preferred:false},Target{id:ids[2],rect:Rect::from_min_size(pos2(0.,80.),vec2(10.,10.)),editor:false,adjust:false,preferred:false}];assert_eq!(choose(&t,Some(ids[0]),Direction::Right,true),Some(ids[1]));assert_eq!(choose(&t,Some(ids[0]),Direction::Down,true),Some(ids[2]));assert_eq!(choose(&t,Some(ids[2]),Direction::Next,true),Some(ids[0]));}
 }

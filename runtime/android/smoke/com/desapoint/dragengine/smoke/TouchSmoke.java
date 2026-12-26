@@ -146,6 +146,34 @@ public final class TouchSmoke extends Instrumentation {
     private void tap(float[] p) {
         down=SystemClock.uptimeMillis();event(MotionEvent.ACTION_DOWN,p);waitMs(80);event(MotionEvent.ACTION_UP,p);waitMs(1000);
     }
+    // The tab highlight alone is insufficient: check distinct actual panel
+    // content, below the navigation, after real native touch events.
+    private long garagePanelSignature() {
+        Bitmap b=ui.takeScreenshot();
+        if(b==null)throw new IllegalStateException("Missing garage framebuffer");
+        try {
+            measureViewport(b);
+            long hash=0xcbf29ce484222325L;
+            for(int y=193;y<338;y+=2)for(int x=68;x<708;x+=2){
+                float[] p=session(x,y);
+                hash=(hash^b.getPixel(Math.round(p[0]),Math.round(p[1])))*0x100000001b3L;
+            }
+            return hash;
+        } finally {b.recycle();}
+    }
+    private void garageTab(int tab){
+        if(wide&&tab>=7){tap(session(1320,125));tap(session(1320,171+(tab-7)*34));}
+        else tap(session(68+(wide?157:103)*tab+(wide?76.5f:50),125));
+    }
+    private void verifyGarageTabs() throws Exception {
+        java.util.HashSet<Long> signatures=new java.util.HashSet<>();
+        for(int tab:new int[]{0,1,2,4,5,6,7,8,9,10,3}){
+            garageTab(tab);waitMs(200);snap("07-garage-tab-"+tab);
+            if(!signatures.add(garagePanelSignature()))
+                throw new IllegalStateException("Garage tab "+tab+" did not render a distinct workspace");
+        }
+        garageTab(0);snap("07-garage-return");
+    }
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
@@ -158,6 +186,7 @@ public final class TouchSmoke extends Instrumentation {
             tap(session(250,wide?262:318));snap("06-starter-selected");
             tap(session(1690,1010));snap("06-starter-confirm");
             tap(session(1145,672));waitMs(2000);snap("07-touch-garage");
+            if(!shiftMode)verifyGarageTabs();
             // Use the lower interior of the real navigation button, clear of
             // the transient status bar, and confirm the actual selected state.
             tap(session(wide?655:1250,70));waitForMapSelected();snap("08-touch-map");
