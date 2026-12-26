@@ -42,15 +42,20 @@ if(mazda){
   await wide(458,125);await wide(1570,346);let painted=await save();assert.equal(Object.keys(painted.platform_paint??{}).length,1);assert.deepEqual(painted.events,initial);
   await p.reload();await waitBoot();assert.deepEqual(await save(),painted);
   await tap(350,750);await tap(350,310,1200);await wide(458,125);await wide(1560,278);assert.deepEqual(await save(),v);
+}
+// Finish the mobile interaction in its own active browser page before opening desktop.
+await shot('named-before-map');await wide(655,49);await shot('named-map');await wide(448,572,1100);await shot('named-after-race-tap');
+await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.at(-1)?.Action?.[0]===1,null,{timeout:30000});
+const garageSave=v;v=await save();assert.equal(v.starter_model,model);assert.equal(v.events.length,3);assert.deepEqual(v.events.slice(0,2),initial);assert.equal(v.events[2].Action[0],1);await shot('named-staging');
+assert.deepEqual(errors,[]);await p.close();
+if(mazda){
   // Keyboard/mouse desktop uses the same game core and actual saved starter.
   const q=await b.newPage({viewport:{width:1920,height:1080},offline:true});
-  await q.addInitScript(slot=>localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([slot])),v);
+  q.on('pageerror',e=>errors.push(e.message));
+  await q.addInitScript(slot=>localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([slot])),garageSave);
   await q.goto(url);await q.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await q.waitForTimeout(1300);
   await q.mouse.click(350,750);await q.waitForTimeout(850);await q.mouse.click(350,310);await q.waitForTimeout(1300);await verifyTabs(q,1920,1080,false);
-  assert.deepEqual(await q.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]),v);await q.close();
+  assert.deepEqual(await q.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]),garageSave);await q.close();
 }
-await wide(655,49);await wide(448,572,1100);
-await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.at(-1)?.Action?.[0]===1,null,{timeout:30000});
-v=await save();assert.equal(v.starter_model,model);assert.equal(v.events.length,3);assert.deepEqual(v.events.slice(0,2),initial);assert.equal(v.events[2].Action[0],1);await shot('named-staging');
 assert.deepEqual(errors,[]);console.log('Actual S24 named starter creation, exact current journal, reload and race entry passed.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
