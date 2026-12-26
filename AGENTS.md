@@ -118,8 +118,18 @@ manual standalone Portable Rust and Headless gameplay balance workflows availabl
 for intentional diagnostics; normal PR runs invoke their selected reusable jobs
 rather than duplicating the same matrices.
 
-When changing CI scope, run `python3 scripts/test_ci_scope.py` and
-`python3 scripts/test_ci_release_reuse.py`, lint the workflows,
+Desktop Web smoke runs 33 existing commands across four independent shards,
+with the menu capture/check and the two order scenarios kept together. Each
+shard uploads uniquely named evidence and a structured receipt of actual GitHub
+step outcomes, checked-out commit/tree, run attempt and offline build digest.
+The existing web-smoke aggregate verifies exact scope coverage across all four,
+rejecting mismatched, missing, failed, skipped-selected or extra results; short
+validated-tree reuse selects only the real desktop initial save/reload test.
+Artifacts from another attempt do not qualify: use a full rerun if necessary.
+The prior-PR proof requires all four shard jobs/artifacts and aggregate success.
+
+When changing CI scope, run `python3 scripts/test_ci_scope.py`,
+`python3 scripts/test_ci_release_reuse.py` and `python3 scripts/test_ci_web_smoke.py`, lint the workflows,
 and check both positive/negative gate plans, fallback, selected job/artifact
 coverage, publication dependencies, and concurrency behavior. Treat new paths
 as comprehensive until an explicit safe category is verified. User-approved

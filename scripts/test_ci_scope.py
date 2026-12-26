@@ -122,7 +122,7 @@ class Workflow(unittest.TestCase):
             self.assertIn('web-full-play',runtime.split('  ci-summary:\n',1)[1].split('  publish-pages:',1)[0])
         self.assertIn('android-release-check]',runtime.split('  publish-release:\n',1)[1])
         # Real job-specific dependencies and release all-step condition.
-        smoke=runtime.split('  web-smoke:\n',1)[1].split('  web-full-play:\n',1)[0]
+        smoke=runtime.split('  web-smoke-shard:\n',1)[1].split('  web-full-play:\n',1)[0]
         for line in smoke.splitlines():
             if line.strip().startswith('- if:'):
                 self.assertIn("needs.scope.outputs.comprehensive == 'true'",line)

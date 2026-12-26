@@ -157,6 +157,30 @@ class WorkflowReuse(unittest.TestCase):
                 self.assertIn('reuse=false',(root/'outputs').read_text())
             (root/'ci-reuse.json').write_text(json.dumps(proof));(root/'outputs').write_text('')
             result=subprocess.run([sys.executable,'-c',finalize],env=dict(env,REUSE_DISCOVERY_RESULT='failure'),capture_output=True,text=True);self.assertEqual(result.returncode,0);self.assertIn('reuse=false',(root/'outputs').read_text())
+    def test_actual_publisher_expression_with_intentional_transitive_skips(self):
+        wf=(ROOT/'.github/workflows/rust-runtime-preview.yml').read_text()
+        for name in ('publish-pages','publish-release'):
+            job=wf.split(f'  {name}:\n',1)[1].split('\n  publish-',1)[0]
+            expr=re.search(r'(?m)^    if: \$\{\{ (.*) \}\}',job).group(1)
+            direct=re.search(r'(?m)^    needs: \[(.*)\]',job).group(1).split(', ')
+            # An explicit status function is essential: GitHub otherwise prepends
+            # implicit success(), including skipped transitive dependencies.
+            self.assertIn('!cancelled()',expr)
+            self.assertEqual(set(re.findall(r"needs\.([\w-]+)\.result == 'success'",expr)),set(direct))
+            def evaluate(results, cancelled=False, ref='refs/heads/main', event='push'):
+                # Interpret only the exact conjunction grammar above, fail on unknown atoms.
+                atoms={'!cancelled()':not cancelled,"github.ref == 'refs/heads/main'":ref=='refs/heads/main',"github.event_name != 'pull_request'":event!='pull_request'}
+                atoms.update({f"needs.{n}.result == 'success'":r=='success' for n,r in results.items()})
+                return all(atoms[a] for a in expr.split(' && '))
+            ok={n:'success' for n in direct}
+            for prior_skips in ({'core-rust':'skipped'},{'core-rust':'skipped','balance':'skipped','web-full-play':'skipped'}):
+                self.assertTrue(evaluate(dict(ok,**prior_skips)),name)
+            for dep in direct:
+                for result in ('failure','cancelled','skipped'):
+                    self.assertFalse(evaluate(dict(ok,**{dep:result})),(name,dep,result))
+            self.assertFalse(evaluate(ok,cancelled=True))
+            self.assertFalse(evaluate(ok,ref='refs/heads/feature'))
+            self.assertFalse(evaluate(ok,event='pull_request'))
     def test_no_output_or_publication_gate_is_reused(self):
         wf=(ROOT/'.github/workflows/rust-runtime-preview.yml').read_text()
         portable=(ROOT/'.github/workflows/portable.yml').read_text()

@@ -50,6 +50,7 @@ jobs:
         run: |
           python3 scripts/test_ci_scope.py
           python3 scripts/test_ci_release_reuse.py
+          python3 scripts/test_ci_web_smoke.py
       - id: classify
         if: steps.tests.outcome == 'success'
         continue-on-error: true
@@ -397,10 +398,14 @@ jobs:
         with:
           name: Drag-Engine-Mobile-Touch-Smoke
           path: touch-smoke
-  web-smoke:
+  web-smoke-shard:
     needs: [scope, web]
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.web == 'true') && needs.web.result == 'success' }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [a, b, c, d]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
@@ -410,86 +415,130 @@ jobs:
       - run: cd bundle && sha256sum --check --strict checksum-web.txt
       - run: npm install --no-save playwright@1.52.0
       - run: npx playwright install --with-deps chromium
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t00
         run: node runtime/tests/m2-smoke.cjs bundle/Drag-Engine-Rust-Offline.html garage-map-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t01
         run: node runtime/tests/m3-smoke.cjs bundle/Drag-Engine-Rust-Offline.html race-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t02
         run: node runtime/tests/m3-rewards.cjs bundle/Drag-Engine-Rust-Offline.html reward-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t03
         run: node runtime/tests/m18-failure-feedback.cjs bundle/Drag-Engine-Rust-Offline.html failure-feedback
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t04
         run: node runtime/tests/m19-driver.cjs bundle/Drag-Engine-Rust-Offline.html driver-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t05
         run: node runtime/tests/m3-audio.cjs bundle/Drag-Engine-Rust-Offline.html
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t06
         run: node runtime/tests/m4-champ.cjs bundle/Drag-Engine-Rust-Offline.html champ-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t07
         run: node runtime/tests/m4-dyno.cjs bundle/Drag-Engine-Rust-Offline.html dyno-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t08
         run: node runtime/tests/m33-induction.cjs bundle/Drag-Engine-Rust-Offline.html induction-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Fuel purchase, delivery and reload smoke
+        id: t09
         run: node runtime/tests/m34-fuel.cjs bundle/Drag-Engine-Rust-Offline.html fuel-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Cooling purchase, delivery and reload smoke
+        id: t10
         run: node runtime/tests/m35-cooling.cjs bundle/Drag-Engine-Rust-Offline.html cooling-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Clutch catalogue, delivery and reload smoke
+        id: t11
         run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html clutch-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Flywheel catalogue, delivery and reload smoke
+        id: t12
         run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html flywheel-smoke flywheel
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Gearbox catalogue, delivery and reload smoke
+        id: t13
         run: node runtime/tests/m37-gears.cjs bundle/Drag-Engine-Rust-Offline.html gearbox-smoke gearbox
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Differential catalogue, delivery and reload smoke
+        id: t14
         run: node runtime/tests/m37-gears.cjs bundle/Drag-Engine-Rust-Offline.html differential-smoke differential
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Physical wheel slip, audio and exact replay smoke
+        id: t15
         run: node runtime/tests/m38-wheels.cjs bundle/Drag-Engine-Rust-Offline.html wheel-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t16
         run: node runtime/tests/m4-parts.cjs bundle/Drag-Engine-Rust-Offline.html parts-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t17
         run: node runtime/tests/m4-session.cjs bundle/Drag-Engine-Rust-Offline.html
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t18
         run: node runtime/tests/m5-pad.cjs bundle/Drag-Engine-Rust-Offline.html pad-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t19
         run: node runtime/tests/m5-slots.cjs bundle/Drag-Engine-Rust-Offline.html
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t20
         run: node runtime/tests/m5-fe.cjs bundle/Drag-Engine-Rust-Offline.html fe-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t21
         run: node runtime/tests/m6-menu.cjs bundle/Drag-Engine-Rust-Offline.html menu-motion
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t22
         run: node runtime/tests/m6-workshop.cjs bundle/Drag-Engine-Rust-Offline.html workshop-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t23
         run: node runtime/tests/m7-edges.cjs bundle/Drag-Engine-Rust-Offline.html edge-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t24
         run: node runtime/tests/m8-orders.cjs bundle/Drag-Engine-Rust-Offline.html order-smoke delivery
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t25
         run: node runtime/tests/m8-orders.cjs bundle/Drag-Engine-Rust-Offline.html order-smoke clutch
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t26
         run: node runtime/tests/m8-incompatible.cjs bundle/Drag-Engine-Rust-Offline.html incompatible-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t27
         run: node runtime/tests/m13-paint.cjs bundle/Drag-Engine-Rust-Offline.html paint-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t28
         run: node runtime/tests/m15-reset.cjs bundle/Drag-Engine-Rust-Offline.html reset-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t29
         run: node runtime/tests/m15-vehicle-preview.cjs bundle/Drag-Engine-Rust-Offline.html vehicle-preview-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t30
         run: node runtime/tests/m11-back.cjs bundle/Drag-Engine-Rust-Offline.html
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t31
         run: node runtime/tests/m9-layout.cjs bundle/Drag-Engine-Rust-Offline.html layout-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
         run: python -m pip install pillow
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t32
         run: python runtime/tests/check-menu-motion.py menu-motion
+      - name: Record actual tested shard outcomes
+        if: ${{ !cancelled() }}
+        env:
+          PLAN_JSON: ${{ needs.scope.outputs.plan }}
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          REUSE_FLAG: ${{ needs.scope.outputs.reuse }}
+          STEPS_JSON: ${{ toJSON(steps) }}
+          SHARD: ${{ matrix.shard }}
+        run: python3 scripts/ci_web_smoke.py record --bundle bundle --output smoke-receipt.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Drag-Engine-Race-Smoke
+          name: Drag-Engine-Race-Smoke-${{ matrix.shard }}
+          if-no-files-found: error
           path: |
+            smoke-receipt.json
             garage-map-smoke
             race-smoke
             failure-feedback
@@ -516,6 +565,35 @@ jobs:
             layout-smoke
             paint-smoke
             reset-smoke
+            vehicle-preview-smoke
+  web-smoke:
+    needs: [scope, web, web-smoke-shard]
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.web == 'true') && needs.web.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drag-Engine-Rust-Web
+          path: bundle
+      - run: cd bundle && sha256sum --check --strict checksum-web.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Drag-Engine-Race-Smoke-*
+          path: smoke-shards
+          merge-multiple: false
+      - name: Require exact selected browser test coverage
+        env:
+          PLAN_JSON: ${{ needs.scope.outputs.plan }}
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          REUSE_FLAG: ${{ needs.scope.outputs.reuse }}
+          MATRIX_RESULT: ${{ needs.web-smoke-shard.result }}
+        run: python3 scripts/ci_web_smoke.py verify --bundle bundle --input smoke-shards --output smoke-summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Drag-Engine-Race-Smoke
+          if-no-files-found: error
+          path: smoke-summary.json
   web-full-play:
     needs: [scope, web]
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true') && needs.web.result == 'success' }}
@@ -619,7 +697,8 @@ jobs:
           if not ok: sys.exit(1)
           PY
   publish-pages:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.ci-summary.result == 'success'
+    # Intentional skips are validated by ci-summary; implicit success() would skip these publishers.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.ci-summary.result == 'success' && needs.web.result == 'success' && needs.windows.result == 'success' && needs.portable.result == 'success' && needs.compare-parity.result == 'success' && needs.web-smoke.result == 'success' && needs.mobile-touch-smoke.result == 'success' && needs.android-release-check.result == 'success' }}
     needs: [ci-summary, web, windows, portable, compare-parity, web-smoke, mobile-touch-smoke, android-release-check]
     runs-on: ubuntu-latest
     permissions:
@@ -650,7 +729,8 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
   publish-release:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.ci-summary.result == 'success'
+    # Intentional skips are validated by ci-summary; implicit success() would skip these publishers.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.ci-summary.result == 'success' && needs.web.result == 'success' && needs.windows.result == 'success' && needs.portable.result == 'success' && needs.compare-parity.result == 'success' && needs.web-smoke.result == 'success' && needs.mobile-touch-smoke.result == 'success' && needs.android-release-check.result == 'success' }}
     needs: [ci-summary, web, windows, portable, compare-parity, web-smoke, mobile-touch-smoke, android-release-check]
     runs-on: ubuntu-latest
     permissions:

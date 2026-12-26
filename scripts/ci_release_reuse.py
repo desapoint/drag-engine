@@ -20,6 +20,7 @@ import urllib.request
 import zipfile
 
 from ci_scope import GROUPS
+from ci_web_smoke import SHARDS, PREFIX
 
 VERSION = 1
 WORKFLOW = '.github/workflows/rust-runtime-preview.yml'
@@ -38,12 +39,14 @@ REQUIRED_JOBS = {'Classify CI scope', 'windows', 'web', 'portable / android-core
                  'android / emulator', 'android-release-check', 'windows-parity', 'web-parity', 'compare-parity',
                  'mobile-touch-smoke', 'web-smoke', 'web-full-play', 'balance / Verify balance suite coverage', 'Drag Engine CI'}
 REQUIRED_JOBS.update('balance / headless (' + g + ')' for g in GROUPS)
+REQUIRED_JOBS.update('web-smoke-shard (' + s + ')' for s in SHARDS)
 SKIPPED_JOBS = {'core-rust', 'publish-pages', 'publish-release'}
 REQUIRED_ARTIFACTS = {'Drag-Engine-Rust-Windows', 'Drag-Engine-Rust-Web', 'Drag-Engine-Native-Parity', 'Drag-Engine-Web-Parity',
                       'Drag-Engine-Parity-Differences', 'Drag-Engine-Mobile-Touch-Smoke', 'Drag-Engine-Race-Smoke', 'Drag-Engine-Full-Playthrough',
                       'Drag-Engine-Android-arm64-v8a', 'Drag-Engine-Android-x86_64', 'Drag-Engine-Android-emulator-evidence',
                       'native-ubuntu-latest', 'native-windows-latest', 'native-macos-latest', ARTIFACT}
 REQUIRED_ARTIFACTS.update('Drag-Engine-Balance-' + g for g in GROUPS)
+REQUIRED_ARTIFACTS.update(PREFIX + s for s in SHARDS)
 
 class Reject(ValueError):
     pass
