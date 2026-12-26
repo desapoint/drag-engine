@@ -269,7 +269,9 @@ impl Runtime{
         }
         if let (Some(color),Some(i))=(choice,self.current){if color!=selected{
             match color{Some(c)=>{self.saves[i].platform_paint.insert(instance,c);},None=>{self.saves[i].platform_paint.remove(&instance);}}
-            if self.store(frame){self.art.set_platform_paint(ctx,model,color);}else{
+            if !self.store(frame){
+                // Garage synchronizes the active paint before drawing on the next frame.
+                // Never release the current texture after queuing meshes that reference it.
                 match selected{Some(c)=>{self.saves[i].platform_paint.insert(instance,c);},None=>{self.saves[i].platform_paint.remove(&instance);}}
             }
             ctx.request_repaint();
