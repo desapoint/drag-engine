@@ -146,6 +146,7 @@ pub(super) fn pill(p:&Painter,l:Layout,r:Rect,text:&str,color:Color32){
 /// Engine-owned compact dropdown. Holds only presentation state in Context,
 /// and returns a selected option; callers own the actual data/action.
 fn dropdown_key()->Id{Id::new("active-dropdown")}
+pub(super) fn dropdown_is_open(ctx:&Context,id:Id)->bool{ctx.data(|d|d.get_temp::<Id>(dropdown_key()))==Some(id)}
 pub(super) fn dropdown_open(ctx:&Context)->bool{ctx.data(|d|d.get_temp::<Id>(dropdown_key()).is_some())}
 pub(super) fn close_dropdown(ctx:&Context)->bool{let open=dropdown_open(ctx);ctx.data_mut(|d|d.remove::<Id>(dropdown_key()));open}
 pub(super) fn dropdown(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:Id,options:&[&str],selected:usize,enabled:bool)->Option<usize>{

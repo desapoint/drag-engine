@@ -80,11 +80,7 @@ impl Runtime{
         use drag_engine::vehicle_platform::ModelId;
         let active=status(400);let current=status(401);let free=status(73)!=0;
         let model=ModelId::from_id(active as u16).unwrap_or(ModelId::CivicLegacy).model();
-        if active>1&&self.garage_tab==5{self.platform_maintenance(ctx,frame,ui,p,l);return}
-        if active>1&&self.garage_tab==6{
-            self.platform_parts(ctx,frame,ui,p,l);return
-        }
-        txt(p,l,68.,205.,16.,"GARAGE / PLATEFORMES",GREEN,TextRole::Kicker);
+        txt(p,l,68.,205.,16.,"GARAGE / VÉHICULES",GREEN,TextRole::Kicker);
         ui_type::draw(p,l,l.pos(68.,235.),model.name,50.,ui_type::Role::Display,-0.075,WHITE);
         let r=l.art_rect(141.,360.,987.,365.);
         if active==1{self.art.vehicle(p,r,status(41)!=0,0.,0.,WHITE);}else if !self.art.platform_vehicle(p,r,active){placeholder(p,r,active);}
@@ -132,11 +128,15 @@ impl Runtime{
             }else{txt(p,l,1270.,850.,16.,match status(430){1=>"Classe 2 : premier championnat validé",2=>"Classe 3 : championnat D ou supérieur",3=>"Classe 4 : championnat B ou supérieur",_=>"Toutes les classes accessibles"},DIM,TextRole::Body);}
         }
     }
-    fn platform_maintenance(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
+    fn platform_condition_names()->[&'static str;27]{
         use drag_engine::{vehicle_platform::ModelId,driveline::GearboxFamily};
         let m=ModelId::from_id(status(400)as u16).unwrap().model();
         let coupling=match m.gearbox{GearboxFamily::ConverterAutomatic=>"Embrayages internes",GearboxFamily::DualClutch=>"Double embrayage",GearboxFamily::Cvt=>"Variateur",_=>"Embrayage"};
-        let names=["Moteur","Boîte",coupling,"Pneus","Fluides","Châssis","Plaquettes AV","Disques AV","Étriers AV","Plaquettes AR","Disques AR","Étriers AR","Différentiel principal","Demi-arbres principaux","Différentiel AR","Demi-arbres AR","Boîte de transfert","Arbre de transmission","Convertisseur","Suralimentation","Pompe à carburant","Injecteurs","Refroidissement","Bas moteur","Culasse","Arbres à cames","Collecteur admission"];
+        ["Moteur","Boîte",coupling,"Pneus","Fluides","Châssis","Plaquettes AV","Disques AV","Étriers AV","Plaquettes AR","Disques AR","Étriers AR","Différentiel principal","Demi-arbres principaux","Différentiel AR","Demi-arbres AR","Boîte de transfert","Arbre de transmission","Convertisseur","Suralimentation","Pompe à carburant","Injecteurs","Refroidissement","Bas moteur","Culasse","Arbres à cames","Collecteur admission"]
+    }
+    fn platform_maintenance(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
+        let m=drag_engine::vehicle_platform::ModelId::from_id(status(400)as u16).unwrap().model();
+        let names=Self::platform_condition_names();
         let targets=(0..drag_engine::platform_upgrade::TARGETS).filter(|&i|de_f_status(417,i)<=100).collect::<Vec<_>>();
         txt(p,l,68.,205.,16.,"GARAGE / ENTRETIEN",GREEN,TextRole::Kicker);
         ui_type::draw(p,l,l.pos(68.,235.),m.name,50.,ui_type::Role::Display,-0.075,WHITE);
@@ -164,9 +164,12 @@ impl Runtime{
         }
         let pending=status(410);
         if small(ui,p,l,l.rect(1270.,650.,560.,58.),"fleet-service-wait",&format!("Attendre · {pending} unités"),status(73)!=0&&pending>0,false){self.run_action(frame,50,0);}
+        self.platform_tcu(ctx,frame,ui,p,l,735.);
+    }
+    fn platform_tcu(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,y:f32){
         if status(433)!=0{
-            txt(p,l,1270.,735.,16.,"TCU / PRÉRÉGLAGES (INDÉPENDANTS DES AIDES)",GREEN,TextRole::Kicker);
-            if status(433)==1{txt(p,l,1270.,775.,16.,"Installer un TCU programmable pour ajuster la boîte.",DIM,TextRole::Body);}
+            txt(p,l,1270.,y,16.,"TCU / PRÉRÉGLAGES (INDÉPENDANTS DES AIDES)",GREEN,TextRole::Kicker);
+            if status(433)==1{txt(p,l,1270.,y+40.,16.,"Installer un TCU programmable pour ajuster la boîte.",DIM,TextRole::Body);}
             else{
                 let key=Id::new(("fleet-tcu-preset",status(401)));
                 let current=status(434)as usize;
@@ -174,12 +177,103 @@ impl Runtime{
                 let options=["Origine","Sport","Drag"];
                 let layer=ctx.layer_painter(LayerId::new(Order::Foreground,Id::new("fleet-tcu-dropdown"))).with_clip_rect(l.full());
                 let free=status(73)!=0&&status(423)!=0;
-                if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1270.,770.,560.,50.),key,&options,selected,free){selected=i;ctx.data_mut(|d|d.insert_temp(key,i));}
+                if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1270.,y+35.,560.,50.),key,&options,selected,free){selected=i;ctx.data_mut(|d|d.insert_temp(key,i));}
                 let fee=status(435);let paid_ticks=status(436);let xp=status(437);let diy_ticks=status(438);
-                if small(ui,p,l,l.rect(1270.,840.,560.,53.),"fleet-tcu-paid",&format!("Garage · {fee} cr · {paid_ticks} unités"),free&&current!=selected&&status(18)>=fee,false){self.run_action(frame,105,selected as u32);}
-                if small(ui,p,l,l.rect(1270.,905.,560.,53.),"fleet-tcu-diy",&format!("Moi-même · {diy_ticks} unités · Expertise {xp}"),free&&current!=selected&&status(197)>=xp,false){self.run_action(frame,105,0x100|selected as u32);}
+                if small(ui,p,l,l.rect(1270.,y+105.,560.,53.),"fleet-tcu-paid",&format!("Garage · {fee} cr · {paid_ticks} unités"),free&&current!=selected&&status(18)>=fee,false){self.run_action(frame,105,selected as u32);}
+                if small(ui,p,l,l.rect(1270.,y+170.,560.,53.),"fleet-tcu-diy",&format!("Moi-même · {diy_ticks} unités · Expertise {xp}"),free&&current!=selected&&status(197)>=xp,false){self.run_action(frame,105,0x100|selected as u32);}
             }
         }
+    }
+    fn platform_heading(&self,p:&Painter,l:Layout,title:&str){
+        let model=drag_engine::vehicle_platform::ModelId::from_id(status(400)as u16).unwrap().model();
+        txt(p,l,68.,205.,16.,title,GREEN,TextRole::Kicker);
+        ui_type::draw(p,l,l.pos(68.,235.),model.name,50.,ui_type::Role::Display,-0.075,WHITE);
+    }
+    fn platform_car(&self,p:&Painter,l:Layout){
+        let model=status(400);let r=l.art_rect(141.,360.,987.,365.);
+        if !self.art.platform_vehicle(p,r,model){placeholder(p,r,model);}
+    }
+    fn platform_overview(&mut self,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
+        use drag_engine::{vehicle_platform::ModelId,driveline::DriveLayout};
+        self.platform_heading(p,l,"GARAGE / APERÇU");self.platform_car(p,l);
+        let id=ModelId::from_id(status(400)as u16).unwrap();let m=id.model();
+        let free=status(73)!=0;
+        txt(p,l,68.,753.,18.,format!("Rang {} · Carburant {:.2} L",rank(status(35)),status(405)as f32/1000.),WHITE,TextRole::Body);
+        for(i,k)in [0,1,3,4].into_iter().enumerate(){
+            let x=68.+(i%2)as f32*565.;let y=798.+(i/2)as f32*39.;
+            let h=de_f_status(417,k);
+            txt(p,l,x,y-8.,17.,Self::platform_condition_names()[k as usize],DIM,TextRole::Body);
+            condition_meter(p,l,x+208.,x+500.,y+3.,200.,(h<=100).then_some(h));
+        }
+        if small(ui,p,l,l.rect(68.,902.,270.,55.),"overview-fuel","Carburant +5 L",free&&status(405)<status(415),false){self.run_action(frame,96,0);}
+        if small(ui,p,l,l.rect(350.,902.,270.,55.),"overview-wait","Jour suivant",free,false){self.run_action(frame,11,0);}
+        if small(ui,p,l,l.rect(632.,902.,270.,55.),"overview-kit","Kit de réparation",free&&status(69)>0,false){self.run_action(frame,19,0);}
+        if small(ui,p,l,l.rect(68.,970.,360.,55.),"overview-job","Contrat",free&&status(70)!=0,false){self.run_action(frame,20,0);}
+        txt(p,l,1270.,205.,16.,"FICHE TECHNIQUE",GREEN,TextRole::Kicker);
+        let drive=match m.drive{DriveLayout::Front=>"Traction",DriveLayout::Rear=>"Propulsion",DriveLayout::AllWheel=>"Intégrale"};
+        let (u,unit)=self.units.torque();
+        let rows=[("Motricité",drive.to_owned()),("Transmission",if m.forward_gears==0{"CVT".into()}else{format!("{} rapports",m.forward_gears)}),("Masse d’origine",format!("{:.0} kg",m.curb_kg)),("Régime max.",format!("{:.0} tr/min",stat(2))),("Potentiel moteur",display_prefs::value_unit64(stat(28)as f64*u,0,unit)),("Capacité boîte",display_prefs::value_unit64(stat(36)as f64*u,0,unit)),("Capacité diff.",display_prefs::value_unit64(stat(37)as f64*u,0,unit)),("Carburant",format!("{:.1} / {:.0} L",status(405)as f32/1000.,status(415)as f32/1000.))];
+        for(i,(label,value))in rows.iter().enumerate(){ui_style::stat_row(p,l,1270.,1830.,260.+i as f32*55.,label,value,19.,WHITE);}
+        if let Some(identity)=id.identity(){txt(p,l,1270.,726.,17.,format!("Origine · {:.0} hp · {:.1} L",identity.engine.rated_hp,identity.displacement_cc as f32/1000.),DIM,TextRole::Body);}
+        if small(ui,p,l,l.rect(1270.,830.,560.,58.),"overview-diagnostics","Diagnostic",true,false){self.garage_tab=4;}
+    }
+    fn platform_diagnostic(&mut self,ui:&mut Ui,p:&Painter,l:Layout){
+        self.platform_heading(p,l,"GARAGE / DIAGNOSTIC");
+        let names=Self::platform_condition_names();
+        let targets=(0..drag_engine::platform_upgrade::TARGETS).filter(|&i|de_f_status(417,i)<=100).collect::<Vec<_>>();
+        for(row,&i)in targets.iter().enumerate(){
+            let x=68.+(row/14)as f32*570.;let y=340.+(row%14)as f32*43.;
+            let h=de_f_status(417,i);
+            txt(p,l,x,y-8.,16.,names[i as usize],DIM,TextRole::Body);
+            condition_meter(p,l,x+330.,x+520.,y+5.,125.,Some(h));
+        }
+        txt(p,l,1270.,205.,16.,"ÉTAT ACTUEL",GREEN,TextRole::Kicker);
+        txt(p,l,1270.,263.,20.,format!("{} / {} composants à 60 % ou moins",targets.iter().filter(|&&i|de_f_status(417,i)<=60).count(),targets.len()),WHITE,TextRole::Body);
+        txt(p,l,1270.,313.,17.,symptom(),DIM,TextRole::Body);
+        if small(ui,p,l,l.rect(1270.,385.,560.,58.),"diagnostic-service","Voir les interventions",true,false){self.garage_tab=5;}
+        if small(ui,p,l,l.rect(1270.,455.,560.,58.),"diagnostic-dyno","Banc dynamométrique",true,false){self.garage_tab=3;}
+    }
+    fn platform_preparation(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
+        self.platform_heading(p,l,"GARAGE / PRÉPARATION");self.platform_car(p,l);
+        txt(p,l,1270.,205.,16.,"PRÉPARATION DU VÉHICULE",GREEN,TextRole::Kicker);
+        txt(p,l,1270.,265.,17.,"Les modifications doivent être compatibles.",DIM,TextRole::Body);
+        if small(ui,p,l,l.rect(1270.,320.,560.,58.),"preparation-parts","Pièces compatibles et préparation",true,false){self.garage_tab=6;}
+        if small(ui,p,l,l.rect(1270.,390.,560.,58.),"preparation-dyno","Mesurer au dyno",true,false){self.garage_tab=3;}
+        if status(433)==0{txt(p,l,1270.,535.,17.,"Pas de gestion électronique de boîte réglable.",DIM,TextRole::Body);}
+        else{self.platform_tcu(ctx,frame,ui,p,l,535.);}
+        txt(p,l,1270.,830.,17.,"La configuration ECU avancée n'est pas disponible",DIM,TextRole::Body);
+        txt(p,l,1270.,858.,17.,"sur cette plateforme pour le moment.",DIM,TextRole::Body);
+    }
+    fn platform_paint(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
+        self.platform_heading(p,l,"GARAGE / PEINTURE");self.platform_car(p,l);
+        let model=status(400);let instance=status(401);
+        let palette=super::mazda_sprite::factory_palette(model).or_else(||super::roster_sprite::factory_palette(model)).unwrap_or_default();
+        let selected=self.current.and_then(|i|self.saves.get(i)).and_then(|s|s.platform_paint.get(&instance)).copied();
+        txt(p,l,1270.,205.,16.,"COULEURS D’ORIGINE",GREEN,TextRole::Kicker);
+        txt(p,l,68.,800.,17.,"La peinture ne change pas les performances.",DIM,TextRole::Body);
+        if palette.is_empty(){txt(p,l,1270.,265.,17.,"Palette vérifiée non disponible pour ce modèle.",DIM,TextRole::Body);return}
+        let free=status(73)!=0&&self.journal.writable()&&self.current.is_some();let mut choice=None;
+        if small(ui,p,l,l.rect(1270.,250.,560.,55.),"platform-paint-default","Couleur d’origine",free,selected.is_none()){choice=Some(None);}
+        let key=Id::new(("platform-paint-page",model));
+        let pages=palette.len().div_ceil(8);let mut page=ctx.data(|d|d.get_temp::<usize>(key)).unwrap_or(0).min(pages-1);
+        for(i,(name,rgb))in palette.iter().skip(page*8).take(8).enumerate(){
+            let y=320.+i as f32*63.;let c=profile::custom_paint(*rgb);
+            p.rect_filled(l.rect(1270.,y,48.,52.),4.*l.scale,Color32::from_rgb(rgb[0],rgb[1],rgb[2]));
+            if small(ui,p,l,l.rect(1330.,y,500.,52.),("platform-factory-color",c),name,free,selected==Some(c)){choice=Some(Some(c));}
+        }
+        if pages>1{
+            if small(ui,p,l,l.rect(1270.,850.,200.,45.),"paint-prev","Précédent",page>0,false){page-=1;}
+            if small(ui,p,l,l.rect(1630.,850.,200.,45.),"paint-next","Suivant",page+1<pages,false){page+=1;}
+            txt(p,l,1500.,864.,15.,format!("{} / {}",page+1,pages),DIM,TextRole::Body);
+            ctx.data_mut(|d|d.insert_temp(key,page));
+        }
+        if let (Some(color),Some(i))=(choice,self.current){if color!=selected{
+            match color{Some(c)=>{self.saves[i].platform_paint.insert(instance,c);},None=>{self.saves[i].platform_paint.remove(&instance);}}
+            if self.store(frame){self.art.set_platform_paint(ctx,model,color);}else{
+                match selected{Some(c)=>{self.saves[i].platform_paint.insert(instance,c);},None=>{self.saves[i].platform_paint.remove(&instance);}}
+            }
+            ctx.request_repaint();
+        }}
     }
     fn platform_parts(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         use drag_engine::{vehicle_platform::ModelId,platform_workshop::SpecialistWorkshop};
@@ -248,7 +342,10 @@ impl Runtime{
             let extra=["Plus · Pilote","Préparation","Bonus","Progression"];
             let idx=match self.garage_tab{7=>0,8|11=>1,9=>2,10=>3,_=>0};
             let layer=ctx.layer_painter(LayerId::new(Order::Foreground,Id::new("garage-mobile-tabs"))).with_clip_rect(l.full());
-            if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1175.,99.,290.,52.),Id::new("garage-more"),&extra,idx,true){choice=Some(7+i);}
+            let menu_id=Id::new("garage-more");
+            let was_open=ui_style::dropdown_is_open(ctx,menu_id);
+            if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1175.,99.,290.,52.),menu_id,&extra,idx,true){choice=Some(7+i);}
+            if was_open||ui_style::dropdown_is_open(ctx,menu_id){nav_ui::block_underlay(ctx);}
         }else{
             for(i,label)in TABS.iter().enumerate(){
                 if ui_style::session_tab(ui,p,l,l.row(ui_layout::GUTTER,99.,100.,52.,3.,i),("garage-tab",i),label,self.garage_tab==i||i==8&&self.garage_tab==11){choice=Some(i);}
@@ -267,15 +364,31 @@ impl Runtime{
         // Preview is derived from transient pointer/focus only. The active
         // vehicle and its palette are never swapped until an explicit action.
         let owned=usize::from(status(40)!=0);
-        let ranks=if self.garage_tab==1{vehicle_ranks(ctx,self.current.and_then(|i|self.saves.get(i)),self.current)}else{[0;2]};
+        let ranks=if self.garage_tab==1&&status(400)==1{vehicle_ranks(ctx,self.current.and_then(|i|self.saves.get(i)),self.current)}else{[0;2]};
         let preview=if self.garage_tab==1{
             let focused=nav_ui::focused_rect(ctx);
             (0..=owned).find(|&i|if let Some(f)=focused{vehicle_choice(l,i).contains(f.center())}else{ui.rect_contains_pointer(vehicle_choice(l,i))}).unwrap_or(trim)
         }else{trim};
         let preview_palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[preview],|s|s.paint[preview]);
         self.art.set_paint(ctx,if self.garage_tab==2{self.paint.preview(trim,palette)}else{palette});
+        let platform_color=self.current.and_then(|i|self.saves.get(i)).and_then(|s|s.platform_paint.get(&status(401))).copied();
+        self.art.set_platform_paint(ctx,status(400),platform_color);
         if self.garage_tab==3{self.dyno_screen(ctx,ui,p,l,dt);return}
-        if self.garage_tab==12||status(400)>1&&!matches!(self.garage_tab,7|9|10){self.platform_panel(ctx,frame,ui,p,l);return}
+        if self.garage_tab==12{self.platform_panel(ctx,frame,ui,p,l);return}
+        if status(400)>1{
+            let platform_tab=self.garage_tab;
+            match platform_tab{
+                0=>self.platform_overview(frame,ui,p,l),
+                1=>self.platform_panel(ctx,frame,ui,p,l),
+                2=>self.platform_paint(ctx,frame,ui,p,l),
+                4=>self.platform_diagnostic(ui,p,l),
+                5=>self.platform_maintenance(ctx,frame,ui,p,l),
+                6=>self.platform_parts(ctx,frame,ui,p,l),
+                8|11=>self.platform_preparation(ctx,frame,ui,p,l),
+                _=>{}
+            }
+            if matches!(platform_tab,0..=6|8|11){return}
+        }
         if self.garage_tab==6{self.parts_screen(ctx,frame,ui,p,l);return}
         if self.garage_tab==7{self.driver_screen(p,l);return}
         if self.garage_tab==8{self.preparation_screen(ctx,frame,ui,p,l);return}

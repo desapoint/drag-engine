@@ -465,6 +465,7 @@ impl Runtime{
         }else if phase==3||(!active&&status(8)>0){self.race.result_visible=true;}
         let art=self.race_art.as_ref().unwrap();
         let trim=status(41)==1;let palette=self.current.and_then(|i|self.saves.get(i)).map_or(profile::DEFAULT_PAINT[trim as usize],|s|s.paint[trim as usize]);self.art.set_paint(ctx,palette);
+        let platform_color=self.current.and_then(|i|self.saves.get(i)).and_then(|s|s.platform_paint.get(&status(401))).copied();self.art.set_platform_paint(ctx,status(400),platform_color);
         p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,DARK);
         gradient(p,l.rect(0.,88.,1920.,370.),Color32::from_rgb(45,60,76),Color32::from_rgb(79,99,108),true);
         let ppm=124.;let anchor=652.;

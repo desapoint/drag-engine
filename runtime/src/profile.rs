@@ -39,10 +39,11 @@ pub struct Save {
     #[serde(default,skip_serializing_if="is_false")] pub archived_by_v29:bool,
     #[serde(default)] pub events:Vec<Event>,
     #[serde(default="default_paint")] pub paint:[[u32;8];2],
+    #[serde(default,skip_serializing_if="std::collections::BTreeMap::is_empty")] pub platform_paint:std::collections::BTreeMap<u32,u32>,
 }
 impl Save {
     pub fn new(name:String,seed:u32,difficulty:u32,assists:u32)->Self{
-        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,starter_model:1,meta:false,start_xp:[0;4],start_progression_points:0,start_progression_levels:0,started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,migration_claimed:false,archived_by_v29:false,events:Vec::new(),paint:DEFAULT_PAINT}
+        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,starter_model:1,meta:false,start_xp:[0;4],start_progression_points:0,start_progression_levels:0,started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,migration_claimed:false,archived_by_v29:false,events:Vec::new(),paint:DEFAULT_PAINT,platform_paint:Default::default()}
     }
     /// Apply only at an explicit new purchase; legacy journal restoration
     /// continues to use historical model identities without a newer seed gate.
@@ -55,6 +56,7 @@ impl Save {
         drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
+        self.platform_paint.iter().all(|(&id,&color)|id<=65535&&(CUSTOM_PAINT..=0x01ffffff).contains(&color))&&
         self.events.iter().all(|e|match *e{Event::Action(op,arg)=>op<=105&&arg<=65535,Event::Ticks(n,cmd,throttle)=>(1..=12000).contains(&n)&&cmd<=6&&cmd&3<=2&&throttle<=100})
     }
     /// Only v28 banked values have an established compatible schema. No
@@ -431,6 +433,15 @@ pub fn delete_legacy_slot(_: &Save)->bool{true}
         assert!(s.valid());assert_eq!(decode_slots(&serde_json::to_string(&vec![s.clone()]).unwrap()),vec![s.clone()]);
         assert_eq!(paint_rgb(s.paint[1][7]),[0,32,255]);assert_eq!(paint_rgb(s.paint[0][0]),[0;3]);
         s.paint[0][2]=5;assert!(!s.valid());
+    }
+    #[test]fn platform_paint_is_per_instance_and_backward_compatible(){
+        let mut s=Save::new("Named".into(),400,1,0);s.starter_model=8;
+        let before=serde_json::to_value(&s).unwrap();assert!(before.get("platform_paint").is_none());
+        let c=custom_paint([40,57,82]);s.platform_paint.insert(1,c);s.platform_paint.insert(2,custom_paint([156,42,48]));
+        let restored:Save=serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(restored.valid());assert_eq!(restored.platform_paint.get(&1),Some(&c));assert_ne!(restored.platform_paint.get(&1),restored.platform_paint.get(&2));assert_eq!(restored.events.len(),0);
+        let old:Save=serde_json::from_value(before).unwrap();assert!(old.platform_paint.is_empty());
+        s.platform_paint.insert(1,42);assert!(!s.valid());
     }
     #[test]fn old_preview_is_archived_without_replay(){let rows=decode_slots(r#"[{"name":"Old","seed":450,"difficulty":1,"assists":0}]"#);assert!(rows[0].archive_only);assert!(!rows[0].restore());assert_eq!(rows[0].paint,DEFAULT_PAINT);}
 }
