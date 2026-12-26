@@ -7,6 +7,33 @@ use sprite::{svg,texture};
 use race_fx::{Gap,Smoke,Suspension};
 const END:f32=402.336;
 const STEP:f32=1./120.;
+/// World-cover mobile view can crop the upper part of the track. Fit only
+/// the timing board's face into the band below the HUD and above the concrete
+/// barrier. Preserve its horizontal world coordinate, uniform face proportions
+/// and the original world-ground support bases. Desktop and uncropped mobile
+/// projections use exactly the authored layout.
+#[derive(Clone,Copy)]
+struct TimingBoardGeometry{panel:Layout,posts:Option<Layout>,relocated:bool}
+fn timing_board_geometry(world:Layout,hud:Layout,screen:Rect,board:f32,mobile:bool)->TimingBoardGeometry{
+    let original=TimingBoardGeometry{panel:world,posts:Some(world),relocated:false};
+    let pad=8.*hud.scale;
+    let top=hud.pos(0.,88.).y+pad;
+    if !mobile||world.pos(0.,188.).y>=top{return original}
+    // On supported landscapes the barrier provides ample room; the fallback
+    // merely keeps the face visible in an unusually shallow viewport.
+    let bottom=(world.pos(0.,430.).y-pad/2.).max(top+176.*world.scale*0.35).min(screen.bottom()-pad);
+    let scale=((bottom-top)/176.).min(world.scale).max(0.001);
+    let center=world.pos(board,0.).x;
+    let panel=Layout::uniform(pos2(center-board*scale,top-188.*scale),scale);
+    let post_top=panel.pos(board,352.).y;
+    let post_bottom=world.pos(board,452.).y;
+    let posts=(post_bottom>post_top).then(||{
+        let y_scale=(post_bottom-post_top)/100.;
+        Layout{origin:pos2(panel.origin.x,post_top-352.*y_scale),scale:y_scale,x_scale:scale}
+    });
+    TimingBoardGeometry{panel,posts,relocated:true}
+}
+
 fn f(k:u32)->f32{de_f_frame(k)}
 pub(super) struct RaceArt{dash:TextureHandle,rim:TextureHandle,gauge_face:TextureHandle,stands:[TextureHandle;4],horizon:[TextureHandle;4],road_surface:TextureHandle,island:TextureHandle,rewards:reward_ui::RewardArt,gravel:TextureHandle,tree_cast:TextureHandle}
 // The original seed and stone sizes are visual only. Build once as a
@@ -465,35 +492,13 @@ impl Runtime{
             mark(weather,weather+7.+weather%6.,639.5,641.5,Color32::from_rgb(91,101,101));
             mark(13.+weather%28.,25.+weather%28.,644.5,647.,Color32::from_rgb(108,115,109));
         }
-        // Board is positioned in world metres, not snapped to the car.
+        // The timing board retains its world X coordinate. Only when the mobile
+        // world cover crops the board into the HUD do we fit the panel into the
+        // available physical band, retaining the support bases at the barrier.
         let board=anchor+(END+198.-player)*ppm;
-        if board>-400.&&board<2320.{
-            for x in [board-119.,board+119.]{
-                gradient(p,l.rect(x-7.,352.,14.,100.),Color32::from_rgb(126,137,133),Color32::from_rgb(48,58,60),false);
-                p.rect_filled(l.rect(x-16.,356.,32.,9.),1.,Color32::from_rgb(65,73,70));
-                p.rect_filled(l.rect(x-4.,368.,8.,78.),0.,Color32::from_rgb(107,116,113));
-                p.circle_filled(l.pos(x-11.,361.),2.*l.scale,DIM);
-                p.circle_filled(l.pos(x+11.,361.),2.*l.scale,DIM);
-            }
-            p.add(Shape::convex_polygon(vec![l.pos(board-182.,198.),l.pos(board-173.,188.),l.pos(board+192.,188.),l.pos(board+182.,198.)],Color32::from_rgb(90,104,110),Stroke::new(l.scale,Color32::from_rgb(36,47,53))));
-            p.add(Shape::convex_polygon(vec![l.pos(board+182.,198.),l.pos(board+192.,188.),l.pos(board+192.,352.),l.pos(board+182.,364.)],Color32::from_rgb(42,54,59),Stroke::new(l.scale,Color32::from_rgb(28,35,39))));
-            p.rect_filled(l.rect(board-182.,198.,364.,166.),4.,Color32::from_rgb(18,25,28));
-            p.rect_stroke(l.rect(board-182.,198.,364.,166.),4.,Stroke::new(3.*l.scale,Color32::from_rgb(95,105,106)),StrokeKind::Inside);
-            p.rect_filled(l.rect(board-173.,257.,346.,45.),1.,Color32::from_rgb(11,16,20));
-            p.rect_filled(l.rect(board-173.,303.,346.,45.),1.,Color32::from_rgb(11,16,20));
-            p.line_segment([l.pos(board-173.,302.),l.pos(board+173.,302.)],Stroke::new(l.scale,Color32::from_rgb(66,79,83)));
-            for x in [board-176.,board+176.]{for y in [204.,358.]{p.circle_filled(l.pos(x,y),2.*l.scale,Color32::from_rgb(110,120,120));}}
-            txt(p,l,board-165.,210.,20.,"DRAG ENGINE",DIM,TextRole::Mono);p.text(l.pos(board+165.,213.),Align2::RIGHT_TOP,"¼ MILE",l.font(14.,TextRole::Mono),DIM);
-            p.line_segment([l.pos(board-166.,242.),l.pos(board+166.,242.)],Stroke::new(l.scale,DIM));
-            txt(p,l,board-78.,245.,13.,"E.T. / S",DIM,TextRole::Mono);txt(p,l,board+89.,245.,13.,self.units.speed_unit().to_uppercase(),DIM,TextRole::Mono);
-            let a=if finish&&!mechanical{format!("{:.3}",de_f_slip(5,0))}else{"--.---".into()};
-            let b=if finish&&!mechanical{format!("{:.1}",self.units.speed(de_f_slip(7,0)))}else{"---.-".into()};
-            let crossed=self.race.rival_stop.is_some()||rival>=END;
-            let c=if crossed{format!("{:.3}",de_f_rival_timing(5))}else{"--.---".into()};
-            let d=if crossed{format!("{:.1}",self.units.speed(de_f_rival_timing(7)))}else{"---.-".into()};
-            let rival_col=Color32::from_rgb(173,145,205);txt(p,l,board-165.,278.,14.,"RIVAL",rival_col,TextRole::Mono);txt(p,l,board-165.,321.,14.,"VOUS",GREEN,TextRole::Mono);
-            race_fx::digits(p,l,board-105.,265.,&c,1.04,rival_col);race_fx::digits(p,l,board+43.,265.,&d,1.04,rival_col);
-            race_fx::digits(p,l,board-105.,308.,&a,1.04,GREEN);race_fx::digits(p,l,board+43.,308.,&b,1.04,GREEN);
+        let timing_board=(board>-400.&&board<2320.).then(||timing_board_geometry(l,hud_l,screen,board,mobile));
+        if let Some(geometry)=timing_board.filter(|g|!g.relocated){
+            self.timing_board(p,geometry,board,finish,mechanical,rival);
         }
         // Parallax fence and concrete barrier, independent of the road.
         p.rect_filled(l.rect(0.,376.,1920.,56.),0.,Color32::from_rgba_unmultiplied(30,39,47,80));
@@ -516,6 +521,11 @@ impl Runtime{
             p.rect_filled(l.rect(x-7.,429.,14.,3.),0.,Color32::from_rgb(54,65,66));
         }
         p.rect_filled(l.rect(0.,375.,1920.,3.),0.,Color32::from_rgb(95,112,116));
+        // A relocated mobile board sits in front of the fence rather than
+        // having its lower digits covered by the fence pass.
+        if let Some(geometry)=timing_board.filter(|g|g.relocated){
+            self.timing_board(p,geometry,board,finish,mechanical,rival);
+        }
         let front=(774./963.-0.5)*4.35;
         let beam=front+0.25;
         let start_x=anchor+(beam-camera)*ppm;
@@ -678,6 +688,37 @@ impl Runtime{
         }
         if self.race.result_visible{self.race_results(ctx,frame,ui,p,desktop_l,dt);}
     }
+    fn timing_board(&self,p:&Painter,geometry:TimingBoardGeometry,board:f32,finish:bool,mechanical:bool,rival:f32){
+        if let Some(l)=geometry.posts{
+            for x in [board-119.,board+119.]{
+                gradient(p,l.rect(x-7.,352.,14.,100.),Color32::from_rgb(126,137,133),Color32::from_rgb(48,58,60),false);
+                p.rect_filled(l.rect(x-16.,356.,32.,9.),1.,Color32::from_rgb(65,73,70));
+                p.rect_filled(l.rect(x-4.,368.,8.,78.),0.,Color32::from_rgb(107,116,113));
+                p.circle_filled(l.pos(x-11.,361.),2.*l.scale,DIM);
+                p.circle_filled(l.pos(x+11.,361.),2.*l.scale,DIM);
+            }
+        }
+        let l=geometry.panel;
+        p.add(Shape::convex_polygon(vec![l.pos(board-182.,198.),l.pos(board-173.,188.),l.pos(board+192.,188.),l.pos(board+182.,198.)],Color32::from_rgb(90,104,110),Stroke::new(l.scale,Color32::from_rgb(36,47,53))));
+        p.add(Shape::convex_polygon(vec![l.pos(board+182.,198.),l.pos(board+192.,188.),l.pos(board+192.,352.),l.pos(board+182.,364.)],Color32::from_rgb(42,54,59),Stroke::new(l.scale,Color32::from_rgb(28,35,39))));
+        p.rect_filled(l.rect(board-182.,198.,364.,166.),4.,Color32::from_rgb(18,25,28));
+        p.rect_stroke(l.rect(board-182.,198.,364.,166.),4.,Stroke::new(3.*l.scale,Color32::from_rgb(95,105,106)),StrokeKind::Inside);
+        p.rect_filled(l.rect(board-173.,257.,346.,45.),1.,Color32::from_rgb(11,16,20));
+        p.rect_filled(l.rect(board-173.,303.,346.,45.),1.,Color32::from_rgb(11,16,20));
+        p.line_segment([l.pos(board-173.,302.),l.pos(board+173.,302.)],Stroke::new(l.scale,Color32::from_rgb(66,79,83)));
+        for x in [board-176.,board+176.]{for y in [204.,358.]{p.circle_filled(l.pos(x,y),2.*l.scale,Color32::from_rgb(110,120,120));}}
+        txt(p,l,board-165.,210.,20.,"DRAG ENGINE",DIM,TextRole::Mono);p.text(l.pos(board+165.,213.),Align2::RIGHT_TOP,"¼ MILE",l.font(14.,TextRole::Mono),DIM);
+        p.line_segment([l.pos(board-166.,242.),l.pos(board+166.,242.)],Stroke::new(l.scale,DIM));
+        txt(p,l,board-78.,245.,13.,"E.T. / S",DIM,TextRole::Mono);txt(p,l,board+89.,245.,13.,self.units.speed_unit().to_uppercase(),DIM,TextRole::Mono);
+        let a=if finish&&!mechanical{format!("{:.3}",de_f_slip(5,0))}else{"--.---".into()};
+        let b=if finish&&!mechanical{format!("{:.1}",self.units.speed(de_f_slip(7,0)))}else{"---.-".into()};
+        let crossed=self.race.rival_stop.is_some()||rival>=END;
+        let c=if crossed{format!("{:.3}",de_f_rival_timing(5))}else{"--.---".into()};
+        let d=if crossed{format!("{:.1}",self.units.speed(de_f_rival_timing(7)))}else{"---.-".into()};
+        let rival_col=Color32::from_rgb(173,145,205);txt(p,l,board-165.,278.,14.,"RIVAL",rival_col,TextRole::Mono);txt(p,l,board-165.,321.,14.,"VOUS",GREEN,TextRole::Mono);
+        race_fx::digits(p,l,board-105.,265.,&c,1.04,rival_col);race_fx::digits(p,l,board+43.,265.,&d,1.04,rival_col);
+        race_fx::digits(p,l,board-105.,308.,&a,1.04,GREEN);race_fx::digits(p,l,board+43.,308.,&b,1.04,GREEN);
+    }
     fn race_results(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         nav_ui::overlay(ctx);
         if status(0)==5&&(f(13)>0.||self.race.loss){self.sound.silence();
@@ -766,5 +807,30 @@ impl Runtime{
         assert_eq!(i[1].value_label(kpa),"63 %");assert_eq!(i[2].value_label(kpa),"91 °C");
         assert!((i[0].arc().angle(i[0].value).to_degrees()-270.).abs()<0.001);
         assert!((i[2].arc().angle(-10.).to_degrees()-180.).abs()<0.001);
+    }
+}
+
+#[cfg(test)]mod timing_board_tests{
+    use super::*;
+    #[test]fn mobile_board_fits_below_hud_with_stable_world_x_and_support_base(){
+        for (w,h,insets) in [(2048.,945.,[84.,0.,0.,0.]),(2048.,945.,[0.,0.,84.,0.]),(1560.,720.,[0.,0.,0.,0.]),(1560.,720.,[56.,0.,0.,0.]),(1920.,1080.,[0.,0.,0.,0.])]{
+            let screen=Rect::from_min_size(Pos2::ZERO,vec2(w,h));let safe=Layout::safe(screen,insets);
+            let scale=(screen.width()/1920.).max(screen.height()/1080.);
+            let controls=(safe.width()/1920.).min(safe.height()/850.);
+            let world=Layout::uniform(pos2(screen.center().x-960.*scale,screen.bottom()-1080.*scale),scale);
+            let hud=Layout::uniform(pos2(safe.center().x-960.*controls,safe.top()),controls);
+            let x=652.;let board=timing_board_geometry(world,hud,screen,x,true);
+            let top=board.panel.pos(x,188.).y;let bottom=board.panel.pos(x,364.).y;
+            assert!(top+0.001>=hud.pos(0.,88.).y+8.*hud.scale,"{w}x{h}: {top}");
+            assert!(bottom<=screen.bottom());
+            assert!((board.panel.pos(x,0.).x-world.pos(x,0.).x).abs()<0.001);
+            assert_eq!(board.panel.scale,board.panel.x_scale);
+            assert!(board.panel.scale<=world.scale);
+            if let Some(posts)=board.posts{assert!((posts.pos(x,452.).y-world.pos(x,452.).y).abs()<0.001);}
+            if w==1920.{assert!(!board.relocated);assert_eq!(board.panel.origin,world.origin);}
+            else{assert!(board.relocated);assert!(bottom<=world.pos(0.,430.).y);}
+            let desktop=timing_board_geometry(world,hud,screen,x,false);
+            assert!(!desktop.relocated);assert_eq!(desktop.panel.origin,world.origin);assert_eq!(desktop.panel.scale,world.scale);
+        }
     }
 }
