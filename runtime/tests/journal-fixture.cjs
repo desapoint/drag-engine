@@ -1,35 +1,30 @@
-// Test-only synthetic journal injection. Chromium CDP allows true one-use
-// initialization: remove the writable script before returning from first goto.
-// The remaining new-document script only observes storage before app JS.
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+// Test-only journal staging. A unique offline file URL first serves an inert
+// document for explicit one-time seeding, then the byte-identical app bundle.
+// The only new-document script is a read-only storage probe.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{pathToFileURL,fileURLToPath}=require('node:url');
+const dirs=new Set();function clean(dir){fs.rmSync(dir,{recursive:true,force:true});dirs.delete(dir)}
+process.once('exit',()=>{for(const dir of dirs)clean(dir)});
 const KEY='drag-runtime-preview-v1',active=new WeakMap();
 function readProbe(config){
  if(window!==window.top||location.href!==config.url)return;
  const probe={href:location.href,origin:location.origin,timeOrigin:performance.timeOrigin,navigation:(performance.getEntriesByType('navigation')[0]?.type??(performance.navigation?.type===0?'navigate':performance.navigation?.type===1?'reload':'unknown')),
   marker:sessionStorage.getItem(config.sessionMarker),localMarker:localStorage.getItem(config.localMarker),
-  raw:localStorage.getItem(config.key),injected:window[config.flag]===true};
- probe.before=probe.raw;
- // Both scripts can execute in either order on first navigation. Preserve
- // the seeder's explicit first-document observation if already installed.
- if(window[config.flag]!==true){
-  window[config.flag]=false;
-  window[config.probe]=probe;
-  if(config.alias)window[config.alias]=probe;
- }
-}
-function writeFixture(config){
- if(window!==window.top||location.href!==config.url||(performance.getEntriesByType('navigation')[0]?.type??(performance.navigation?.type===0?'navigate':performance.navigation?.type===1?'reload':'unknown'))!=='navigate')return;
- const probe={href:location.href,origin:location.origin,timeOrigin:performance.timeOrigin,navigation:'navigate',
-  marker:sessionStorage.getItem(config.sessionMarker),localMarker:localStorage.getItem(config.localMarker),
   raw:localStorage.getItem(config.key),injected:false};
  probe.before=probe.raw;
- window[config.probe]=probe;if(config.alias)window[config.alias]=probe;
- if(probe.raw!==null||probe.marker!==null||probe.localMarker!==null||
-    Object.keys(config.extraLocal).some(k=>localStorage.getItem(k)!==null))return;
+ window[config.flag]=false;window[config.probe]=probe;if(config.alias)window[config.alias]=probe;
+}
+function writeFixture(config){
+ // Executed once, explicitly from Playwright on a script-free staging document.
+ // Never registered as an init script or otherwise available across navigation.
+ const need=(ok,msg)=>{if(!ok)throw Error(msg)};
+ need(window===window.top&&location.href===config.url,'wrong fixture document');
+ need(document.getElementById('journal-fixture-staging')?.dataset.token===config.stageToken,'not isolated staging document');
+ need(localStorage.getItem(config.key)===null&&sessionStorage.getItem(config.sessionMarker)===null&&localStorage.getItem(config.localMarker)===null,'staging storage must be empty');
+ need(!Object.keys(config.extraLocal).some(k=>localStorage.getItem(k)!==null),'staging extra storage must be empty');
  for(const [k,v] of Object.entries(config.extraLocal))localStorage.setItem(k,v);
  localStorage.setItem(config.localMarker,'1');sessionStorage.setItem(config.sessionMarker,'1');
  localStorage.setItem(config.key,config.raw);
- probe.injected=true;window[config.flag]=true;
+ return {raw:localStorage.getItem(config.key),marker:sessionStorage.getItem(config.sessionMarker),localMarker:localStorage.getItem(config.localMarker),href:location.href,timeOrigin:performance.timeOrigin,seeded:true};
 }
 function makeConfig(url,opts){
  const u=new URL(url);assert.equal(u.protocol,'file:','isolated offline file expected');
@@ -58,37 +53,45 @@ async function failureShot(page,out,label){
 }
 async function seedOnce(page,url,opts){
  assert(!active.has(page),'fixture may only be seeded once per page');
- const config=makeConfig(url,opts);active.set(page,config);
- // Persistent probe is read-only. The CDP script containing writes exists
- // only until the initial navigation finishes, even if navigation fails.
- const {raw,extraLocal,...probeConfig}=config;
- await page.addInitScript(readProbe,probeConfig);
+ const source=fileURLToPath(new URL(url)),original=fs.readFileSync(source);
+ const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex'),sha=hash(original);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'drag-journal-fixture-'));dirs.add(dir);
+ const staged=path.join(dir,path.basename(source)),stagedUrl=pathToFileURL(staged).href;
+ const config=makeConfig(stagedUrl,opts);active.set(page,config);
+ const token=crypto.randomBytes(16).toString('hex');
+ const evidence={sourceSha256:sha,source:url,fixture:stagedUrl};
+ const label='fixture-seed-'+hash(config.raw).slice(0,12);
+ const save=()=>{if(opts.out)saveEvidence(opts.out,label,evidence)};
  try{
- const cdp=await page.context().newCDPSession(page);
- let identifier;
- try{
-  const source='('+writeFixture.toString()+')('+JSON.stringify(config)+')';
-  ({identifier}=await cdp.send('Page.addScriptToEvaluateOnNewDocument',{source}));
-  assert(identifier,'CDP did not return injection identifier');
-  await page.goto(config.url);
- }finally{
-  try{if(identifier)await cdp.send('Page.removeScriptToEvaluateOnNewDocument',{identifier});}
-  finally{await cdp.detach();}
- }
- const initial=await snapshot(page,config);
- // If initial fixture cannot be installed, abort; never write again.
- assert.equal(initial.href,config.url);assert.equal(initial.injected,true,'initial fixture was not seeded exactly once');
- assert.equal(initial.marker,'1');assert.equal(initial.localMarker,'1');
- assert.equal(initial.preApp.raw,null,'initial target must start with an empty journal');
- assert.equal(initial.timeOrigin,initial.preApp.timeOrigin,'first probe must be from actual seeded document');
- return initial;
+  page.once('close',()=>clean(dir));
+  fs.writeFileSync(staged,'<!doctype html><meta charset="utf-8"><div id="journal-fixture-staging" data-token="'+token+'"></div>',{flag:'wx'});
+  await page.goto(stagedUrl);
+  evidence.stage=await page.evaluate(writeFixture,{...config,stageToken:token});save();
+  assert.equal(evidence.stage.seeded,true,'initial fixture was not seeded exactly once');
+  assert.equal(evidence.stage.raw,config.raw);assert.equal(evidence.stage.marker,'1');assert.equal(evidence.stage.localMarker,'1');assert.equal(evidence.stage.href,stagedUrl);
+  // Restore exact bytes atomically at the SAME file path used for seeding;
+  // original source is not edited and no test shares this temp directory.
+  fs.writeFileSync(staged+'.app',original,{flag:'wx'});fs.renameSync(staged+'.app',staged);
+  assert.equal(hash(fs.readFileSync(staged)),sha,'staged actual offline bundle changed');
+  assert.equal(hash(fs.readFileSync(source)),sha,'original offline bundle changed');
+  const {raw,extraLocal,...probeConfig}=config;
+  await page.addInitScript(readProbe,probeConfig);
+  await page.reload();
+  evidence.initial=await snapshot(page,config);save();const initial=evidence.initial;
+  assert.equal(initial.href,stagedUrl);assert.equal(initial.injected,false,'application document must never write fixture');
+  assert(initial.preApp,'fresh pre-app probe missing');
+  assert.equal(initial.marker,'1');assert.equal(initial.localMarker,'1');
+  assert.equal(initial.preApp.raw,config.raw,'exact seeded fixture missing at first app startup');
+  assert.equal(initial.preApp.marker,'1');assert.equal(initial.preApp.localMarker,'1');
+  assert.equal(initial.timeOrigin,initial.preApp.timeOrigin,'first probe must be from actual application document');
+  assert.notEqual(initial.timeOrigin,evidence.stage.timeOrigin,'app is not the staging document');
+  assert.equal(await page.evaluate(()=>document.getElementById('journal-fixture-staging')===null),true,'inert seed page still loaded');
+  return {...initial,stageSeeded:true};
  }catch(error){
-  if(opts.out){
-   const evidence={error:String(error)};
-   try{evidence.initial=await snapshot(page,config);}catch(_){}
-   saveEvidence(opts.out,'fixture-seed',evidence);await failureShot(page,opts.out,'fixture-seed');
-  }
-  throw error;
+  evidence.error=String(error);
+  if(!evidence.initial){try{evidence.initial=await snapshot(page,config);}catch(_){}}
+  save();if(opts.out)await failureShot(page,opts.out,label);
+  clean(dir);throw error;
  }
 }
 // Save schema defaults in profile.rs. Only explicit defaults may be added
