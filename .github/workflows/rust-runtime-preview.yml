@@ -51,6 +51,7 @@ jobs:
           python3 scripts/test_ci_scope.py
           python3 scripts/test_ci_release_reuse.py
           python3 scripts/test_ci_web_smoke.py
+          node runtime/tests/journal-fixture.test.cjs
       - id: classify
         if: steps.tests.outcome == 'success'
         continue-on-error: true
@@ -567,6 +568,7 @@ jobs:
             paint-smoke
             reset-smoke
             vehicle-preview-smoke
+            m5-slots-evidence
   web-smoke:
     needs: [scope, web, web-smoke-shard]
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.web == 'true') && needs.web.result == 'success' }}

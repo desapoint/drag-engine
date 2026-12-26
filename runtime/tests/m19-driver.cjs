@@ -1,3 +1,4 @@
+const {seedOnce,reloadChecked}=require('./journal-fixture.cjs');
 // Real UI round trip of a completed canonical seed-450 journal, in both
 // locked meta modes. No XP is injected; the core must calculate it by replay.
 const {chromium}=require('playwright'),{pathToFileURL}=require('node:url'),path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
@@ -33,16 +34,16 @@ try{
   fixture.events=fixture.events.slice(0,16);fixture.meta=meta;fixture.name='Progression witness';
   const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
-  await p.addInitScript(fixture=>{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([fixture]));},fixture);
+  await p.addInitScript(()=>Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true}));
   const click=async(x,y,ms=800)=>{await p.mouse.click(x,y,{delay:150});await p.waitForTimeout(ms)};
   const save=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);
-  await p.goto(url);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1700);
+  await seedOnce(p,url,{out:out,raw:JSON.stringify([fixture]),sessionMarker:'driver-perk-seeded'});await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1700);
   await click(350,750);await click(350,310,1000);await click(1100,51,900);
   await click(785,687,900);
   await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.at(-1)?.Action?.join(',')==='38,1',null,{timeout:15000});
   assert.deepEqual((await save()).events,[...fixture.events,{Action:[38,1]}]);
   await p.screenshot({path:path.join(out,`progression-bought-${meta}.png`)});
-  await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1700);
+  const checkReload=await reloadChecked(p,out,'driver-perk-'+meta);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1700);await checkReload();
   await click(350,750);await click(350,310,1000);await click(1100,51,900);
   // Next level is unaffordable in both modes. A duplicate click must be inert.
   await click(785,687,900);assert.deepEqual((await save()).events,[...fixture.events,{Action:[38,1]}]);

@@ -1,3 +1,4 @@
+const {seedOnce,reloadChecked}=require('./journal-fixture.cjs');
 // Actual compiled Rust/WASM touchscreen path at S24 DPR. A canonical
 // completed legacy race supplies a deterministic draft, not mock UI state.
 const { chromium } = require('playwright');
@@ -14,25 +15,12 @@ witness.events = witness.events.slice(0,6);
   const W=780,H=360,s=H/1080,x0=(W-1920*s)/2;
   const p=await b.newPage({viewport:{width:W,height:H},deviceScaleFactor:2,hasTouch:true,isMobile:true,offline:true});
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
-  await p.addInitScript(save=>{
-   const navigation=performance.getEntriesByType('navigation')[0]?.type??(performance.navigation?.type===1?'reload':'unknown');
-   const marker=sessionStorage.getItem('m95-reward-seeded');
-   const before=localStorage.getItem('drag-runtime-preview-v1');
-   window.m95RewardInit={navigation,marker,before,injected:false};
-   // Never silently restore the synthetic starting witness during reload,
-   // even when Chromium loses a file-origin marker or the journal.
-   if(navigation!=='reload'&&!marker&&before===null){
-    sessionStorage.setItem('m95-reward-seeded','1');
-    localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([save]));
-    window.m95RewardInit.injected=true;
-   }
-   Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});
-  },witness);
+  await p.addInitScript(()=>Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true}));
   const boot=async()=>{
-   await p.goto(pathToFileURL(path.resolve(file)).href);
+   const seeded=await seedOnce(p,pathToFileURL(path.resolve(file)).href,{out:out,raw:JSON.stringify([witness]),sessionMarker:'m95-reward-seeded',flag:'rewardFixtureInjected',alias:'m95RewardInit'});
    await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});
    await p.waitForFunction(()=>{const c=document.getElementById('game'),r=c.getBoundingClientRect();return c.width===Math.round(r.width*devicePixelRatio)&&c.height===Math.round(r.height*devicePixelRatio)},null,{timeout:15000});
-   await p.waitForTimeout(1500);
+   await p.waitForTimeout(1500);return seeded;
   };
   const tap=async(x,y,ms=850)=>{await p.touchscreen.tap(x0+x*s,y*s);await p.waitForTimeout(ms)};
   const journal=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
@@ -46,8 +34,10 @@ witness.events = witness.events.slice(0,6);
   }));
   const evidence={};
   const record=async name=>{evidence[name]=await storageSnapshot();fs.writeFileSync(path.join(out,'reward-reload-storage.json'),JSON.stringify(evidence,null,2));return evidence[name];};
-  await boot();const initial=await record('initialBoot');
-  assert.equal(initial.init?.injected,true,'Fresh isolated reward fixture seeded exactly once');
+  const seeded=await boot();const initial=await record('initialBoot');
+  assert.equal(seeded.stageSeeded,true,'Fresh isolated reward fixture seeded exactly once');
+  assert.equal(initial.init?.injected,false,'Actual app startup has no fixture writer');
+  assert.deepEqual(JSON.parse(initial.init.raw),[witness],'Exact staged reward journal at first WASM startup');
   assert((await p.evaluate(()=>navigator.maxTouchPoints))>0);
   await tap(350,750);await tap(350,310,1200);
   assert.deepEqual(await journal(),witness.events);
@@ -71,9 +61,9 @@ witness.events = witness.events.slice(0,6);
   await shot('returned-map');
   const beforeReload=await record('beforeReload');
   assert.deepEqual(JSON.parse(beforeReload.journal)[0].events,expected,'Exact durable reward journal immediately before reload');
-  await p.reload();await record('afterReloadNavigation');
+  const checkReload=await reloadChecked(p,out);await record('afterReloadNavigation');
   await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);
-  const afterReload=await record('afterReloadBoot');
+  await checkReload();const afterReload=await record('afterReloadBoot');
   assert.equal(afterReload.init?.injected,false,'Reload must never re-inject reward fixture');
   assert.notEqual(afterReload.init.before,null,'Durable reward journal absent before WASM startup on reload');
   assert.deepEqual(JSON.parse(afterReload.init.before)[0].events,expected,'Exact reward journal before WASM startup on reload');
