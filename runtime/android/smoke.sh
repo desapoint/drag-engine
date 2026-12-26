@@ -5,45 +5,22 @@ pkg=com.desapoint.dragengine
 act="$pkg/.DragActivity"
 mkdir -p android-evidence
 trap 'adb logcat -d > android-evidence/logcat.txt || true' EXIT
+bash "$(dirname "${BASH_SOURCE[0]}")/test-display-settle.sh"
 adb install --no-incremental -r "$apk"
 adb shell wm size 720x1560
 adb shell wm density 320
-adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1
 # The first-time Android immersive education modal is OS-owned and takes focus.
 # Real users dismiss it once; pre-confirm only on this disposable test device.
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings get secure immersive_mode_confirmations
 adb shell am force-stop com.google.android.apps.nexuslauncher || true
 adb shell am force-stop com.android.launcher3 || true
-# wm size/density/rotation are asynchronous; launching NativeActivity during
-# the emulator's display reconfiguration can leave the first window stuck in
-# DRAW_PENDING/relaunching. Wait for the observable effective display config
-# to be stable before opening the real APK (portrait launcher is acceptable).
-wait_for_stable_display() {
-  local prior="" stable=0 fingerprint size density rotation
-  for attempt in $(seq 1 20); do
-    adb shell dumpsys activity activities > android-evidence/display-before-launch.txt
-    fingerprint=$(grep -m1 -E 'cur=(720x1560|1560x720) app=' android-evidence/display-before-launch.txt || true)
-    size=$(adb shell wm size | tr -d '\r')
-    density=$(adb shell wm density | tr -d '\r')
-    rotation=$(adb shell settings get system user_rotation | tr -d '\r')
-    if [[ -n "$fingerprint" && "$size" == *"Override size: 720x1560"* && "$density" == *"Override density: 320"* && "$rotation" == 1 ]]; then
-      if [[ "$fingerprint" == "$prior" ]]; then stable=$((stable+1)); else stable=1; fi
-      prior="$fingerprint"
-      if [[ "$stable" -ge 4 ]]; then
-        echo "Stable emulator display configuration: $fingerprint"
-        return 0
-      fi
-    else
-      prior=""; stable=0
-    fi
-    sleep 2
-  done
-  echo 'Emulator display configuration did not settle before APK launch.' >&2
-  return 1
-}
-wait_for_stable_display
+# Wait for WindowManager to apply the rotation policy, not merely for the
+# Settings DB write to return. This disposable emulator may restart Launcher
+# and overwrite user_rotation while the display is settling.
+source "$(dirname "${BASH_SOURCE[0]}")/settle-display.sh"
+lock_emulator_rotation
+wait_for_stable_display before-launch
 adb shell am start -W -n "$act"
 sleep 18
 # Clear only OS educational or launcher-specific dialogs; never hide a game ANR.
@@ -106,6 +83,7 @@ PYTITLE
   return 1
 }
 dismiss_system_prompts
+wait_for_stable_display after-launch
 wait_for_painted_title initial
 adb shell dumpsys activity activities > android-evidence/activity.txt
 adb exec-out screencap -p > android-evidence/00-launch.png
