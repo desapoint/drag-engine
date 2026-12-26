@@ -130,18 +130,40 @@ jobs:
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.android == 'true') && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - uses: actions/download-artifact@v4
         with:
           name: Drag-Engine-Android-arm64-v8a
           path: android
       - name: Check exact signed release APK
+        env:
+          ANDROID_PREVIEW_ALLOW_EPHEMERAL: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'true' || 'false' }}
         run: |
           set -euo pipefail
           apk=android/Drag-Engine-Preview-arm64-v8a.apk
           test -s "$apk"
-          # Signature and 16 KiB alignment were verified in the package job.
+          # Independently verify the downloaded exact APK, not just a report.
           expected=$(awk 'NR==1 {print $1}' android/checksum-arm64-v8a.txt)
           printf '%s  %s\n' "$expected" "$apk" | sha256sum --check --strict
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          signer="$sdk/build-tools/35.0.0/apksigner"
+          if [[ ! -x "$signer" ]]; then
+            manager=$(command -v sdkmanager || find "$sdk/cmdline-tools" -name sdkmanager -type f -print -quit)
+            test -x "$manager"
+            yes | "$manager" --licenses >/dev/null || true
+            "$manager" "build-tools;35.0.0"
+          fi
+          "$signer" verify --verbose --print-certs "$apk" | tee android/release-signature.txt
+          source runtime/android/signing-policy.sh
+          if [[ "$ANDROID_PREVIEW_ALLOW_EPHEMERAL" == true ]]; then
+            verify_android_signer_report android/release-signature.txt ephemeral
+          else
+            verify_android_signer_report android/release-signature.txt stable
+          fi
           unzip -tq "$apk"
           entries=$(unzip -Z1 "$apk")
           grep -Fx 'lib/arm64-v8a/libdrag_runtime.so' <<< "$entries"
@@ -210,7 +232,7 @@ jobs:
           New-Item -ItemType Directory -Path native
           $exe = (Get-ChildItem bundle -Recurse -Filter Drag-Engine-Rust.exe | Select-Object -First 1).FullName
           if (!$exe) { throw "Native executable not in artifact" }
-          $scenes = @("title","create","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control","mazda-garage-8","mazda-garage-9","mazda-garage-10","mazda-garage-11","mazda-garage-12","mazda-garage-13","mazda-parts-8","mazda-dyno-10","mazda-hub-13","mazda-race-8")
+          $scenes = @("title","create","starter","starter-fiche","starter-compare","starter-confirm","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control","mazda-garage-8","mazda-garage-9","mazda-garage-10","mazda-garage-11","mazda-garage-12","mazda-garage-13","mazda-parts-8","mazda-dyno-10","mazda-hub-13","mazda-race-8")
           $scenes += @("roster-garage-1") + @(14..71 | ForEach-Object { "roster-garage-$_" })
           foreach ($id in @(14,52,56)) { foreach ($view in @("parts","dyno","hub","race","paint")) { $scenes += "roster-$view-$id" } }
           $scenes += "roster-race-17"
@@ -300,6 +322,8 @@ jobs:
       - run: node runtime/tests/m95-mobile-reward.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/reward
       - run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/named-starter
       - run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/mazda-starter mazda
+      - run: node runtime/tests/m96-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/starter-dealer
+      - run: node runtime/tests/capture-web.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/all-scenes "title,slots,create,starter,starter-fiche,starter-compare,starter-confirm,delete-confirm,garage,vehicles,paint-picker,parts,market,market-confirm,settings,settings-reset-confirm,map,mystery-reveal,champ,history,race,receipt,draft,draft-block,loss" 780 360 touch
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -572,4 +596,4 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           gh release create "$tag" "$exe" "$zip" web/Drag-Engine-Rust-Offline.html "$apk" \
             --target "$GITHUB_SHA" --prerelease --title "Drag Engine Rust alpha (${GITHUB_SHA:0:12})" \
-            --notes "Validated native x64 EXE, portable ZIP, offline WASM and signed ARM64 Android preview APK. Android package checks and x86_64 emulator smoke/replay passed; physical ARM64 device testing is still pending. Preview signing may change between builds: an uninstall may be required, which deletes local saves. Initial F–S career preview; vehicle roster prices and balance remain provisional."
+            --notes "Validated native x64 EXE, portable ZIP, offline WASM and signed ARM64 Android preview APK. Android package checks and x86_64 emulator smoke/replay passed; physical ARM64 device testing is still pending. Official Android builds use the permanent verified signing certificate. Older experimental installs signed by a different key may require a separate save-migration step. Initial F–S career preview; vehicle roster prices and balance remain provisional."

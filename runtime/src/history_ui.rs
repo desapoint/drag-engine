@@ -33,8 +33,9 @@ impl Runtime{
         self.change(Scene::History);
     }
     pub(super)fn history_screen(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
-        p.rect_filled(l.full(),0.,DARK);
-        gradient(p,l.rect(0.,0.,1920.,1080.),Color32::from_rgb(29,44,55),DARK,true);
+        p.rect_filled(p.clip_rect(),0.,DARK);
+        let bg=if self.touch_enabled{Layout::backdrop(p.clip_rect())}else{l};
+        gradient(p,bg.full(),Color32::from_rgb(29,44,55),DARK,true);
         if Self::back_at(ui,p,l,l.rect(58.,29.,44.,44.),true){if self.history_view.detail.take().is_none(){self.change(Scene::Title);}return}
         txt(p,l,126.,44.,20.,"DRAG ENGINE / RECORDS",GREEN,TextRole::Kicker);
         if small(ui,p,l,l.rect(1370.,30.,225.,43.),"records-global","Classement local",true,!self.history_view.personal){self.history_view.personal=false;self.history_view.page=0;self.history_view.detail=None;}

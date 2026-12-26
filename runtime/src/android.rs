@@ -5,6 +5,18 @@ use winit::platform::android::activity::AndroidApp;
 static DATA:OnceLock<PathBuf>=OnceLock::new();
 static ACTIVE:AtomicBool=AtomicBool::new(false);
 static EPOCH:AtomicU64=AtomicU64::new(0);
+static CUTOUT:std::sync::Mutex<[i32;4]>=std::sync::Mutex::new([0;4]);
+#[no_mangle]
+pub extern "system" fn Java_com_desapoint_dragengine_DragActivity_nativeCutout(
+    _env:*mut core::ffi::c_void,_class:*mut core::ffi::c_void,left:i32,top:i32,right:i32,bottom:i32
+){
+    let mut v=CUTOUT.lock().unwrap();
+    let next=[left,top,right,bottom];if *v!=next{*v=next;EPOCH.fetch_add(1,Ordering::AcqRel);}
+}
+pub(super) fn safe_rect(ctx:&egui::Context,r:egui::Rect)->egui::Rect{
+    let points=ctx.pixels_per_point().max(0.001);
+    crate::Layout::safe(r,CUTOUT.lock().unwrap().map(|px|px.max(0)as f32/points))
+}
 pub(super) fn active()->bool { ACTIVE.load(Ordering::Acquire) }
 pub(super) fn data_dir()->Option<&'static Path>{DATA.get().map(PathBuf::as_path)}
 // The Android Activity is the authority for focus (including backgrounding).

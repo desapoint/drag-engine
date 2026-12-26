@@ -311,7 +311,16 @@ The output is a signed arm64-v8a APK; x86_64 is only for emulator tests.
 The package supports Android 8.0+ (API 26) and 16 KiB-aligned libraries.
 It uses native landscape immersive display with the camera cutout excluded,
 and stores journals and preferences in app-private storage.
-The game requires no network permission. A preview key can be supplied through
-ANDROID_PREVIEW_KEYSTORE_B64, ANDROID_PREVIEW_STOREPASS and ANDROID_PREVIEW_KEYPASS;
-the default ephemeral debug signer is not for production or repeat-update
-compatibility. Keep the same signer for subsequent installs if retaining saves.
+The game requires no network permission. Official/signable builds require all
+three permanent signing secrets: ANDROID_PREVIEW_KEYSTORE_B64,
+ANDROID_PREVIEW_STOREPASS and ANDROID_PREVIEW_KEYPASS. The built APK must
+match the pinned public certificate SHA-256. Partial/missing secrets fail
+closed; no official release can fall back to an ephemeral signer.
+For disposable local development only, explicitly opt in with
+`ANDROID_PREVIEW_ALLOW_EPHEMERAL=true bash runtime/android/build-apk.sh aarch64-linux-android android-out`
+when no permanent secrets are supplied. Fork PRs without secrets use this
+preview exception but cannot publish an official release. Ephemeral APKs are
+not compatible for in-place updating; do not use them for retained saves.
+
+### Explicit starter dealer
+New-run setup and starter acquisition are separate responsive Rust scenes. A seed deterministically supplies six existing catalogue offers; preview and comparison are read-only. The player must select one offer and explicitly confirm the purchase; Back retains the setup, changed seed clears the choice, and reset/terminal retries use the same dealer. The reserve is exactly the initial budget less the selected offer cost. A failed save transaction rolls back the pending slot; historical journals still restore their saved model IDs. Current power/couple/mass not measured by the pre-run reference are shown as unavailable; ET preview uses the existing engine, not a fabricated stat. No changes to prices, wear, offer-hash rules or simulation. Native capture fixtures: starter, starter-fiche, starter-compare, starter-confirm. Real entry-point browser test: runtime/tests/m96-starter.cjs (desktop and S24).

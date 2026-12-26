@@ -9,7 +9,7 @@ try{
   await fresh.goto(url);await fresh.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await fresh.waitForTimeout(1800);
   await fresh.mouse.click(350,690,{delay:150});await fresh.waitForTimeout(900);
   await fresh.mouse.click(666,665,{delay:150});await fresh.waitForTimeout(600);
-  await fresh.screenshot({path:path.join(out,'new-save-meta.png')});await fresh.mouse.click(210,884,{delay:150});
+  await fresh.screenshot({path:path.join(out,'new-save-meta.png')});await fresh.mouse.click(210,884,{delay:150});await fresh.waitForTimeout(800);await require('./starter-flow.cjs').purchaseStarter(async(x,y,ms)=>{await fresh.mouse.click(x,y,{delay:150});await fresh.waitForTimeout(ms)});
   await fresh.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]')[0]?.meta===true,null,{timeout:15000});
   const created=await fresh.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);assert.equal(created.rules_version,29);assert.deepEqual(created.start_xp,[0,0,0,0]);assert.deepEqual(created.events,require('./current-civic-journal.cjs'));await fresh.close();
  for(const meta of [false,true]){
@@ -21,7 +21,7 @@ try{
   await click(350,750);await click(350,310,1000);await click(1830,51,800);await click(380,881,900);
   await p.screenshot({path:path.join(out,`reset-${meta}.png`)});
   assert.equal((await save()).events.length,3,'confirmation must not mutate run');
-  await click(945,770,1000);
+  await click(945,770,1000);await require("./starter-flow.cjs").purchaseStarter(click);
   await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events.length===4,null,{timeout:15000});
   const s=await save();assert.deepEqual(s.events,require('./current-civic-journal.cjs'));assert.equal(s.meta,meta);assert.deepEqual(s.start_xp,meta?[0,0,5,5]:[0,0,0,0]);assert.equal(s.rules_version,29);
   await click(840,125,900);await p.screenshot({path:path.join(out,`driver-reset-${meta}.png`)});assert.equal(errors.length,0,errors.join(';'));await p.close();

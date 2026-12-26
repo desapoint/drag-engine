@@ -385,15 +385,22 @@ impl Runtime{
         let phase=f(0)as u32;
         let active=status(1)!=0;
         let screen=ui.max_rect();let desktop_l=l;
-        let mobile=self.touch_enabled&&!self.race.result_visible&&screen.width()/screen.height()>=1.6;
+        let mobile=self.touch_enabled&&screen.width()>=screen.height();
+        #[cfg(target_os="android")]
+        let safe=android::safe_rect(ctx,screen);
+        #[cfg(not(target_os="android"))]
+        let safe=screen;
+        let controls_scale=(safe.width()/1920.).min(safe.height()/850.);
+        let controls=Layout::uniform(pos2(safe.center().x-960.*controls_scale,safe.bottom()-1080.*controls_scale),controls_scale);
         let mobile_p=ui.painter().with_clip_rect(screen);
         let (l,hud_l,p)=if mobile{
-            let scale=(screen.width()/1920.).min(screen.height()/850.);
-            let hud=Layout::uniform(pos2(screen.center().x-960.*scale,screen.top()),scale);
-            let world=Layout::uniform(pos2(hud.origin.x,screen.bottom()-1080.*scale),scale);
-            let g=touch_race::Geometry::new(world);
+            // Uniform world cover: crop scenic margins, never stretch car art.
+            let scale=(screen.width()/1920.).max(screen.height()/1080.);
+            let hud=Layout::uniform(pos2(safe.center().x-960.*controls_scale,safe.top()),controls_scale);
+            let world=Layout::uniform(pos2(screen.center().x-960.*scale,screen.bottom()-1080.*scale),scale);
+            let g=touch_race::Geometry::new(controls);
             self.race.touch.set_gearbox(status(400));
-            ctx.input(|i|self.race.touch.update(&i.events,g,i.focused&&touch_race::active_document(),phase,f(9)as u32,status(53),status(255)>0&&status(256)==0,active,dt));
+            if active&&!self.race.result_visible{ctx.input(|i|self.race.touch.update(&i.events,g,i.focused&&touch_race::active_document(),phase,f(9)as u32,status(53),status(255)>0&&status(256)==0,active,dt));}else{self.race.touch.clear();}
             if self.touch_art.as_ref().is_none_or(|a|!a.fits(self.units)){self.touch_art=Some(touch_race::Art::new(ctx,self.units));}
             (world,hud,&mobile_p)
         }else{self.race.touch.clear();(l,l,p)};
@@ -634,9 +641,9 @@ impl Runtime{
         let lamps=status(59);
         if lamps>0{let rpm=if finish{self.race.rpm}else{f(2)};let level=if phase==2&&f(9)>0.&&rpm>=f(11)*0.9{if rpm>=f(12){3}else if rpm>=f(11){2}else{1}}else{0};let count=if lamps==1{1}else{3};let light_y=gy-38.;p.rect_filled(l.rect(934.,light_y-10.,52.,20.),3.,Color32::from_rgb(9,15,22));for i in 0..count{let x=960.+(i as f32-(count-1)as f32/2.)*15.;let c=if count==1&&level>=2||count==3&&i<level{if i==2{Color32::from_rgb(220,116,91)}else{Color32::from_rgb(227,179,85)}}else{Color32::from_rgb(45,59,64)};p.circle_filled(l.pos(x,light_y),5.*l.scale,c);}}
         draw_texture(p,&art.rim,l.rect(480.,755.,960.,325.),255);
-        if mobile&&active{if let Some(touch)=&self.touch_art{touch.paint(p,l,touch_race::Geometry::new(l),&self.race.touch,f(9)as u32,phase,status(53),status(255)>0&&status(256)==0);}}
+        if mobile&&active{if let Some(touch)=&self.touch_art{touch.paint(p,controls,touch_race::Geometry::new(controls),&self.race.touch,f(9)as u32,phase,status(53),status(255)>0&&status(256)==0);}}
         let l=hud_l;
-        p.rect_filled(l.rect(0.,0.,1920.,88.),0.,Color32::from_rgb(16,27,39));
+        p.rect_filled(if mobile{Rect::from_min_max(screen.min,pos2(screen.right(),l.pos(0.,88.).y))}else{l.rect(0.,0.,1920.,88.)},0.,Color32::from_rgb(16,27,39));
         if Self::back_at(ui,p,l,l.rect(40.,ui_layout::COMPACT_BACK_Y,44.,44.),!self.race.result_visible){
             if finish{self.race.restored=true;}else{self.leave_race_ui(frame);return}
         }
@@ -669,7 +676,7 @@ impl Runtime{
             let stage_click=small(ui,p,l,l.rect(715.,638.,490.,46.),"stage","Engager / Lancer",true,true);
             self.race_tick(ctx,frame,dt,stage_click);
         }
-        if self.race.result_visible{self.race_results(ctx,frame,ui,p,l,dt);}
+        if self.race.result_visible{self.race_results(ctx,frame,ui,p,desktop_l,dt);}
     }
     fn race_results(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         nav_ui::overlay(ctx);
@@ -690,7 +697,7 @@ impl Runtime{
             let h=325.+extra;
             let y=(1080.-h)/2.;
             let r=l.rect(680.,y,560.,h);
-            p.rect_filled(l.full(),0.,Color32::from_rgba_unmultiplied(7,11,19,166));
+            p.rect_filled(p.clip_rect(),0.,Color32::from_rgba_unmultiplied(7,11,19,166));
             ui_style::dialog_skin(p,l,r,ui_style::DialogSkin::Loss,Color32::from_rgb(239,119,119));
             let x=717.;
             txt(p,l,x,y+27.,12.,"BILAN DE LA RUN",reason_color,TextRole::Kicker);
@@ -700,7 +707,7 @@ impl Runtime{
             txt(p,l,x,content_y,16.,format!("Arbre {} #{} · {} / {} étapes terminées",garage_ui::rank(status(44)),status(135),status(5),status(48)),text_color,TextRole::Body);
             if !note.is_empty(){p.galley(l.pos(x,content_y-note_galley.size().y/l.scale-10.),note_galley,text_color);}
             if small(ui,p,l,l.rect(x,content_y+44.,215.,43.),"retry","Recommencer la run",true,true){
-                if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){let next=s.next_run(s.seed);*s=next;assert!(s.restore_new_run());}self.store(frame);self.garage_tab=0;self.change(Scene::Garage);
+                if let Some((slot,seed))=self.current.and_then(|i|self.saves.get(i).map(|s|(i,s.seed))){self.open_starter(seed,starter_ui::Origin::Retry{slot,previous:Scene::Race});}
             }
             if small(ui,p,l,l.rect(x+224.,content_y+44.,157.,43.),"loss-menu","Menu principal",true,false){self.change(Scene::Title);}
             txt(p,l,x,content_y+104.,13.,if self.current.and_then(|i|self.saves.get(i)).is_some_and(|s|s.meta){"Même seed · XP pilote conservée à la prochaine run."}else{"Même seed · XP pilote réinitialisée à la prochaine run."},DIM,TextRole::Body);

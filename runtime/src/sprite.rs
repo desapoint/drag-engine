@@ -148,6 +148,10 @@ impl CarArt{
             p.image(t.id(),rect,Rect::from_min_max(Pos2::ZERO,Pos2::new(1.,1.)),Color32::from_rgba_unmultiplied(230,255,226,68));
         }
     }
+    /// Preview factory art independently of the active save's paint and hardware.
+    pub fn starter_vehicle(&self,p:&egui::Painter,rect:Rect,model:u32)->bool{
+        self.mazda.draw(p,rect,model,[0.;2],0.,0.,Color32::WHITE,[true;2])||self.roster.draw(p,rect,model,[0.;2],0.,0.,0.,Color32::WHITE,[true;2],(model==1).then_some([0;8]),0,false,None)
+    }
     pub fn platform_vehicle(&self,p:&egui::Painter,rect:Rect,model:u32)->bool{
         self.mazda.draw(p,rect,model,[0.;2],0.,0.,Color32::WHITE,[true;2]) || self.roster.draw(p,rect,model,[0.;2],0.,0.,0.,Color32::WHITE,[true;2],(model==1).then_some(self.active),0,false,None)
     }

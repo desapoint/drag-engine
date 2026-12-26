@@ -14,13 +14,19 @@ import java.io.FileOutputStream;
 /** Injects real Android multitouch MotionEvents into the native game. */
 public final class TouchSmoke extends Instrumentation {
     private UiAutomation ui;
-    private int width, height, left, contentWidth;
+    private int width, height, left, top, rightInset, bottomInset, contentWidth, contentHeight;
     private boolean wide, shiftMode;
     private long down;
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         wide = b != null && "true".equals(b.getString("wide"));
         shiftMode = b != null && "true".equals(b.getString("shift"));
+        if(b!=null){
+            left=Integer.parseInt(b.getString("safe_left","0"));
+            top=Integer.parseInt(b.getString("safe_top","0"));
+            rightInset=Integer.parseInt(b.getString("safe_right","0"));
+            bottomInset=Integer.parseInt(b.getString("safe_bottom","0"));
+        }
         start();
     }
     private void waitMs(long ms) { SystemClock.sleep(ms); }
@@ -28,36 +34,44 @@ public final class TouchSmoke extends Instrumentation {
         if(shiftMode) name="shift-"+name;
         Bitmap b = ui.takeScreenshot();
         if (b == null) throw new IllegalStateException("No native framebuffer");
-        measureViewport(b);
-        try(FileOutputStream out=new FileOutputStream(new File(getTargetContext().getFilesDir(),name+".png"))) {
-            if (!b.compress(Bitmap.CompressFormat.PNG,100,out)) throw new IllegalStateException("Screenshot write failed");
-        }
-        b.recycle();
+        try {
+            try(FileOutputStream out=new FileOutputStream(new File(getTargetContext().getFilesDir(),name+".png"))) {
+                if (!b.compress(Bitmap.CompressFormat.PNG,100,out)) throw new IllegalStateException("Screenshot write failed");
+            }
+            // Keep the actual failure frame for the hosted artifact.
+            measureViewport(b);
+        } finally { b.recycle(); }
     }
     private void measureViewport(Bitmap b){
         width=b.getWidth(); height=b.getHeight();
-        // The camera cutout is outside the native drawable surface.
-        // Determine actual rendered viewport rather than assuming the
-        // screenshot's full physical width is available to the game.
-        left=0;int right=width;
-        while(left<width/3 && !paintedColumn(b,left))left++;
-        while(right>width*2/3 && !paintedColumn(b,right-1))right--;
-        contentWidth=right-left;
-        if(contentWidth<width/2)throw new IllegalStateException("No rendered game viewport");
-
+        // The drawable covers the physical framebuffer. Cutout insets were
+        // reported by the actual game Activity through nativeCutout, not
+        // inferred from black columns (there must no longer be such pillars).
+        contentWidth=width-left-rightInset;contentHeight=height-top-bottomInset;
+        if(contentWidth<width/2||contentHeight<height/2)throw new IllegalStateException("Invalid actual cutout geometry");
+        wide=contentWidth/(float)contentHeight>=1.90f;
+        // Sample multiple rows at both physical edges; a genuine notch can
+        // obscure a few rows, not a full-height dead strip.
+        if(!paintedColumn(b,2)||!paintedColumn(b,width-3))
+            throw new IllegalStateException("Unpainted full-height physical edge");
     }
     private boolean paintedColumn(Bitmap b,int x){
         int hits=0;
-        for(int y=height/10;y<height;y+=Math.max(1,height/10)){
+        for(int i=1;i<10;i++){
+            int y=Math.round(height*i/10f);
             int rgb=b.getPixel(x,y);
-            if(((rgb>>16)&255)+((rgb>>8)&255)+(rgb&255)>24)hits++;
+            if(Math.max((rgb>>16)&255,Math.max((rgb>>8)&255,rgb&255))>=7)hits++;
         }
         return hits>=3;
     }
-    private float fitScale() { return Math.min(contentWidth/1920f,height/1080f); }
-    private float[] fit(float x,float y) { float s=fitScale(); return new float[]{left+(contentWidth-1920*s)/2+x*s,(height-1080*s)/2+y*s}; }
-    private float[] session(float x,float y) { return wide ? new float[]{left+x*contentWidth/1920f,y*height/1080f}:fit(x,y); }
-    private float[] race(float x,float y) { float s=Math.min(contentWidth/1920f,height/850f);return new float[]{left+(contentWidth-1920*s)/2+x*s,height-1080*s+y*s}; }
+    private float fitScale() { return Math.min(contentWidth/1920f,contentHeight/1080f); }
+    private float[] fit(float x,float y) { float s=fitScale(); return new float[]{left+(contentWidth-1920*s)/2+x*s,top+(contentHeight-1080*s)/2+y*s}; }
+    private float[] session(float x,float y) {
+        float s=fitScale(),xs=wide?Math.min(contentWidth/1920f,s*1.5f):s;
+        return new float[]{left+(contentWidth-1920*xs)/2+x*xs,top+(contentHeight-1080*s)/2+y*s};
+    }
+    private float controlScale(){return Math.min(contentWidth/1920f,contentHeight/850f);}
+    private float[] race(float x,float y) { float s=controlScale();return new float[]{left+(contentWidth-1920*s)/2+x*s,height-bottomInset-1080*s+y*s}; }
     private void event(int action,float[] ... pts) {
         MotionEvent.PointerProperties[] prop=new MotionEvent.PointerProperties[pts.length];
         MotionEvent.PointerCoords[] coord=new MotionEvent.PointerCoords[pts.length];
@@ -69,7 +83,7 @@ public final class TouchSmoke extends Instrumentation {
         try { if(!ui.injectInputEvent(e,true)) throw new IllegalStateException("Android rejected touch event "+action); }
         finally {e.recycle();}
     }
-    private float[] hud(float x,float y) { float s=Math.min(contentWidth/1920f,height/850f);return new float[]{left+(contentWidth-1920*s)/2+x*s,y*s}; }
+    private float[] hud(float x,float y) { float s=controlScale();return new float[]{left+(contentWidth-1920*s)/2+x*s,top+y*s}; }
     private boolean[] gearMask(){
         Bitmap b=ui.takeScreenshot();
         if(b==null)throw new IllegalStateException("Missing framebuffer while waiting gear");
@@ -77,8 +91,10 @@ public final class TouchSmoke extends Instrumentation {
             measureViewport(b);
             // Sample the green gear glyph in fixed dashboard design units;
             // compare masks, not wall-clock delay or guessed FPS.
-            float sn=Math.min(contentWidth/1920f,height/850f);
-            float cx=left+contentWidth/2f,cy=height-1080*sn+956*sn;
+            // Dashboard is in the uniform full-frame world projection;
+            // only actual touch controls and HUD are cutout-safe.
+            float sn=Math.max(width/1920f,height/1080f);
+            float cx=width/2f,cy=height-1080*sn+956*sn;
             boolean[] mask=new boolean[56*60];int k=0;
             for(int dy=-30;dy<30;dy++)for(int dx=-28;dx<28;dx++){
                 int rgb=b.getPixel(Math.round(cx+dx*sn),Math.round(cy+dy*sn));
@@ -137,8 +153,11 @@ public final class TouchSmoke extends Instrumentation {
             waitMs(2500);snap("05-touch-title");
             if(width<=height)throw new IllegalStateException("Unexpected portrait Activity");
             tap(fit(350,690));snap("06-touch-create");
-            if(shiftMode){tap(fit(200,665));snap("06-assist-selected");}
-            tap(fit(210,884));waitMs(2000);snap("07-touch-garage");
+            if(shiftMode){tap(session(200,665));snap("06-assist-selected");}
+            tap(session(210,884));snap("06-starter-unselected");
+            tap(session(250,wide?262:318));snap("06-starter-selected");
+            tap(session(1690,1010));snap("06-starter-confirm");
+            tap(session(1145,672));waitMs(2000);snap("07-touch-garage");
             // Use the lower interior of the real navigation button, clear of
             // the transient status bar, and confirm the actual selected state.
             tap(session(wide?655:1250,70));waitForMapSelected();snap("08-touch-map");

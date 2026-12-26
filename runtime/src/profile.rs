@@ -44,6 +44,12 @@ impl Save {
     pub fn new(name:String,seed:u32,difficulty:u32,assists:u32)->Self{
         Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,starter_model:1,meta:false,start_xp:[0;4],start_progression_points:0,start_progression_levels:0,started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,migration_claimed:false,archived_by_v29:false,events:Vec::new(),paint:DEFAULT_PAINT}
     }
+    /// Apply only at an explicit new purchase; legacy journal restoration
+    /// continues to use historical model identities without a newer seed gate.
+    pub fn select_new_starter(&mut self,model:u32)->bool{
+        if !self.events.is_empty()||!drag_engine::vehicle_platform::starter_offers(self.seed).iter().any(|o|o.model as u32==model&&o.price<=drag_engine::vehicle_platform::STARTER_BUDGET){return false}
+        self.starter_model=model;true
+    }
     pub fn valid(&self)->bool{
         !self.archive_only&&self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&u16::try_from(self.starter_model).ok().and_then(drag_engine::vehicle_platform::ModelId::from_id).and_then(drag_engine::vehicle_platform::StarterOffer::by_model).is_some()&&
         drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&

@@ -85,8 +85,7 @@ impl Runtime{
         } else if state==4{if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-advance",&if edition>=status(137)&&status(137)<7{format!("Ouvrir l’arbre {}",rank((edition+1).min(7)))}else{"Revenir aux parcours".into()},true,true){self.run_action(frame,16,0);}}
         else if state==5||state==6{
             if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-new-run","Nouvelle tentative",true,true){
-                if let Some(s)=self.current.and_then(|i|self.saves.get_mut(i)){let next=s.next_run(s.seed);*s=next;assert!(s.restore_new_run());}
-                self.store(frame);self.garage_tab=0;self.change(Scene::Garage);return
+                if let Some((slot,seed))=self.current.and_then(|i|self.saves.get(i).map(|s|(i,s.seed))){self.open_starter(seed,starter_ui::Origin::Retry{slot,previous:Scene::Champ});}return
             }
         }
         else if state==3{if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-tie","Revenir aux parcours",true,true){self.run_action(frame,37,0);}txt(p,l,94.,810.,21.,"Égalité : aucune qualification.",DIM,TextRole::Body);}

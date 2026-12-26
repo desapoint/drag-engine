@@ -13,6 +13,23 @@ import android.util.Log;
 public final class DragActivity extends NativeActivity {
     static { System.loadLibrary("drag_runtime"); }
     private static native void nativeFocus(boolean active);
+    private static native void nativeCutout(int left,int top,int right,int bottom);
+    private void sendCutout(int left,int top,int right,int bottom) {
+        nativeCutout(left,top,right,bottom);
+        // Actual OS insets consumed by Rust. This diagnostic lets the native
+        // emulator test use the same geometry without guessing from pixels.
+        Log.i("DragActivity","DragCutoutInsets="+left+","+top+","+right+","+bottom);
+    }
+    private void reportCutout(WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= 28 && insets != null) {
+            android.view.DisplayCutout cutout=insets.getDisplayCutout();
+            if (cutout!=null) {
+                sendCutout(cutout.getSafeInsetLeft(),cutout.getSafeInsetTop(),
+                    cutout.getSafeInsetRight(),cutout.getSafeInsetBottom());return;
+            }
+        }
+        sendCutout(0,0,0,0);
+    }
     private boolean resumed, focused;
     // API 30 objects are only linked in the guarded modern path.
     private Object barsController, barsListener;
@@ -23,13 +40,28 @@ public final class DragActivity extends NativeActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams params = getWindow().getAttributes();
-            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
+            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(params);
+        }
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        if (Build.VERSION.SDK_INT >= 28) {
+            final View decor=getWindow().getDecorView();
+            // Native APK packaging uses javac with Android's explicit boot
+            // classpath, not D8 lambda desugaring. Keep callbacks Java 7-compatible.
+            decor.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override public WindowInsets onApplyWindowInsets(View v,WindowInsets insets) {
+                    reportCutout(insets);return v.onApplyWindowInsets(insets);
+                }
+            });
+            decor.requestApplyInsets();
+            decor.post(new Runnable() {
+                @Override public void run() {reportCutout(decor.getRootWindowInsets());}
+            });
         }
         immersive();
     }
     private void immersive() {
-        // Do not draw into physical cutouts. Transient bars remain system-managed.
+        // Background can draw through cutout; Rust applies cutout-safe control geometry.
         // Modern Android needs an explicit insets-controller request after focus.
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
@@ -40,7 +72,8 @@ public final class DragActivity extends NativeActivity {
             }
         }
         getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
     private void applyImmersive(WindowInsetsController controller,int types) {

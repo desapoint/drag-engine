@@ -15,9 +15,8 @@ const wide=async(x,y,ms=800)=>{await p.touchscreen.tap(x*W/1920,y*H/1080);await 
 const save=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);
 const shot=n=>p.screenshot({path:path.join(out,n+'.png')});
 await p.goto(url);await waitBoot();assert((await p.evaluate(()=>navigator.maxTouchPoints))>0);
-await tap(350,690);await tap(290,810);await p.keyboard.press('Control+a');await p.keyboard.insertText(String(seed));await p.waitForTimeout(500);
-await tap(1120,mazda?572:412);await shot('named-offer-selected');
-await tap(210,884,1300);
+await tap(350,690);await wide(290,810);await p.keyboard.press('Control+a');await p.keyboard.insertText(String(seed));await p.waitForTimeout(500);
+await wide(210,884,900);await wide(250,205+(mazda?3:1)*121+57,900);await shot('named-offer-selected');await wide(1690,1010,900);await wide(1145,672,1300);
 const initial=[{Action:[102,0]},{Action:[104,0]}];let v=await save();
 assert.equal(v.seed,seed);assert.equal(v.starter_model,model);assert.deepEqual(v.events,initial);await shot('named-garage');
 await p.reload();await waitBoot();assert.deepEqual(await save(),v,'Exact fresh named slot persists across browser reload');

@@ -81,7 +81,7 @@ const [file,out]=process.argv.slice(2);if(!file||!out)throw Error('Usage: m15-re
  await click(350,878);await waitRenderedSeed('corner-x');await click(1461,274);assert.deepEqual(await save(),before,'corner X is cancel');
  await click(350,878);await waitRenderedSeed('escape');await p.keyboard.press('Escape',{delay:180});await p.waitForTimeout(800);assert.deepEqual(await save(),before);
  await click(350,878);await waitRenderedSeed('confirm');await shot('confirm-pending');assert.deepEqual(await save(),before);
- await click(945,770);try{await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.seed===777,null,{timeout:20000});}catch(e){await shot('confirm-timeout');fs.writeFileSync(path.join(out,'confirm-timeout-journal.json'),JSON.stringify(await save(),null,2));throw e;}
+ await click(945,770);await require("./starter-flow.cjs").purchaseStarter(click);try{await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))?.[0]?.seed===777,null,{timeout:20000});}catch(e){await shot('confirm-timeout');fs.writeFileSync(path.join(out,'confirm-timeout-journal.json'),JSON.stringify(await save(),null,2));throw e;}
  const after=await save();assert.equal(after.seed,777);assert.deepEqual(after.events,require('./current-civic-journal.cjs'));assert.equal(after.name,before.name);assert.equal(after.difficulty,before.difficulty);assert.equal(after.assists,before.assists);await shot('reset-finished');
  assert.deepEqual(errors,[]);console.log('Reset cancel, X, Escape, underlay isolation and explicit confirm verified.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
