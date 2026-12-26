@@ -1,3 +1,4 @@
+const {seedOnce,reloadChecked}=require('./journal-fixture.cjs');
 // Paid catalogue clutch, install and exact reload through the actual UI.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
 const [file,out,mode='clutch']=process.argv.slice(2);const flywheel=mode==='flywheel';fs.mkdirSync(out,{recursive:true});
@@ -9,16 +10,8 @@ try{
  const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));
  // Preserve evidence before WASM can read or write storage. A reload with
  // missing storage is a real test failure, never an opportunity to reseed.
- await p.addInitScript(s=>{
-  Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});
-  const key='drag-runtime-preview-v1';
-  const initial={href:location.href,origin:location.origin,navigation:performance.getEntriesByType('navigation')[0]?.type,marker:sessionStorage.getItem('clutch-seeded'),raw:localStorage.getItem(key)};
-  window.clutchInit={...initial,injected:false};window.clutchFixtureInjected=false;
-  if(initial.navigation==='navigate'&&!initial.marker&&initial.raw===null){
-   sessionStorage.setItem('clutch-seeded','1');window.clutchFixtureInjected=true;window.clutchInit.injected=true;localStorage.setItem(key,JSON.stringify([s]));
-  }
- },save);
- await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);
+ await p.addInitScript(()=>Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true}));
+ await seedOnce(p,pathToFileURL(path.resolve(file)).href,{out:out,raw:JSON.stringify([save]),sessionMarker:'clutch-seeded',flag:'clutchFixtureInjected',alias:'clutchInit'});await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);
  const click=require('./frame-click.cjs').frameClick(p,1000);
  const journal=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0].events);
  const shot=n=>p.screenshot({path:path.join(out,n+'.png')});
@@ -34,7 +27,7 @@ try{
  assert.notEqual(beforeReload.raw,null);assert.deepEqual(JSON.parse(beforeReload.raw)[0].events,expected);
  const evidence={beforeReload};
  try{
-  await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);
+  const checkReload=await reloadChecked(p,out);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1500);await checkReload();
   evidence.afterReload=await storage();
   const actual=evidence.afterReload,initial=actual.init;
   assert.equal(await p.evaluate(()=>window.clutchFixtureInjected),false);

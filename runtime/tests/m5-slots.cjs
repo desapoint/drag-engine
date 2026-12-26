@@ -1,3 +1,4 @@
+const {seedOnce,reloadChecked}=require('./journal-fixture.cjs');
 const {chromium}=require('playwright');const {pathToFileURL}=require('node:url');const path=require('node:path');const assert=require('node:assert/strict');const fs=require('node:fs');
 const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cjs offline.html');
 (async()=>{
@@ -12,18 +13,8 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
       {rules_version:28,name:'Banked',seed:450,difficulty:1,assists:3,meta:true,start_xp:[0,0,20,30],start_progression_points:4,start_progression_levels:1,events:[{Action:[20,0]}]},
       {rules_version:29,name:'Compatible',seed:450,difficulty:1,assists:0,events:[{Action:[20,0]}]}
   ],null,2);
-  await p.addInitScript(original=>{
-    Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});
-    // Never let the fixture repair or mask a reload persistence failure.
-    // Do not re-seed reload even if both original storage sentinels vanished.
-    window.m5FixtureSeeded=false;
-    const navigation=performance.getEntriesByType('navigation')[0]?.type;
-    if(navigation==='reload'||sessionStorage.getItem('m5-fixture-seeded')||localStorage.getItem('test-seeded'))return;
-    sessionStorage.setItem('m5-fixture-seeded','1');window.m5FixtureSeeded=true;
-    localStorage.setItem('test-seeded','1');localStorage.setItem('drag-engine/f-e-save-v8/old-test',JSON.stringify({name:'Ancienne sauvegarde'}));
-    localStorage.setItem('drag-runtime-preview-v1',original);localStorage.setItem('unrelated-test','leave me alone');
-  },original);
-  await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'));await p.waitForTimeout(1700);
+  await p.addInitScript(()=>Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true}));
+  await seedOnce(p,pathToFileURL(path.resolve(file)).href,{out:evidence,raw:original,sessionMarker:'m5-fixture-seeded',flag:'m5FixtureSeeded',localMarker:'test-seeded',extraLocal:{'drag-engine/f-e-save-v8/old-test':JSON.stringify({name:'Ancienne sauvegarde'}),'unrelated-test':'leave me alone'}});await p.waitForFunction(()=>!document.getElementById('boot'));await p.waitForTimeout(1700);
   const click=require('./frame-click.cjs').frameClick(p,1800);
   const backup=()=>p.evaluate(()=>localStorage.getItem('drag-runtime-preview-v1-archive-v29-0'));
   const snapshot=async(label)=>{
@@ -75,10 +66,10 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
   assert.equal(await backup(),original);
   const expected={old,fresh};
   await requireBank('before-reload',expected,false);
-  await p.reload();
+  const checkReload=await reloadChecked(p,evidence);
   await requireBank('after-reload-first-read',expected,true);
   await p.waitForFunction(()=>!document.getElementById('boot'));await p.waitForTimeout(1600);
-  await requireBank('after-reload-ready',expected,true);
+  await checkReload();await requireBank('after-reload-ready',expected,true);
   await click(350,750);await requireBank('after-title-click',expected,true);
   await click(600,261);await requireBank('after-archives-tab',expected,true);
   await click(707,380); // no second carry

@@ -1,3 +1,4 @@
+const {seedOnce,reloadChecked}=require('./journal-fixture.cjs');
 // Real UI and canonical saved journals, no manipulation of simulation state.
 const {chromium}=require('playwright');const {pathToFileURL}=require('node:url');const path=require('node:path');const fs=require('node:fs');const assert=require('node:assert/strict');
 const [file,out]=process.argv.slice(2);if(!file||!out)throw Error('Usage: node m7-edges.cjs offline.html screenshot-directory');fs.mkdirSync(out,{recursive:true});
@@ -11,18 +12,11 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2400,0,100),A(1,206)
  async function page(save,pad=false){
   const p=await browser.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});
   p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message)});
-  await p.addInitScript(({save,pad})=>{
-   // Seed once per tab. Re-injecting the original journal on reload would hide
-   // a real persistence failure and make the subsequent comparison misleading.
-   window.edgeFixtureInjected=false;
-   if(!sessionStorage.getItem('drag-edge-fixture-injected')){
-    if(!localStorage.getItem('drag-runtime-preview-v1')){localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([save]));window.edgeFixtureInjected=true;}
-    sessionStorage.setItem('drag-edge-fixture-injected','1');
-   }
+  await p.addInitScript(pad=>{
    if(pad){window.testPad={connected:true,mapping:'standard',buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]};window.testPadPolls=0;Object.defineProperty(navigator,'getGamepads',{value:()=>{window.testPadPolls++;return [window.testPad,null,null,null]},configurable:true});}
    else Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});
-  },{save,pad});
-  await p.goto(url);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1500);return p;
+  },pad);
+  await seedOnce(p,url,{out:out,raw:JSON.stringify([save]),sessionMarker:'drag-edge-fixture-injected',flag:'edgeFixtureInjected'});await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000});await p.waitForTimeout(1500);return p;
  }
  const wait=(p,ms=700)=>p.waitForTimeout(ms);
  const {frameClick}=require('./frame-click.cjs');
@@ -104,7 +98,7 @@ const reward=base('Cartes 450',450,0,3,[A(1,1),T(1,1,100),T(2400,0,100),A(1,206)
   const expand=events=>events.flatMap(e=>e.Ticks?Array.from({length:e.Ticks[0]},()=>[e.Ticks[1],e.Ticks[2]]):[e.Action]);
   const before=expand(checkpoint);
   await wait(p,600);assert.deepEqual(await journal(p),checkpoint,'Paused journal is stable before reload');
-  await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'));await wait(p,1500);
+  const checkReload=await reloadChecked(p,out);await p.waitForFunction(()=>!document.getElementById('boot'));await wait(p,1500);await checkReload();
   const reloadState=await p.evaluate(()=>({injected:window.edgeFixtureInjected,raw:localStorage.getItem('drag-runtime-preview-v1')}));
   assert.equal(reloadState.injected,false,'Reload must not re-inject original fixture');assert(reloadState.raw,'Journal missing immediately after reload');
   const restored=JSON.parse(reloadState.raw)[0].events;
