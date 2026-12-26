@@ -161,15 +161,27 @@ fn paper_pixel(x:u32,y:u32)->image::Rgba<u8>{
     image::Rgba([shade(c.r()),shade(c.g()),shade(c.b()),255])
 }
 
+fn receipt_scrim(clip:Rect,l:Layout)->Mesh{
+    let start=l.pos(844.8,0.).x;
+    let right=clip.right().max(l.pos(1920.,0.).x);
+    let top=clip.top().min(l.pos(0.,0.).y);
+    let bottom=clip.bottom().max(l.pos(0.,1080.).y);
+    let shade=Color32::from_rgba_unmultiplied(3,8,16,105);
+    let mut mesh=Mesh::default();
+    for (pos,c) in [(pos2(start,top),Color32::TRANSPARENT),(pos2(right,top),shade),
+        (pos2(right,bottom),shade),(pos2(start,bottom),Color32::TRANSPARENT)]{mesh.colored_vertex(pos,c);}
+    mesh.add_triangle(0,1,2);mesh.add_triangle(0,2,3);mesh
+}
+
 pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge:usize,units:display_prefs::Display)->bool{
     let y=104.;let x=1378.;let w=PAPER_W;let h=PAPER_H;
     let angle=-0.65_f32.to_radians();
     let top=l.pos(x,y);
     let tr=|xx:f32,yy:f32|top+vec2(w/2.+(xx-w/2.)*angle.cos()-(yy-h/2.)*angle.sin(),h/2.+(xx-w/2.)*angle.sin()+(yy-h/2.)*angle.cos())*l.scale;
-    // Preserve the strip scene while gently darkening the receipt side.
-    let mut scrim=Mesh::default();
-    for (pos,c) in [(l.pos(844.8,0.),Color32::TRANSPARENT),(l.pos(1920.,0.),Color32::from_rgba_unmultiplied(3,8,16,105)),(l.pos(1920.,1080.),Color32::from_rgba_unmultiplied(3,8,16,105)),(l.pos(844.8,1080.),Color32::TRANSPARENT)]{scrim.colored_vertex(pos,c);}
-    scrim.add_triangle(0,1,2);scrim.add_triangle(0,2,3);p.add(Shape::mesh(scrim));
+    // The receipt uses safe-fit logical coordinates, but its translucent
+    // background scrim must reach the *physical painter edge*. On wide
+    // landscape screens the safe-fit rect is narrower than the race world.
+    p.add(Shape::mesh(receipt_scrim(p.clip_rect(),l)));
     let feed=h*smooth(age/1.03)*1.03;
     let clip=p.with_clip_rect(l.rect(x-16.,y-9.,w+32.,feed+9.));
     let ink=Color32::from_rgb(39,40,34);
@@ -635,6 +647,20 @@ mod receipt_tests {
                     .sum::<f32>()/PAPER_W;
                 assert!((covered - target).abs() < 0.00002, "variant {variant} step {step}");
             }
+        }
+    }
+}
+
+#[cfg(test)]mod receipt_scrim_tests{
+    use super::*;
+    #[test]fn receipt_scrim_reaches_physical_edges_including_cutouts(){
+        for (w,h,insets) in [(2048.,945.,[84.,0.,0.,0.]),(2048.,945.,[0.,0.,84.,0.]),(1560.,720.,[0.,0.,0.,0.]),(1920.,1080.,[0.,0.,0.,0.])]{
+            let screen=Rect::from_min_size(Pos2::ZERO,vec2(w,h));
+            let l=Layout::new(Layout::safe(screen,insets));let m=receipt_scrim(screen,l);
+            assert_eq!(m.vertices[1].pos.x,screen.right());assert_eq!(m.vertices[2].pos.x,screen.right());
+            assert_eq!(m.vertices[1].pos.y,screen.top());assert_eq!(m.vertices[2].pos.y,screen.bottom());
+            assert_eq!(m.vertices[0].color,Color32::TRANSPARENT);
+            assert_eq!(m.vertices[1].color,Color32::from_rgba_unmultiplied(3,8,16,105));
         }
     }
 }

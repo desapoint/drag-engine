@@ -387,6 +387,7 @@ jobs:
       - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
         run: node runtime/tests/m95-mobile-reward.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/reward
       - run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/named-starter
+      - run: node runtime/tests/mobile-race-results.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/race-results
       - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
         run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/mazda-starter mazda
       - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
