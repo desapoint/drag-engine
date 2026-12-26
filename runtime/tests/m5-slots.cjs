@@ -14,13 +14,15 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
       {rules_version:29,name:'Compatible',seed:450,difficulty:1,assists:0,events:[{Action:[20,0]}]}
   ],null,2);
   await p.addInitScript(()=>Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true}));
-  await seedOnce(p,pathToFileURL(path.resolve(file)).href,{out:evidence,raw:original,sessionMarker:'m5-fixture-seeded',flag:'m5FixtureSeeded',localMarker:'test-seeded',extraLocal:{'drag-engine/f-e-save-v8/old-test':JSON.stringify({name:'Ancienne sauvegarde'}),'unrelated-test':'leave me alone'}});await p.waitForFunction(()=>!document.getElementById('boot'));await p.waitForTimeout(1700);
+  const seeded=await seedOnce(p,pathToFileURL(path.resolve(file)).href,{out:evidence,raw:original,sessionMarker:'m5-fixture-seeded',flag:'m5FixtureSeeded',localMarker:'test-seeded',extraLocal:{'drag-engine/f-e-save-v8/old-test':JSON.stringify({name:'Ancienne sauvegarde'}),'unrelated-test':'leave me alone'}});await p.waitForFunction(()=>!document.getElementById('boot'));await p.waitForTimeout(1700);
+  assert.equal(seeded.stageSeeded,true,'Exactly one explicit staging write');
+  assert.equal(seeded.preApp.raw,original,'Original exact archive fixture before first app boot');
   const click=require('./frame-click.cjs').frameClick(p,1800);
   const backup=()=>p.evaluate(()=>localStorage.getItem('drag-runtime-preview-v1-archive-v29-0'));
   const snapshot=async(label)=>{
    stage=label;
    const state=await p.evaluate(()=>({
-    navigation:performance.getEntriesByType('navigation')[0]?.type,
+    navigation:performance.getEntriesByType('navigation')[0]?.type,timeOrigin:performance.timeOrigin,
     seeded:window.m5FixtureSeeded,localSentinel:localStorage.getItem('test-seeded'),
     sessionSentinel:sessionStorage.getItem('m5-fixture-seeded'),
     raw:localStorage.getItem('drag-runtime-preview-v1'),
@@ -36,8 +38,10 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
    const state=await snapshot(label);
    assert.equal(state.localSentinel,'1',label+': original local fixture sentinel retained');
    assert.equal(state.sessionSentinel,'1',label+': session fixture sentinel retained');
-   if(reloaded){assert.equal(state.navigation,'reload');assert.equal(state.seeded,false,label+': reload must never inject fixture again');}
-   else{assert.equal(state.seeded,true,label+': initial synthetic fixture seeded once');}
+   assert.equal(state.seeded,false,label+': real app must never contain a fixture writer');
+   assert.equal(state.navigation,'reload',label+': actual app loaded from exact staged file URL');
+   if(reloaded){assert.notEqual(state.timeOrigin,seeded.timeOrigin,label+': new app document after persistence reload');}
+   else{assert.equal(state.timeOrigin,seeded.timeOrigin,label+': initial app document from verified one-shot stage');}
    assert.equal(state.backup,original,label+': exact original archive retained');
    assert.notEqual(state.legacy,null,label+': legacy key retained');assert.equal(state.unrelated,'leave me alone',label+': unrelated storage retained');
    assert.notEqual(state.raw,null,label+': journal missing');

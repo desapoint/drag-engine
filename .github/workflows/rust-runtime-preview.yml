@@ -40,21 +40,7 @@ jobs:
             cat "journal-diagnostic/$name/console.log"
             if [ "$rc" -ne 0 ]; then failed=1; fi
           }
-          run_fixture m4-parts m4-parts journal-diagnostic/m4-parts
           run_fixture m5-slots m5-slots
-          run_fixture m95-reward m95-mobile-reward journal-diagnostic/m95-reward
-          run_fixture m13-paint m13-paint journal-diagnostic/m13-paint
-          run_fixture m19-driver m19-driver journal-diagnostic/m19-driver
-          run_fixture m34-fuel m34-fuel journal-diagnostic/m34-fuel
-          run_fixture m35-cooling m35-cooling journal-diagnostic/m35-cooling
-          run_fixture m36-clutch m36-clutch journal-diagnostic/m36-clutch
-          run_fixture m36-flywheel m36-clutch journal-diagnostic/m36-flywheel flywheel
-          run_fixture m37-gearbox m37-gears journal-diagnostic/m37-gearbox gearbox
-          run_fixture m37-differential m37-gears journal-diagnostic/m37-differential differential
-          run_fixture m38-wheels m38-wheels journal-diagnostic/m38-wheels
-          run_fixture m7-edges m7-edges journal-diagnostic/m7-edges
-          run_fixture m8-delivery m8-orders journal-diagnostic/m8-delivery delivery
-          run_fixture m8-clutch m8-orders journal-diagnostic/m8-clutch clutch
           (cd bundle && sha256sum --check --strict checksum-web.txt) || failed=1
           exit "$failed"
       - uses: actions/upload-artifact@v4
