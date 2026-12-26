@@ -567,6 +567,7 @@ jobs:
             paint-smoke
             reset-smoke
             vehicle-preview-smoke
+            m5-slots-evidence
   web-smoke:
     needs: [scope, web, web-smoke-shard]
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.web == 'true') && needs.web.result == 'success' }}
