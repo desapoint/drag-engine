@@ -45,12 +45,18 @@ public final class DragActivity extends NativeActivity {
         }
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         if (Build.VERSION.SDK_INT >= 28) {
-            View decor=getWindow().getDecorView();
-            decor.setOnApplyWindowInsetsListener((v,insets)->{
-                reportCutout(insets);return v.onApplyWindowInsets(insets);
+            final View decor=getWindow().getDecorView();
+            // Native APK packaging uses javac with Android's explicit boot
+            // classpath, not D8 lambda desugaring. Keep callbacks Java 7-compatible.
+            decor.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override public WindowInsets onApplyWindowInsets(View v,WindowInsets insets) {
+                    reportCutout(insets);return v.onApplyWindowInsets(insets);
+                }
             });
             decor.requestApplyInsets();
-            decor.post(()->reportCutout(decor.getRootWindowInsets()));
+            decor.post(new Runnable() {
+                @Override public void run() {reportCutout(decor.getRootWindowInsets());}
+            });
         }
         immersive();
     }

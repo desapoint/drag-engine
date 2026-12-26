@@ -806,9 +806,15 @@ impl eframe::App for Runtime {
                 }
             }
         }
-        self.pad_frame=if self.fixture{input::PadFrame::default()}else{self.pad.poll(self.scene==Scene::Race,ctx.input(|i|i.focused))};
+        // Kittest interaction tests set fixture=false to exercise real journal
+        // persistence. They still have no physical controller or audio device;
+        // never enter XInput/WASAPI from concurrent synthetic test threads.
+        // Production and compiled browser/Android entry points retain exactly
+        // the existing platform-input/interaction unlock rules.
+        let platform_devices=!self.fixture&&!cfg!(test);
+        self.pad_frame=if platform_devices{self.pad.poll(self.scene==Scene::Race,ctx.input(|i|i.focused))}else{input::PadFrame::default()};
         if !self.fixture{ctx.request_repaint_after(std::time::Duration::from_millis(16));}
-        if !self.fixture&&(self.pad_frame.used()||ctx.input(|i|i.pointer.any_pressed()||i.events.iter().any(|e|matches!(e,Event::Key{pressed:true,..}|Event::Touch{phase:TouchPhase::Start,..})))){self.sound.unlock(if self.current.is_some(){de_f_status(400,0)}else{1},if self.current.is_some(){de_f_status(15,0)}else{0});}
+        if platform_devices&&(self.pad_frame.used()||ctx.input(|i|i.pointer.any_pressed()||i.events.iter().any(|e|matches!(e,Event::Key{pressed:true,..}|Event::Touch{phase:TouchPhase::Start,..})))){self.sound.unlock(if self.current.is_some(){de_f_status(400,0)}else{1},if self.current.is_some(){de_f_status(15,0)}else{0});}
         if !ctx.input(|i|i.focused){self.sound.silence();}
         CentralPanel::default().frame(Frame::NONE.fill(Color32::BLACK)).show(ctx,|ui|self.draw(ctx,frame,ui));nav_ui::finish(ctx);
         #[cfg(not(target_arch="wasm32"))]
