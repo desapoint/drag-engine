@@ -118,10 +118,11 @@ class Workflow(unittest.TestCase):
         for pub in ('publish-release','publish-pages'):
             section=runtime.split(f'  {pub}:\n',1)[1].split('\n  publish-',1)[0]
             self.assertIn("github.ref == 'refs/heads/main'",section);self.assertIn("needs.ci-summary.result == 'success'",section)
-            self.assertIn('ci-summary, web, windows, compare-parity, web-smoke, web-full-play, mobile-touch-smoke',section)
+            self.assertIn('ci-summary, web, windows, portable, compare-parity, web-smoke, mobile-touch-smoke, android-release-check',section)
+            self.assertIn('web-full-play',runtime.split('  ci-summary:\n',1)[1].split('  publish-pages:',1)[0])
         self.assertIn('android-release-check]',runtime.split('  publish-release:\n',1)[1])
         # Real job-specific dependencies and release all-step condition.
-        smoke=runtime.split('  web-smoke:\n',1)[1].split('  web-full-play:\n',1)[0]
+        smoke=runtime.split('  web-smoke-shard:\n',1)[1].split('  web-full-play:\n',1)[0]
         for line in smoke.splitlines():
             if line.strip().startswith('- if:'):
                 self.assertIn("needs.scope.outputs.comprehensive == 'true'",line)

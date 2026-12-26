@@ -8,11 +8,14 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-native, web, out = map(Path, sys.argv[1:])
+native, web, out = map(Path, sys.argv[1:4])
+if sys.argv[4:] not in ([], ["--release-smoke"]): raise SystemExit("Invalid parity mode")
 out.mkdir(parents=True, exist_ok=True)
 failed = False
 roster=["roster-garage-1",*(f"roster-garage-{i}" for i in range(14,72)),*(f"roster-{view}-{i}" for i in (14,52,56) for view in ("parts","dyno","hub","race","paint")),"roster-race-17"]
-for scene in ("title", "create", "slots", "delete-confirm", "garage", "driver", "bonus", "progression", "paint", "dyno", "dyno-hub", "diagnostic", "maintenance", "parts", "market", "market-confirm", "champ", "settings", "map", "map-hover", "map-hover-challenge", "map-hover-mystery", "race", "receipt", "draft", "draft-expanded", "draft-block", "slots-empty", "vehicles", "deliveries", "race-active", "race-instruments", "loss", "mystery-reveal", "champ-failed", "ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history",*roster):
+full_scenes=("title", "create", "slots", "delete-confirm", "garage", "driver", "bonus", "progression", "paint", "dyno", "dyno-hub", "diagnostic", "maintenance", "parts", "market", "market-confirm", "champ", "settings", "map", "map-hover", "map-hover-challenge", "map-hover-mystery", "race", "receipt", "draft", "draft-expanded", "draft-block", "slots-empty", "vehicles", "deliveries", "race-active", "race-instruments", "loss", "mystery-reveal", "champ-failed", "ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history",*roster)
+scenes=("title","create","garage","race") if sys.argv[4:] else full_scenes
+for scene in scenes:
     a=np.asarray(Image.open(native / f"{scene}.png").convert("RGB"), dtype=np.int16)
     b=np.asarray(Image.open(web / f"{scene}.png").convert("RGB"), dtype=np.int16)
     if a.shape != (1080,1920,3) or a.shape != b.shape:

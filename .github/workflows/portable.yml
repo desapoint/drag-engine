@@ -1,6 +1,10 @@
 name: Portable Rust
 on:
   workflow_call:
+    inputs:
+      reuse_tests:
+        type: boolean
+        default: false
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,15 +16,20 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - run: cargo test --locked
-      - run: cargo run --locked -- check
+      - if: inputs.reuse_tests != true || github.event_name != 'push' || github.ref != 'refs/heads/main'
+        run: cargo test --locked
+      - if: inputs.reuse_tests != true || github.event_name != 'push' || github.ref != 'refs/heads/main'
+        run: cargo run --locked -- check
       - run: cargo build --locked --release
+      - name: Check exact built portable executable and checksum
+        run: python -c "import hashlib,pathlib,subprocess,sys; p=pathlib.Path('target/release/drag-engine'+('.exe' if sys.platform=='win32' else '')); subprocess.run([str(p.resolve()),'check'],check=True); pathlib.Path('target/release/checksum-native.txt').write_text(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n')"
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.os }}
           path: |
             target/release/drag-engine
             target/release/drag-engine.exe
+            target/release/checksum-native.txt
   android-core:
     runs-on: ubuntu-latest
     steps:

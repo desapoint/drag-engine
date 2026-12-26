@@ -21,7 +21,13 @@ jobs:
   scope:
     name: Classify CI scope
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
+      reuse: ${{ steps.finalize.outputs.reuse }}
+      reuse_evidence: ${{ steps.finalize.outputs.reuse_evidence }}
       plan: ${{ steps.finalize.outputs.plan }}
       core: ${{ steps.finalize.outputs.core }}
       render: ${{ steps.finalize.outputs.render }}
@@ -41,25 +47,36 @@ jobs:
       - id: tests
         if: steps.checkout.outcome == 'success'
         continue-on-error: true
-        run: python3 scripts/test_ci_scope.py
+        run: |
+          python3 scripts/test_ci_scope.py
+          python3 scripts/test_ci_release_reuse.py
+          python3 scripts/test_ci_web_smoke.py
       - id: classify
         if: steps.tests.outcome == 'success'
         continue-on-error: true
         env:
           SOURCE_BRANCH: ${{ github.head_ref }}
         run: python3 scripts/ci_scope.py --source "$SOURCE_BRANCH" --output "$RUNNER_TEMP/ci-plan.json"
+      - id: discover-reuse
+        name: Discover trusted exact-tree PR evidence
+        if: steps.classify.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_release_reuse.py discover --output "$RUNNER_TEMP/ci-reuse.json"
       - id: finalize
         if: always()
         env:
           CHECKOUT_RESULT: ${{ steps.checkout.outcome }}
           TEST_RESULT: ${{ steps.tests.outcome }}
           CLASSIFIER_RESULT: ${{ steps.classify.outcome }}
+          REUSE_DISCOVERY_RESULT: ${{ steps.discover-reuse.outcome }}
           ALL_GROUPS: '["core","progression","economy","engine","thermal","drivetrain","wheels","braking","easy-calibration","workshop-economy","workshop-parts","workshop-retries","rank-economy","axle-brakes","chassis-parts","internal-parts","crank-parts","stroker-saving","valvetrain","ecu","ignition","intake","airpath","service-parts","boost-control","shaft-parts","differential-parts","transmission-engineering","chassis-safety","suspension-fitment","wheelie-contact","manual-strengthening"]'
           SOURCE_BRANCH: ${{ github.head_ref }}
           MANUAL_DEEP: ${{ inputs.deep || false }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib
+          import json, os, pathlib, re
           groups=json.loads(os.environ['ALL_GROUPS'])
           keys=('core','render','economy','web','comprehensive','android','portable','release','healthy')
           healthy=all(os.environ[n]=='success' for n in ('CHECKOUT_RESULT','TEST_RESULT','CLASSIFIER_RESULT'))
@@ -90,13 +107,40 @@ jobs:
               # A broken classifier cannot become a passing no-op. Run every
               # gate and make aggregate summary fail until policy is fixed.
               p=dict(kind='broad',reason='CI scope failed; comprehensive fallback: '+type(e).__name__,profile='full' if deep else 'quick',groups=groups,core=False,render=True,economy=True,web=True,comprehensive=True,android=True,portable=True,release=False,healthy=False)
+          reuse={'verified':False,'reason':'Full/targeted policy: prior-tree reuse unavailable'}
+          if healthy and p.get('healthy') is True and p.get('comprehensive') is True and p.get('release') is True and p.get('profile')=='quick' and event=='push' and os.environ.get('GITHUB_REF')=='refs/heads/main' and os.environ.get('REUSE_DISCOVERY_RESULT')=='success':
+              try:
+                  d=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'ci-reuse.json').read_text())
+                  if d.get('verified') is True:
+                      assert d['main_commit']==os.environ['GITHUB_SHA'] and d['run_attempt']==1 and type(d['run_id']) is int and d['run_id']>0 and type(d['pr_number']) is int and d['pr_number']>0
+                      assert all(re.fullmatch(r'[0-9a-f]{40}',d[k]) for k in ('main_commit','checkout','tree')) and re.fullmatch(r'[0-9a-f]{64}',d['policy_sha256']) and d['profile'] in ('quick','full')
+                  else: assert d.get('verified') is False
+                  reuse=d
+              except Exception: reuse={'verified':False,'reason':'Malformed prior-tree evidence; full fallback'}
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              print('reuse='+str(reuse['verified']).lower(),file=f)
+              print('reuse_evidence='+json.dumps(reuse,separators=(',',':'),ensure_ascii=True),file=f)
               print('plan='+json.dumps(p,separators=(',',':'),ensure_ascii=True),file=f)
               for k in ('core','render','economy','web','comprehensive','android','portable'): print(k+'='+str(p[k]).lower(),file=f)
               print('groups='+json.dumps(p['groups'],separators=(',',':')),file=f)
               print('profile='+p['profile'],file=f)
           print(json.dumps(p,indent=2))
+          print(json.dumps(reuse,indent=2))
           PY
+      - name: Record tested PR Git tree
+        if: github.event_name == 'pull_request' && steps.finalize.outputs.comprehensive == 'true' && steps.finalize.outputs.reuse != 'true' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          FINAL_PLAN: ${{ steps.finalize.outputs.plan }}
+        run: |
+          printf '%s' "$FINAL_PLAN" > "$RUNNER_TEMP/ci-final-plan.json"
+          python3 scripts/ci_release_reuse.py attest --plan "$RUNNER_TEMP/ci-final-plan.json" --output "$RUNNER_TEMP/ci-tree-provenance.json"
+      - name: Upload tested PR Git tree
+        if: github.event_name == 'pull_request' && steps.finalize.outputs.comprehensive == 'true' && steps.finalize.outputs.reuse != 'true' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: Drag-Engine-CI-Tree-Provenance
+          path: ${{ runner.temp }}/ci-tree-provenance.json
+          if-no-files-found: ignore
   core-rust:
     needs: scope
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.core == 'true') }}
@@ -109,9 +153,11 @@ jobs:
     needs: scope
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.portable == 'true') }}
     uses: ./.github/workflows/portable.yml
+    with:
+      reuse_tests: ${{ needs.scope.result == 'success' && needs.scope.outputs.reuse == 'true' }}
   balance:
     needs: scope
-    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.groups != '[]') }}
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.groups != '[]') }}
     uses: ./.github/workflows/balance.yml
     with:
       groups: ${{ needs.scope.result == 'success' && needs.scope.outputs.groups || '["core","progression","economy","engine","thermal","drivetrain","wheels","braking","easy-calibration","workshop-economy","workshop-parts","workshop-retries","rank-economy","axle-brakes","chassis-parts","internal-parts","crank-parts","stroker-saving","valvetrain","ecu","ignition","intake","airpath","service-parts","boost-control","shaft-parts","differential-parts","transmission-engineering","chassis-safety","suspension-fitment","wheelie-contact","manual-strengthening"]' }}
@@ -175,8 +221,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
-      - run: cargo test --locked
-      - run: cargo test --manifest-path runtime/Cargo.toml --locked --release
+      - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
+        run: cargo test --locked
+      - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
+        run: cargo test --manifest-path runtime/Cargo.toml --locked --release
       - run: cargo build --manifest-path runtime/Cargo.toml --locked --release
       - shell: pwsh
         run: |
@@ -185,12 +233,16 @@ jobs:
           Copy-Item runtime/assets/OFL.txt out/FONT-LICENSE.txt
           Copy-Item runtime/README.md out/README.txt
           Compress-Archive -Path out/* -DestinationPath Drag-Engine-Rust-Windows-Portable.zip
+          (Get-FileHash out/Drag-Engine-Rust.exe -Algorithm SHA256).Hash.ToLower() | Set-Content -Encoding ascii out/checksum-windows-exe.txt
+          (Get-FileHash Drag-Engine-Rust-Windows-Portable.zip -Algorithm SHA256).Hash.ToLower() | Set-Content -Encoding ascii out/checksum-windows-zip.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Drag-Engine-Rust-Windows
           path: |
             out/Drag-Engine-Rust.exe
             Drag-Engine-Rust-Windows-Portable.zip
+            out/checksum-windows-exe.txt
+            out/checksum-windows-zip.txt
   web:
     needs: scope
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.web == 'true') }}
@@ -213,6 +265,7 @@ jobs:
           cp runtime/web/index.html out
           cp runtime/assets/OFL.txt out/FONT-LICENSE.txt
           python3 runtime/web/bundle.py out
+          (cd out && sha256sum Drag-Engine-Rust-Offline.html > checksum-web.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: Drag-Engine-Rust-Web
@@ -227,15 +280,20 @@ jobs:
           name: Drag-Engine-Rust-Windows
           path: bundle
       - name: Capture real native Windows framebuffers
+        env:
+          VALIDATED_TREE_REUSE: ${{ needs.scope.result == 'success' && needs.scope.outputs.reuse == 'true' }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path native
           $exe = (Get-ChildItem bundle -Recurse -Filter Drag-Engine-Rust.exe | Select-Object -First 1).FullName
           if (!$exe) { throw "Native executable not in artifact" }
+          $hashFile = (Get-ChildItem bundle -Recurse -Filter checksum-windows-exe.txt | Select-Object -First 1).FullName
+          if (!$hashFile -or (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne (Get-Content $hashFile -Raw).Trim()) { throw "Native executable checksum mismatch" }
           $scenes = @("title","create","starter","starter-fiche","starter-compare","starter-confirm","slots","delete-confirm","garage","driver","bonus","progression","paint","dyno","dyno-hub","dyno-nitrous","diagnostic","maintenance","parts","market","market-confirm","champ","settings","map","map-hover","map-hover-challenge","map-hover-mystery","race","receipt","draft","draft-expanded","draft-block","slots-empty","vehicles","deliveries","race-active","race-instruments","loss","mystery-reveal","champ-failed","ui-kit", "ui-kit-variants", "ui-kit-dialogs", "paint-picker", "reward-catalog","receipt-0","receipt-1","receipt-2","receipt-3","receipt-feed-0","receipt-feed-1","receipt-feed-2","receipt-feed-3","race-crossing","race-finish-approach","settings-reset-confirm","preparation","final-ready","final-won","history","induction-turbo","induction-blower","dyno-turbo","race-turbo","fuel-upgrades","cooling-upgrades","dyno-cooled","ecu-stock","ecu-programmable","intake-manifold","airpath","engine-service","boost-control","mazda-garage-8","mazda-garage-9","mazda-garage-10","mazda-garage-11","mazda-garage-12","mazda-garage-13","mazda-parts-8","mazda-dyno-10","mazda-hub-13","mazda-race-8")
           $scenes += @("roster-garage-1") + @(14..71 | ForEach-Object { "roster-garage-$_" })
           foreach ($id in @(14,52,56)) { foreach ($view in @("parts","dyno","hub","race","paint")) { $scenes += "roster-$view-$id" } }
           $scenes += "roster-race-17"
+          if ($env:VALIDATED_TREE_REUSE -eq "true") { $scenes = @("title","create","garage","race") }
           $windowOk = $true
           foreach ($scene in $scenes) {
             $out = Join-Path $PWD "native/$scene.png"
@@ -299,7 +357,11 @@ jobs:
           path: bundle
       - run: npm install --no-save playwright@1.52.0
       - run: npx playwright install --with-deps chromium
-      - run: node runtime/tests/capture-web.cjs bundle/Drag-Engine-Rust-Offline.html web-parity
+      - run: cd bundle && sha256sum --check --strict checksum-web.txt
+      - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
+        run: node runtime/tests/capture-web.cjs bundle/Drag-Engine-Rust-Offline.html web-parity
+      - if: needs.scope.result == 'success' && needs.scope.outputs.reuse == 'true'
+        run: node runtime/tests/capture-web.cjs bundle/Drag-Engine-Rust-Offline.html web-parity title,create,garage,race
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -315,112 +377,169 @@ jobs:
         with:
           name: Drag-Engine-Rust-Web
           path: bundle
+      - run: cd bundle && sha256sum --check --strict checksum-web.txt
       - run: npm install --no-save playwright@1.52.0
       - run: npx playwright install --with-deps chromium
-      - run: node runtime/tests/m58-touch.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke
-      - run: node runtime/tests/m59-responsive.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/responsive
-      - run: node runtime/tests/m95-mobile-reward.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/reward
+      - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
+        run: node runtime/tests/m58-touch.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke
+      - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
+        run: node runtime/tests/m59-responsive.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/responsive
+      - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
+        run: node runtime/tests/m95-mobile-reward.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/reward
       - run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/named-starter
-      - run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/mazda-starter mazda
-      - run: node runtime/tests/m96-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/starter-dealer
-      - run: node runtime/tests/capture-web.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/all-scenes "title,slots,create,starter,starter-fiche,starter-compare,starter-confirm,delete-confirm,garage,vehicles,paint-picker,parts,market,market-confirm,settings,settings-reset-confirm,map,mystery-reveal,champ,history,race,receipt,draft,draft-block,loss" 780 360 touch
+      - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
+        run: node runtime/tests/m95-named-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/mazda-starter mazda
+      - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
+        run: node runtime/tests/m96-starter.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/starter-dealer
+      - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
+        run: node runtime/tests/capture-web.cjs bundle/Drag-Engine-Rust-Offline.html touch-smoke/all-scenes "title,slots,create,starter,starter-fiche,starter-compare,starter-confirm,delete-confirm,garage,vehicles,paint-picker,parts,market,market-confirm,settings,settings-reset-confirm,map,mystery-reveal,champ,history,race,receipt,draft,draft-block,loss" 780 360 touch
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Drag-Engine-Mobile-Touch-Smoke
           path: touch-smoke
-  web-smoke:
+  web-smoke-shard:
     needs: [scope, web]
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.web == 'true') && needs.web.result == 'success' }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [a, b, c, d]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
         with:
           name: Drag-Engine-Rust-Web
           path: bundle
+      - run: cd bundle && sha256sum --check --strict checksum-web.txt
       - run: npm install --no-save playwright@1.52.0
       - run: npx playwright install --with-deps chromium
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t00
         run: node runtime/tests/m2-smoke.cjs bundle/Drag-Engine-Rust-Offline.html garage-map-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t01
         run: node runtime/tests/m3-smoke.cjs bundle/Drag-Engine-Rust-Offline.html race-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t02
         run: node runtime/tests/m3-rewards.cjs bundle/Drag-Engine-Rust-Offline.html reward-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t03
         run: node runtime/tests/m18-failure-feedback.cjs bundle/Drag-Engine-Rust-Offline.html failure-feedback
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t04
         run: node runtime/tests/m19-driver.cjs bundle/Drag-Engine-Rust-Offline.html driver-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t05
         run: node runtime/tests/m3-audio.cjs bundle/Drag-Engine-Rust-Offline.html
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t06
         run: node runtime/tests/m4-champ.cjs bundle/Drag-Engine-Rust-Offline.html champ-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t07
         run: node runtime/tests/m4-dyno.cjs bundle/Drag-Engine-Rust-Offline.html dyno-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t08
         run: node runtime/tests/m33-induction.cjs bundle/Drag-Engine-Rust-Offline.html induction-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Fuel purchase, delivery and reload smoke
+        id: t09
         run: node runtime/tests/m34-fuel.cjs bundle/Drag-Engine-Rust-Offline.html fuel-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Cooling purchase, delivery and reload smoke
+        id: t10
         run: node runtime/tests/m35-cooling.cjs bundle/Drag-Engine-Rust-Offline.html cooling-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Clutch catalogue, delivery and reload smoke
+        id: t11
         run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html clutch-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Flywheel catalogue, delivery and reload smoke
+        id: t12
         run: node runtime/tests/m36-clutch.cjs bundle/Drag-Engine-Rust-Offline.html flywheel-smoke flywheel
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Gearbox catalogue, delivery and reload smoke
+        id: t13
         run: node runtime/tests/m37-gears.cjs bundle/Drag-Engine-Rust-Offline.html gearbox-smoke gearbox
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Differential catalogue, delivery and reload smoke
+        id: t14
         run: node runtime/tests/m37-gears.cjs bundle/Drag-Engine-Rust-Offline.html differential-smoke differential
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
         name: Physical wheel slip, audio and exact replay smoke
+        id: t15
         run: node runtime/tests/m38-wheels.cjs bundle/Drag-Engine-Rust-Offline.html wheel-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t16
         run: node runtime/tests/m4-parts.cjs bundle/Drag-Engine-Rust-Offline.html parts-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t17
         run: node runtime/tests/m4-session.cjs bundle/Drag-Engine-Rust-Offline.html
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t18
         run: node runtime/tests/m5-pad.cjs bundle/Drag-Engine-Rust-Offline.html pad-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t19
         run: node runtime/tests/m5-slots.cjs bundle/Drag-Engine-Rust-Offline.html
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t20
         run: node runtime/tests/m5-fe.cjs bundle/Drag-Engine-Rust-Offline.html fe-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t21
         run: node runtime/tests/m6-menu.cjs bundle/Drag-Engine-Rust-Offline.html menu-motion
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'c' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t22
         run: node runtime/tests/m6-workshop.cjs bundle/Drag-Engine-Rust-Offline.html workshop-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t23
         run: node runtime/tests/m7-edges.cjs bundle/Drag-Engine-Rust-Offline.html edge-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t24
         run: node runtime/tests/m8-orders.cjs bundle/Drag-Engine-Rust-Offline.html order-smoke delivery
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'd' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t25
         run: node runtime/tests/m8-orders.cjs bundle/Drag-Engine-Rust-Offline.html order-smoke clutch
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t26
         run: node runtime/tests/m8-incompatible.cjs bundle/Drag-Engine-Rust-Offline.html incompatible-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t27
         run: node runtime/tests/m13-paint.cjs bundle/Drag-Engine-Rust-Offline.html paint-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t28
         run: node runtime/tests/m15-reset.cjs bundle/Drag-Engine-Rust-Offline.html reset-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t29
         run: node runtime/tests/m15-vehicle-preview.cjs bundle/Drag-Engine-Rust-Offline.html vehicle-preview-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true' || needs.scope.outputs.economy == 'true') }}
+        id: t30
         run: node runtime/tests/m11-back.cjs bundle/Drag-Engine-Rust-Offline.html
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'a' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t31
         run: node runtime/tests/m9-layout.cjs bundle/Drag-Engine-Rust-Offline.html layout-smoke
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
         run: python -m pip install pillow
-      - if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+      - if: ${{ !cancelled() && matrix.shard == 'b' && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true' || needs.scope.outputs.render == 'true') }}
+        id: t32
         run: python runtime/tests/check-menu-motion.py menu-motion
+      - name: Record actual tested shard outcomes
+        if: ${{ !cancelled() }}
+        env:
+          PLAN_JSON: ${{ needs.scope.outputs.plan }}
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          REUSE_FLAG: ${{ needs.scope.outputs.reuse }}
+          STEPS_JSON: ${{ toJSON(steps) }}
+          SHARD: ${{ matrix.shard }}
+        run: python3 scripts/ci_web_smoke.py record --bundle bundle --output smoke-receipt.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Drag-Engine-Race-Smoke
+          name: Drag-Engine-Race-Smoke-${{ matrix.shard }}
+          if-no-files-found: error
           path: |
+            smoke-receipt.json
+            garage-map-smoke
             race-smoke
             failure-feedback
             driver-smoke
@@ -446,9 +565,38 @@ jobs:
             layout-smoke
             paint-smoke
             reset-smoke
+            vehicle-preview-smoke
+  web-smoke:
+    needs: [scope, web, web-smoke-shard]
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.web == 'true') && needs.web.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drag-Engine-Rust-Web
+          path: bundle
+      - run: cd bundle && sha256sum --check --strict checksum-web.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Drag-Engine-Race-Smoke-*
+          path: smoke-shards
+          merge-multiple: false
+      - name: Require exact selected browser test coverage
+        env:
+          PLAN_JSON: ${{ needs.scope.outputs.plan }}
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          REUSE_FLAG: ${{ needs.scope.outputs.reuse }}
+          MATRIX_RESULT: ${{ needs.web-smoke-shard.result }}
+        run: python3 scripts/ci_web_smoke.py verify --bundle bundle --input smoke-shards --output smoke-summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Drag-Engine-Race-Smoke
+          if-no-files-found: error
+          path: smoke-summary.json
   web-full-play:
     needs: [scope, web]
-    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true') && needs.web.result == 'success' }}
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true') && (needs.scope.result != 'success' || needs.scope.outputs.comprehensive == 'true') && needs.web.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -485,7 +633,10 @@ jobs:
           name: Drag-Engine-Web-Parity
           path: web-parity
       - run: python -m pip install pillow numpy
-      - run: python runtime/tests/compare-parity.py native web-parity differences
+      - if: needs.scope.result != 'success' || needs.scope.outputs.reuse != 'true'
+        run: python runtime/tests/compare-parity.py native web-parity differences
+      - if: needs.scope.result == 'success' && needs.scope.outputs.reuse == 'true'
+        run: python runtime/tests/compare-parity.py native web-parity differences --release-smoke
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -502,14 +653,25 @@ jobs:
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           PLAN_JSON: ${{ needs.scope.outputs.plan }}
+          REUSE_FLAG: ${{ needs.scope.outputs.reuse }}
+          REUSE_EVIDENCE: ${{ needs.scope.outputs.reuse_evidence }}
         run: |
           python3 - <<'PY'
-          import json,os,sys
+          import json,os,sys,re
           n=json.loads(os.environ['NEEDS_JSON'])
           try:
               p=json.loads(os.environ['PLAN_JSON']); assert p['healthy'] is True
+              reuse=json.loads(os.environ.get('REUSE_EVIDENCE') or '{"verified":false,"reason":"No prior proof"}')
+              assert reuse.get('verified') is (os.environ.get('REUSE_FLAG')=='true')
+              if reuse['verified']:
+                  assert os.environ.get('GITHUB_EVENT_NAME')=='push' and os.environ.get('GITHUB_REF')=='refs/heads/main' and p['comprehensive'] and p['release'] and p['profile']=='quick'
+                  assert reuse['main_commit']==os.environ['GITHUB_SHA'] and reuse['run_attempt']==1 and type(reuse['run_id']) is int and reuse['run_id']>0 and type(reuse['pr_number']) is int and reuse['pr_number']>0
+                  assert all(re.fullmatch(r'[0-9a-f]{40}',reuse[k]) for k in ('main_commit','checkout','tree')) and re.fullmatch(r'[0-9a-f]{64}',reuse['policy_sha256']) and reuse['profile'] in ('quick','full')
               expected={'core-rust':p['core'],'portable':p['portable'],'balance':bool(p['groups']),'android':p['android'],'android-release-check':p['android'],'windows':p['render'],'web':p['web'],'windows-parity':p['render'],'web-parity':p['render'],'compare-parity':p['render'],'mobile-touch-smoke':p['render'],'web-smoke':p['web'],'web-full-play':p['comprehensive']}
+              if reuse['verified']:
+                  expected['balance']=False;expected['web-full-play']=False
           except Exception:
+              reuse={'verified':False,'reason':'Invalid reuse decision; no passing aggregate'}
               p={'kind':'scope failure','reason':'Missing, invalid or failed CI scope; no passing aggregate','profile':'unknown','groups':[]}
               expected={k:True for k in n if k!='scope'}
           ok=n.get('scope',{}).get('result')=='success' and p.get('healthy') is True
@@ -520,18 +682,24 @@ jobs:
               print(clean(p['reason']),file=f)
               print('Balance suites: '+(', '.join(p['groups']) or 'none'),file=f)
               print('Comprehensive candidate validation requested.' if p.get('comprehensive') else 'Targeted change validation only — not a release-ready result.',file=f)
+              if reuse['verified']:
+                  print(f"**Verified prior full regression reused:** PR #{reuse['pr_number']} run {reuse['run_id']} attempt {reuse['run_attempt']} checked-out `{reuse['checkout']}` exact Git tree `{reuse['tree']}` ({reuse['profile']}).",file=f)
+                  print('Reused: all 32 balance groups, full Web playthrough, native unit suites and long parity/UI suites. Rebuilt all current Web/Windows/portable/Android outputs; reran four-scene native/Web framebuffer checks, desktop and mobile actual save/reload smoke, portable executable check, full Android APK install/emulator/replay and signature verification.',file=f)
+              else: print('No prior validation reused: '+clean(reuse.get('reason','No evidence')),file=f)
               print('| Gate | Expected | Actual |',file=f);print('|---|---|---|',file=f)
               print('| scope | success | '+str(n.get('scope',{}).get('result'))+' |',file=f)
               for job,required in expected.items():
                   want='success' if required else 'skipped';got=n.get(job,{}).get('result','missing')
-                  print(f'| {job} | {want} | {got} |',file=f)
+                  description='skipped (verified prior full PR)' if reuse['verified'] and job in ('balance','web-full-play') else want
+                  print(f'| {job} | {description} | {got} |',file=f)
                   ok &= got==want
               print('**PASS**' if ok else '**FAIL** — a selected gate failed, was cancelled/skipped, or scope failed.',file=f)
           if not ok: sys.exit(1)
           PY
   publish-pages:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.ci-summary.result == 'success'
-    needs: [ci-summary, web, windows, compare-parity, web-smoke, web-full-play, mobile-touch-smoke]
+    # Intentional skips are validated by ci-summary; implicit success() would skip these publishers.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.ci-summary.result == 'success' && needs.web.result == 'success' && needs.windows.result == 'success' && needs.portable.result == 'success' && needs.compare-parity.result == 'success' && needs.web-smoke.result == 'success' && needs.mobile-touch-smoke.result == 'success' && needs.android-release-check.result == 'success' }}
+    needs: [ci-summary, web, windows, portable, compare-parity, web-smoke, mobile-touch-smoke, android-release-check]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -550,6 +718,7 @@ jobs:
           path: bundle
       - name: Stage exact tested offline WASM build
         run: |
+          (cd bundle && sha256sum --check --strict checksum-web.txt)
           mkdir -p site
           cp bundle/Drag-Engine-Rust-Offline.html site/index.html
           touch site/.nojekyll
@@ -560,8 +729,9 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
   publish-release:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.ci-summary.result == 'success'
-    needs: [ci-summary, web, windows, compare-parity, web-smoke, web-full-play, mobile-touch-smoke, android-release-check]
+    # Intentional skips are validated by ci-summary; implicit success() would skip these publishers.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.ci-summary.result == 'success' && needs.web.result == 'success' && needs.windows.result == 'success' && needs.portable.result == 'success' && needs.compare-parity.result == 'success' && needs.web-smoke.result == 'success' && needs.mobile-touch-smoke.result == 'success' && needs.android-release-check.result == 'success' }}
+    needs: [ci-summary, web, windows, portable, compare-parity, web-smoke, mobile-touch-smoke, android-release-check]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -588,6 +758,11 @@ jobs:
           zip=$(find release -name Drag-Engine-Rust-Windows-Portable.zip -print -quit)
           test -n "$exe" && test -n "$zip"
           unzip -p "$zip" Drag-Engine-Rust.exe | cmp - "$exe"
+          check_exe=$(find release -name checksum-windows-exe.txt -print -quit)
+          check_zip=$(find release -name checksum-windows-zip.txt -print -quit)
+          printf '%s  %s\n' "$(tr -d '\r\n' < "$check_exe")" "$exe" | sha256sum --check --strict
+          printf '%s  %s\n' "$(tr -d '\r\n' < "$check_zip")" "$zip" | sha256sum --check --strict
+          (cd web && sha256sum --check --strict checksum-web.txt)
           apk=android/Drag-Engine-Preview-arm64-v8a.apk
           test -s "$apk"
           expected=$(awk 'NR==1 {print $1}' android/checksum-arm64-v8a.txt)
