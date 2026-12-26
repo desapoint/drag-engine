@@ -41,7 +41,15 @@ if(mazda){
   // reset returns to the original approved art without a physics event.
   await wide(458,125);await wide(1570,346);let painted=await save();assert.equal(Object.keys(painted.platform_paint??{}).length,1);assert.deepEqual(painted.events,initial);
   await p.reload();await waitBoot();assert.deepEqual(await save(),painted);
-  await tap(350,750);await tap(350,310,1200);await wide(458,125);await wide(1560,278);assert.deepEqual(await save(),v);
+  await tap(350,750);await tap(350,310,1200);await wide(458,125);
+  const carDigest=async()=>require('node:crypto').createHash('sha256').update(await p.screenshot({clip:{x:95,y:130,width:322,height:108}})).digest('hex');
+  const paintedDigest=await carDigest();await shot('named-painted-after-reload');
+  await wide(1560,278);assert.deepEqual(await save(),v);
+  // A saved reset is not sufficient: prove the renderer remains responsive and
+  // actually presents changed body pixels; previously this frame froze.
+  let resetDigest=await carDigest();for(let n=0;n<10&&resetDigest===paintedDigest;n++){await p.waitForTimeout(300);resetDigest=await carDigest();}
+  await shot('named-reset-rendered');assert.notEqual(resetDigest,paintedDigest,'Paint reset must redraw the car, not just update storage');
+  assert.deepEqual(errors,[],'No renderer exception after paint reset');
 }
 // Finish the mobile interaction in its own active browser page before opening desktop.
 await shot('named-before-map');await wide(655,49);await shot('named-map');await wide(448,572,1100);await shot('named-after-race-tap');
