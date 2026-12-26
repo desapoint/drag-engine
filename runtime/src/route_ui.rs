@@ -243,11 +243,12 @@ impl Runtime{
     pub(super) fn map(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout,dt:f32){
         if self.route.is_none(){self.route=Some(std::sync::Arc::new(Route::read()));}
         let route=self.route.as_ref().unwrap().clone();
-        p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,rgb(0x0b131d));
+        let background_l=if self.touch_enabled{Layout::backdrop(p.clip_rect())}else{l};
+        p.rect_filled(p.clip_rect(),0.,rgb(0x0b131d));
         let mut bg=Mesh::default();let (cols,rows)=(24,14);
         for y in 0..=rows{for x in 0..=cols{let u=x as f32/cols as f32;let v=y as f32/rows as f32;
             let g=(((u-0.5)/0.72).powi(2)+((v-0.55)/0.78).powi(2)).sqrt().clamp(0.,1.);
-            let c=if g<=0.56{mix(rgb(0x273847),rgb(0x131d29),g/0.56)}else{mix(rgb(0x131d29),rgb(0x0b131d),(g-0.56)/0.44)};bg.colored_vertex(l.pos(u*1920.,v*1080.),c);
+            let c=if g<=0.56{mix(rgb(0x273847),rgb(0x131d29),g/0.56)}else{mix(rgb(0x131d29),rgb(0x0b131d),(g-0.56)/0.44)};bg.colored_vertex(background_l.pos(u*1920.,v*1080.),c);
         }}
         for y in 0..rows{for x in 0..cols{let a=(y*(cols+1)+x)as u32;let b=a+cols as u32+1;bg.add_triangle(a,a+1,b);bg.add_triangle(a+1,b+1,b);}}p.add(Shape::mesh(bg));
         if self.session_header(ctx,ui,p,l,None){return}
@@ -334,7 +335,7 @@ impl Runtime{
             let (tier,accent)=mystery_tier(award_id);
             let purple=rgb(0xc9b3ed);let box_rect=l.rect(744.,356.,432.,368.);
             nav_ui::overlay(ctx);
-            p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_rgba_unmultiplied(7,12,18,187));
+            p.rect_filled(p.clip_rect(),0.,Color32::from_rgba_unmultiplied(7,12,18,187));
             ui_style::dialog_skin(p,l,box_rect,ui_style::DialogSkin::Mystery,accent);
             let center=|y:f32,label:&str,size:f32,role:TextRole,tracking:f32,col:Color32|{
                 let g=ui_type::galley(p,l,label,size,role,tracking,col);p.galley(l.pos(960.,y)-g.size()*0.5,g,col);

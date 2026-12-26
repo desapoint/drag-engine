@@ -315,3 +315,6 @@ The game requires no network permission. A preview key can be supplied through
 ANDROID_PREVIEW_KEYSTORE_B64, ANDROID_PREVIEW_STOREPASS and ANDROID_PREVIEW_KEYPASS;
 the default ephemeral debug signer is not for production or repeat-update
 compatibility. Keep the same signer for subsequent installs if retaining saves.
+
+### Explicit starter dealer
+New-run setup and starter acquisition are separate responsive Rust scenes. A seed deterministically supplies six existing catalogue offers; preview and comparison are read-only. The player must select one offer and explicitly confirm the purchase; Back retains the setup, changed seed clears the choice, and reset/terminal retries use the same dealer. The reserve is exactly the initial budget less the selected offer cost. A failed save transaction rolls back the pending slot; historical journals still restore their saved model IDs. Current power/couple/mass not measured by the pre-run reference are shown as unavailable; ET preview uses the existing engine, not a fabricated stat. No changes to prices, wear, offer-hash rules or simulation. Native capture fixtures: starter, starter-fiche, starter-compare, starter-confirm. Real entry-point browser test: runtime/tests/m96-starter.cjs (desktop and S24).

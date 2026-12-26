@@ -22,6 +22,14 @@ impl Layout {
         }
         l
     }
+    /// Background-only map: fill every drawable pixel without distorting authored art.
+    pub fn backdrop(r:Rect)->Self{Self{origin:r.min,scale:r.height()/DESIGN.y,x_scale:r.width()/DESIGN.x}}
+    /// Insets are logical points converted from Android's physical cutout pixels.
+    pub fn safe(r:Rect,insets:[f32;4])->Rect{
+        let [left,top,right,bottom]=insets.map(|v|if v.is_finite(){v.max(0.)}else{0.});
+        let safe=Rect::from_min_max(r.min+vec2(left,top),r.max-vec2(right,bottom));
+        if safe.width()>r.width()*0.5&&safe.height()>r.height()*0.5{safe}else{r}
+    }
     pub fn wide(self)->bool{self.x_scale>self.scale*1.05}
     pub fn remap_x(self,from:f32,to:f32,left:f32,right:f32)->Self{
         let x_scale=(self.pos(right,0.).x-self.pos(left,0.).x)/(to-from);
@@ -54,8 +62,9 @@ impl Box2{
 }
 /// Same fullscreen workshop base for every garage, market and delivery view.
 pub(super) fn workshop_background(p:&Painter,l:Layout){
-    p.rect_filled(l.full(),0.,Color32::from_rgb(19,31,43));
-    gradient(p,l.rect(0.,153.,1240.,927.),Color32::from_rgb(26,43,55),Color32::from_rgb(19,31,43),true);
+    p.rect_filled(p.clip_rect(),0.,Color32::from_rgb(19,31,43));
+    let backdrop=if p.clip_rect()!=l.full(){Layout::backdrop(p.clip_rect())}else{l};
+    gradient(p,backdrop.rect(0.,153.,1240.,927.),Color32::from_rgb(26,43,55),Color32::from_rgb(19,31,43),true);
 }
 pub(super) fn workshop_divider(p:&Painter,l:Layout){
     p.line_segment([l.pos(1242.,185.),l.pos(1242.,1040.)],Stroke::new(l.scale,Color32::from_rgb(52,69,81)));
@@ -89,7 +98,12 @@ pub(super) fn scroll(ctx:&Context,ui:&Ui,l:Layout,view:Rect,offset:&mut f32,cont
     if enabled&&ui.rect_contains_pointer(view){*offset-=ctx.input(|i|i.smooth_scroll_delta.y)/l.scale;}
     // Touch pan over a bounded pane, never over another column. A move is
     // distinguished from a tap by egui's click threshold and uses real deltas.
-    if enabled&&l.wide(){
+    let raw_touch=ctx.input(|i|i.any_touches());
+    // Width is not a proxy for touch capability. Retain desktop-wide
+    // behavior, but permit a genuine touch drag at any landscape ratio.
+    // A touch captured as a potential button tap must cross nav tap slop
+    // before moving content; an unclaimed pane remains directly pannable.
+    if enabled&&(l.wide()||raw_touch)&&(!raw_touch||!nav_ui::tap_pending(ctx)){
         let drag=ctx.input(|i|i.pointer.press_origin().filter(|q|view.contains(*q)).filter(|_|i.pointer.is_decidedly_dragging()).map(|_|i.pointer.delta().y).unwrap_or(0.));
         *offset-=drag/l.scale;
     }
@@ -135,7 +149,75 @@ impl TransformedRect{
     assert!((list.pos(1235.,0.).x-l.pos(1200.,0.).x).abs()<0.001);
     let d=Layout::responsive(Rect::from_min_size(Pos2::ZERO,DESIGN));assert!(!d.wide());
  }
+ #[test]fn edge_backdrop_and_cutout_safe_rects(){
+    for (w,h) in [(2048.,945.),(1560.,720.),(1920.,1080.),(1600.,720.),(1024.,768.)]{
+        let r=Rect::from_min_size(Pos2::ZERO,vec2(w,h));
+        assert!((Layout::backdrop(r).full().max-r.max).length()<0.001);
+        let safe=Layout::safe(r,[84.,0.,0.,0.]);
+        assert_eq!(safe.min.x,84.);assert_eq!(safe.max,r.max);
+        let l=Layout::responsive(safe);assert!(safe.expand(0.001).contains_rect(l.full()));
+        let mirrored=Layout::safe(r,[0.,0.,84.,0.]);assert_eq!(mirrored.max.x,w-84.);
+        assert_eq!(Layout::safe(r,[w,0.,0.,0.]),r);
+    }
+ }
  #[test]fn rotated_card_hit_test_tracks_drawn_geometry(){let r=TransformedRect{center:pos2(300.,200.),half:vec2(104.,156.),angle:0.25,scale:1.095,corner:9.};assert!(r.contains(r.to_screen(vec2(101.,0.))));assert!(!r.contains(r.to_screen(vec2(105.,0.))));assert!(!r.contains(r.to_screen(vec2(104.,156.))));assert!(r.contains(r.center));}
  #[test]fn shared_panel_geometry(){let p=Box2::new(20.,20.,1000.,500.);let [left,right]=p.split_right(300.,20.);assert_eq!(left.w,680.);assert_eq!(right.x,720.);assert_eq!(right.inset(8.).w,284.);assert_eq!(left.row(2,40.,8.).y,116.);assert_eq!(p.bottom_right(100.,40.),Box2::new(920.,480.,100.,40.));}
+ #[test]fn raw_touch_pan_works_at_all_ratios_without_changing_mouse_drag(){
+    for (w,h) in [(1280.,720.),(1024.,768.),(1560.,720.),(2048.,945.)]{
+        let screen=Rect::from_min_size(Pos2::ZERO,vec2(w,h));
+        let l=Layout::responsive(screen);
+        let view=l.rect(100.,100.,600.,650.);
+        for (touch,inside,enabled) in [(true,true,true),(true,false,true),(true,true,false),(false,true,true)]{
+            let ctx=Context::default();let mut offset=0.;
+            let from=if inside{view.center()}else{pos2(view.left()-20.,view.center().y)};
+            let to=from-vec2(0.,80.);
+            let pointer=|pos,pressed|Event::PointerButton{pos,button:PointerButton::Primary,pressed,modifiers:Modifiers::NONE};
+            let finger=|phase,pos|Event::Touch{device_id:TouchDeviceId(0),id:TouchId(1),phase,pos,force:None};
+            let mut down=vec![Event::PointerMoved(from),pointer(from,true)];
+            let mut moved=vec![Event::PointerMoved(to)];
+            let mut up=vec![pointer(to,false),Event::PointerGone];
+            if touch{down.insert(0,finger(TouchPhase::Start,from));moved.insert(0,finger(TouchPhase::Move,to));up.insert(0,finger(TouchPhase::End,to));}
+            for (i,events) in [vec![],down,moved,up].into_iter().enumerate(){
+                let _=ctx.run(RawInput{screen_rect:Some(screen),time:Some(i as f64*0.05),focused:true,events,..Default::default()},|ctx|{
+                    CentralPanel::default().frame(Frame::NONE).show(ctx,|ui|scroll(ctx,ui,l,view,&mut offset,2000.,enabled));
+                });
+            }
+            let expected=inside&&enabled&&(touch||l.wide());
+            assert_eq!(offset>0.,expected,"{w}x{h}, touch={touch}, inside={inside}, enabled={enabled}, actual={offset}");
+        }
+    }
+ }
+ #[test]fn raw_touch_pan_respects_registered_tap_slop(){
+    let screen=Rect::from_min_size(Pos2::ZERO,vec2(1280.,720.));
+    let l=Layout::responsive(screen);let view=l.rect(100.,100.,600.,650.);
+    let row=view.shrink2(vec2(20.,80.));let from=row.center();
+    let ctx=Context::default();let mut offset=0.;let mut clicks=0;let mut time=0.;
+    let pointer=|pos,pressed|Event::PointerButton{pos,button:PointerButton::Primary,pressed,modifiers:Modifiers::NONE};
+    let finger=|phase,pos|Event::Touch{device_id:TouchDeviceId(0),id:TouchId(1),phase,pos,force:None};
+    let mut frame=|events:Vec<Event>|{
+        time+=0.05;
+        let _=ctx.run(RawInput{screen_rect:Some(screen),time:Some(time),focused:true,events,..Default::default()},|ctx|{
+            nav_ui::begin(ctx,1,false,input::Direction::None,false,true,true);
+            CentralPanel::default().frame(Frame::NONE).show(ctx,|ui|{
+                scroll(ctx,ui,l,view,&mut offset,2000.,true);
+                let visible=row.translate(vec2(0.,-offset*l.scale)).intersect(view);
+                if nav_ui::interact(ui,visible,Id::new("pan-row"),Sense::click()).clicked(){clicks+=1;}
+            });
+            nav_ui::finish(ctx);
+        });
+        (offset,clicks)
+    };
+    let down=||vec![finger(TouchPhase::Start,from),Event::PointerMoved(from),pointer(from,true)];
+    let move_to=|pos|vec![finger(TouchPhase::Move,pos),Event::PointerMoved(pos)];
+    let up=|pos|vec![finger(TouchPhase::End,pos),pointer(pos,false),Event::PointerGone];
+    frame(vec![]);frame(down());
+    let jitter=from-vec2(0.,8.);
+    assert_eq!(frame(move_to(jitter)),(0.,0));
+    assert_eq!(frame(up(jitter)),(0.,1));
+    frame(vec![]);frame(down());
+    let dragged=from-vec2(0.,80.);
+    assert!(frame(move_to(dragged)).0>0.);
+    let (scroll,clicks)=frame(up(dragged));assert!(scroll>0.);assert_eq!(clicks,1);
+ }
  #[test]fn clipped_controls_only(){let a=Rect::from_min_size(pos2(0.,0.),vec2(10.,10.));let b=Rect::from_min_size(pos2(3.,4.),vec2(10.,10.));assert_eq!(visible(a,b).unwrap().size(),vec2(7.,6.));assert!(visible(a,b.translate(vec2(30.,0.))).is_none());}
 }

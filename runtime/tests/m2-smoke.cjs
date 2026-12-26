@@ -5,7 +5,7 @@ const boot=async()=>{await p.goto(url);await p.waitForFunction(()=>!document.get
 const click=async(x,y,ms=350)=>{await p.mouse.click(x,y,{delay:150});await p.waitForTimeout(ms)};
 const ss=async(n)=>{await p.mouse.move(8,1050);await p.screenshot({path:path.join(destination,'m2-'+n+'.png')})};
 const saves=async()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]'));
-await boot();await click(350,690,1000);await click(290,810,600);await p.keyboard.press('Control+a');await p.waitForTimeout(200);await p.keyboard.insertText('450');await p.waitForTimeout(500);await ss('create');await click(210,884,700);await ss('garage');
+await boot();await click(350,690,1000);await click(290,810,600);await p.keyboard.press('Control+a');await p.waitForTimeout(200);await p.keyboard.insertText('450');await p.waitForTimeout(500);await ss('create');await click(210,884,700);await require('./starter-flow.cjs').purchaseStarter(click);await ss('garage');
 let v=await saves();assert.equal(v[0].seed,450);const initial=require('./current-civic-journal.cjs');assert.deepEqual(v[0].events,initial);
 await click(170,1018);v=await saves();assert.deepEqual(v[0].events,[...initial,{Action:[20,0]}]);
 await click(400,1018);v=await saves();assert.deepEqual(v[0].events,[...initial,{Action:[20,0]},{Action:[11,0]}]);await ss('garage-after-actions');

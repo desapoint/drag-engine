@@ -351,7 +351,7 @@ impl Draft{
         let ids:Vec<u32>=(0..status(23)).map(|i|de_f_status(24,i)).collect();if ids.is_empty(){return Choice::None}
         if !self.selected.is_some_and(|id|ids.contains(&id)){self.selected=ids.first().copied();}
         let dt=dt.clamp(0.,0.1);let busy=self.discard.is_some();if let Some((id,age))=self.discard.as_mut(){*age+=dt;if *age>=0.335{let id=*id;self.discard=None;self.block=false;self.positions.remove(&id);self.scales.remove(&id);return Choice::Block(id);}}
-        p.rect_filled(l.rect(0.,0.,1920.,1080.),0.,Color32::from_black_alpha(165));p.text(l.pos(633.,265.),Align2::CENTER_TOP,"VICTOIRE",l.font(12.2,TextRole::Mono),GREEN);let title=ui_type::galley(p,l,"Récompenses",54.4,TextRole::Strong,-0.045,WHITE);p.galley(l.pos(633.,292.)-vec2(title.size().x/2.,0.),title,WHITE);
+        p.rect_filled(p.clip_rect(),0.,Color32::from_black_alpha(165));p.text(l.pos(633.,265.),Align2::CENTER_TOP,"VICTOIRE",l.font(12.2,TextRole::Mono),GREEN);let title=ui_type::galley(p,l,"Récompenses",54.4,TextRole::Strong,-0.045,WHITE);p.galley(l.pos(633.,292.)-vec2(title.size().x/2.,0.),title,WHITE);
         let mouse=ctx.input(|i|i.pointer.hover_pos());if mouse!=self.last_mouse&&mouse.is_some(){self.navigating=false;self.tool_focus=None;}self.last_mouse=mouse;
         let prev=self.selected.unwrap_or(ids[0]);
         let key=if pad.race_left||pad.direction==input::Direction::Left{-1}else if pad.race_right||pad.direction==input::Direction::Right{1}else{ctx.input(|i|if i.key_pressed(Key::ArrowLeft){-1}else if i.key_pressed(Key::ArrowRight){1}else{0})};

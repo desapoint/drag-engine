@@ -16,7 +16,7 @@ const cdp=await p.context().newCDPSession(p);
 const fingers=async(type,points,ms=220)=>{await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});await p.waitForTimeout(ms);};
 const ss=async(n)=>{await p.screenshot({path:path.join(destination,n+'.png')})};
 const saves=async()=>p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]'));
-await ss('title-s24');await tap(350,690,800);await ss('create-s24');await tap(290,810,350);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(350);await tap(210,884,900);await ss('garage-s24');assert.equal((await saves()).length,1);assert.equal((await saves())[0].seed,450);const initial=require('./current-civic-journal.cjs');assert.deepEqual((await saves())[0].events,initial);
+await ss('title-s24');await tap(350,690,800);await ss('create-s24');await tapWide(290,810,350);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(350);await tapWide(210,884,900);await require("./starter-flow.cjs").purchaseStarter(tapWide,0,true);await ss('garage-s24');assert.equal((await saves()).length,1);assert.equal((await saves())[0].seed,450);const initial=require('./current-civic-journal.cjs');assert.deepEqual((await saves())[0].events,initial);
 await tapWide(1320,49,650);await tapWide(850,124,400);await ss('display-settings-s24');await tapWide(570,600,300);await tapWide(1660,600,300);await ss('settings-selected-s24');
 const prefs=await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-display-v1')||'{}'));assert.equal(prefs.touch_knob,1);assert.equal(prefs.touch_pedal,1);
 await tapWide(62,38,700);await tapWide(655,49,800);await tapWide(448,572,1100);

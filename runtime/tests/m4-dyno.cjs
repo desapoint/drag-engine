@@ -5,7 +5,7 @@ await p.addInitScript(()=>{Object.defineProperty(navigator,'getGamepads',{value:
 await p.goto(pathToFileURL(path.resolve(file)).href);await p.waitForFunction(()=>!document.getElementById('boot'));await p.waitForTimeout(1700);
 const click=require('./frame-click.cjs').frameClick(p,500);const shot=async(n)=>{await p.screenshot({path:path.join(destination,n+'.png')})};
 const save=()=>p.evaluate(()=>localStorage.getItem('drag-runtime-preview-v1'));
-await click(350,690,800);await click(290,810,600);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(400);await click(210,884,700);const before=await save();
+await click(350,690,800);await click(290,810,600);await p.keyboard.press('Control+a');await p.keyboard.insertText('450');await p.waitForTimeout(400);await click(210,884,700);await require('./starter-flow.cjs').purchaseStarter(click);const before=await save();
 await click(430,124,1200);await p.waitForFunction(()=>dynoAudio.some(x=>x[0]>=827&&x[0]<=829&&x[3]===1),null,{timeout:30000});await shot('dyno-idle');
 await click(970,1019,1800);await p.waitForFunction(()=>dynoAudio.some(x=>x[0]>4000),null,{timeout:60000});await shot('dyno-pull');
 await p.waitForFunction(()=>dynoAudio.some(x=>x[0]>6800),null,{timeout:60000});await p.waitForFunction(()=>{const peak=dynoAudio.findIndex(x=>x[0]>6800);return peak>=0&&dynoAudio.slice(peak+1).some(x=>x[0]>=827&&x[0]<=829&&x[5]===0)},null,{timeout:180000});await p.mouse.move(1540,620);await p.waitForTimeout(400);await shot('dyno-result-hover');assert.equal(await save(),before,'Dyno must not mutate the save');let counts=await p.evaluate(()=>({frames:dynoAudio.length,peak:Math.max(...dynoAudio.map(x=>x[0])),silence:dynoSilence}));assert(counts.peak>6800);

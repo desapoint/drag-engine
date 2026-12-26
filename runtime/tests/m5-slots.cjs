@@ -25,7 +25,7 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
   await click(350,310); // obsolete archive cannot be played or deleted
   assert.equal(await backup(),original);
   await click(707,380); // Banked archive explicitly begins a fresh career
-  await click(210,885);
+  await click(210,885);await require('./starter-flow.cjs').purchaseStarter(click);
   await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')).some(s=>s.name==='Banked'&&s.rules_version===29),null,{timeout:120000});
   const saves=await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')));
   const old=saves.find(s=>s.name==='Banked'&&s.rules_version===28),fresh=saves.find(s=>s.name==='Banked'&&s.rules_version===29);

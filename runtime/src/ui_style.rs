@@ -195,7 +195,7 @@ pub(super) fn stat_row(p:&Painter,l:Layout,x:f32,right:f32,y:f32,label:&str,valu
 }
 /// Modal frame enforces focus isolation through the same nav layer.
 pub(super) fn modal(ctx:&Context,p:&Painter,l:Layout,r:Rect,accent:Color32,scrim:u8){
-    nav_ui::overlay(ctx);p.rect_filled(l.full(),0.,Color32::from_black_alpha(scrim));dialog_panel(p,l,r,accent);
+    nav_ui::overlay(ctx);p.rect_filled(p.clip_rect(),0.,Color32::from_black_alpha(scrim));dialog_panel(p,l,r,accent);
 }
 #[derive(Clone,Copy)]pub(super) enum Icon{Trash,Chevron,Map,Cup,Garage,Shop,Menu,Settings,Clock,Wrench,Triangle,Arrow,Copy,Check}
 pub(super) fn icon(p:&Painter,r:Rect,kind:Icon,c:Color32){
