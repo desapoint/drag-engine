@@ -1243,7 +1243,7 @@ impl Session {
                         }
                     }
                 },
-                Outcome::RivalWon=>{if self.reward_model==3{self.progression_grant=self.progression.award(2);}self.rotate_market();self.result=4;self.garage.award(self.cash_reward(campaign::CashReward::Rival,self.tier));self.loop_tree();},
+                Outcome::RivalWon=>{if self.reward_model==3{self.progression_grant=self.progression.award(2);}self.rotate_market();self.result=4;let cash=self.cash_reward(campaign::CashReward::Rival,self.tier);self.garage.award(cash);if self.garage.economy()==EconomyVersion::DollarV1{self.reward_cash=cash;}self.loop_tree();},
                 Outcome::RunLost=>{},
             },
             Active::Final=>self.finish_final(won),
@@ -1312,6 +1312,9 @@ impl Session {
             448|449=>campaign::edition_cash(self.garage.economy(),i,k==448),
             450=>if self.garage.economy()==EconomyVersion::DollarV1{part.map_or(0,|p|if p==Component::Tires{self.garage.running_fit_quote(RunningPartKind::Street).labor}else{self.garage.generic_fit_quote(p).labor})}else{0},
             451=>if self.garage.economy()==EconomyVersion::DollarV1{self.garage.running_spares().iter().find(|p|u32::from(p.id)==i&&p.kind.family()==0).map_or(0,|p|self.garage.running_fit_quote(p.kind).labor)}else{0},
+            // Route reward preview. Exact amount awarded by the engine for
+            // a won node on this active tree; mystery remains undisclosed.
+            453=>match i{0=>self.cash_reward(campaign::CashReward::Rival,self.tier),1=>self.cash_reward(campaign::CashReward::Race,self.tier),2=>0,3=>self.cash_reward(campaign::CashReward::Challenge,self.tier),_=>0},
             428=>self.final_vehicle_ok().into(),
             429=>self.fleet.active_class(),
             430=>self.fleet.highest_class(),
@@ -2204,12 +2207,29 @@ mod tree_loop_tests {
         new.garage=Garage::new_with_economy(Policy{starting_credits:5200,job_credits:240,..FIXTURE},EconomyVersion::DollarV1).unwrap();
         let before=(old.status(18,0),new.status(18,0));
         let (legacy,dollars)=(old.status(446,0),new.status(446,0));
-        assert_eq!((legacy,dollars),(40,550));
+        assert_eq!((legacy,dollars),(40,900));
         drive(&mut old,1);drive(&mut new,1);
         assert_eq!(old.result,new.result);assert_eq!(old.race.frame().result,new.race.frame().result);
         assert_eq!(old.status(18,0),before.0+legacy);
         assert_eq!(new.status(18,0),before.1+dollars);
     }
+
+    #[test]
+    fn dollar_rival_receipt_uses_won_tier_not_next_tree(){
+        let mut s=Session::configured_route(6,0,3,2);
+        s.reward_model=3;
+        s.garage=Garage::new_with_economy(Policy{starting_credits:5200,job_credits:240,..FIXTURE},EconomyVersion::DollarV1).unwrap();
+        s.reputation=65;s.highest_tier=2;
+        let rival=s.run.rival_id();
+        let cash=s.status(18,0);let expected=s.status(453,0);
+        assert_eq!(expected,1200);
+        drive(&mut s,rival);
+        assert_eq!(s.result,4);
+        assert_eq!(s.status(18,0),cash+expected);
+        assert_eq!(s.status(150,0),expected);
+        assert_eq!(s.tree_number,2);
+    }
+
 
     #[test]
     fn hard_route_point_preview_matches_real_win_and_foul(){
