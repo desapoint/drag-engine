@@ -470,3 +470,38 @@ Legacy labels and journal economics remain unchanged. Focused
 core dollar tests 11/11, full core 271 passed/3 ignored, native
 runtime label test 1/1 and full runtime 168 passed. Cross-platform
 actual visual validation and fixed balance gates remain pending.
+
+### M four-cohort retry results and N targeted lateral upgrade (06:14 ET)
+All four M fast controls completed, 36 rows per seed, no race censor.
+Easy/Normal/Hard completion counts and median wage shares:
+450: 8/0/0, 12.87/25.01/25.78%; 451: 6/0/0,
+14.92/26.98/29.22%; 452: 9/0/0, 13.30/24.29/26.27%;
+453: 6/0/0, 13.50/22.63/22.36%.
+Aggregate 451+452, unchanged I prepared vs M fast (24 per difficulty
+and strategy): 23/17/16 versus 15/0/0; every unchanged full guard
+passed, including wage/censor bounds. Quick 451 still fails strict
+prepared ordering; likewise the 453 holdout. 450/452 individually pass.
+This is not yet release-qualified.
+
+A prepared Focus seed451 Normal/meta=true had 600 races, 588 wins,
+class4 Golf R model37, $456,403 wallet and seven medals (mask117),
+but the benchmark could only purchase a strictly higher class.
+The game allows same-class purchases. N's optional prepared strategy
+allows one legal lateral class4 upgrade, only when actual measured pace
+cannot meet final route pace with 0.55s margin and candidate healthy
+factory ET beats both current measured and factory pace by >=0.35s;
+existing route pace and reserve checks still apply. No production
+rules, prices, physics, guard thresholds or opponents change.
+Factory probe: Golf R 13.379s/$42,500; Mustang GT 12.922s/$40,000;
+Challenger Scat 13.133s/$52,000.
+Exact targeted replay: meta=false unchanged 132-race win; meta=true
+bought Mustang GT at race146 with $2,400 remaining, measured 13.274s,
+then completed at race159 instead of censoring at 600.
+N binary SHA256 800e15a29d5e1638d88ccd9ae407784c3321a1b076542ed481080b395e43bb04.
+N fixed four-cohort prepared validation still running; partials retained.
+No N adoption until full data and unchanged guard.
+
+Actual B-compatible WASM locked build succeeded (offline HTML 45 MB);
+the native/browser receipt replay test is still unverified: the local
+Chromium launcher points to a missing binary, and the official
+Playwright download fails with HTTP403. No visual browser pass claimed.
