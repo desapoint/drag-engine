@@ -1,0 +1,40 @@
+# Dollar economy (in development)
+
+The new currency is a whole-dollar fictional game economy, not live retail
+pricing. The old credits economy is retained by ID 0; DollarV1 is ID 1.
+No existing save is switched or converted by this first commit. The pricing
+policy is not enabled in playable sessions yet.
+
+## First implementation
+
+* $10,000 starting budget, 19 explicitly priced starter offers ($3,400–$8,400,
+  including historical fixtures); 71 explicit factory vehicle asks.
+* Preserve seeded offer selection and actual mechanical condition, factory
+  output, rank eligibility, and existing upgrade parts.
+* Cash quote separates material, paid labor and shipping; DIY waives only
+  labor. Integer arithmetic checks overflow. Used quotes and immediate resale
+  have a non-arbitrage invariant. Formatting supports large dollar balances.
+* All old factory/starter cash values remain exactly the same.
+
+## Remaining implementation and validation
+
+1. Thread the cash version through Save/Session construction and journal replay.
+   Existing saves without the new field must opt into legacy by default; fresh
+   saves explicitly record DollarV1. Preserve archive rules and meta points.
+2. Centralize category-specific parts, service/repair, labor, fuel, express,
+   diagnostic/tune, market, fleet, trade, jobs, rewards and fees. Every displayed
+   quote and actual debit/award must use the same amount exactly once. Audit
+   platform_workshop, f_garage, f_market, f_browser, vehicle_platform, campaign,
+   workshop and all runtime query/format paths. Do not silently scale every
+   legacy credit amount or confuse points with cash.
+3. Make all desktop/web/Android views display the actual versioned balance and
+   quotes; confirm responsive large values and a complete starter flow.
+4. Measure matched-seed Easy/Normal/Hard progression, cash by rank and event,
+   insolvency/recovery, maintenance, DIY vs shop, market and starter equity.
+   Preserve mandatory advancement beyond the starter; no physical calibration
+   or opponent changes to force success.
+5. Follow AGENTS.md: complete feature branch, dedicated bal/* from that exact
+   commit, deep balance PR back into feature, comprehensive release-candidate
+   gate, then main PR and validated APK release. Do not weaken existing checks.
+
+Initial calibration only; no playability or balance claims until step 4.

@@ -13,6 +13,7 @@ pub mod chassis_tuning;
 pub mod f_draft;
 pub mod driver_progress;
 pub mod campaign;
+pub mod economy;
 pub mod card_rewards;
 pub mod run_progression;
 mod f_browser;
