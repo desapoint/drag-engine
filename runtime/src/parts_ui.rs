@@ -2,7 +2,7 @@
 //! session opcodes, with a snapshot checked at confirmation. No stock,
 //! prices, part performance or wear are calculated by presentation.
 use super::*;
-use garage_ui::{small,status,rank,condition_color};
+use garage_ui::{small,status,rank,condition_color,cash,economy};
 const CATEGORIES:[(u32,&str);13]=[(99,"Toutes"),(0,"Moteur"),(1,"Boîte"),(2,"Embrayage"),(3,"Pneus"),(4,"Fluides"),(6,"Freins"),(5,"Véhicules"),(8,"Suralimentation"),(10,"Carburant"),(11,"Refroidissement"),(12,"Différentiel"),(13,"Châssis / suspension")];
 pub(super) const CATEGORY_SLOT:f32=42.;
 const ROW_STEP:f32=67.;
@@ -134,41 +134,41 @@ fn actions(p:&Part,v:View)->Vec<Action>{
             let geometry=if status(276)!=0&&matches!(p.family(),0|11..=16|18){st(220,p.kind)!=0}else{p.family()<20||st(220,p.kind)!=0};
             if !geometry&&matches!(p.family(),0|18){
                 let pair=st(296,p.id)!=0;let labor=status(298);
-                out.push(action(format!("Monter jantes + pneus · {labor} cr"),90,arg,allowed&&pair&&credits>=labor,labor));
+                out.push(action(format!("Monter jantes + pneus · {}",cash(labor)),90,arg,allowed&&pair&&credits>=labor,labor));
                 out.push(action("Monter ensemble soi-même",91,arg,allowed&&pair&&status(197)>=status(322),0));
             }else if !geometry&&(11..=13).contains(&p.family()){
                 let pair=st(297,p.id)!=0;let labor=status(299);
-                out.push(action(format!("Monter conversion frein · {labor} cr"),92,arg,allowed&&pair&&credits>=labor,labor));
+                out.push(action(format!("Monter conversion frein · {}",cash(labor)),92,arg,allowed&&pair&&credits>=labor,labor));
                 out.push(action("Monter conversion soi-même",93,arg,allowed&&pair&&status(197)>=status(325),0));
             }else if p.family()==21&&!geometry {
                 let pair=st(219,p.id)!=0;let labor=status(221);
-                out.push(action(format!("Monter ensemble apparié · {labor} cr"),55,arg,allowed&&pair&&credits>=labor,labor));
+                out.push(action(format!("Monter ensemble apparié · {}",cash(labor)),55,arg,allowed&&pair&&credits>=labor,labor));
                 out.push(action("Monter ensemble soi-même",56,arg,allowed&&pair&&status(197)>=status(224),0));
             }else{
-                out.push(action(format!("Garage · {labor} cr"),op,arg,allowed&&geometry&&credits>=labor,labor));
+                out.push(action(format!("Garage · {}",cash(labor)),op,arg,allowed&&geometry&&credits>=labor,labor));
                 out.push(action("Installer soi-même",op+1,arg,allowed&&geometry&&status(197)>=st(196,key),0));
             }
-        }else{out.push(action("Installer la pièce",op,arg,free&&usable,0));}
-        if p.id!=0{let (op,resale)=if p.rolling_kind(){(29,st(110,p.id))}else{(25,st(89,p.id))};out.push(action(format!("Revendre · {resale} cr"),op,p.id,free,resale));}
-        if (p.cat==3||p.cat==4)&&p.family()==0&&status(43)>0&&status(1)==0{let(op,arg)=if p.rolling_kind()&&!p.legacy{(30,p.id)}else{(15,p.cat)};out.push(action("Installer aux puits",op,arg,usable,0));}
-    }else if v==View::Inventory&&p.at==Where::Installed&&p.family()==46{let cost=status(279);if cost>0{out.push(action(format!("Ajouter jusqu’à 5 L · {cost} cr"),78,0,free&&status(199)==0&&credits>=cost,cost));}}else if v==View::Inventory&&p.at==Where::Installed&&p.family()==37&&status(255)>0{
+        }else{let key=if p.rolling_kind(){if p.legacy{3}else{200+p.kind}}else if p.cat==2{if p.legacy{2}else{100+p.kind}}else{p.cat};let labor=if economy()==drag_engine::economy::EconomyVersion::DollarV1{st(193,key)}else{0};out.push(action(if labor>0{format!("Installer la pièce · {}",cash(labor))}else{"Installer la pièce".into()},op,arg,free&&usable&&credits>=labor,labor));}
+        if p.id!=0{let (op,resale)=if p.rolling_kind(){(29,st(110,p.id))}else{(25,st(89,p.id))};out.push(action(format!("Revendre · {}",cash(resale)),op,p.id,free,resale));}
+        if (p.cat==3||p.cat==4)&&p.family()==0&&status(43)>0&&status(1)==0{let(op,arg)=if p.rolling_kind()&&!p.legacy{(30,p.id)}else{(15,p.cat)};let labor=if op==30{st(451,arg)}else{st(450,arg)};out.push(action(if labor>0{format!("Installer aux puits · {}",cash(labor))}else{"Installer aux puits".into()},op,arg,usable&&credits>=labor,labor));}
+    }else if v==View::Inventory&&p.at==Where::Installed&&p.family()==46{let cost=status(279);if cost>0{out.push(action(format!("Ajouter jusqu’à 5 L · {}",cash(cost)),78,0,free&&status(199)==0&&credits>=cost,cost));}}else if v==View::Inventory&&p.at==Where::Installed&&p.family()==37&&status(255)>0{
         let cost=status(257);
-        if cost>0{out.push(action(format!("Remplir bouteille · {cost} cr"),69,0,free&&status(199)==0&&credits>=cost,cost));}
+        if cost>0{out.push(action(format!("Remplir bouteille · {}",cash(cost)),69,0,free&&status(199)==0&&credits>=cost,cost));}
         let auto=status(256)!=0;
         out.push(action(if auto{"Mode manuel · N / LB"}else{"Mode automatique"},68,u32::from(!auto),free&&status(199)==0,0));
     }else if v==View::Inventory&&p.at==Where::Installed&&p.family()==9&&status(300)!=0{
         let allowed=free&&status(199)==0;
         let fee=status(301);let material=status(302);
-        out.push(action(format!("Renforcer 1 800 Nm · {fee} cr"),81,0,allowed&&credits>=fee,fee));
-        if status(197)>=status(304){out.push(action(format!("Renforcer soi-même · {material} cr"),82,0,allowed&&credits>=material,material));}
+        out.push(action(format!("Renforcer 1 800 Nm · {}",cash(fee)),81,0,allowed&&credits>=fee,fee));
+        if status(197)>=status(304){out.push(action(format!("Renforcer soi-même · {}",cash(material)),82,0,allowed&&credits>=material,material));}
     }else if v==View::Inventory&&p.at==Where::Installed&&p.family()==10&&status(260)!=0&&(p.kind==152||status(262)!=0){
         let allowed=free&&status(199)==0;
-        if p.kind==152{for (preset,name) in [(0,"Route"),(1,"Sport"),(2,"Drag")]{if preset!=status(261){let fee=st(264,0);out.push(action(format!("Réglage {name} · {fee} cr"),72,preset,allowed&&credits>=fee,fee));if status(197)>=st(267,0){out.push(action(format!("Réglage {name} soi-même"),73,preset,allowed,0));}}}}
-        else{let fee=st(264,1);let material=status(268);out.push(action(format!("Souder au garage · {fee} cr"),74,0,allowed&&credits>=fee,fee));if status(197)>=st(267,1){out.push(action(format!("Souder soi-même · {material} cr"),75,0,allowed&&credits>=material,material));}}
+        if p.kind==152{for (preset,name) in [(0,"Route"),(1,"Sport"),(2,"Drag")]{if preset!=status(261){let fee=st(264,0);out.push(action(format!("Réglage {name} · {}",cash(fee)),72,preset,allowed&&credits>=fee,fee));if status(197)>=st(267,0){out.push(action(format!("Réglage {name} soi-même"),73,preset,allowed,0));}}}}
+        else{let fee=st(264,1);let material=status(268);out.push(action(format!("Souder au garage · {}",cash(fee)),74,0,allowed&&credits>=fee,fee));if status(197)>=st(267,1){out.push(action(format!("Souder soi-même · {}",cash(material)),75,0,allowed&&credits>=material,material));}}
     }else if v==View::Inventory&&p.at==Where::Installed&&(62..=63).contains(&p.kind){
         let current=status(212);
         if status(286)!=0{out.push(action("Réglage personnalisé · 6 paramètres",999,0,free&&status(199)==0,0));}
-        for (preset,name) in [(0,"Origine"),(1,"Départ"),(2,"Sport")]{if preset!=current||status(287)!=u32::MAX{out.push(action(format!("Réglage {name} · 3 cr"),52,preset,free&&status(199)==0&&credits>=3,3));if status(197)>=4{out.push(action(format!("Réglage {name} soi-même"),52,4+preset,free&&status(199)==0,0));}}}
+        for (preset,name) in [(0,"Origine"),(1,"Départ"),(2,"Sport")]{if preset!=current||status(287)!=u32::MAX{let fee=status(444);out.push(action(format!("Réglage {name} · {}",cash(fee)),52,preset,free&&status(199)==0&&credits>=fee,fee));if status(197)>=4{out.push(action(format!("Réglage {name} soi-même"),52,4+preset,free&&status(199)==0,0));}}}
     }else if v==View::Inventory&&p.cat==6&&status(117)==0{out.push(action("Contrôler les freins",31,0,free,0));}
     else if v==View::Inventory&&p.cat==8&&status(168)==0{out.push(action("Contrôler la suralimentation",31,1,free,0));}
     else if v==View::Inventory&&p.at==Where::Installed&&p.cat==10&&st(174,p.family())==0{out.push(action("Contrôler le débit",31,p.family()-1,free,0));}
@@ -179,11 +179,11 @@ fn actions(p:&Part,v:View)->Vec<Action>{
         if let Some(kit)=match p.kind{79=>Some(12),199|201=>Some(13),200|202=>Some(14),203..=205=>Some(15),_=>None} {
             let known=(0..status(201)).any(|j|st(202,j)==kit);
             for (op,k,label) in if known{[(48,203,"Compléter kit"),(49,204,"Kit express")]}else if kit==12{[(46,206,"Commander kit stroker"),(47,207,"Kit stroker express")]}else{[(46,206,"Commander ensemble"),(47,207,"Ensemble express")]}{
-                let price=st(k,kit);out.push(action(format!("{label} · {price} cr"),op,kit,free&&price>0&&credits>=price,price));
+                let price=st(k,kit);out.push(action(format!("{label} · {}",cash(price)),op,kit,free&&price>0&&credits>=price,price));
             }
         }
-        let op=if p.rolling_kind(){28}else{24};out.push(action(format!("Commander · {} cr",p.price),op,p.kind,free&&credits>=p.price,p.price));out.push(action(format!("Express · {} cr",p.express),op,256+p.kind,free&&credits>=p.express,p.express));}
-        else{let op=if p.rolling_kind(){26}else if p.cat==2{22}else{13};out.push(action(format!("Acheter {} · {} cr",p.name,p.price),op,p.slot,free&&credits>=p.price&&!(p.cat==5&&status(40)!=0),p.price));}}
+        let op=if p.rolling_kind(){28}else{24};out.push(action(format!("Commander · {}",cash(p.price)),op,p.kind,free&&credits>=p.price,p.price));out.push(action(format!("Express · {}",cash(p.express)),op,256+p.kind,free&&credits>=p.express,p.express));}
+        else{let op=if p.rolling_kind(){26}else if p.cat==2{22}else{13};out.push(action(format!("Acheter {} · {}",p.name,cash(p.price)),op,p.slot,free&&credits>=p.price&&!(p.cat==5&&status(40)!=0),p.price));}}
     out
 }
 struct Art([Option<TextureHandle>;7],[TextureHandle;15],[TextureHandle;2],[TextureHandle;2],[TextureHandle;3],TextureHandle,TextureHandle);
@@ -282,38 +282,38 @@ fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
             else if family==18{let size=|id|format!("{} × {:.1} po",st(292,id),st(293,id)as f32/10.);vec![row("Jante",size(current.kind),size(p.kind)),row("Diamètre du barillet",format!("{} mm",st(294,current.kind)),format!("{} mm",st(294,p.kind)))]}
             else{vec![row("Diamètre de disque associé",format!("{} mm",st(295,current.kind)),format!("{} mm",st(295,p.kind))),row("Essieu","".into(),if family<=13{"Avant"}else{"Arrière"}.into())]};
             rows.push(row("Montage actuel","".into(),if st(220,p.kind)!=0{"Direct".into()}else{"Ensemble compatible requis".into()}));
-            rows.extend([row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{}",st(196,key)))]);rows
+            rows.extend([row("Main-d’œuvre","".into(),cash(st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{}",st(196,key)))]);rows
         }else if (45..=52).contains(&p.family()){
             let key=200+p.kind;let mass=|id|format!("{:+.1} kg",st(284,id) as f32/10.-100.);
             let mut rows=vec![row("Masse (écart)",mass(current.kind),mass(p.kind)),row("Masse véhicule","".into(),format!("{:.1} kg",status(281)as f32/10.)),row("Répartition avant","".into(),format!("{:.1} %",status(282)as f32/10.)),row("Hauteur CG","".into(),format!("{:.3} m",status(283)as f32/1000.))];
             if p.family()==46{rows.push(row("Capacité",format!("{} L",st(285,current.kind)),format!("{} L",st(285,p.kind))));rows.push(row("Carburant",format!("{:.2} L",status(277)as f32/1000.),"Recharge séparée".into()));}
-            rows.extend([row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{}",st(196,key)))]);rows
+            rows.extend([row("Main-d’œuvre","".into(),cash(st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{}",st(196,key)))]);rows
         }else if p.family()==38{
             let key=200+p.kind;let (scale,u)=units.torque();let rating=|id|display_prefs::value_unit64(st(259,id)as f64*scale,0,u);
-            vec![row("Couple admissible / côté",rating(current.kind),rating(p.kind)),row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
+            vec![row("Couple admissible / côté",rating(current.kind),rating(p.kind)),row("Main-d’œuvre","".into(),cash(st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
         }else if (30..38).contains(&p.family()){
             let key=200+p.kind;
-            let mut rows=vec![row("Configuration",current.spec.clone(),p.spec.clone()),row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))];if p.family()==37{rows.push(row("Réserve",format!("{:.2} / {:.2} kg",status(254)as f32/1000.,status(255)as f32/1000.),"Recharge séparée".into()));}if (35..37).contains(&p.family()){rows.push(row("Montage","Turbo seulement".into(),"Inactive sans turbo".into()));}rows
+            let mut rows=vec![row("Configuration",current.spec.clone(),p.spec.clone()),row("Main-d’œuvre","".into(),cash(st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))];if p.family()==37{rows.push(row("Réserve",format!("{:.2} / {:.2} kg",status(254)as f32/1000.,status(255)as f32/1000.),"Recharge séparée".into()));}if (35..37).contains(&p.family()){rows.push(row("Montage","Turbo seulement".into(),"Inactive sans turbo".into()));}rows
         }else if (27..30).contains(&p.family()){
             let key=200+p.kind;
             let ratio=|id|format!("{:.2}×",st(251,id)as f32/1000.);
-            vec![row("Capacité de débit",ratio(current.kind),ratio(p.kind)),row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
+            vec![row("Capacité de débit",ratio(current.kind),ratio(p.kind)),row("Main-d’œuvre","".into(),cash(st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
         }else if p.family()==26{
             let key=200+p.kind;let ratio=|k,id|format!("{:.2}×",st(k,id)as f32/1000.);
-            vec![row("Profil bas régime",ratio(245,current.kind),ratio(245,p.kind)),row("Profil mi-régime",ratio(246,current.kind),ratio(246,p.kind)),row("Profil haut régime",ratio(247,current.kind),ratio(247,p.kind)),row("Débit relatif",ratio(248,current.kind),ratio(248,p.kind)),row("Pression nominale",ratio(249,current.kind),ratio(249,p.kind)),row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
+            vec![row("Profil bas régime",ratio(245,current.kind),ratio(245,p.kind)),row("Profil mi-régime",ratio(246,current.kind),ratio(246,p.kind)),row("Profil haut régime",ratio(247,current.kind),ratio(247,p.kind)),row("Débit relatif",ratio(248,current.kind),ratio(248,p.kind)),row("Pression nominale",ratio(249,current.kind),ratio(249,p.kind)),row("Main-d’œuvre","".into(),cash(st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
         }else if p.family()==25{
             let key=200+p.kind;
-            vec![row("Capacité relative",format!("{:.2}×",st(242,current.kind)as f32/1000.),format!("{:.2}×",st(242,p.kind)as f32/1000.)),row("Régime nominal",format!("{} tr/min",st(243,current.kind)),format!("{} tr/min",st(243,p.kind))),row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
+            vec![row("Capacité relative",format!("{:.2}×",st(242,current.kind)as f32/1000.),format!("{:.2}×",st(242,p.kind)as f32/1000.)),row("Régime nominal",format!("{} tr/min",st(243,current.kind)),format!("{} tr/min",st(243,p.kind))),row("Main-d’œuvre","".into(),cash(st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
         }else if p.family()==24{
             let key=200+p.kind;let mode=|k|if k==92{"Libre"}else{"Préréglages"};
-            vec![row("Configuration",mode(current.kind).into(),mode(p.kind).into()),row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
+            vec![row("Configuration",mode(current.kind).into(),mode(p.kind).into()),row("Main-d’œuvre","".into(),cash(st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
         }else if p.family()>=22{
             let key=200+p.kind;
             let pct=|k,id|format!("{:.1} %",st(k,id)as f32/10.);
             let mut rows=vec![row("Régime mécanique",format!("{} tr/min",st(227,current.kind)),format!("{} tr/min",st(227,p.kind)))];
             if p.family()==22{rows.push(row("Capacité de débit",pct(226,current.kind),pct(226,p.kind)));}
             else{for (k,name) in [(228,"Bas régime"),(229,"Mi-régime"),(230,"Haut régime")]{rows.push(row(name,pct(k,current.kind),pct(k,p.kind)));}}
-            rows.extend([row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]);rows
+            rows.extend([row("Main-d’œuvre","".into(),cash(st(193,key))),row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]);rows
         }else if p.family()>=19{
             let key=200+p.kind;let (scale,u)=units.torque();let rating=|id|display_prefs::value_unit64(st(214,id)as f64*scale,0,u);
             let rpm=|id|if st(215,id)==0{"—".into()}else{format!("{} tr/min",st(215,id))};
@@ -321,13 +321,13 @@ fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
             if p.family()==21{rows.push(row("Course relative",format!("{:.0} %",st(217,current.kind)as f32/10.),format!("{:.0} %",st(217,p.kind)as f32/10.)));rows.push(row("Inertie vilebrequin",format!("{:.3} kg·m²",st(218,current.kind)as f32/10000.),format!("{:.3} kg·m²",st(218,p.kind)as f32/10000.)));}else{rows.push(row("Régime mécanique",rpm(current.kind),rpm(p.kind)));}
             if p.family()>=20&&st(220,p.kind)==0{rows.push(row("Montage","".into(),"Ensemble apparié requis".into()));}
             rows.extend([
-                 row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),
+                 row("Main-d’œuvre","".into(),cash(st(193,key))),
                  row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),
                  row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]);rows
         }else if p.family()>=17{
             let key=200+p.kind;
             vec![row("Montage","".into(),p.spec.clone()),
-                 row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),
+                 row("Main-d’œuvre","".into(),cash(st(193,key))),
                  row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),
                  row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
         }else if p.family()>=11{
@@ -335,7 +335,7 @@ fn spec(p:&Part,units:display_prefs::Display)->Vec<(String,String,String)>{
             let grade=|kind:u32|if (203..=205).contains(&kind){"Conversion 300 mm"}else if (43..=60).contains(&kind){["Origine","Sprint","Endurance"][((kind-43)%3)as usize]}else{"—"};
             vec![row("Profil",grade(current.kind).into(),grade(p.kind).into()),
                  row("Quantité","".into(),"Paire par essieu".into()),
-                 row("Main-d’œuvre","".into(),format!("{} cr",st(193,key))),
+                 row("Main-d’œuvre","".into(),cash(st(193,key))),
                  row("Temps garage / soi-même","".into(),format!("{} / {}",day_text(st(194,key)),day_text(st(195,key)))),
                  row("Expertise requise","".into(),format!("{} · {}",st(196,key),if status(197)>=st(196,key){"Acquise"}else{"Non acquise"}))]
         }else if p.family()>=9{let (scale,u)=units.torque();let torque=|id|display_prefs::value_unit64(st(182,id)as f64*scale,0,u);
@@ -399,7 +399,7 @@ impl Runtime{
             self.parts.art.as_ref().unwrap().icon(&listp,l.art_rect(380.,y+10.,CATEGORY_SLOT,CATEGORY_SLOT),item.cat,if chosen{GREEN}else{DIM});let namep=listp.with_clip_rect(l.rect(LIST_NAME_X,y,LIST_NAME_WIDTH,63.));ui_type::draw(&namep,l,l.pos(LIST_NAME_X,y+8.),&item.name,if wide{20.}else{16.},ui_type::Role::Strong,0.,WHITE);let subtitle=if v==View::Market&&item.kind>0{format!("{} · {}",item.spec,if !item.compatible(){"Incompatible"}else if item.rolling_kind()&&st(220,item.kind)==0{"Ensemble requis"}else{"Montage direct"})}else{item.spec.clone()};txt(&namep,l,LIST_NAME_X,y+37.,if wide{16.}else{13.},subtitle,DIM,TextRole::Body);
             txt(&listp,l,LIST_STATUS_X,y+23.,13.,match item.at{Where::Installed=>"Installée",Where::Spare=>"En réserve",Where::Stock=>"En stock",Where::Order=>"Sur commande",Where::Delivery=>"En livraison"},DIM,TextRole::Body);
             right_text(&listp,l,LIST_HEALTH_RIGHT,y+23.,13.,&item.health_text(),condition_color(item.health),TextRole::Body);
-            let last=if v==View::Market{format!("{} cr",item.price)}else if v==View::Orders{day_text(item.due)}else{item.loc().into()};right_text(&listp,l,LIST_TRAILING_RIGHT,y+23.,13.,&last,WHITE,TextRole::Body);
+            let last=if v==View::Market{cash(item.price)}else if v==View::Orders{day_text(item.due)}else{item.loc().into()};right_text(&listp,l,LIST_TRAILING_RIGHT,y+23.,13.,&last,WHITE,TextRole::Body);
             if hit.clicked(){self.parts.selected=Some(item.key.clone());self.parts.info_scroll=0.;ctx.request_repaint();}
         }
         if v==View::Inventory&&status(225)!=0&&status(231)==0&&status(199)==0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"ecu-enable","Activer ECU (alpha)",!modal&&status(73)!=0,false){self.run_action(frame,58,0);}
@@ -416,7 +416,7 @@ impl Runtime{
         if v==View::Inventory&&status(213)!=0&&status(216)==0&&status(199)==0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"crank-enable","Activer vilebrequin (alpha)",!modal&&status(73)!=0,false){self.run_action(frame,54,0);}
         if v==View::Inventory&&status(200)!=0&&status(213)==0&&status(199)==0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"internals-enable","Activer bas moteur (alpha)",!modal&&status(73)!=0,false){self.run_action(frame,53,0);}
         if v==View::Inventory&&status(199)>0&&small(ui,p,l,l.rect(925.,994.,308.,43.),"workshop-wait",&format!("Attendre · {}",day_text(status(199))),!modal&&status(73)!=0,false){self.run_action(frame,50,0);}
-        if v==View::Market&&small(ui,p,l,l.rect(925.,994.,308.,43.),"market-refresh",&format!("Changer une annonce · {} cr",status(42)),!modal&&status(73)!=0&&status(18)>=status(42),false){self.run_action(frame,12,0);}
+        if v==View::Market&&small(ui,p,l,l.rect(925.,994.,308.,43.),"market-refresh",&format!("Changer une annonce · {}",cash(status(42))),!modal&&status(73)!=0&&status(18)>=status(42),false){self.run_action(frame,12,0);}
         txt(p,l,365.,999.,17.,&self.message,DIM,TextRole::Body);
         }
         if let Some(item)=selected{
@@ -435,7 +435,7 @@ impl Runtime{
             if wide&&v==View::Market&&item.compatible()&&item.cat!=5&&status(200)!=0{
                 let key=if item.rolling_kind(){if item.legacy{3}else{200+item.kind}}else if item.cat==2{if item.legacy{2}else{100+item.kind}}else{item.cat};
                 let labor=st(193,key);let req=st(196,key);
-                specs.push(("Main-d’œuvre".into(),"".into(),format!("{labor} cr")));
+                specs.push(("Main-d’œuvre".into(),"".into(),format!("{}",cash(labor))));
                 specs.push(("Temps atelier".into(),"".into(),day_text(st(194,key))));
                 specs.push(("Installation personnelle".into(),"".into(),if status(197)>=req{"Expertise acquise".into()}else{"Expertise insuffisante".into()}));
             }
@@ -499,7 +499,7 @@ impl Runtime{
             }
             self.parts.tune_draft=Some(tune);
             let changed=tune.encode()!=status(287);let cost=status(288);
-            txt(p,l,590.,737.,18.,format!("Garage : {cost} cr · {}   /   Soi-même : {}",day_text(status(289)),day_text(status(290))),DIM,TextRole::Body);
+            txt(p,l,590.,737.,18.,format!("Garage : {} · {}   /   Soi-même : {}",cash(cost),day_text(status(289)),day_text(status(290))),DIM,TextRole::Body);
             let paid=small(ui,p,l,l.rect(590.,792.,232.,56.),"susp-paid","Garage",changed&&status(18)>=cost&&status(199)==0,true);
             let diy=small(ui,p,l,l.rect(835.,792.,232.,56.),"susp-diy","Soi-même",changed&&status(197)>=status(291)&&status(199)==0,false);
             let cancel=small(ui,p,l,l.rect(1080.,792.,232.,56.),"susp-cancel","Annuler",true,false);
@@ -509,10 +509,10 @@ impl Runtime{
         if let Some(tx)=self.parts.pending.clone(){let panel=l.rect(570.,300.,780.,465.);ui_style::modal(ctx,p,l,panel,GREEN,165);let a=&tx.action;let install=matches!(a.op,7|15|23|27|30|39..=44|55|56|90..=93);let sell=matches!(a.op,25|29);let order=matches!(a.op,24|28|46..=49);
             txt(p,l,615.,340.,20.,"ATELIER / CONFIRMATION",GREEN,TextRole::Kicker);txt(p,l,615.,380.,47.,if matches!(a.op,81|82){"Renfort interne 5MT"}else if matches!(a.op,74|75){"Conversion soudée"}else if matches!(a.op,72|73){"Réglage différentiel"}else if matches!(a.op,55|56|90..=93){"Monter le kit apparié"}else if install{"Remplacer la pièce"}else if sell{"Revendre la pièce"}else if order{"Commander la pièce"}else if a.op==31{match a.arg{1=>"Contrôler le boost",2|3=>"Contrôler le débit",4..=7=>"Contrôler",_=>"Contrôler les freins"}}else{"Acheter la pièce"},WHITE,TextRole::Display);
             txt(p,l,615.,453.,28.,&tx.part.name,WHITE,TextRole::Strong);txt(p,l,615.,492.,20.,tx.part.health_text(),DIM,TextRole::Body);
-            let note=if matches!(a.op,81|82){format!("Coût : {} cr · Temps : {}. Rapports et usure conservés.",a.price,day_text(st(303,u32::from(a.op==82))))}else if a.op==78{format!("Carburant : {:.2} L / {:.0} L · Coût : {} cr · 1/8 j",status(277)as f32/1000.,status(278)as f32/1000.,a.price)}else if (72..=75).contains(&a.op){format!("Coût : {} cr · Temps : {}. {}",a.price,day_text(st(if a.op%2==1{266}else{265},u32::from(a.op>=74))),if a.op>=74{"Blocage permanent, résistance inchangée."}else{"Précharge et biais adaptés."})}else if (90..=93).contains(&a.op){let ticks=status(match a.op{90=>320,91=>321,92=>323,_=>324});format!("Coût : {} cr · Temps : {} · Ensemble apparié.",a.price,day_text(ticks))}else if matches!(a.op,55|56){format!("Coût : {} cr · Temps : {} · Deux pièces.",a.price,day_text(status(if a.op==56{223}else{222})))}else if (39..=44).contains(&a.op){
+            let note=if matches!(a.op,81|82){format!("Coût : {} · Temps : {}. Rapports et usure conservés.",cash(a.price),day_text(st(303,u32::from(a.op==82))))}else if a.op==78{format!("Carburant : {:.2} L / {:.0} L · Coût : {} · 1/8 j",status(277)as f32/1000.,status(278)as f32/1000.,cash(a.price))}else if (72..=75).contains(&a.op){format!("Coût : {} · Temps : {}. {}",cash(a.price),day_text(st(if a.op%2==1{266}else{265},u32::from(a.op>=74))),if a.op>=74{"Blocage permanent, résistance inchangée."}else{"Précharge et biais adaptés."})}else if (90..=93).contains(&a.op){let ticks=status(match a.op{90=>320,91=>321,92=>323,_=>324});format!("Coût : {} · Temps : {} · Ensemble apparié.",cash(a.price),day_text(ticks))}else if matches!(a.op,55|56){format!("Coût : {} · Temps : {} · Deux pièces.",cash(a.price),day_text(status(if a.op==56{223}else{222})))}else if (39..=44).contains(&a.op){
                 let key=if tx.part.rolling_kind(){if tx.part.legacy{3}else{200+tx.part.kind}}else if tx.part.cat==2{if tx.part.legacy{2}else{100+tx.part.kind}}else{tx.part.cat};
-                format!("Coût : {} cr · Temps : {}.",a.price,day_text(st(if a.op%2==0{195}else{194},key)))
-            }else if install{format!("Coût : 0 cr · Temps : {} / {} j · Pièce déposée conservée.",status(93),status(30))}else if sell{format!("Revente : {} cr · Solde : {} cr.",a.price,status(18)+a.price)}else if a.op==31{format!("Temps de contrôle : {} / {} j.",status(124),status(30))}else{format!("Prix : {} cr · Solde après achat : {} cr.",a.price,status(18).saturating_sub(a.price))};txt(p,l,615.,535.,20.,note,DIM,TextRole::Body);
+                format!("Coût : {} · Temps : {}.",cash(a.price),day_text(st(if a.op%2==0{195}else{194},key)))
+            }else if install{format!("Coût : {} · Temps : {} / {} j · Pièce déposée conservée.",cash(a.price),status(93),status(30))}else if sell{format!("Revente : {} · Solde : {}.",cash(a.price),cash(status(18)+a.price))}else if a.op==31{format!("Temps de contrôle : {} / {} j.",status(124),status(30))}else{format!("Prix : {} · Solde après achat : {}.",cash(a.price),cash(status(18).saturating_sub(a.price)))};txt(p,l,615.,535.,20.,note,DIM,TextRole::Body);
             if order{txt(p,l,615.,570.,20.,format!("Arrivée dans {}.",day_text(status(if a.arg>=256||matches!(a.op,47|49){34}else{33}))),DIM,TextRole::Body);}
             if !tx.part.compatible(){txt(p,l,615.,if order{605.}else{571.},20.,"Incompatible avec le véhicule actif.",Color32::from_rgb(235,174,112),TextRole::Body);}
             // All confirmation dialogs use the primary action on the left.

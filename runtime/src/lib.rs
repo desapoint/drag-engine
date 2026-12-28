@@ -506,7 +506,7 @@ impl Runtime {
         if !self.journal.writable(){self.message="Sauvegardes inaccessibles; aucune modification.".into();return}
         let Ok(seed)=self.seed.parse::<u32>() else{self.message="Seed invalide (0–4294967295)".into();return};
         let name=self.name.trim();if name.is_empty() || name.chars().count()>32 {self.message="Nom requis (32 caractères maximum)".into();return}
-        let mut s=Save::new(name.into(),seed,self.difficulty,self.assists);s.meta=self.meta;
+        let mut s=Save::new_with_economy(name.into(),seed,self.difficulty,self.assists,profile::NEW_ECONOMY);s.meta=self.meta;
         if !s.select_new_starter(self.starter_model){self.message="Offre non disponible pour cette seed.".into();return}
         if let Some(i)=self.migration_from{
             let Some((xp,points,levels))=self.archives.get(i).and_then(Save::migration_bank)else{self.message="Acquis déjà transférés ou incompatibles.".into();return};
@@ -676,7 +676,7 @@ impl Runtime {
                 if ui_style::copy_button(ui,&p,l,l.rect(577.,786.,50.,50.),Id::new("copy-seed"),self.copied>0.){ctx.copy_text(self.seed.clone());self.copied=1.5;}
                 txt(&p,l,960.,310.,22.,"PROCHAINE ÉTAPE",GREEN,TextRole::Heavy);
                 txt(&p,l,960.,352.,35.,"Choisir une voiture",WHITE,TextRole::Display);
-                txt(&p,l,960.,412.,21.,format!("Budget initial : {} cr",drag_engine::vehicle_platform::STARTER_BUDGET),WHITE,TextRole::Strong);
+                txt(&p,l,960.,412.,21.,format!("Budget initial : {}",profile::NEW_ECONOMY.format(profile::NEW_ECONOMY.starter_budget())),WHITE,TextRole::Strong);
                 txt(&p,l,960.,462.,20.,"Six offres déterminées par la seed.",DIM,TextRole::Body);
                 txt(&p,l,960.,497.,20.,"L'argent restant pourra servir à la préparation.",DIM,TextRole::Body);
                 let valid_seed=self.seed.parse::<u32>().ok();

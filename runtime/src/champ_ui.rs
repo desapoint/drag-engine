@@ -1,7 +1,7 @@
 //! Existing F/E championship session presentation. No edition, race,
 //! ranking, points or qualifying logic is reproduced in the frontend.
 use super::*;
-use garage_ui::{small,status,rank};
+use garage_ui::{small,status,rank,cash};
 const PILOTS:[&str;5]=["Vous","Pilote 1","Pilote 2","Pilote 3","Rival de l’arbre"];
 const QUALIFYING_PLACES:u32=2; // display-only boundary; engine owns actual qualification.
 const RUNNING:[&str;9]=["—","Pneus standard","Pneus départ","Pneus endurance","Autre jante","Freins standard","Freins sprint","Freins endurance","Autre fixation"];
@@ -73,13 +73,13 @@ impl Runtime{
                 if small(ui,p,l,l.rect(470.,743.,289.,54.),"champ-pit","Atelier / pièces aux puits",true,false){self.garage_tab=6;self.parts.reset(parts_ui::View::Inventory);self.change(Scene::Garage);return}
                 if status(400)>1{
                     let labor=status(439);
-                    if small(ui,p,l,l.rect(470.,860.,310.,44.),"named-pit-fluids",&format!("Fluides · {} cr · {} en stock",labor,de_f_status(21,4)),de_f_status(21,4)>0&&de_f_status(417,4)<100&&status(18)>=labor,false){self.run_action(frame,15,4);}
+                    if small(ui,p,l,l.rect(470.,860.,310.,44.),"named-pit-fluids",&format!("Fluides · {} · {} en stock",cash(labor),de_f_status(21,4)),de_f_status(21,4)>0&&de_f_status(417,4)<100&&status(18)>=labor,false){self.run_action(frame,15,4);}
                     let id=status(440);let labor=de_f_status(441,id);
-                    if small(ui,p,l,l.rect(470.,915.,310.,44.),"named-pit-tires",&format!("Pneus en réserve · {labor} cr"),id>0&&status(18)>=labor,false){self.run_action(frame,30,id);}
+                    if small(ui,p,l,l.rect(470.,915.,310.,44.),"named-pit-tires",&format!("Pneus en réserve · {}",cash(labor)),id>0&&status(18)>=labor,false){self.run_action(frame,30,id);}
                 }else{
-                if de_f_status(21,4)>0&&small(ui,p,l,l.rect(470.,860.,257.,44.),"pit-fluids","Aux puits · Fluides",true,false){self.run_action(frame,15,4);}
-                if de_f_status(21,3)>0&&small(ui,p,l,l.rect(470.,915.,257.,44.),"pit-tires","Aux puits · Pneus",true,false){self.run_action(frame,15,3);}
-                if status(100)>0{let mut y=915.;for i in 0..status(100).min(3){let kind=de_f_status(102,i);let id=de_f_status(101,i);if kind>=4{continue}let name=RUNNING.get(kind as usize).copied().unwrap_or("Pneus");if small(ui,p,l,l.rect(94.,y,420.,38.),("pit-running",id),&format!("{name} · {} %",de_f_status(103,i)),de_f_status(116,kind)!=0&&de_f_status(103,i)>0,false){self.run_action(frame,30,id);}y+=43.;}}
+                let fluid_fee=de_f_status(450,4);if de_f_status(21,4)>0&&small(ui,p,l,l.rect(470.,860.,257.,44.),"pit-fluids",&if fluid_fee>0{format!("Fluides · {}",cash(fluid_fee))}else{"Aux puits · Fluides".into()},status(18)>=fluid_fee,false){self.run_action(frame,15,4);}
+                let tire_fee=de_f_status(450,3);if de_f_status(21,3)>0&&small(ui,p,l,l.rect(470.,915.,257.,44.),"pit-tires",&if tire_fee>0{format!("Pneus · {}",cash(tire_fee))}else{"Aux puits · Pneus".into()},status(18)>=tire_fee,false){self.run_action(frame,15,3);}
+                if status(100)>0{let mut y=915.;for i in 0..status(100).min(3){let kind=de_f_status(102,i);let id=de_f_status(101,i);if kind>=4{continue}let name=RUNNING.get(kind as usize).copied().unwrap_or("Pneus");let fee=de_f_status(451,id);let label=if fee>0{format!("{name} · {} % · {}",de_f_status(103,i),cash(fee))}else{format!("{name} · {} %",de_f_status(103,i))};if small(ui,p,l,l.rect(94.,y,420.,38.),("pit-running",id),&label,de_f_status(116,kind)!=0&&de_f_status(103,i)>0&&status(18)>=fee,false){self.run_action(frame,30,id);}y+=43.;}}
                 }
             }
         } else if state==4{if small(ui,p,l,l.rect(94.,743.,365.,54.),"champ-advance",&if edition>=status(137)&&status(137)<7{format!("Ouvrir l’arbre {}",rank((edition+1).min(7)))}else{"Revenir aux parcours".into()},true,true){self.run_action(frame,16,0);}}

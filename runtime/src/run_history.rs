@@ -26,6 +26,7 @@ pub struct Record{
     pub trees:u32,pub trace:Vec<String>,pub events:Vec<Event>,
 }
 fn st(k:u32)->u32{de_f_status(k,0)}
+fn cash(value:u32)->String{drag_engine::economy::EconomyVersion::from_id(st(445)).expect("active economy").format(value)}
 fn rank(n:u32)->&'static str{crate::garage_ui::rank(n)}
 fn action_label(op:u32,arg:u32)->String{
     match op{
@@ -36,7 +37,7 @@ fn action_label(op:u32,arg:u32)->String{
         6=>format!("Commande · Pièce {}{}",arg&7,if arg&256!=0{" · Express"}else{""}),
         7=>format!("Installation · Pièce {arg}"),8 if arg==18=>"Carte choisie · Kit secours".into(),8=>if drag_engine::card_rewards::promotion(arg as u16){format!("Rareté + · {} · {}",crate::reward_ui::card_name(arg),drag_engine::card_rewards::promoted_rarity(arg as u16).unwrap().name())}else{format!("Carte choisie · {} · Niv. {}",crate::reward_ui::card_name(arg),de_f_status(154,arg))},9=>format!("Carte bloquée · {}",crate::reward_ui::card_name(arg)),10=>"Relance des cartes".into(),
         11=>"Attendre une journée".into(),12=>"Rafraîchir le marché".into(),
-        13|22|26=>format!("Achat · Offre {arg} · Catégorie {} · {} cr",de_f_status(38,arg),de_f_status(39,arg)),
+        13|22|26=>format!("Achat · Offre {arg} · Catégorie {} · {}",de_f_status(38,arg),cash(de_f_status(39,arg))),
         14=>format!("Véhicule sélectionné · {}",arg+1),15=>format!("Service aux puits · Pièce {arg}"),
         16=>format!("Championnat {} · Qualification confirmée",rank(st(45))),
         17=>format!("2-step · {arg} tr/min"),18|19=>"Kit secours".into(),
@@ -67,7 +68,7 @@ impl Record{
                     if matches!(op,1|3){last_race=op;}
                     if op==3&&st(1)==0{races+=1;trace.push("Passe non disputée · Défaite".into());}
                     if op==34{let award=de_f_status(141,arg);
-                        let desc=match award{1|2=>format!("{} cr",de_f_status(142,award-1)),3=>"Kit secours".into(),4=>format!("{} cr",de_f_status(142,2)),1001..=1420=>{let id=award-1000;format!("{} · Niv. {} · {}",crate::reward_ui::card_name(id),de_f_status(151,id),drag_engine::card_rewards::Rarity::from_id(de_f_status(152,id)as u8).name())},_=>"—".into()};
+                        let desc=match award{1|2=>cash(de_f_status(142,award-1)),3=>"Kit secours".into(),4=>cash(de_f_status(142,2)),1001..=1420=>{let id=award-1000;format!("{} · Niv. {} · {}",crate::reward_ui::card_name(id),de_f_status(151,id),drag_engine::card_rewards::Rarity::from_id(de_f_status(152,id)as u8).name())},_=>"—".into()};
                         trace.push(format!("Mystère révélé · {desc}"));}
 
                 },
@@ -92,6 +93,6 @@ impl Record{
         }
         Self{seed:save.seed,rules:save.rules_version,difficulty:save.difficulty,assists:save.assists,meta:save.meta,start_xp:save.start_xp,start_progression_points:save.start_progression_points,start_progression_levels:save.start_progression_levels,started_ms:save.started_ms,ended_ms:end,elapsed_ms:elapsed(save.started_ms,end),outcome,rank:st(35),medals:st(46),day_ticks:st(19),races,trees,trace,events:save.events.clone()}
     }
-    pub fn eligible(&self)->bool{self.outcome==Outcome::Victory&&self.elapsed_ms.is_some()&&self.rules==crate::profile::RULESET_VERSION}
+    pub fn eligible(&self)->bool{self.outcome==Outcome::Victory&&self.elapsed_ms.is_some()&&crate::profile::rules_economy(self.rules).is_some()}
 }
 #[cfg(test)]mod tests{use super::*;#[test]fn wall_time_includes_closed_game_and_rejects_backwards_clock(){assert_eq!(elapsed(1000,7201000),Some(7200000));assert_eq!(elapsed(5000,4999),None);assert_eq!(elapsed(0,5000),None);assert_eq!(clock_string(Some(3661234)),"01:01:01.234");}}

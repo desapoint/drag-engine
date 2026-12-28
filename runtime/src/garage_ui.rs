@@ -3,6 +3,9 @@ use ui_style::{ButtonContent,ButtonRole,ButtonSkin,ControlSpec,Icon,ControlDensi
 const TABS:[&str;11]=["Aperçu","Véhicules","Peinture","Dyno","Diagnostic","Entretien","Pièces","Pilote","Préparation","Bonus","Progression"];
 const PARTS:[&str;6]=["Moteur","Boîte","Embrayage","Pneus","Fluides","Freins"];
 pub(super) fn status(k:u32)->u32{de_f_status(k,0)}
+pub(super) fn economy()->drag_engine::economy::EconomyVersion{drag_engine::economy::EconomyVersion::from_id(status(445)).expect("active economy")}
+pub(super) fn cash(amount:u32)->String{economy().format(amount)}
+pub(super) fn cash_long(amount:u32)->String{if economy()==drag_engine::economy::EconomyVersion::LegacyCredits{format!("{amount} crédits")}else{cash(amount)}}
 pub(super) fn rank(n:u32)->&'static str{["—","F","E","D","C","B","A","S"].get(n as usize).copied().unwrap_or("—")}
 fn label(p:&Painter,l:Layout,x:f32,y:f32,s:&str){txt(p,l,x,y,15.2,s,DIM,TextRole::Body);}
 pub(super) fn small(ui:&mut Ui,p:&Painter,l:Layout,r:Rect,id:impl std::hash::Hash,title:&str,enabled:bool,active:bool)->bool{
@@ -114,10 +117,10 @@ impl Runtime{
         ctx.data_mut(|d|d.insert_temp(page_id,page));
         txt(p,l,1503.,820.,16.,format!("{} / {}",page+1,page_count),DIM,TextRole::Body);
         for(i,&id)in catalog.iter().skip(page*PAGE_SIZE).take(PAGE_SIZE).enumerate(){
-            let m=id.model();let unlocked=de_f_status(426,id as u32)!=0;
+            let m=id.model();let price=economy().factory_price(id);let unlocked=de_f_status(426,id as u32)!=0;
             let pending=status(432)!=0&&de_f_status(427,id as u32)!=0;
-            let label=if pending{format!("{} · Récompense",m.name)}else if unlocked{format!("{} · {} cr",m.name,m.base_price)}else{format!("{} · Classe {}",m.name,id.factory_class())};
-            if small(ui,p,l,l.rect(1270.,413.+i as f32*62.,560.,53.),("fleet-buy",id as u16),&label,free&&unlocked&&!pending&&status(18)>=m.base_price,false){self.run_action(frame,94,id as u32);}
+            let label=if pending{format!("{} · Récompense",m.name)}else if unlocked{format!("{} · {}",m.name,cash(price))}else{format!("{} · Classe {}",m.name,id.factory_class())};
+            if small(ui,p,l,l.rect(1270.,413.+i as f32*62.,560.,53.),("fleet-buy",id as u16),&label,free&&unlocked&&!pending&&status(18)>=price,false){self.run_action(frame,94,id as u32);}
         }
         if status(424)!=0{
             let prize=ModelId::ALL.into_iter().find(|id|de_f_status(427,*id as u32)!=0&&de_f_status(426,*id as u32)!=0);
@@ -152,14 +155,14 @@ impl Runtime{
         if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1270.,250.,560.,55.),key,&labels,selected,true){selected=i;ctx.data_mut(|d|d.insert_temp(key,i));}
         if let Some(&i)=targets.get(selected){
             let material=de_f_status(418,i);let labor=de_f_status(419,i);let ticks=de_f_status(420,i);let diy=de_f_status(421,i);let xp=de_f_status(422,i);let free=status(73)!=0&&status(423)!=0&&ticks>0;
-            txt(p,l,1270.,340.,19.,format!("Pièces / entretien · {material} cr"),WHITE,TextRole::Body);
-            txt(p,l,1270.,380.,19.,format!("Main-d’œuvre · {labor} cr"),DIM,TextRole::Body);
+            txt(p,l,1270.,340.,19.,format!("Pièces / entretien · {}",cash(material)),WHITE,TextRole::Body);
+            txt(p,l,1270.,380.,19.,format!("Main-d’œuvre · {}",cash(labor)),DIM,TextRole::Body);
             txt(p,l,1270.,420.,19.,format!("Expertise · {xp} requise"),DIM,TextRole::Body);
-            if small(ui,p,l,l.rect(1270.,480.,560.,58.),"fleet-service-paid",&format!("Garage · {} cr · {ticks} unités",material+labor),free&&status(18)>=material+labor,false){self.run_action(frame,100,i);}
-            if small(ui,p,l,l.rect(1270.,550.,560.,58.),"fleet-service-diy",&format!("Moi-même · {material} cr · {diy} unités"),free&&status(18)>=material&&status(197)>=xp,false){self.run_action(frame,101,i);}
+            if small(ui,p,l,l.rect(1270.,480.,560.,58.),"fleet-service-paid",&format!("Garage · {} · {ticks} unités",cash(material+labor)),free&&status(18)>=material+labor,false){self.run_action(frame,100,i);}
+            if small(ui,p,l,l.rect(1270.,550.,560.,58.),"fleet-service-diy",&format!("Moi-même · {} · {diy} unités",cash(material)),free&&status(18)>=material&&status(197)>=xp,false){self.run_action(frame,101,i);}
             if i==4&&status(429)!=0{
                 let cost=de_f_status(22,4);let labor=status(439);
-                if small(ui,p,l,l.rect(1270.,610.,560.,34.),"fleet-order-pit-fluid",&format!("Réserve aux puits : {} · achat {cost} cr · montage {labor} cr",de_f_status(21,4)),status(73)!=0&&status(18)>=cost,false){self.run_action(frame,6,4);}
+                if small(ui,p,l,l.rect(1270.,610.,560.,34.),"fleet-order-pit-fluid",&format!("Réserve aux puits : {} · achat {} · montage {}",de_f_status(21,4),cash(cost),cash(labor)),status(73)!=0&&status(18)>=cost,false){self.run_action(frame,6,4);}
             }
         }
         let pending=status(410);
@@ -179,7 +182,7 @@ impl Runtime{
                 let free=status(73)!=0&&status(423)!=0;
                 if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1270.,y+35.,560.,50.),key,&options,selected,free){selected=i;ctx.data_mut(|d|d.insert_temp(key,i));}
                 let fee=status(435);let paid_ticks=status(436);let xp=status(437);let diy_ticks=status(438);
-                if small(ui,p,l,l.rect(1270.,y+105.,560.,53.),"fleet-tcu-paid",&format!("Garage · {fee} cr · {paid_ticks} unités"),free&&current!=selected&&status(18)>=fee,false){self.run_action(frame,105,selected as u32);}
+                if small(ui,p,l,l.rect(1270.,y+105.,560.,53.),"fleet-tcu-paid",&format!("Garage · {} · {paid_ticks} unités",cash(fee)),free&&current!=selected&&status(18)>=fee,false){self.run_action(frame,105,selected as u32);}
                 if small(ui,p,l,l.rect(1270.,y+170.,560.,53.),"fleet-tcu-diy",&format!("Moi-même · {diy_ticks} unités · Expertise {xp}"),free&&current!=selected&&status(197)>=xp,false){self.run_action(frame,105,0x100|selected as u32);}
             }
         }
@@ -291,14 +294,14 @@ impl Runtime{
             else if let Some(p)=drag_engine::f_garage::RunningPartKind::from_id(id.into()){format!("{p:?}")}else{"Origine".into()}
         };
         txt(p,l,1270.,205.,16.,"COMMANDES SPÉCIALISÉES",GREEN,TextRole::Kicker);
-        let all_parts=(156u16..=198).chain(drag_engine::platform_upgrade::FIRST..=drag_engine::platform_upgrade::LAST).filter_map(|id|SpecialistWorkshop::quote(model,id).map(|(cost,quote)|(id,cost,quote))).collect::<Vec<_>>();
+        let all_parts=(156u16..=198).chain(drag_engine::platform_upgrade::FIRST..=drag_engine::platform_upgrade::LAST).filter_map(|id|SpecialistWorkshop::quote_for_economy(model,id,economy()).map(|(cost,quote)|(id,cost,quote))).collect::<Vec<_>>();
         let pagekey=Id::new(("fleet-part-page",model as u16));let pages=all_parts.len().div_ceil(12).max(1);
         let mut page=ctx.data(|d|d.get_temp::<usize>(pagekey)).unwrap_or(0).min(pages-1);
         if small(ui,p,l,l.rect(1270.,232.,110.,25.),"parts-prev","‹",page>0,false){page-=1;ctx.data_mut(|d|d.insert_temp(pagekey,page));}
         if small(ui,p,l,l.rect(1720.,232.,110.,25.),"parts-next","›",page+1<pages,false){page+=1;ctx.data_mut(|d|d.insert_temp(pagekey,page));}
         txt(p,l,1470.,235.,12.,format!("{} / {}",page+1,pages),DIM,TextRole::Body);
         let parts=&all_parts[(page*12).min(all_parts.len())..((page+1)*12).min(all_parts.len())];
-        let labels=parts.iter().map(|(id,cost,_)|format!("{} · {} cr",part_name(*id),cost)).collect::<Vec<_>>();
+        let labels=parts.iter().map(|(id,cost,_)|format!("{} · {}",part_name(*id),cash(*cost))).collect::<Vec<_>>();
         let labels=labels.iter().map(String::as_str).collect::<Vec<_>>();
         let key=Id::new(("fleet-part-selection",model as u16));
         let mut index=ctx.data(|d|d.get_temp::<usize>(key)).unwrap_or(0).min(parts.len().saturating_sub(1));
@@ -306,18 +309,18 @@ impl Runtime{
         if !parts.is_empty(){
             if let Some(i)=ui_style::dropdown(ui,&layer,l,l.rect(1270.,260.,560.,55.),key,&labels,index,free){index=i;ctx.data_mut(|d|d.insert_temp(key,i));}
             let (id,cost,q)=parts[index];
-            txt(p,l,1270.,334.,16.,format!("Montage {} cr · {} unités · Expertise {}",q.labor,q.professional_ticks,q.expertise_required),DIM,TextRole::Body);
+            txt(p,l,1270.,334.,16.,format!("Montage {} · {} unités · Expertise {}",cash(q.labor),q.professional_ticks,q.expertise_required),DIM,TextRole::Body);
             if small(ui,p,l,l.rect(1270.,376.,560.,55.),"fleet-order","Commander",free&&status(18)>=cost,false){self.run_action(frame,97,id as u32);}
         }
         txt(p,l,1270.,466.,16.,"PIÈCES EN INVENTAIRE",GREEN,TextRole::Kicker);
         let spare=(0..status(406)).filter(|&i|de_f_status(409,i)==model as u32).take(4).collect::<Vec<_>>();
         for (row,i) in spare.into_iter().enumerate(){
             let id=de_f_status(407,i);let cat=de_f_status(408,i)as u16;let y=504.+row as f32*80.;
-            let quote=SpecialistWorkshop::quote(model,if cat==0{162}else{cat});
+            let quote=SpecialistWorkshop::quote_for_economy(model,if cat==0{162}else{cat},economy());
             txt(p,l,1270.,y,16.,format!("{} · {} %",part_name(cat),de_f_status(414,i)),WHITE,TextRole::Body);
             if let Some((_,q))=quote {
                 let pit_tire=status(43)>0&&drag_engine::platform_upgrade::Upgrade::from_id(cat).is_some_and(|p|p.target==3);
-                if small(ui,p,l,l.rect(1270.,y+27.,270.,45.),("fleet-fit",id),&format!("{} · {} cr",if pit_tire{"Aux puits"}else{"Garage"},q.labor),(free||pit_tire)&&status(18)>=q.labor,false){self.run_action(frame,if pit_tire{30}else{98},id);}
+                if small(ui,p,l,l.rect(1270.,y+27.,270.,45.),("fleet-fit",id),&format!("{} · {}",if pit_tire{"Aux puits"}else{"Garage"},cash(q.labor)),(free||pit_tire)&&status(18)>=q.labor,false){self.run_action(frame,if pit_tire{30}else{98},id);}
                 if small(ui,p,l,l.rect(1558.,y+27.,270.,45.),("fleet-diy",id),"Installer soi-même",free&&q.self_available(status(197)),false){self.run_action(frame,99,id);}
             }
         }
@@ -428,7 +431,7 @@ impl Runtime{
             }
             txt(p,l,68.,931.,19.,symptom(),DIM,TextRole::Body);
             p.line_segment([l.pos(68.,982.),l.pos(1200.,982.)],Stroke::new(l.scale,Color32::from_rgb(59,79,92)));
-            let message=format!("Contrat · +{} cr · {}/{} j",status(32),status(31),day);let job=ButtonContent::new(&message).icon(Icon::Wrench).density(ControlDensity::Standard);let job_size=job.measure(p,l,ButtonRole::Primary);
+            let message=format!("Contrat · +{} · {}/{} j",cash(status(32)),status(31),day);let job=ButtonContent::new(&message).icon(Icon::Wrench).density(ControlDensity::Standard);let job_size=job.measure(p,l,ButtonRole::Primary);
             let wait=ButtonContent::new("Attendre une journée").icon(Icon::Clock).density(ControlDensity::Standard);let wait_size=wait.measure(p,l,ButtonRole::Secondary);
             let (job_w,wait_w,h)=if l.wide(){(550.,570.,58.)}else{(job_size.x,wait_size.x,ControlDensity::Standard.height())};
             if ui_style::content_button(ui,p,l,l.rect(68.,998.,job_w,h),"job",job,ControlSpec::new(ButtonRole::Primary).enabled(free&&status(70)!=0)){self.run_action(frame,20,0);}
@@ -582,19 +585,19 @@ impl Runtime{
                     if let Some(d)=due{ui_style::icon(p,l.rect(465.,y+30.,16.,16.),Icon::Clock,DIM);label(p,l,487.,y+30.,&display_prefs::day_text(d,day));}
                     if rolling{
                         let kind=de_f_status(105,family);
-                        for (j,op,arg,cost,name)in [(0,28,kind,de_f_status(111,kind),"Commander"),(1,28,kind+256,de_f_status(112,kind),"Express")]{if small(ui,p,l,l.rect(645.+j as f32*138.,y+10.,130.,38.),("rolling-order",i,j),&format!("{name} · {cost} cr"),free&&status(18)>=cost,false){self.run_action(frame,op,arg);}}
+                        for (j,op,arg,cost,name)in [(0,28,kind,de_f_status(111,kind),"Commander"),(1,28,kind+256,de_f_status(112,kind),"Express")]{if small(ui,p,l,l.rect(645.+j as f32*138.,y+10.,130.,38.),("rolling-order",i,j),&format!("{name} · {}",cash(cost)),free&&status(18)>=cost,false){self.run_action(frame,op,arg);}}
                         if i>=5&&!known&&small(ui,p,l,l.rect(921.,y+10.,130.,38.),("maintenance-check",i),"Contrôler",free,false){self.run_action(frame,31,u32::from(i==6));}
                         if small(ui,p,l,l.rect(1059.,y+10.,130.,38.),("stock-open",cat),"Inventaire",true,false){self.parts.open_category(cat);self.garage_tab=6;}
                     }else{
                         for(j,(op,arg,cost,title))in [(6,k,de_f_status(22,k),"Commander"),(6,k+256,de_f_status(28,k),"Express"),(7,k,0,"Installer")].into_iter().enumerate(){
-                            let text=if j==2{if i==2{"Inventaire".into()}else{title.into()}}else{format!("{title} · {cost} cr")};
+                            let text=if j==2{if i==2{"Inventaire".into()}else{title.into()}}else{format!("{title} · {}",cash(cost))};
                             let enabled=if j==2&&i==2{true}else{free&&(if j==2{de_f_status(21,k)>0}else{status(18)>=cost})};
                             if small(ui,p,l,l.rect(if j==2{1059.}else{645.+j as f32*138.},y+10.,130.,38.),("maint",i,j),&text,enabled,false){if i==2&&j==2{self.parts.open_category(2);self.garage_tab=6;}else{self.run_action(frame,op,arg);}}
                         }
                     }
                     p.line_segment([l.pos(68.,y+58.),l.pos(1200.,y+58.)],Stroke::new(l.scale,Color32::from_rgb(49,67,80)));
                 }
-                if status(131)<100{label(p,l,70.,footer+4.,&format!("Châssis · {} %",status(131)));if small(ui,p,l,l.rect(645.,footer,310.,42.),"chassis",&format!("Réparer · {} cr",status(132)),free&&status(18)>=status(132),false){self.run_action(frame,32,0);}footer+=50.;}
+                if status(131)<100{label(p,l,70.,footer+4.,&format!("Châssis · {} %",status(131)));if small(ui,p,l,l.rect(645.,footer,310.,42.),"chassis",&format!("Réparer · {}",cash(status(132))),free&&status(18)>=status(132),false){self.run_action(frame,32,0);}footer+=50.;}
                 if status(43)>0&&status(1)==0&&de_f_status(21,4)>0&&small(ui,p,l,l.rect(645.,footer,310.,42.),"maint-pit-fluid","Aux puits · Fluides",true,false){self.run_action(frame,15,4);}
                 if small(ui,&right,l,l.rect(1270.,735.,280.,38.),"fuel-maint","Alimentation carburant",true,false){self.parts.open_category(10);self.garage_tab=6;}
                 if small(ui,&right,l,l.rect(1560.,735.,267.,38.),"cooling-maint","Refroidissement",true,false){self.parts.open_category(11);self.garage_tab=6;}

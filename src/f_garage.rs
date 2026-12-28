@@ -1,5 +1,5 @@
 //! Run-local garage rules. All balance values are supplied by the caller.
-use crate::{race::CarSpec,f_shutdown::{Runoff,Thermal}};
+use crate::{race::CarSpec,f_shutdown::{Runoff,Thermal},economy::{self,EconomyVersion,parts as dollar}};
 
 pub const COMPONENTS: usize = 5;
 
@@ -193,6 +193,7 @@ pub enum ReservedPart { Generic(Component), Clutch(ClutchPart), Running(RunningP
 
 #[derive(Clone)]
 pub struct Garage {
+    economy: EconomyVersion,
     policy: Policy,
     credits: u32,
     now: u64,
@@ -218,13 +219,18 @@ pub struct Garage {
 
 impl Garage {
     pub fn new(policy: Policy) -> Result<Self, Error> {
+        Self::new_with_economy(policy, EconomyVersion::LegacyCredits)
+    }
+    /// Explicit internal constructor: no saved session or gameplay API selects
+    /// DollarV1 until transaction and journal migration is complete.
+    pub(crate) fn new_with_economy(policy: Policy, economy: EconomyVersion) -> Result<Self,Error>{
         if policy.job_ticks == 0 || policy.job_ticks >= policy.ticks_per_day
             || policy.service_ticks == 0 || policy.service_ticks >= policy.ticks_per_day
             || policy.express_ticks == 0 || policy.express_ticks >= policy.standard_ticks
         {
             return Err(Error::InvalidPolicy);
         }
-        Ok(Self { policy, credits: policy.starting_credits, now: 0, health: [100; COMPONENTS],
+        Ok(Self { economy, policy, credits: policy.starting_credits, now: 0, health: [100; COMPONENTS],
             stock: [0; COMPONENTS], orders: Vec::new(), in_event: false,
             fitted_clutch:ClutchPart{id:1,kind:ClutchKind::Standard,health:100},
             parked_clutch:ClutchPart{id:2,kind:ClutchKind::Standard,health:100},
@@ -234,6 +240,20 @@ impl Garage {
             fitted_running:[RunningPart{id:1,kind:RunningPartKind::Street,health:100},RunningPart{id:2,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65000,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65002,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65003,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65006,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65007,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65008,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65012,kind:RunningPartKind::StockFlywheel,health:100},RunningPart{id:65014,kind:RunningPartKind::StockGearbox,health:100},RunningPart{id:65015,kind:RunningPartKind::StockDifferential,health:100},RunningPart{id:65018,kind:RunningPartKind::FrontPadsStock,health:100},RunningPart{id:65019,kind:RunningPartKind::FrontRotorStock,health:100},RunningPart{id:65020,kind:RunningPartKind::FrontCaliperStock,health:100},RunningPart{id:65021,kind:RunningPartKind::RearPadsStock,health:100},RunningPart{id:65022,kind:RunningPartKind::RearRotorStock,health:100},RunningPart{id:65023,kind:RunningPartKind::RearCaliperStock,health:100},RunningPart{id:65030,kind:RunningPartKind::StockSuspension,health:100},RunningPart{id:65031,kind:RunningPartKind::StockRims,health:100},RunningPart{id:65034,kind:RunningPartKind::StockBlock,health:100},RunningPart{id:65035,kind:RunningPartKind::StockPistonRods,health:100},RunningPart{id:65038,kind:RunningPartKind::StockCrank,health:100},RunningPart{id:65040,kind:RunningPartKind::StockHead,health:100},RunningPart{id:65041,kind:RunningPartKind::StockCam,health:100},RunningPart{id:65044,kind:RunningPartKind::StockEcu,health:100},RunningPart{id:65046,kind:RunningPartKind::StockIgnition,health:100},RunningPart{id:65048,kind:RunningPartKind::StockIntakeManifold,health:100},RunningPart{id:65050,kind:RunningPartKind::StockAirDuct,health:100},RunningPart{id:65052,kind:RunningPartKind::StockHeader,health:100},RunningPart{id:65054,kind:RunningPartKind::StockExhaustLine,health:100},RunningPart{id:65056,kind:RunningPartKind::StockOilPump,health:100},RunningPart{id:65058,kind:RunningPartKind::StockOilPan,health:100},RunningPart{id:65060,kind:RunningPartKind::StockWaterPump,health:100},RunningPart{id:65062,kind:RunningPartKind::StockCoolantCircuit,health:100},RunningPart{id:65064,kind:RunningPartKind::StockTiming,health:100},RunningPart{id:65066,kind:RunningPartKind::StockWastegate,health:100},RunningPart{id:65068,kind:RunningPartKind::RecircBov,health:100},RunningPart{id:65070,kind:RunningPartKind::NoNitrous,health:100},RunningPart{id:65072,kind:RunningPartKind::StockHalfshafts,health:100}],
             parked_running:[RunningPart{id:3,kind:RunningPartKind::Street,health:100},RunningPart{id:4,kind:RunningPartKind::StandardBrake,health:100},RunningPart{id:65001,kind:RunningPartKind::NaturallyAspirated,health:100},RunningPart{id:65004,kind:RunningPartKind::StockPump,health:100},RunningPart{id:65005,kind:RunningPartKind::StockInjectors,health:100},RunningPart{id:65009,kind:RunningPartKind::StockRadiator,health:100},RunningPart{id:65010,kind:RunningPartKind::StockOilCooling,health:100},RunningPart{id:65011,kind:RunningPartKind::StockChargeCooling,health:100},RunningPart{id:65013,kind:RunningPartKind::StockFlywheel,health:100},RunningPart{id:65016,kind:RunningPartKind::StockGearbox,health:100},RunningPart{id:65017,kind:RunningPartKind::StockDifferential,health:100},RunningPart{id:65024,kind:RunningPartKind::FrontPadsStock,health:100},RunningPart{id:65025,kind:RunningPartKind::FrontRotorStock,health:100},RunningPart{id:65026,kind:RunningPartKind::FrontCaliperStock,health:100},RunningPart{id:65027,kind:RunningPartKind::RearPadsStock,health:100},RunningPart{id:65028,kind:RunningPartKind::RearRotorStock,health:100},RunningPart{id:65029,kind:RunningPartKind::RearCaliperStock,health:100},RunningPart{id:65032,kind:RunningPartKind::StockSuspension,health:100},RunningPart{id:65033,kind:RunningPartKind::StockRims,health:100},RunningPart{id:65036,kind:RunningPartKind::StockBlock,health:100},RunningPart{id:65037,kind:RunningPartKind::StockPistonRods,health:100},RunningPart{id:65039,kind:RunningPartKind::StockCrank,health:100},RunningPart{id:65042,kind:RunningPartKind::StockHead,health:100},RunningPart{id:65043,kind:RunningPartKind::StockCam,health:100},RunningPart{id:65045,kind:RunningPartKind::StockEcu,health:100},RunningPart{id:65047,kind:RunningPartKind::StockIgnition,health:100},RunningPart{id:65049,kind:RunningPartKind::StockIntakeManifold,health:100},RunningPart{id:65051,kind:RunningPartKind::StockAirDuct,health:100},RunningPart{id:65053,kind:RunningPartKind::StockHeader,health:100},RunningPart{id:65055,kind:RunningPartKind::StockExhaustLine,health:100},RunningPart{id:65057,kind:RunningPartKind::StockOilPump,health:100},RunningPart{id:65059,kind:RunningPartKind::StockOilPan,health:100},RunningPart{id:65061,kind:RunningPartKind::StockWaterPump,health:100},RunningPart{id:65063,kind:RunningPartKind::StockCoolantCircuit,health:100},RunningPart{id:65065,kind:RunningPartKind::StockTiming,health:100},RunningPart{id:65067,kind:RunningPartKind::StockWastegate,health:100},RunningPart{id:65069,kind:RunningPartKind::RecircBov,health:100},RunningPart{id:65071,kind:RunningPartKind::NoNitrous,health:100},RunningPart{id:65073,kind:RunningPartKind::StockHalfshafts,health:100}],
             running_spares:Vec::new(),running_orders:Vec::new(),next_running_id:5,reserved_clutches:0,reserved_running:0,workshop_pricing:false,remembered_kits:Vec::new(),reserved_parts:Vec::new() })
+    }
+    pub fn economy(&self)->EconomyVersion{self.economy}
+    fn dollar_order(&self,material:u32,express:bool)->(u32,u32){
+        let shipping=if express{dollar::express_shipping(material)}else{0};
+        (material.saturating_add(shipping),if express{self.policy.express_ticks}else{self.policy.standard_ticks})
+    }
+    pub fn generic_fit_quote(&self,c:Component)->crate::workshop::FitQuote{
+        if self.economy==EconomyVersion::DollarV1{dollar::generic_fit(c)}else{crate::workshop::generic_quote(c)}
+    }
+    pub fn running_fit_quote(&self,k:RunningPartKind)->crate::workshop::FitQuote{
+        if self.economy==EconomyVersion::DollarV1{dollar::running_fit(k)}else{crate::workshop::running_quote(k)}
+    }
+    pub fn clutch_fit_quote(&self,k:ClutchKind)->crate::workshop::FitQuote{
+        if self.economy==EconomyVersion::DollarV1{dollar::generic_fit(Component::Clutch)}else{crate::workshop::clutch_quote(k)}
     }
     pub fn credits(&self) -> u32 { self.credits }
     pub(crate) fn set_roster_service_wear(&mut self){self.policy.wear_per_pass=crate::campaign::ROSTER_SERVICE_WEAR;}
@@ -249,7 +269,7 @@ impl Garage {
     pub fn fuel_remaining_l(&self)->f32{self.fuel_l[0]}
     pub fn tank_capacity_l(&self)->f32{self.fitted_family(46).kind.tank_spec().0}
     pub fn consume_fuel(&mut self,l:f32){if self.chassis_enabled&&l.is_finite(){self.fuel_l[0]=(self.fuel_l[0]-l.max(0.)).max(0.);}}
-    pub fn refuel_quote(&self)->u32{if !self.chassis_enabled{return 0}((self.tank_capacity_l()-self.fuel_l[0]).clamp(0.,5.)/4.).ceil() as u32}
+    pub fn refuel_quote(&self)->u32{if !self.chassis_enabled{return 0}let l=(self.tank_capacity_l()-self.fuel_l[0]).clamp(0.,5.);if self.economy==EconomyVersion::DollarV1{dollar::fuel(l)}else{(l/4.).ceil() as u32}}
     pub fn refuel(&mut self)->Result<(),Error>{let cost=self.refuel_quote();if cost==0{return Err(Error::NoReplacement)}self.debit(cost)?;self.fuel_l[0]=(self.fuel_l[0]+5.).min(self.tank_capacity_l());self.advance(1);Ok(())}
     /// Defined game-series scrutineering requirements (not sanctioning-body rules).
     /// B+: cage, competition seat and harness; A+: race fuel cell; S/final: chute.
@@ -276,7 +296,7 @@ impl Garage {
     pub fn nitrous_capacity(&self)->f32{match self.fitted_family(37).kind{RunningPartKind::StreetNitrous=>1.8,RunningPartKind::DragNitrous=>3.6,_=>0.}}
     pub fn nitrous_remaining(&self)->f32{self.nitrous_remaining[0]}
     pub fn nitrous_auto(&self)->bool{self.nitrous_auto[0]}
-    pub fn nitrous_refill_cost(&self)->u32{if !self.boost_enabled{0}else{((self.nitrous_capacity()-self.nitrous_remaining[0]).max(0.)*12.).ceil() as u32}}
+    pub fn nitrous_refill_cost(&self)->u32{if !self.boost_enabled{0}else{let kg=(self.nitrous_capacity()-self.nitrous_remaining[0]).max(0.);if self.economy==EconomyVersion::DollarV1{dollar::nitrous(kg)}else{(kg*12.).ceil() as u32}}}
     pub fn refill_nitrous(&mut self)->Result<(),Error>{self.ensure_free()?;let cost=self.nitrous_refill_cost();if cost==0{return Err(Error::NoReplacement)}self.debit(cost)?;self.nitrous_remaining[0]=self.nitrous_capacity();self.advance(1);Ok(())}
     pub fn set_nitrous_mode(&mut self,automatic:bool)->bool{if !self.boost_enabled||self.nitrous_capacity()==0.||self.nitrous_auto[0]==automatic{return false}self.nitrous_auto[0]=automatic;true}
     pub(crate) fn enable_service(&mut self)->bool{if !self.airpath_enabled||self.service_enabled{return false}self.service_enabled=true;true}
@@ -387,6 +407,7 @@ impl Garage {
         let p=self.new_clutch(kind,health);self.clutch_spares.push(p);Ok(())
     }
     pub fn clutch_quote(&self,kind:ClutchKind,express:bool)->(u32,u32){
+        if self.economy==EconomyVersion::DollarV1{return self.dollar_order(dollar::clutch_material(kind),express)}
         let (base,delay)=self.quote_order(Component::Clutch,express);
         (kind.price(base),delay)
     }
@@ -424,6 +445,7 @@ impl Garage {
         self.clutch_spares.iter().find(|p|p.id==id).map(|p|self.clutch_resale_amount(p.kind,p.health))
     }
     pub(crate) fn clutch_resale_amount(&self,kind:ClutchKind,health:u8)->u32{
+        if self.economy==EconomyVersion::DollarV1{return economy::resale(dollar::clutch_material(kind),health)}
         let full=self.part_only(kind.price(self.policy.prices[Component::Clutch as usize]),if kind.compatible(){crate::workshop::clutch_quote(kind).labor}else{0})/2;
         3+full.saturating_sub(3)*u32::from(health.min(100))/100
     }
@@ -467,7 +489,7 @@ impl Garage {
     pub fn thermal(&self)->Thermal {self.thermal[0]}
     pub fn chassis(&self)->u8 {self.chassis[0]}
     pub fn parked_chassis(&self)->u8 {self.chassis[1]}
-    pub fn chassis_quote(&self)->u32 {u32::from(100-self.chassis[0]).div_ceil(3)}
+    pub fn chassis_quote(&self)->u32 {let damage=u32::from(100-self.chassis[0]);if self.economy==EconomyVersion::DollarV1{if damage==0{0}else{120+damage*35}}else{damage.div_ceil(3)}}
     pub fn repair_chassis(&mut self)->Result<(),Error> {
         if self.chassis[0]==100{return Err(Error::NoReplacement);}
         self.debit(self.chassis_quote())?;
@@ -514,6 +536,7 @@ impl Garage {
         let p=self.new_running(kind,health);self.running_spares.push(p);Ok(())
     }
     pub fn running_quote(&self,kind:RunningPartKind,express:bool)->(u32,u32){
+        if self.economy==EconomyVersion::DollarV1{return self.dollar_order(dollar::running_material(kind),express)}
         let delay=if express{self.policy.express_ticks}else{self.policy.standard_ticks};
         let surcharge=if express{self.policy.express_cost}else{0};
         (self.part_only(kind.price(self.running_base(kind)),if kind.compatible(){crate::workshop::running_quote(kind).labor}else{0}).saturating_add(surcharge),delay)
@@ -556,7 +579,15 @@ impl Garage {
     pub fn fit_running(&mut self,id:u16)->Result<(),Error>{self.ensure_free()?;self.do_fit_running(id,false)}
     pub fn pit_fit_running(&mut self,id:u16,remaining:u32)->Result<u32,Error>{
         if !self.in_event||remaining<self.policy.service_ticks{return Err(Error::InEvent);}
-        self.do_fit_running(id,true)?;Ok(remaining-self.policy.service_ticks)
+        if self.economy==EconomyVersion::DollarV1{
+            let kind=if id==0{RunningPartKind::Street}else{self.running_spares.iter().find(|p|p.id==id).ok_or(Error::NoReplacement)?.kind};
+            // Commit wallet, inventory and pit time atomically, or none.
+            let mut trial=self.clone();
+            trial.credits=trial.credits.checked_sub(self.running_fit_quote(kind).labor).ok_or(Error::InsufficientCredits)?;
+            trial.do_fit_running(id,true)?;
+            *self=trial;
+        }else{self.do_fit_running(id,true)?;}
+        Ok(remaining-self.policy.service_ticks)
     }
     /// Take ownership of a real spare; the reservation occupies its inventory
     /// slot until the removed part is returned when installation completes.
@@ -658,6 +689,7 @@ impl Garage {
         self.running_spares.iter().find(|p|p.id==id).map(|p|self.running_resale_amount(p.kind,p.health))
     }
     pub(crate) fn running_resale_amount(&self,kind:RunningPartKind,health:u8)->u32{
+        if self.economy==EconomyVersion::DollarV1{return economy::resale(dollar::running_material(kind),health)}
         let full=self.part_only(kind.price(self.running_base(kind)),if kind.compatible(){crate::workshop::running_quote(kind).labor}else{0})/2;
         3+full.saturating_sub(3)*u32::from(health.min(100))/100
     }
@@ -688,7 +720,7 @@ impl Garage {
     pub fn set_suspension_setup(&mut self,preset:u8,diy:bool)->Result<(),Error>{
         self.ensure_free()?;
         if !matches!(self.fitted_family(17).kind,RunningPartKind::StreetCoilovers|RunningPartKind::DragCoilovers)||preset>2||preset==self.suspension_setup[0]&&self.suspension_custom[0].is_none(){return Err(Error::NoReplacement)}
-        if !diy{self.debit(3)?;}
+        if !diy{self.debit(economy::ServiceFee::SuspensionPreset.amount(self.economy))?;}
         self.suspension_setup[0]=preset;self.suspension_custom[0]=None;self.advance(if diy{3}else{2});Ok(())
     }
     pub fn wheel_hardware(&self,healthy:bool,enabled:bool)->crate::powertrain_wheels::Hardware{
@@ -815,6 +847,7 @@ impl Garage {
         self.clutch_temperature[0]=22.;self.last_clutch_overload[0]=0.;self.gear_temperatures[0]=[22.;2];self.tire_temperature[0]=[22.;4];self.brake_slip_wear_remainder[0]=0.;
         true
     }
+    pub fn job_pay(&self)->u32{self.policy.job_credits}
     pub fn shop_job(&mut self) -> Result<(), Error> {
         self.ensure_free()?;
         self.award(self.policy.job_credits);
@@ -832,6 +865,7 @@ impl Garage {
         Ok(())
     }
     pub fn quote_order(&self, component: Component, express: bool) -> (u32, u32) {
+        if self.economy==EconomyVersion::DollarV1{return self.dollar_order(dollar::generic_material(component),express)}
         let surcharge = if express { self.policy.express_cost } else { 0 };
         let delay = if express { self.policy.express_ticks } else { self.policy.standard_ticks };
         (self.part_only(self.policy.prices[component as usize],crate::workshop::generic_quote(component).labor).saturating_add(surcharge), delay)
@@ -875,7 +909,9 @@ impl Garage {
             remaining < self.policy.service_ticks {return Err(Error::InEvent);}
         if component==Component::Tires{return self.pit_fit_running(0,remaining);}
         let i=component as usize;
-        self.stock[i]=self.stock[i].checked_sub(1).ok_or(Error::NoReplacement)?;
+        let stock=self.stock[i].checked_sub(1).ok_or(Error::NoReplacement)?;
+        if self.economy==EconomyVersion::DollarV1{self.credits=self.credits.checked_sub(self.generic_fit_quote(component).labor).ok_or(Error::InsufficientCredits)?;}
+        self.stock[i]=stock;
         self.health[i]=100;
         self.advance(self.policy.service_ticks);
         Ok(remaining-self.policy.service_ticks)
@@ -920,6 +956,56 @@ mod tests {
             ticks_per_day: 8, service_ticks: 1, prices: [60, 50, 25, 20, 10],
             standard_ticks: 16, express_ticks: 8, express_cost: 15,
             wear_per_pass: [10, 3, 35, 8, 2] }).unwrap()
+    }
+    #[test]
+    fn dollar_pit_jobs_charge_once_and_insufficient_cash_is_atomic(){
+        let mut g=Garage::new_with_economy(Policy{starting_credits:1000,..fixture().policy},EconomyVersion::DollarV1).unwrap();
+        g.buy_stock(Fluids,0).unwrap();g.buy_stock(Tires,0).unwrap();
+        g.set_in_event(true);
+        let cash=g.credits();let t=g.time();
+        assert_eq!(g.pit_service(Fluids,1),Ok(0));
+        assert_eq!(g.credits(),cash-g.generic_fit_quote(Fluids).labor);
+        assert_eq!(g.time(),t+1);
+        let cash=g.credits();let t=g.time();
+        let stock=g.stock(Tires);let fitted=g.fitted_family(0);
+        g.credits=0;
+        assert_eq!(g.pit_service(Tires,1),Err(Error::InsufficientCredits));
+        assert_eq!((g.credits(),g.time(),g.stock(Tires),g.fitted_family(0)),(0,t,stock,fitted));
+        g.credits=cash;
+        assert_eq!(g.pit_service(Tires,1),Ok(0));
+        assert_eq!(g.credits(),cash-g.running_fit_quote(RunningPartKind::Street).labor);
+        assert_eq!(g.stock(Tires),stock-1);
+    }
+    #[test]
+    fn explicit_dollar_orders_debit_exact_material_and_shipping() {
+        let mut g=Garage::new_with_economy(Policy{starting_credits:3000,..fixture().policy},EconomyVersion::DollarV1).unwrap();
+        assert_eq!(g.economy(),EconomyVersion::DollarV1);
+        assert_eq!(g.quote_order(Fluids,false),(85,16));
+        assert_eq!(g.place_order(Fluids,false).unwrap().ready_at,16);
+        assert_eq!(g.credits(),2915);
+        let k=RunningPartKind::Drag;
+        let (p,t)=g.running_quote(k,true); assert_eq!((p,t),(1012,8));
+        g.order_running(k,true).unwrap();assert_eq!(g.credits(),2915-p);
+        let (p,t)=g.clutch_quote(ClutchKind::Reinforced,true);assert_eq!((p,t),(715,8));
+        let cash=g.credits();g.order_clutch(ClutchKind::Reinforced,true).unwrap();assert_eq!(g.credits(),cash-p);
+        let cash=g.credits();assert_eq!(g.order_running(RunningPartKind::DragBlock,true),Err(Error::InsufficientCredits));
+        assert_eq!(g.credits(),cash);
+        g.advance(8);
+        let item=g.running_spares().iter().find(|p|p.kind==k).unwrap().id;
+        let sale=g.running_resale(item).unwrap();assert_eq!(sale,460);g.sell_running(item).unwrap();assert_eq!(g.credits(),cash+sale);
+        assert_eq!(g.generic_fit_quote(Fluids).labor,45);
+        assert_eq!(g.running_fit_quote(k).labor,90);
+        assert_eq!(g.clutch_fit_quote(ClutchKind::Reinforced).labor,475);
+    }
+    #[test]
+    fn explicit_dollar_kit_quotes_are_atomic_and_consumables_match_debits(){
+        let mut g=Garage::new_with_economy(Policy{starting_credits:2000,..fixture().policy},EconomyVersion::DollarV1).unwrap();
+        let kit=crate::workshop::RunningKit{id:12,parts:vec![RunningPartKind::Drag,RunningPartKind::DragBlock]};
+        let cash=g.credits();assert_eq!(g.purchase_running_kit(kit,false),Err(Error::InsufficientCredits));
+        assert_eq!(g.credits(),cash);assert!(g.remembered_kits().is_empty());assert!(g.running_orders.is_empty());
+        g.enable_chassis_parts();let quote=g.refuel_quote();assert_eq!(quote,9);
+        g.refuel().unwrap();assert_eq!(g.credits(),cash-quote);
+        g.chassis[0]=90;let cash=g.credits();let q=g.chassis_quote();assert_eq!(q,470);g.repair_chassis().unwrap();assert_eq!(g.credits(),cash-q);
     }
     #[test]
     fn full_kit_restores_active_thermal_baseline_without_time_or_parts_swap(){

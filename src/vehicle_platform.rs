@@ -830,9 +830,16 @@ impl Default for Fleet{
 impl Fleet{
     pub const MAX_CARS:usize=32;
     pub fn starter(model:ModelId)->Option<Self>{
-        if model==ModelId::CivicLegacy{return Some(Self::default())}
+        Self::starter_with_economy(model,crate::economy::EconomyVersion::LegacyCredits)
+    }
+    pub(crate) fn starter_with_economy(model:ModelId,version:crate::economy::EconomyVersion)->Option<Self>{
         let o=StarterOffer::by_model(model)?;
-        Some(Self{cars:vec![VehicleInstance{id:1,model,paid_price:o.price,drivetrain:Some(PlatformDrive::starter(model)?)}],active:1,next:2})
+        if model==ModelId::CivicLegacy{
+            let mut fleet=Self::default();
+            if version==crate::economy::EconomyVersion::DollarV1{fleet.cars[0].paid_price=version.starter_price(o);}
+            return Some(fleet)
+        }
+        Some(Self{cars:vec![VehicleInstance{id:1,model,paid_price:version.starter_price(o),drivetrain:Some(PlatformDrive::starter(model)?)}],active:1,next:2})
     }
     pub fn cars(&self)->&[VehicleInstance]{&self.cars}
     pub fn car(&self,id:u16)->Option<&VehicleInstance>{self.cars.iter().find(|v|v.id==id)}
@@ -846,11 +853,18 @@ impl Fleet{
         let d=self.drive_mut(id).ok_or(FleetError::LegacyOnly)?;
         let amount=(d.tank_capacity()-d.condition.fuel_l).clamp(0.,5.);
         if amount<=0.{return Ok(0)}
-        let price=(amount/4.).ceil()as u32;
+        let price=Self::fuel_price(garage.economy(),amount);
         garage.debit(price).map_err(|_|FleetError::Wallet)?;
         d.condition.fuel_l+=amount;
         let seconds=garage.elapsed_seconds(1);garage.workshop_elapsed(1);self.cool_all(seconds);
         Ok(price)
+    }
+    fn fuel_price(version:crate::economy::EconomyVersion,amount:f32)->u32{
+        if version==crate::economy::EconomyVersion::DollarV1{crate::economy::parts::fuel(amount)}else{(amount/4.).ceil() as u32}
+    }
+    pub fn active_refuel_quote(&self,version:crate::economy::EconomyVersion)->Option<u32>{
+        let d=self.active().drivetrain?;
+        Some(Self::fuel_price(version,(d.tank_capacity()-d.condition.fuel_l).clamp(0.,5.)))
     }
     pub fn active(&self)->&VehicleInstance{self.cars.iter().find(|v|v.id==self.active).expect("invariant: active vehicle owned")}
     pub fn active_drive_mut(&mut self)->Option<&mut PlatformDrive>{
@@ -871,7 +885,7 @@ impl Fleet{
         // The legacy Civic acquisition still uses the old journal.
         if model==ModelId::CivicLegacy{return Err(FleetError::LegacyOnly)}
         if self.cars.len()>=Self::MAX_CARS||self.next>u16::MAX as u32{return Err(FleetError::Full)}
-        let price=model.model().base_price;
+        let price=garage.economy().factory_price(model);
         garage.debit(price).map_err(|_|FleetError::Wallet)?;
         self.acquire(model,price)
     }
@@ -888,6 +902,23 @@ impl Fleet{
 mod tests {
     use super::*;
     use crate::race::{Race,Phase,Action};
+    #[test] fn dollar_fleet_purchases_refuel_and_prizes_share_wallet(){
+        use crate::{economy::EconomyVersion::DollarV1,f_garage::{Garage,Policy}};
+        let e=DollarV1;let offer=StarterOffer::by_model(ModelId::Mazda3Gx).unwrap();
+        let mut f=Fleet::starter_with_economy(offer.model,e).unwrap();
+        let mut g=Garage::new_with_economy(Policy{starting_credits:30_000,job_credits:30,job_ticks:2,ticks_per_day:8,service_ticks:1,prices:[1;5],standard_ticks:16,express_ticks:8,express_cost:2,wear_per_pass:[1;5]},e).unwrap();
+        assert_eq!(f.active().paid_price,e.starter_price(offer));
+        let q=f.active_refuel_quote(e).unwrap();let cash=g.credits();
+        assert_eq!(f.refuel_active(&mut g).unwrap(),q);assert_eq!(g.credits(),cash-q);
+        let p=e.factory_price(ModelId::ForteEx);let cash=g.credits();
+        let id=f.buy(&mut g,ModelId::ForteEx as u16).unwrap();
+        assert_eq!(f.car(id).unwrap().paid_price,p);assert_eq!(g.credits(),cash-p);
+        let cash=g.credits();let count=f.cars().len();
+        assert_eq!(f.buy(&mut g,ModelId::GolfR19 as u16),Err(FleetError::Wallet));
+        assert_eq!(g.credits(),cash);assert_eq!(f.cars().len(),count);
+        let id=f.claim_prize(ModelId::GolfR19).unwrap();
+        assert_eq!(f.car(id).unwrap().paid_price,0);assert_eq!(g.credits(),cash);
+    }
     #[test] fn named_turbo_packages_are_monotonic_and_do_not_grant_free_support_hardware(){
         use crate::platform_upgrade::Upgrade;
         let mut checked=0;

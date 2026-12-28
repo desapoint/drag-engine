@@ -30,6 +30,11 @@ pass and the balance changes are approved, merge that balance PR into the
 feature branch. Then open or update the ordinary feature PR targeting main.
 Do not directly merge a balance-only branch into main by default. The planner
 recognizes `bal/*` from `github.head_ref` regardless of the destination branch.
+The economy group also qualifies the versioned DollarV1 game with matched
+seeded starter careers. Use the explicit real-action policy flags in
+`scripts/dollar_economy_guard.py`; legacy balance stays unchanged. Count
+run caps as unresolved, never as defeats, and require exact cash ledgers
+and real vehicle progression. Do not tune on the fixed CI holdout seeds.
 The normal feature PR uses changed-scope validation; a comprehensive pre-merge release gate is still required. Main will run all 32 suites again unless the exact validated-tree evidence qualifies under the rules below.
 
 ## Explicit release-candidate gate before main merge

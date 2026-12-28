@@ -12,7 +12,7 @@ try{
   await fresh.mouse.click(666,665,{delay:150});await fresh.waitForTimeout(600);
   await fresh.screenshot({path:path.join(out,'new-save-meta.png')});await fresh.mouse.click(210,884,{delay:150});await fresh.waitForTimeout(800);await require('./starter-flow.cjs').purchaseStarter(async(x,y,ms)=>{await fresh.mouse.click(x,y,{delay:150});await fresh.waitForTimeout(ms)});
   await fresh.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]')[0]?.meta===true,null,{timeout:15000});
-  const created=await fresh.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);assert.equal(created.rules_version,29);assert.deepEqual(created.start_xp,[0,0,0,0]);assert.deepEqual(created.events,require('./current-civic-journal.cjs'));await fresh.close();
+  const created=await fresh.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1'))[0]);assert.equal(created.rules_version,30);assert.equal(created.economy_version,1);assert.deepEqual(created.start_xp,[0,0,0,0]);assert.deepEqual(created.events,require('./current-civic-journal.cjs'));await fresh.close();
  for(const meta of [false,true]){
   const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.addInitScript(meta=>{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true});if(!localStorage.getItem('drag-runtime-preview-v1'))localStorage.setItem('drag-runtime-preview-v1',JSON.stringify([{rules_version:29,name:'XP witness',seed:450,difficulty:0,assists:3,meta,events:[{Action:[1,1]},{Ticks:[1,1,100]},{Ticks:[2400,0,100]}]}]));},meta);

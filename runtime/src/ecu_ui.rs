@@ -27,12 +27,12 @@ impl Runtime{
             return
         }
         let xp=status(197);let fee=status(236);let diy_xp=status(238);
-        txt(p,l,1270.,295.,16.,format!("Garage : {fee} cr / {} · Soi-même : {} · Expertise {diy_xp}",display_prefs::day_text(status(237),status(30)),display_prefs::day_text(status(239),status(30))),DIM,TextRole::Body);
+        txt(p,l,1270.,295.,16.,format!("Garage : {} / {} · Soi-même : {} · Expertise {diy_xp}",garage_ui::cash(fee),display_prefs::day_text(status(237),status(30)),display_prefs::day_text(status(239),status(30))),DIM,TextRole::Body);
         for (i,name) in ["Origine","Sport","Haut régime"].into_iter().enumerate(){
             let cand=st(235,i as u32);let rpm=Tune::decode(cand).unwrap_or(Tune::STOCK).rpm;
             let y=329.+i as f32*62.;
             txt(p,l,1270.,y+7.,17.,format!("{name} · {rpm} tr/min"),WHITE,TextRole::Strong);
-            if small(ui,p,l,l.rect(1518.,y,150.,42.),("ecu-preset",i),&format!("Garage · {fee} cr"),ready&&cand!=code&&status(18)>=fee,false){self.run_action(frame,59,i as u32);return}
+            if small(ui,p,l,l.rect(1518.,y,150.,42.),("ecu-preset",i),&format!("Garage · {}",garage_ui::cash(fee)),ready&&cand!=code&&status(18)>=fee,false){self.run_action(frame,59,i as u32);return}
             if small(ui,p,l,l.rect(1679.,y,150.,42.),("ecu-self",i),"Soi-même",ready&&cand!=code&&xp>=diy_xp,false){self.run_action(frame,60,i as u32);return}
         }
         ui_layout::divider(p,l,1270.,1828.,520.,Color32::from_rgb(59,79,92));
@@ -67,7 +67,7 @@ impl Runtime{
         let text=if warning&16!=0{if warning&103==0{"Aucun risque détecté par ce contrôle."}else{"Risques détectés (le réglage reste possible)."}}else if warning&8!=0{"Diagnostic partiel · expertise insuffisante."}else{"Risques inconnus · expertise insuffisante."};
         txt(p,l,1270.,811.,15.,text,if warning&103!=0{Color32::from_rgb(235,174,112)}else{DIM},TextRole::Body);
         for (i,(_,risk)) in [(1,"Régime supérieur à la résistance"),(2,"Risque de combustion anormale"),(4,"Débit de carburant insuffisant"),(32,"Allumage insuffisant sous charge"),(64,"Pression hors capacité du collecteur")].into_iter().filter(|(b,_)|warning&b!=0).enumerate(){txt(p,l,1270.,835.+i as f32*18.,14.,risk,Color32::from_rgb(235,174,112),TextRole::Body);}
-        if small(ui,p,l,l.rect(1270.,927.,260.,42.),"ecu-diagnostic","Diagnostic · 5 cr",ready&&status(18)>=5&&warning&16==0,false){self.run_action(frame,62,arg);return}
+        if small(ui,p,l,l.rect(1270.,927.,260.,42.),"ecu-diagnostic",&format!("Diagnostic · {}",garage_ui::cash(status(443))),ready&&status(18)>=status(443)&&warning&16==0,false){self.run_action(frame,62,arg);return}
         if small(ui,p,l,l.rect(1540.,927.,288.,42.),"ecu-apply",&format!("Appliquer · {}",display_prefs::day_text(1,status(30))),ready&&arg!=code,true){self.run_action(frame,61,arg);}
         if small(ui,p,l,l.rect(1270.,981.,260.,42.),"ecu-reset","Réinitialiser le brouillon",arg!=code,false){ctx.data_mut(|d|d.insert_temp(id,(key,current)));}
     }

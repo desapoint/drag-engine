@@ -64,7 +64,20 @@ fn node_style(n:&Node)->NodeStyle{
     }
     NodeStyle{fg:rgb(fg),edge:rgb(edge),bg:rgb(bg),label:rgb(label)}
 }
-fn reward(n:&Node)->&'static str{if n.rival{return "Fin du parcours"}match n.reward{1=>"Crédits",2=>"Cartes de pièces",3=>"Crédits + carte",4=>"Récompense aléatoire",_=>""}}
+fn reward_label(economy:drag_engine::economy::EconomyVersion,kind:u32,rival:bool,amount:u32)->String{
+    use drag_engine::economy::EconomyVersion;
+    if economy==EconomyVersion::DollarV1{
+        if rival||kind==1{return economy.format(amount)}
+        if kind==2&&amount>0||kind==3{return format!("{} + carte",economy.format(amount))}
+    }
+    if rival{return "Fin du parcours".into()}
+    match kind{1=>"Crédits",2=>"Cartes de pièces",3=>"Crédits + carte",4=>"Récompense aléatoire",_=>""}.into()
+}
+fn reward(n:&Node)->String{
+    let economy=garage_ui::economy();
+    let amount=if economy==drag_engine::economy::EconomyVersion::DollarV1&&n.reward!=4&&!n.start{de_f_status(453,if n.rival{0}else{n.reward})}else{0};
+    reward_label(economy,n.reward,n.rival,amount)
+}
 fn difficulty(level:u32)->(&'static str,Color32){match level{1=>("FACILE",rgb(0x9bd0a4)),2=>("NORMAL",rgb(0xc1cfda)),3=>("DIFFICILE",rgb(0xeec68a)),4=>("EXTRÊME",rgb(0xf2a2a0)),_=>("",DIM)}}
 fn icon(p:&Painter,c:Pos2,s:f32,n:&Node,col:Color32){
     // Authored paths match legacy SVG's 24px viewbox, rather than
@@ -160,7 +173,7 @@ fn tooltip_rect(route:&Route,l:Layout,i:usize,w:f32,h:f32)->Rect{
 fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Display){
     let n=&route.nodes[i];let style=node_style(n);let (level,cc)=difficulty(n.level);
     let state=match n.state{NodeState::Open=>"Disponible",NodeState::Done=>"Terminé",NodeState::Skipped=>"Non choisie",NodeState::Locked=>"Verrouillé"};
-    let reward_label=if n.reward==4&&n.state==NodeState::Done{let award=de_f_status(141,n.id);mystery_heading(award)}else{reward(n).to_owned()};
+    let reward_label=if n.reward==4&&n.state==NodeState::Done{let award=de_f_status(141,n.id);mystery_heading(award)}else{reward(n)};
     let rows=(if n.reward==4{1}else if level.is_empty(){2}else{3})+u32::from(n.points>0);
     let hint=if n.rival{Some("Défaite : fin de run.")}else if n.reward==3{Some("Défi facultatif · adversaire plus rapide.")}else if n.reward==4{Some("Avance une étape sans temps de jeu.")}else{None};
     let w=340.;let h=89.+rows as f32*34.+if hint.is_some(){31.}else{0.};let r=tooltip_rect(route,l,i,w,h);let x=(r.left()-l.origin.x)/l.scale;let y=(r.top()-l.origin.y)/l.scale;
@@ -176,14 +189,14 @@ fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Di
     };
     let mut cy=94.;
     if n.reward!=4&&!level.is_empty(){row(cy,"Difficulté",level,cc);cy+=34.;}
-    row(cy,if n.rival{"Épreuve"}else{"Récompense"},&reward_label,style.fg);cy+=34.;
+    row(cy,if garage_ui::economy()==drag_engine::economy::EconomyVersion::DollarV1&&n.reward!=4{"Gain potentiel"}else if n.rival{"Épreuve"}else{"Récompense"},&reward_label,style.fg);cy+=34.;
     if n.points>0{row(cy,"Progression",&format!("+{} pts",n.points),GREEN);cy+=34.;}
     if n.reward!=4{row(cy,"Distance",&units.distance(402.336),WHITE);}
     if let Some(t)=hint{ui_layout::divider(p,l,x+16.,x+w-16.,y+h-41.,rgb(0x354754));p.text(l.pos(x+16.,y+h-21.),Align2::LEFT_CENTER,t,l.font(13.4,TextRole::Body),DIM);}
 }
 fn mystery_heading(award:u32)->String{match award{
-    1|2=>format!("{} crédits",de_f_status(142,award-1)),
-    3=>"Kit secours complet".into(),4=>format!("{} crédits",de_f_status(142,2)),
+    1|2=>garage_ui::cash_long(de_f_status(142,award-1)),
+    3=>"Kit secours complet".into(),4=>garage_ui::cash_long(de_f_status(142,2)),
     1001..=1420=>reward_ui::card_name(award-1000).into(),
     _=>"Récompense reçue".into(),
 }}
@@ -294,7 +307,7 @@ impl Runtime{
             let n=&route.nodes[i];
             if n.reward==4{
                 // The selection itself is the commitment; no second chance to skip the node.
-                if self.run_action(frame,34,n.id){let award=de_f_status(141,n.id);self.message=match award{1|2=>format!("{} crédits",de_f_status(142,award-1)),3=>"Kit secours complet".into(),4=>format!("{} crédits",de_f_status(142,2)),_=>"Récompense reçue".into()};self.route=Some(std::sync::Arc::new(Route::read()));self.mystery_reveal=true;}
+                if self.run_action(frame,34,n.id){let award=de_f_status(141,n.id);self.message=match award{1|2=>garage_ui::cash_long(de_f_status(142,award-1)),3=>"Kit secours complet".into(),4=>garage_ui::cash_long(de_f_status(142,2)),_=>"Récompense reçue".into()};self.route=Some(std::sync::Arc::new(Route::read()));self.mystery_reveal=true;}
             }
             else if self.run_action(frame,1,n.id){self.enter_race(ctx);return}
         }
@@ -320,7 +333,7 @@ impl Runtime{
             icon(p,c,1.64*l.scale,n,style.fg);
             node_label(p,l,c+vec2(0.,NODE_TITLE_Y*l.scale),&n.title,18.,TextRole::Heavy,style.label,NODE_TITLE_HEIGHT);
             if !n.start{
-                let detail=if n.state==NodeState::Done{format!("✓ {}",reward(n))}else{reward(n).to_string()};
+                let detail=if n.state==NodeState::Done&&garage_ui::economy()==drag_engine::economy::EconomyVersion::DollarV1&&n.reward!=4{"✓ Terminée".into()}else if n.state==NodeState::Done{format!("✓ {}",reward(n))}else{reward(n)};
                 let detail_col=if n.state==NodeState::Open{rgb(0xe1d9c5)}else{rgb(0xb2bfd3)};
                 node_label(p,l,c+vec2(0.,NODE_REWARD_Y*l.scale),&detail,13.8,TextRole::Body,detail_col,NODE_REWARD_HEIGHT);
                 let (label,cc)=difficulty(n.level);if !label.is_empty(){
@@ -400,5 +413,21 @@ impl Runtime{
             assert!(area.width()<=0.||area.height()<=0.);
             assert!(t.left()>=16.&&t.right()<=1904.&&t.top()>=76.&&t.bottom()<=1064.);
         }
+    }
+}
+
+#[cfg(test)]
+mod dollar_reward_label_tests{
+    use super::reward_label;
+    use drag_engine::economy::EconomyVersion::{LegacyCredits,DollarV1};
+    #[test]
+    fn shows_exact_dollar_purses_without_changing_old_route_labels(){
+        assert_eq!(reward_label(LegacyCredits,1,false,40),"Crédits");
+        assert_eq!(reward_label(LegacyCredits,3,false,48),"Crédits + carte");
+        assert_eq!(reward_label(DollarV1,1,false,1250),"$1,250");
+        assert_eq!(reward_label(DollarV1,3,false,1400),"$1,400 + carte");
+        assert_eq!(reward_label(DollarV1,2,false,0),"Cartes de pièces");
+        assert_eq!(reward_label(DollarV1,4,false,0),"Récompense aléatoire");
+        assert_eq!(reward_label(DollarV1,0,true,1700),"$1,700");
     }
 }
