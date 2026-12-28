@@ -214,8 +214,16 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     label(19.2,400.,10.4,"depuis le vert.",false,fine);
     let mut notes=Vec::new();
     if status(8)==4{notes.push("Nouvel arbre disponible.".into());}
-    if status(7)==1{notes.push(format!("Récompense : {}.",garage_ui::cash_long(status(150))));}
-    if status(7)==3{notes.push(format!("Défi réussi : {} et une carte.",garage_ui::cash_long(status(136))));}
+    if garage_ui::economy()==drag_engine::economy::EconomyVersion::DollarV1{
+        let cash=status(150);
+        if status(8)==4&&cash>0{notes.push(format!("Prime du rival : {}.",garage_ui::cash_long(cash)));}
+        else if status(7)==1{notes.push(format!("Récompense : {}.",garage_ui::cash_long(cash)));}
+        else if status(7)==2&&cash>0{notes.push(format!("Récompense : {} et une carte.",garage_ui::cash_long(cash)));}
+        else if status(7)==3{notes.push(format!("Défi réussi : {} et une carte.",garage_ui::cash_long(cash)));}
+    }else{
+        if status(7)==1{notes.push(format!("Récompense : {}.",garage_ui::cash_long(status(150))));}
+        if status(7)==3{notes.push(format!("Défi réussi : {} et une carte.",garage_ui::cash_long(status(136))));}
+    }
     let note=runoff(units);
     if !note.trim().is_empty(){notes.push(note.trim().into());}
     if !notes.is_empty(){

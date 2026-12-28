@@ -416,3 +416,57 @@ but the strict per-seed difficulty ordering is not. The observed
 difficulty inversion cannot be fixed legitimately by forcing wins
 or manipulating seed selection. Finish remaining L and K evidence
 before deciding the next action.
+
+### Closed experiments and targeted retry-policy audit
+
+K451 prepared: 12/8/7 winners, Normal four censored, Hard one;
+with J451 fast controls the quick guard fails unresolved runs and
+wage share. L450 fast: 10/1/0 wins, Hard one unresolved, median
+wage shares 14.3/26.2/28.1%. With I450 prepared all guard criteria
+pass. L451 fast: 9/0/0 wins, Easy1/Normal1/Hard2 unresolved,
+wage shares 14.8/35.8/51.8%; with I451 the guard still fails
+difficulty ordering and wages. No changes to candidate B economy.
+
+The exact seed451 Hard Mazda3 GX (model8) trace exposed a driver
+harness problem rather than a price itself. Its first championship
+at rank E yielded a medal; after four ordinary races, the runner
+entered D at race8. From then on it endlessly re-entered the same
+edition: its three heats automatically satisfied the benchmark's
+"two races since last attempt" rule. The result is 600 races, six
+wins, 211 championship attempts, 807 jobs, $200,409 service and
+$199,080 revenue ($193,680 jobs), zero replacement cars. The
+repeat policy has therefore failed to represent a competent
+rushed player. A separate issue remains the previously observed
+automatic launch and per-pass service wear: neither is changed
+in this experiment. Likewise a Lancer manual seed453 stalled in
+the service/pay cycle, so the issue is not exclusively one gearbox.
+
+M test-only policy has one principled correction for every
+model/difficulty: the first eligible championship at each rank
+is still entered immediately; after a failed attempt at the same
+rank with the same car, a fresh ordinary pass plus measured pace
+sufficient for two of the three actual published opponents is
+required before another attempt. A different car can retry.
+It uses the actual adjusted prize opponent and the same standard
+rank selection; no economy, vehicle physics, wear, rivals, seed
+selection or guard thresholds are altered. The documented binary
+SHA256 is 9d544c83683d1dce88a1f4c006fada77ebf7833143c8288fd1c52be41ef36f3c.
+The exact patch includes the H optional prepared-service flag
+but H is not enabled in these fast controls. The trace for the
+same Mazda3 seed451 Hard: both meta states lost after 19 races,
+11 wins, 3 championship attempts, 17 jobs, $10,399 service,
+$15,180 earned ($4,080 wages, 26.9%), $6,541 remaining.
+This is a genuine fast failure instead of a censored grind loop,
+not a manufactured victory. Raw trace excerpts and exact row data
+are retained. Re-evaluate all four previous seed cohorts under
+one fixed M policy, keeping the original B/H/I/J/K/L results.
+
+B-compatible UI correction (not J's rejected card purse):
+route nodes and tooltips now show the engine's exact potential
+cash for known events; mystery remains undisclosed and regular
+card events remain card-only. The rival's result receipt records
+the actual won tier's payment before advancing the tree.
+Legacy labels and journal economics remain unchanged. Focused
+core dollar tests 11/11, full core 271 passed/3 ignored, native
+runtime label test 1/1 and full runtime 168 passed. Cross-platform
+actual visual validation and fixed balance gates remain pending.
