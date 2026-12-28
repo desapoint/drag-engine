@@ -103,21 +103,28 @@ impl SpecialistWorkshop{
         };
         if let Some(slot)=slot{
             let p=self.installed.iter().find(|(c,p)|*c==car&&p.slot==slot)?.1;
-            return Self::quote(m.id,p.catalog).map(quote);
+            return Self::quote_for_economy(m.id,p.catalog,garage.economy()).map(quote);
         }
         let upgrade=Upgrade{target:target as u8,grade:if target<TARGETS{d.upgrade_grade(target as u8)}else{0}};
-        if upgrade.grade>0&&upgrade.supported(m.id){return upgrade.quote(m.id).map(quote)}
+        if upgrade.grade>0&&upgrade.supported(m.id){return Self::quote_for_economy(m.id,upgrade.id(),garage.economy()).map(quote)}
         let component=match target{0=>Some(Component::Engine),1=>Some(Component::Gearbox),2=>Some(Component::Clutch),3=>Some(Component::Tires),4=>Some(Component::Fluids),_=>None};
         if let Some(c)=component{
-            let q=crate::workshop::generic_quote(c);let (mut material,_)=garage.quote_order(c,false);
+            let q=garage.generic_fit_quote(c);let (mut material,_)=garage.quote_order(c,false);
             if target==3{material=(material*u32::from(m.fit.rim_width_mm)).div_ceil(178);}
             return Some(quote((material,q)))
         }
         if target==5{
-            return Some((((1.-h)*100./3.).ceil()as u32,FitQuote{labor:0,professional_ticks:1,self_ticks:2,expertise_required:4}))
+            let damage=(1.-h)*100.;
+            let material=if garage.economy()==crate::economy::EconomyVersion::DollarV1{120+(damage.ceil() as u32)*35}else{(damage/3.).ceil()as u32};
+            return Some((material,FitQuote{labor:0,professional_ticks:1,self_ticks:2,expertise_required:4}))
         }
         let k=match target{6=>RunningPartKind::FrontPadsStock,7=>RunningPartKind::FrontRotorStock,8=>RunningPartKind::FrontCaliperStock,9=>RunningPartKind::RearPadsStock,10=>RunningPartKind::RearRotorStock,11=>RunningPartKind::RearCaliperStock,12|14=>RunningPartKind::StockDifferential,13|15=>RunningPartKind::StockHalfshafts,_=>return None};
-        let q=crate::workshop::running_quote(k);
+        let q=garage.running_fit_quote(k);
+        if garage.economy()==crate::economy::EconomyVersion::DollarV1{
+            let mut material=crate::economy::parts::running_material(k);
+            if (6..=11).contains(&target){let diameter=if target>=9{m.id.identity().map_or(m.fit.brake_diameter_mm,|i|i.rear_brake_mm)}else{m.fit.brake_diameter_mm};material=(material*u32::from(diameter)).div_ceil(280);}
+            return Some(quote((material,q)))
+        }
         let mut total=k.price(if matches!(target,12|14){38}else{0});
         if (6..=11).contains(&target){let diameter=if target>=9{m.id.identity().map_or(m.fit.brake_diameter_mm,|i|i.rear_brake_mm)}else{m.fit.brake_diameter_mm};total=(total*u32::from(diameter)).div_ceil(262);}
         Some(quote((crate::workshop::part_only(total,q.labor,true),q)))
@@ -168,17 +175,25 @@ impl SpecialistWorkshop{
         if let Some(p)=crate::driveline::TransferPart::from_id(catalog){return Some(p.quote())}
         crate::driveline::PropShaftPart::from_id(catalog).map(|p|p.quote())
     }
+    pub fn quote_for_economy(fit:ModelId,catalog:u16,version:crate::economy::EconomyVersion)->Option<(u32,FitQuote)>{
+        if version==crate::economy::EconomyVersion::DollarV1{crate::economy::parts::specialist_quote(fit,catalog)}else{Self::quote(fit,catalog)}
+    }
+    pub fn order_quote(garage:&Garage,fit:ModelId,catalog:u16,express:bool)->Option<(u32,u32)>{
+        let (material,_)=Self::quote_for_economy(fit,catalog,garage.economy())?;
+        let (_,delay)=garage.quote_order(Component::Engine,express);
+        let shipping=if garage.economy()==crate::economy::EconomyVersion::DollarV1{
+            if express{crate::economy::parts::express_shipping(material)}else{0}
+        }else{garage.quote_order(Component::Engine,express).0.saturating_sub(garage.quote_order(Component::Engine,false).0)};
+        Some((material.saturating_add(shipping),delay))
+    }
     pub fn order(&mut self,garage:&mut Garage,fit:ModelId,catalog:u16,express:bool)->Result<u16,Error>{
-        let (material,_)=Self::quote(fit,catalog).ok_or(Error::Incompatible)?;
+        let (price,delay)=Self::order_quote(garage,fit,catalog,express).ok_or(Error::Incompatible)?;
         let slot=Slot::catalog(catalog).ok_or(Error::Incompatible)?;
         let mut factory=PlatformDrive::new(fit).ok_or(Error::Vehicle)?;
         if let Slot::Chassis(_)=slot{if !factory.fit_chassis(RunningPartKind::from_id(catalog.into()).ok_or(Error::Incompatible)?){return Err(Error::Incompatible)}}else if let Slot::Upgrade(_)=slot{if !factory.fit_upgrade(Upgrade::from_id(catalog).ok_or(Error::Incompatible)?,1.){return Err(Error::Incompatible)}}else if !factory.fit_new_specialist(catalog){return Err(Error::Incompatible)}
         if self.next.max(1)>=65000||self.orders.len()+self.spares.len()+self.jobs.len()>=512{return Err(Error::Full)}
         // Use the ordinary market's existing delivery surcharge and delay,
         // not a second set of progression/economy rules.
-        let (normal,_)=garage.quote_order(Component::Engine,false);
-        let (delivery,delay)=garage.quote_order(Component::Engine,express);
-        let price=material.saturating_add(delivery.saturating_sub(normal));
         garage.debit(price).map_err(|_|Error::Funds)?;
         self.next=self.next.max(1);let id=self.next as u16;self.next+=1;
         self.orders.push(Order{part:Instance{id,catalog,fit,slot,payload:slot.read(factory)},ready_at:garage.time().saturating_add(u64::from(delay))});Ok(id)
@@ -191,7 +206,7 @@ impl SpecialistWorkshop{
         let part=self.spares[at];if part.fit!=v.model||part.payload.condition()<=0.{return Err(Error::Incompatible)}
         // Factory stock control modules are reclaimable with same labor as programmable controllers.
         let quote_id=if part.catalog==0{162}else{part.catalog};
-        let (_,quote)=Self::quote(v.model,quote_id).ok_or(Error::Incompatible)?;
+        let (_,quote)=Self::quote_for_economy(v.model,quote_id,garage.economy()).ok_or(Error::Incompatible)?;
         if diy&&!quote.self_available(xp){return Err(Error::Expertise)}
         // Register factory identities only after validation; wallet charge is
         // atomic with the job and removed spare.
@@ -210,7 +225,7 @@ impl SpecialistWorkshop{
         let at=self.spares.iter().position(|p|p.id==id).ok_or(Error::Unavailable)?;
         let part=self.spares[at];
         if part.fit!=v.model||part.slot!=Slot::Upgrade(3)||part.payload.condition()<=0.{return Err(Error::Incompatible)}
-        let (_,quote)=Self::quote(v.model,part.catalog).ok_or(Error::Incompatible)?;
+        let (_,quote)=Self::quote_for_economy(v.model,part.catalog,garage.economy()).ok_or(Error::Incompatible)?;
         let installed=self.installed.iter().position(|(c,p)|*c==car&&p.slot==part.slot).ok_or(Error::Incompatible)?;
         let old=self.installed[installed].1;
         let left=garage.named_pit_paid(false,quote.labor,remaining).map_err(|_|Error::Funds)?;
@@ -243,6 +258,27 @@ impl SpecialistWorkshop{
 mod tests{
     use super::*;use crate::f_garage::Policy;
     fn wallet()->Garage{Garage::new(Policy{starting_credits:1000,job_credits:12,job_ticks:2,ticks_per_day:8,service_ticks:2,prices:[10;5],standard_ticks:7,express_ticks:2,express_cost:5,wear_per_pass:[1;5]}).unwrap()}
+    #[test]fn dollar_specialist_material_express_and_labor_debit_once(){
+        use crate::economy::{EconomyVersion::DollarV1,parts};
+        let model=ModelId::Mazda3GtTurbo;
+        let mut g=Garage::new_with_economy(Policy{starting_credits:10_000,job_credits:30,job_ticks:2,ticks_per_day:8,service_ticks:2,prices:[10;5],standard_ticks:7,express_ticks:2,express_cost:5,wear_per_pass:[1;5]},DollarV1).unwrap();
+        let mut f=Fleet::default();g.award(DollarV1.factory_price(model));
+        let car=f.buy(&mut g,model as u16).unwrap();let mut w=SpecialistWorkshop::default();w.register(&f,car).unwrap();
+        let catalog=Upgrade{target:3,grade:1}.id();
+        let (m,q)=SpecialistWorkshop::quote_for_economy(model,catalog,DollarV1).unwrap();
+        let cash=g.credits();let (p,delay)=SpecialistWorkshop::order_quote(&g,model,catalog,true).unwrap();
+        assert_eq!(p,m+parts::express_shipping(m));let id=w.order(&mut g,model,catalog,true).unwrap();assert_eq!(g.credits(),cash-p);
+        g.workshop_elapsed(delay);w.settle(&mut f,g.time());
+        let ticks=w.start_fit(&f,&mut g,car,id,false,0).unwrap();assert_eq!(ticks,q.professional_ticks);assert_eq!(g.credits(),cash-p-q.labor);
+        g.workshop_elapsed(ticks);w.settle(&mut f,g.time());
+        assert_eq!(f.car(car).unwrap().drivetrain.unwrap().upgrade_grade(3),1);
+        let catalog=Upgrade{target:3,grade:2}.id();
+        let p=SpecialistWorkshop::order_quote(&g,model,catalog,false).unwrap().0;let cash=g.credits();let id=w.order(&mut g,model,catalog,false).unwrap();
+        g.workshop_elapsed(7);w.settle(&mut f,g.time());
+        let (_,q)=SpecialistWorkshop::quote_for_economy(model,catalog,DollarV1).unwrap();
+        assert_eq!(w.start_fit(&f,&mut g,car,id,true,u32::MAX).unwrap(),q.self_ticks);
+        assert_eq!(g.credits(),cash-p);
+    }
     #[test]fn top_end_defaults_do_not_shift_existing_journal_part_ids(){
         let mut g=wallet();let mut f=Fleet::starter(ModelId::RearCoupe).unwrap();let mut w=SpecialistWorkshop::default();
         w.register(&f,1).unwrap();

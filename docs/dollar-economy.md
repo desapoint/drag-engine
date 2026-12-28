@@ -48,3 +48,8 @@ orders and shipping, kit completion, used-component resale, chassis repair,
 fuel and nitrous quotes/debits. Legacy constructor remains unchanged. Fit
 quote helpers are available for the next Session/workshop integration; the
 new session mode is still disabled.
+
+Fleet/specialist checkpoint: constructor records explicit starter price, factory
+purchases and refueling share the Garage wallet, specialist orders quote shipping
+against their own materials and timed fitting/service uses the same-version labor.
+Prize acquisitions remain free. Session and save selection are still disabled.
