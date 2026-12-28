@@ -407,3 +407,12 @@ economy, so K cannot qualify the fixed quick guard either, irrespective
 of pending prepared cases. K451 prepared Normal already has four
 unresolved out of twelve slots (seven observed); retain complete
 results when available but do not release this candidate.
+
+Independent I453 and B fast controls complete, all 72: prepared
+12/8/10 vs fast7/0/0, zero censored. All wage shares below 28%;
+guard fails only prepared difficulty ordering (Normal8 vs Hard10).
+The improved prepared strategy is robust across multiple seeds
+but the strict per-seed difficulty ordering is not. The observed
+difficulty inversion cannot be fixed legitimately by forcing wins
+or manipulating seed selection. Finish remaining L and K evidence
+before deciding the next action.
