@@ -388,3 +388,13 @@ The experimental runtime route-label regression passed (1/1) after
 building native release runtime (three pre-existing warnings).
 Actual core card/rival payout tests already passed; this does not
 replace cross-platform visual checks when selecting final code.
+
+I independent seed452 completes 11/9/7 prepared wins vs unchanged
+B controls 9/0/0. Every guard passes on that seed. Aggregate
+I451+452 23/17/16 prepared vs17/0/0 fast; just one censored
+prepared attempt in each of Normal and Hard (out of24); full
+guard still fails only rushed Hard wage share 42.4%. I is better
+on these metrics than H (15/15 Normal/Hard prepare wins), while
+I451 and I453 individually have a small difficulty inversion.
+Do not change actual physics, rivals or target solely for these
+holdouts. J/K and practical-rank fast control remain unqualified.
