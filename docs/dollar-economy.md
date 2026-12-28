@@ -534,3 +534,32 @@ failures, three previously ignored; Python guard unit tests 4/4.
 The combined policy patch is archived; actual integrated quick/full
 executions and independent 450/453 rows continue. Do not treat the
 raw-review result as hosted release qualification.
+
+### Integrated candidate and independent checks (07:16 ET)
+
+The exact combined example rebuilds to the same SHA256
+`7a6ae4407c14adea8f870ebe00eb979e796d63c864dbffefdfd46b8cd68a7068`.
+The real quick guard command (no report-only flag) exited successfully,
+all 72 rows exactly equal to the archived fixed-cohort evidence.
+The actual full guard is running separately.
+
+Calibration seed 450: prepared 12/11/11 and fast 8/0/0, all review
+bounds pass. Independent seed 453: prepared 12/8/10 and fast 6/0/0.
+Seed 453 fails the single-cohort prepared difficulty ordering despite
+all other bounds passing. The aggregate across all four seeds (288
+attempts) passes all bounds: prepared 47/37/37 vs fast 29/0/0 out of
+48 per difficulty and strategy, one Hard prepared censor. Prepared
+median races increase 80.5 / 123 / 150.5. This is evidence of a clear
+preparation advantage, not proof of perfect difficulty ordering in
+each small sample. Retain the independent inversion; do not tune to
+the holdout or weaken the original thresholds.
+
+All policy changes are confined to the benchmark driver and its
+explicit strategy-specific environment flags. The production balance
+candidate is unchanged. No arbitrary hidden assistance, payouts,
+physics, or forced wins were added.
+
+The separately executed actual full guard also exited zero; all 144
+rows match the earlier fixed-cohort evidence exactly. Quick and full
+commands completed without report-only flags. Hosted comprehensive
+cross-platform CI and the release gate remain mandatory.

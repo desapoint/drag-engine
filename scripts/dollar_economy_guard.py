@@ -21,6 +21,15 @@ SEEDS = {"quick": (451,), "full": (451, 452)}
 OUTCOMES = {"won", "lost", "immobilized", "censored"}
 FLAGS = dict(BALANCE_CURRENT="1", BALANCE_DOLLARS="1",
              BALANCE_RACE_FIRST="1", BALANCE_WEAR="1", BALANCE_PIT="1")
+# Strategies use only real accepted game actions. Prepared drivers can select
+# appropriate preventive maintenance, reserves, medals and a lateral upgrade.
+# Rushed drivers may retry an edition after demonstrating improved pace.
+POLICY_FLAGS = {
+    18: dict(BALANCE_RISK_SERVICE="1", BALANCE_CAREFUL_PURCHASE="1",
+             BALANCE_CAREFUL_RESERVE="1", BALANCE_MEDAL_FIRST="1",
+             BALANCE_LATERAL_UPGRADE="1"),
+    22: dict(BALANCE_RETRY_PACE="1"),
+}
 CASH_FIELDS = ("start_cash", "final_cash", "cash_earned", "cash_spent",
                "parts_spent", "service_spent", "fuel_spent",
                "vehicles_spent", "jobs_earned")
@@ -31,6 +40,7 @@ COUNT_FIELDS = ("races", "race_wins", "jobs", "part_fits", "services",
 def run_cohort(binary, seed, difficulty, policy):
     env = {k: v for k, v in os.environ.items() if not k.startswith("BALANCE_")}
     env.update(FLAGS, BALANCE_FIRST_SEED=str(seed))
+    env.update(POLICY_FLAGS[policy])
     result = subprocess.run([str(binary), "1", "0", str(difficulty), str(policy)],
                             env=env, capture_output=True, text=True, check=True)
     if "Cash units: DollarV1" not in result.stderr:
@@ -180,7 +190,7 @@ def main():
     report = summarize(rows)
     findings = balance_findings(report)
     (output/"summary.json").write_text(json.dumps(
-        {"seeds": seeds, "environment": FLAGS, "cohorts": report,
+        {"seeds": seeds, "environment": FLAGS, "policy_environment": POLICY_FLAGS, "cohorts": report,
          "review_findings": findings}, indent=2)+"\n")
     lines = ["## DollarV1 matched roster", "",
              f"Seeds: {', '.join(map(str, seeds))}; 6 starters, 3 difficulties, 2 strategies, meta off/on.",
