@@ -44,11 +44,25 @@
 //! BALANCE_CURRENT=1 uses the actual seed-specific used starter market and
 //! action 104, with model-aware acquisition/upgrade decisions. Without it
 //! the exact historical benchmark (including policies 11/12) is unchanged.
+//! BALANCE_DOLLARS=1 opts into the exact versioned DollarV1 gameplay with
+//! BALANCE_CURRENT=1. Dollar cash reserves are explicit player-budget
+//! preferences; no prices or rewards are invented by this harness.
 //! BALANCE_PRIOR_META=points,packed,xp0,xp1,xp2,xp3 accepts the exact earned
 //! terminal state emitted to stderr by BALANCE_META_STATE=1. BALANCE_META_ONLY=1
 //! runs meta only. No injected parts, credits, or outcomes in default mode.
-use drag_engine::{session::*,vehicle_platform::{STARTERS,StarterOffer,ModelId},platform_workshop::SpecialistWorkshop};
+use drag_engine::{economy::EconomyVersion,session::*,vehicle_platform::{STARTERS,StarterOffer,ModelId},platform_workshop::SpecialistWorkshop};
 fn current_policy()->bool{std::env::var_os("BALANCE_CURRENT").is_some()}
+fn currency()->EconomyVersion{
+    if std::env::var_os("BALANCE_DOLLARS").is_some(){EconomyVersion::DollarV1}else{EconomyVersion::LegacyCredits}
+}
+// Explicit decision reserves, not conversion of game prices. Keep the
+// historical model's behavior exactly when comparing old journals.
+fn budget(legacy:u32)->u32{
+    if currency()==EconomyVersion::LegacyCredits{return legacy}
+    match legacy{12=>250,24=>750,30=>900,35=>1200,38=>1000,45=>1500,55=>1800,65=>2200,90=>3000,_=>panic!("unspecified reserve {legacy}")}
+}
+fn price(m:ModelId)->u32{currency().factory_price(m)}
+fn quote(m:ModelId,id:u16)->Option<(u32,drag_engine::workshop::FitQuote)>{SpecialistWorkshop::quote_for_economy(m,id,currency())}
 /// Compare healthy showroom estimates (not future race RNG/outcomes).
 /// The fixed reference test is public and uses the factory hardware.
 /// A small price penalty preserves a cost/performance trade-off.
@@ -59,7 +73,7 @@ fn value_score(m:ModelId)->f32{
         let x=m.model();let spec=x.factory_spec();
         let et=drag_engine::vehicle_rank::estimate_model_aware(spec,spec,spec.gears.transmission.forward_gears as u32,drag_engine::campaign::wheel_thresholds())
             .map_or(30.,|r|r.healthy_et_seconds);
-        let score= -et-x.base_price as f32*0.0025;
+        let score= -et-price(m) as f32*if currency()==EconomyVersion::DollarV1{0.000025}else{0.0025};
         cache.borrow_mut().insert(m,score);score
     })
 }
@@ -163,7 +177,7 @@ fn opening(o:StarterOffer,mode:u32)->(u32,u32,u32) {
         let installed=(0..st(411)).map(|j|de_f_status(412,j)).collect::<Vec<_>>();
         for catalog in [310u16,181,304,358,307] {
             if installed.contains(&u32::from(catalog)){continue}
-            let Some((material,q))=SpecialistWorkshop::quote(o.model,catalog)else{continue};
+            let Some((material,q))=quote(o.model,catalog)else{continue};
             if material+q.labor>initial{continue}
             if act(97,catalog.into()){
                 assert!(act(50,0));
@@ -185,13 +199,13 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
     let race_cap=if adaptive||staged{600}else if policy>=5{300}else{180};
     let random=policy==2;
     let mut rng=seed^0x992381;
-    assert_eq!(de_f_configure_starter_route(seed,d,a,2,o.model as u32),1);
+    assert_eq!(de_f_configure_starter_economy(seed,d,a,2,o.model as u32,currency() as u32),1);
     assert_eq!(de_f_reward_model(3),1);assert_eq!(de_f_launch_model(3),1);
     let prior=if meta{std::env::var("BALANCE_PRIOR_META").ok().map(|v|v.split(',').map(|x|x.trim().parse::<u32>().expect("earned meta state")).collect::<Vec<_>>())}else{None};
     if let Some(p)=prior {assert_eq!(p.len(),6);assert_eq!(de_f_progression_start(1,p[0],p[1]),1);assert_eq!(de_f_driver_start(p[2],p[3],p[4],p[5]),1);}
     else{assert_eq!(de_f_progression_start(meta as u32,0,0),1);}
     if o.model==ModelId::CivicLegacy {assert!(act(45,0));assert!(act(77,0));}
-    if staged{assert!(act(102,0));if current_policy(){assert!(act(104,0));}}
+    if staged||currency()==EconomyVersion::DollarV1{assert!(act(102,0));if current_policy(){assert!(act(104,0));}}
     let initial_et=st(37);let initial_cash=st(18);LEDGER.with(|cell|cell.set([0;7]));
     let (opening_spent,opening_service,opening_part)=opening(o,opening_mode);
     let opening_et=st(37);let opening_ticks=st(19);
@@ -266,17 +280,17 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 let mut options=ModelId::ALL.into_iter().filter(|m|m.factory_class()==class+1&&de_f_status(426,*m as u32)!=0).collect::<Vec<_>>();
                 options.sort_by(|&m,&n|value_score(n).total_cmp(&value_score(m)));
                 saving_for_upgrade=!options.is_empty();
-                if let Some(m)=options.into_iter().find(|m|st(18)>=m.model().base_price+24){
+                if let Some(m)=options.into_iter().find(|m|st(18)>=price(*m)+budget(24)){
                     if act(94,m as u32){let id=de_f_status(403,st(402)-1);assert!(act(95,id));fleet_buys+=1;let i=(st(430)-2)as usize;acquisition_races[i]=races;acquisition_ticks[i]=st(19);continue}
                 }
             }
             let mut serviced=false;
             // Use the already-installed programmable controller's actual
             // paid drag preset, not a synthesized shift/torque buff.
-            if torque_aware&&st(433)==2&&st(434)!=2&&st(18)>=st(435)+12&&act(105,2){services+=1;continue}
+            if torque_aware&&st(433)==2&&st(434)!=2&&st(18)>=st(435)+budget(12)&&act(105,2){services+=1;continue}
             // An available job is a real time-for-money tradeoff. Do not
             // synthesize credit, reset its availability or bypass workshop.
-            if policy>=5&&!rushed&&(!current_policy()||st(18)<45)&&st(70)>0&&act(20,0){jobs+=1;continue}
+            if policy>=5&&!rushed&&(!current_policy()||st(18)<budget(45))&&st(70)>0&&act(20,0){jobs+=1;continue}
             // A player may devote days to real jobs instead of being
             // forced to race a financially stranded, but operable, car.
             // Four days is this profile's preference, not a game limit.
@@ -288,11 +302,11 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             let installed=(0..st(411)).map(|j|de_f_status(412,j)).collect::<Vec<_>>();
             let next_clutch=if torque_priority&&!installed.contains(&308){Some(if installed.contains(&307){308}else{307})}else{None};
             let cash_goal=if torque_aware {
-                let clutch_goal=next_clutch.and_then(|id|SpecialistWorkshop::quote(model,id)).map_or(0,|(price,q)|price+q.labor+30);
+                let clutch_goal=next_clutch.and_then(|id|quote(model,id)).map_or(0,|(price,q)|price+q.labor+budget(30));
                 let class=st(430);
-                let fleet_goal=if class<4{ModelId::ALL.into_iter().filter(|m|m.factory_class()==class+1&&de_f_status(426,*m as u32)!=0).map(|m|m.model().base_price+55).min().unwrap_or(0)}else{0};
-                90.max(clutch_goal).max(fleet_goal)
-            }else{90};
+                let fleet_goal=if class<4{ModelId::ALL.into_iter().filter(|m|m.factory_class()==class+1&&de_f_status(426,*m as u32)!=0).map(|m|price(m)+budget(55)).min().unwrap_or(0)}else{0};
+                budget(90).max(clutch_goal).max(fleet_goal)
+            }else{budget(90)};
             if guided_jobs&&st(18)<cash_goal&&saving_days<if torque_aware{12}else{4} {
                 if st(70)>0&&act(20,0){jobs+=1;continue}
                 if act(11,0){saving_days+=1;continue}
@@ -300,12 +314,12 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             // A torque-optimized driver buys a stronger model-sized clutch
             // before replacing a merely worn stock part or adding boost.
             if let Some(id)=next_clutch {
-                if let Some((price,q))=SpecialistWorkshop::quote(model,id) {
+                if let Some((price,q))=quote(model,id) {
                     // A visibly collapsing current ET and a known affordable
                     // stronger clutch warrant a brief urgent work stop,
                     // not an intentional lower-rank farming strategy.
                     let emergency=emergency_fast&&st(37)>st(36).saturating_add(1200);
-                    let needed=price+q.labor+if emergency{0}else{12};
+                    let needed=price+q.labor+if emergency{0}else{budget(12)};
                     if emergency&&st(18)<needed&&saving_days<2{
                         if st(70)>0&&act(20,0){jobs+=1;continue}
                         if act(11,0){saving_days+=1;continue}
@@ -318,9 +332,9 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 }
             }
             let mut reserve=if reserve_first{
-                if model==ModelId::CivicLegacy{(0..5).filter(|&t|health(model,t)<80).map(|t|de_f_status(22,t)+de_f_status(193,t)).max().unwrap_or(24)}
-                else{(0..5).filter(|&t|health(model,t)<80).map(|t|de_f_status(418,t)+de_f_status(419,t)).max().unwrap_or(24)}
-            }else{24};
+                if model==ModelId::CivicLegacy{(0..5).filter(|&t|health(model,t)<80).map(|t|de_f_status(22,t)+de_f_status(193,t)).max().unwrap_or(budget(24))}
+                else{(0..5).filter(|&t|health(model,t)<80).map(|t|de_f_status(418,t)+de_f_status(419,t)).max().unwrap_or(budget(24))}
+            }else{budget(24)};
             let health_key=if model==ModelId::CivicLegacy{20}else{417};
             let mut targets=(0..if model==ModelId::CivicLegacy{5}else{drag_engine::platform_upgrade::TARGETS}).collect::<Vec<_>>();
             if cautious{targets.sort_by_key(|&t|de_f_status(health_key,t).saturating_sub(if t==2{15}else{0}));}
@@ -340,7 +354,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                         let desired=if current<2{2}else if current<5&&st(137)>=4{5}else{current};
                         if desired!=current {
                             let quote=de_f_status(96,desired)+de_f_status(193,100+desired);
-                            if st(18)>=quote+24 && act(24,desired) {
+                            if st(18)>=quote+budget(24) && act(24,desired) {
                                 for _ in 0..3 {
                                     if let Some(id)=(0..st(80)).find(|&i|de_f_status(82,i)==desired&&de_f_status(83,i)==100).map(|i|de_f_status(81,i)){
                                         assert!(act(41,id));assert!(act(50,0));purchases+=1;serviced=true;break
@@ -364,8 +378,8 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                         let want=match model{ModelId::RearAutomatic=>[160,161],ModelId::DualClutchHatch=>[164,165],_=>[167,168]};
                         let candidate=if installed.contains(&want[1]){None}else if installed.contains(&want[0]){Some(want[1])}else{Some(want[0])};
                         if let Some(id)=candidate{
-                            if let Some((price,q))=SpecialistWorkshop::quote(model,id as u16){
-                                if st(18)>=price+q.labor+24{
+                            if let Some((price,q))=quote(model,id as u16){
+                                if st(18)>=price+q.labor+budget(24){
                                     if let Some(spare)=(0..st(406)).find(|&i|de_f_status(408,i)==id&&de_f_status(409,i)==model as u32).map(|i|de_f_status(407,i)){
                                         if act(98,spare){purchases+=1;serviced=true;break}
                                     }else if act(97,id){serviced=true;break}
@@ -376,8 +390,8 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                     if cautious&&target==2&&matches!(model,ModelId::RearCoupe|ModelId::AllWheelSport){
                         let ids=(0..st(411)).map(|i|de_f_status(412,i)).collect::<Vec<_>>();
                         if !ids.contains(&307)&&!ids.contains(&308){
-                            if let Some((price,q))=SpecialistWorkshop::quote(model,307){
-                                if st(18)>=price+q.labor+12 {
+                            if let Some((price,q))=quote(model,307){
+                                if st(18)>=price+q.labor+budget(12) {
                                     if let Some(id)=(0..st(406)).find(|&i|de_f_status(408,i)==307&&de_f_status(409,i)==model as u32).map(|i|de_f_status(407,i)){
                                         if act(98,id){purchases+=1;serviced=true;break}
                                     }else if act(97,307){serviced=true;break}
@@ -394,12 +408,12 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 if let Some(tire)=tire{
                     let held=(0..st(406)).any(|i|de_f_status(409,i)==model as u32&&de_f_status(408,i)==tire&&de_f_status(414,i)>=85);
                     if !held{
-                        if let Some((price,q))=SpecialistWorkshop::quote(model,tire as u16){
-                            if st(18)>=price+q.labor+if rushed{55}else{35}&&act(97,tire){continue}
+                        if let Some((price,q))=quote(model,tire as u16){
+                            if st(18)>=price+q.labor+if rushed{budget(55)}else{budget(35)}&&act(97,tire){continue}
                         }
                     }
                 }
-                if de_f_status(21,4)==0&&de_f_status(29,4)==0&&st(18)>=de_f_status(22,4)+st(439)+if rushed{55}else{35}{
+                if de_f_status(21,4)==0&&de_f_status(29,4)==0&&st(18)>=de_f_status(22,4)+st(439)+if rushed{budget(55)}else{budget(35)}{
                     if act(6,4){if !rushed{act(11,0);act(11,0);}continue}
                 }
             }
@@ -443,30 +457,30 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                     let next=if current_policy(){
                         // A prepared player can save for better advertised
                         // pace; the rushed player chooses affordable value.
-                        let affordable=options.iter().copied().filter(|m|st(18)>=m.model().base_price+reserve.max(45));
+                        let affordable=options.iter().copied().filter(|m|st(18)>=price(*m)+reserve.max(budget(45)));
                         let best=options.iter().copied().max_by(|a,b|value_score(*a).total_cmp(&value_score(*b))).unwrap();
                         if rushed&&!value_fast{affordable.max_by(|a,b|value_score(*a).total_cmp(&value_score(*b))).unwrap_or(best)}else{best}
                     }else{next};
-                    let price=next.model().base_price;
+                    let price=price(next);
                     let await_prize=matches!(policy,12|13|15|16|18)&&class==1&&st(46)&2==0&&st(35)<=2;
                     // A stronger car is not automatically a viable bracket
                     // entry. Preserve sufficient reserve for actual repairs.
-                    if !await_prize&&(class<3||st(37)>12450)&&st(18)>=price+reserve.max(45)&&act(94,next as u32){
+                    if !await_prize&&(class<3||st(37)>12450)&&st(18)>=price+reserve.max(budget(45))&&act(94,next as u32){
                         let id=de_f_status(403,st(402)-1);assert!(act(95,id));fleet_buys+=1;let i=(st(430)-2)as usize;acquisition_races[i]=races;acquisition_ticks[i]=st(19);continue
                     }
-                    if !await_prize&&(class<3||st(37)>12450){reserve=reserve.max(price+35);}
+                    if !await_prize&&(class<3||st(37)>12450){reserve=reserve.max(price+budget(35));}
                 }
             }else if fleet_policy&&fleet_buys==0&&st(46)!=0{
                 // Buy one factory-track platform only if the shared wallet
                 // can cover its list price plus a service reserve. Reassess
                 // the live reference ET after the actual purchase/switch.
-                let price=fleet_goal.model().base_price;
-                if st(18)>=price+reserve.max(65)&&act(94,fleet_goal as u32){
+                let price=price(fleet_goal);
+                if st(18)>=price+reserve.max(budget(65))&&act(94,fleet_goal as u32){
                     let id=de_f_status(403,st(402)-1);
                     assert_eq!(de_f_status(404,st(402)-1),fleet_goal as u32);
                     assert!(act(95,id));fleet_buys+=1;continue
                 }
-                reserve=reserve.max(price+35);
+                reserve=reserve.max(price+budget(35));
             }
             // The Civic has an actual, documented rank-unlocked preparation
             // menu and separately fitted clutch. Include these legal choices.
@@ -537,14 +551,14 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 if random&&!choices.is_empty(){let k=pick(&mut rng,choices.len());choices.rotate_left(k);}
                 } }
                 let installed_at_least=|id:u16|installed.contains(&u32::from(id))||(current_policy()&&[(156,158),(159,161),(163,165),(166,168),(172,175),(176,179)].into_iter().any(|(lo,hi)|(lo..=hi).contains(&id)&&installed.iter().any(|&v|v>=u32::from(id)&&v<=u32::from(hi))))||(id>=300&&installed.iter().any(|&v|v>=300&&(v-300)/3==u32::from(id-300)/3&&v>=u32::from(id)));
-                if let Some((candidate,price,q))=choices.into_iter().filter(|&id|!installed_at_least(id)).filter_map(|id|SpecialistWorkshop::quote(model,id).map(|(x,q)|(id,x,q))).find(|(_,p,q)|st(18)>=p+q.labor+reserve){
+                if let Some((candidate,price,q))=choices.into_iter().filter(|&id|!installed_at_least(id)).filter_map(|id|quote(model,id).map(|(x,q)|(id,x,q))).find(|(_,p,q)|st(18)>=p+q.labor+reserve){
                     if let Some(id)=(0..st(406)).find(|&i|de_f_status(408,i)==u32::from(candidate)&&de_f_status(409,i)==model as u32).map(|i|de_f_status(407,i)){
                         if act(98,id){purchases+=1;continue}
                     }else if act(97,u32::from(candidate)){continue}
                     let _=(price,q);
                 }
             }
-            if st(70)>0&&st(18)<if reserve_first{reserve+24}else{38}&&act(20,0){jobs+=1;continue}
+            if st(70)>0&&st(18)<if reserve_first{reserve+budget(24)}else{budget(38)}&&act(20,0){jobs+=1;continue}
             if st(159)>0{
                 let order=if random{[1,2,3,4,5,0]}else{[0,5,4,3,2,1]};
                 if order.into_iter().any(|i|act(38,i)){perk_buys+=1;}
@@ -645,7 +659,9 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
     println!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",o.model as u32,seed,d,a,meta,policy,result,initial_et,initial_cash,races,wins,tries,jobs,purchases,st(18),st(19),st(46),st(35),services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_et,last_rival,last_foul,before_et,before_health,damages,opening_mode,opening_spent,opening_service,opening_part,opening_et,opening_ticks,earned,spent,part_spend,service_spend,fuel_spend,vehicle_spend,job_earned,st(400),fleet_buys,prize_claims,st(430),acquisition_races[0],acquisition_races[1],acquisition_races[2],acquisition_ticks[0],acquisition_ticks[1],acquisition_ticks[2]);
 }
 fn main(){
+    assert!(currency()==EconomyVersion::LegacyCredits||current_policy(),"DollarV1 requires the current career acquisition policy");
     println!("model,seed,difficulty,assists,meta,policy,outcome,start_et_ms,start_cash,races,race_wins,champ_attempts,jobs,part_fits,final_cash,elapsed_ticks,medals,final_rank,services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_total_et,last_rival_et,last_foul,last_ref_et_ms,prepass_health_0_to_26,damage_gear_diff_shafts_prop_rear_rearshafts_center_converter_auto_dct0_dct1_cvt_block_rods_crank,opening_mode,opening_spent,opening_service_plus_one,opening_part,opening_et_ms,opening_ticks,cash_earned,cash_spent,parts_spent,service_spent,fuel_spent,vehicles_spent,jobs_earned,final_model,fleet_buys,prize_claims,highest_vehicle_class,class2_race,class3_race,class4_race,class2_ticks,class3_ticks,class4_ticks");
+    if currency()==EconomyVersion::DollarV1{eprintln!("Cash units: DollarV1 (whole dollars)");}
     let n=std::env::args().nth(1).and_then(|s|s.parse::<u32>().ok()).unwrap_or(1);
     let model=std::env::args().nth(2).and_then(|s|s.parse::<u32>().ok()).unwrap_or(0);
     let difficulty=std::env::args().nth(3).and_then(|s|s.parse::<u32>().ok());

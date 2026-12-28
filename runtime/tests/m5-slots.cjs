@@ -45,7 +45,7 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
    assert.equal(state.backup,original,label+': exact original archive retained');
    assert.notEqual(state.legacy,null,label+': legacy key retained');assert.equal(state.unrelated,'leave me alone',label+': unrelated storage retained');
    assert.notEqual(state.raw,null,label+': journal missing');
-   const rows=JSON.parse(state.raw),oldRows=rows.filter(s=>s.name==='Banked'&&s.rules_version===28),freshRows=rows.filter(s=>s.name==='Banked'&&s.rules_version===29);
+   const rows=JSON.parse(state.raw),oldRows=rows.filter(s=>s.name==='Banked'&&s.rules_version===28),freshRows=rows.filter(s=>s.name==='Banked'&&s.rules_version===30&&s.economy_version===1);
    assert.equal(oldRows.length,1,label+': exactly one original Banked archive');
    assert.equal(freshRows.length,1,label+': exactly one migrated Banked career');
    assert.deepEqual(oldRows[0],expected.old,label+': original archive/claimed status unchanged');
@@ -60,9 +60,9 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
   assert.equal(await backup(),original);
   await click(707,380); // Banked archive explicitly begins a fresh career
   await click(210,885);await require('./starter-flow.cjs').purchaseStarter(click);
-  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')).some(s=>s.name==='Banked'&&s.rules_version===29),null,{timeout:120000});
+  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')).some(s=>s.name==='Banked'&&s.rules_version===30&&s.economy_version===1),null,{timeout:120000});
   const saves=await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')));
-  const old=saves.find(s=>s.name==='Banked'&&s.rules_version===28),fresh=saves.find(s=>s.name==='Banked'&&s.rules_version===29);
+  const old=saves.find(s=>s.name==='Banked'&&s.rules_version===28),fresh=saves.find(s=>s.name==='Banked'&&s.rules_version===30&&s.economy_version===1);
   assert.equal(old.archive_only,true);assert.equal(old.migration_claimed,true);
   assert.deepEqual(old.events,[{Action:[20,0]}]);assert.deepEqual(old.incompatible_raw,JSON.parse(original)[1]);
   assert.deepEqual(fresh.start_xp,[0,0,20,30]);assert.equal(fresh.start_progression_points,4);assert.equal(fresh.start_progression_levels,1);assert.equal(fresh.meta,true);
@@ -78,11 +78,11 @@ const [file]=process.argv.slice(2);if(!file)throw Error('Usage: node m5-slots.cj
   await click(600,261);await requireBank('after-archives-tab',expected,true);
   await click(707,380); // no second carry
   await requireBank('after-second-carry-attempt',expected,true);
-  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')).filter(s=>s.name==='Banked'&&s.rules_version===29).length),1);
+  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')).filter(s=>s.name==='Banked'&&s.rules_version===30&&s.economy_version===1).length),1);
   assert.equal(await backup(),original);
   assert.notEqual(await p.evaluate(()=>localStorage.getItem("drag-engine/f-e-save-v8/old-test")),null);
   assert.equal(await p.evaluate(()=>localStorage.getItem('unrelated-test')),'leave me alone');
-  assert.equal(errors.length,0,errors.join(';'));console.log('v28 and unsupported journals archived exactly; v29 bank transferred once and reload verified; legacy/unrelated storage untouched.');
+  assert.equal(errors.length,0,errors.join(';'));console.log('v28 and unsupported journals archived exactly; v30 dollar bank transferred once and reload verified; legacy/unrelated storage untouched.');
  }catch(error){
   console.error('M5 failing stage:',stage);
   if(p){try{await p.screenshot({path:path.join(evidence,'failure.png')});}catch(_){} }

@@ -23,7 +23,7 @@ fn key(r:Row)->(bool,usize,usize){(r.archived,r.save,r.index)}
 fn medals(n:u32)->String{let s=(1..=7).filter(|i|n&(1<<(i-1))!=0).map(rank).collect::<Vec<_>>().join(" · ");if s.is_empty(){"—".into()}else{s}}
 fn filtered<'a>(mut all:Vec<Row<'a>>,v:&HistoryView)->Vec<Row<'a>>{
     if v.personal{all.sort_by_key(|r|std::cmp::Reverse(r.record.ended_ms));}
-    else {all.retain(|r|r.record.outcome==Outcome::Victory&&r.record.elapsed_ms.is_some()&&r.record.rules==(if v.rules==0{profile::RULESET_VERSION}else{v.rules})&&r.record.meta==v.meta&&(v.assists==0||(r.record.assists==0)==(v.assists==1)));all.sort_by_key(|r|(r.record.elapsed_ms.unwrap_or(u64::MAX),r.record.ended_ms));}
+    else {all.retain(|r|r.record.outcome==Outcome::Victory&&r.record.elapsed_ms.is_some()&&r.record.rules==(if v.rules==0{profile::CURRENT_RULESET_VERSION}else{v.rules})&&r.record.meta==v.meta&&(v.assists==0||(r.record.assists==0)==(v.assists==1)));all.sort_by_key(|r|(r.record.elapsed_ms.unwrap_or(u64::MAX),r.record.ended_ms));}
     all
 }
 impl Runtime{
@@ -71,8 +71,8 @@ impl Runtime{
         txt(p,l,94.,135.,64.,if self.history_view.personal{"Historique des runs"}else{"Classement local"},WHITE,TextRole::Display);
         if !self.history_view.personal{
             for(i,n)in ["Sans méta","Avec méta"].into_iter().enumerate(){if small(ui,p,l,l.rect(94.+i as f32*220.,230.,210.,45.),("history-meta",i),n,true,self.history_view.meta==(i==1)){self.history_view.meta=i==1;self.history_view.page=0;}}
-            let mut versions=records(&self.saves,&self.archives).iter().map(|r|r.record.rules).collect::<Vec<_>>();versions.push(profile::RULESET_VERSION);versions.sort_unstable();versions.dedup();
-            let current=if self.history_view.rules==0{profile::RULESET_VERSION}else{self.history_view.rules};
+            let mut versions=records(&self.saves,&self.archives).iter().map(|r|r.record.rules).collect::<Vec<_>>();versions.push(profile::CURRENT_RULESET_VERSION);versions.sort_unstable();versions.dedup();
+            let current=if self.history_view.rules==0{profile::CURRENT_RULESET_VERSION}else{self.history_view.rules};
             let label=format!("Règles v{current}");
             if small(ui,p,l,l.rect(535.,230.,200.,45.),"history-rules",&label,versions.len()>1,false){
                 let i=versions.iter().position(|&v|v==current).unwrap_or(0);self.history_view.rules=versions[(i+1)%versions.len()];self.history_view.page=0;

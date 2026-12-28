@@ -96,3 +96,27 @@ combination archived. No public activation or balance claim yet.
 Next: check all active quotes against real charges, test actual dollar
 starter and mobile/desktop/WASM layouts, enable DollarV1 only on the
 feature branch, and run the separate balance branch/release gates.
+
+Feature-only candidate: newly created and migrated-fresh runs now explicitly
+select DollarV1/rules 30; rules 29 archives and retries remain legacy. No
+change to main or published build. Core regression 269 passed, 3 existing
+ignored before the presentation-only activation. A separate opt-in
+`BALANCE_CURRENT=1 BALANCE_DOLLARS=1` actual-career harness uses current
+starter purchase, real market quotes and a dollar reserve policy; the
+legacy default harness is unchanged. The initial matched Focus Titanium
+seed 450 probe (24 careers, two policies, three difficulties, meta off/on)
+is recorded in dollar-economy-focus450.csv. Dollar prepared won 5/6 versus
+legacy 3/6; fast won 2/6 versus legacy 1/6. The dollar prepared winners
+required 128–174 races and 527–683 workshop jobs, which is too much grind
+to interpret as success. Further calibration must reduce that dependency
+while preserving meaningful parts, maintenance and fleet acquisition
+costs and the mandatory vehicle upgrade. No physics, opponent or victory
+rules were adjusted by this probe. This single seed cannot establish
+balance or release readiness.
+
+Runtime regression on the preceding legacy-default checkpoint: 166/166
+passed (426 seconds, including the existing expensive framebuffer test).
+On the activated candidate the three focused actual desktop/S24 starter
+interaction tests passed, including explicit buy, persistence failure
+rollback, and legacy restore. Final native/web/Android and balance gates
+remain pending.

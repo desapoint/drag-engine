@@ -40,7 +40,7 @@ try{
   await wide(1690,1010);await shot('confirm');assert.deepEqual(await saved(),[]);
   await wide(750,672);assert.deepEqual(await saved(),[]);
   await wide(1690,1010);await wide(1145,672);await p.waitForFunction(()=>JSON.parse(localStorage.getItem('drag-runtime-preview-v1')||'[]').length===1,null,{timeout:15000});
-  const s0=(await saved())[0];assert.equal(s0.seed,450);assert.equal(s0.starter_model,39);assert.deepEqual(s0.events,[{Action:[102,0]},{Action:[104,0]}]);
+  const s0=(await saved())[0];assert.equal(s0.seed,450);assert.equal(s0.rules_version,30);assert.equal(s0.economy_version,1);assert.equal(s0.starter_model,39);assert.deepEqual(s0.events,[{Action:[102,0]},{Action:[104,0]}]);
   await shot('garage');
   await p.reload();await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.waitForTimeout(1000);
   assert.deepEqual(await saved(),[s0]);await uniform(350,750);await uniform(350,310);await shot('replayed');assert.deepEqual(await saved(),[s0]);

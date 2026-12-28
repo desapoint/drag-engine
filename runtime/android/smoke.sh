@@ -182,6 +182,7 @@ python3 - <<'PY'
 import json
 rows=json.load(open('android-evidence/run-before.json'));assert len(rows)==1
 s=rows[0];assert s.get('starter_model',1)==1
+assert s['rules_version']==30 and s['economy_version']==1
 assert s['events']==[{'Action':[45,0]},{'Action':[77,0]},{'Action':[102,0]},{'Action':[104,0]}], s['events']
 PY
 # Termination and reload must preserve journal. Native framebuffers confirm

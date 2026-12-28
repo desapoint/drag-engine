@@ -174,12 +174,14 @@ impl Runtime {
             let car=l.art_rect(left+12.,y+9.,if wide{136.}else{142.},height-18.);
             self.art.starter_vehicle(p,car,o.model as u32);
             let x=left+if wide{160.}else{162.};
-            let max=rail-(x-left)-if version==EconomyVersion::DollarV1{145.}else{110.};
+            let max=rail-(x-left)-if version==EconomyVersion::DollarV1{158.}else{110.};
             let name=trim_name(o.model);let mut size=if wide{23.}else{22.};
             while ui_type::galley(p,l,&name,size,TextRole::Strong,0.,WHITE).size().x>max*l.x_scale&&size>14.{size-=1.;}
             txt(p,l,x,y+12.,size,name,WHITE,TextRole::Strong);
             let subtitle=if o.model==ModelId::CivicLegacy{"1.6 I4 · BVM"}else{o.model.model().name.split(" · ").last().unwrap_or("")};
-            txt(p,l,x,y+45.,18.,format!("{} · {}",driveline(o.model),subtitle),DIM,TextRole::Body);
+            let detail=format!("{} · {}",driveline(o.model),subtitle);let mut detail_size=18.;
+            while ui_type::galley(p,l,&detail,detail_size,TextRole::Body,0.,DIM).size().x>max*l.x_scale&&detail_size>12.{detail_size-=1.;}
+            txt(p,l,x,y+45.,detail_size,detail,DIM,TextRole::Body);
             let price=price_of(o);p.text(l.pos(left+rail-14.,y+25.),Align2::RIGHT_CENTER,price,l.font(24.,TextRole::Strong),if selected{GREEN}else{WHITE});
             p.text(l.pos(left+rail-14.,y+58.),Align2::RIGHT_CENTER,format!("{} · {} restent",model_rank(o.model),reserve_of(o)),l.font(16.,TextRole::Body),DIM);
             if hit.clicked(){self.starter.choose(o.model);}
@@ -327,10 +329,10 @@ mod interaction_tests {
             h.click(1680.,1010.);assert!(h.app.starter.confirm);
             h.click(1145.,672.);assert_eq!(h.app.scene,Scene::Garage);
             assert_eq!(h.app.saves.len(),1);let saved=h.app.saves[0].clone();
-            assert_eq!(saved.seed,450);assert_eq!(saved.starter_model,ModelId::FocusTitanium16 as u32);assert_eq!(de_f_status(18,0),18);assert_eq!(de_f_status(402,0),1);
+            assert_eq!(saved.seed,450);assert_eq!(saved.starter_model,ModelId::FocusTitanium16 as u32);assert_eq!(saved.economy(),Some(EconomyVersion::DollarV1));assert_eq!(de_f_status(445,0),1);assert_eq!(de_f_status(18,0),4_200);assert_eq!(de_f_status(402,0),1);
             let o=Selection::valid_offer(450,ModelId::FocusTitanium16).unwrap();
             for (idx,expected) in [(0,pct(o.engine_health)),(1,pct(o.gearbox_health)),(2,pct(o.part_health)),(3,pct(o.tire_health)),(4,pct(o.fluids_health)),(6,pct(o.pad_health[0])),(9,pct(o.pad_health[1]))] {assert_eq!(de_f_status(417,idx),expected,"condition index {idx}");}
-            let restored=profile::decode_slots(&std::fs::read_to_string(&h.path).unwrap());assert_eq!(restored[0],saved);assert!(restored[0].restore());assert_eq!(de_f_status(18,0),18);
+            let restored=profile::decode_slots(&std::fs::read_to_string(&h.path).unwrap());assert_eq!(restored[0],saved);assert!(restored[0].restore());assert_eq!(de_f_status(445,0),1);assert_eq!(de_f_status(18,0),4_200);
             assert_eq!(de_f_status(402,0),1);
         }
     }
@@ -344,7 +346,7 @@ mod interaction_tests {
         assert_eq!(std::fs::read(&block).unwrap(),b"sentinel");assert!(!h.path.exists());
         h.app.journal=journal_storage::JournalStore::isolated_test(h.path.clone());
         h.click(1680.,1010.);h.click(1145.,672.);
-        assert_eq!(h.app.scene,Scene::Garage);assert_eq!(h.app.saves.len(),1);assert_eq!(de_f_status(18,0),18);assert_eq!(de_f_status(402,0),1);
+        assert_eq!(h.app.scene,Scene::Garage);assert_eq!(h.app.saves.len(),1);assert_eq!(h.app.saves[0].economy(),Some(EconomyVersion::DollarV1));assert_eq!(de_f_status(18,0),4_200);assert_eq!(de_f_status(402,0),1);
     }
     #[test]fn explicit_new_offer_guard_preserves_legacy_restore(){
         let mut s=Save::new("Historic".into(),450,1,0);

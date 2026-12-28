@@ -6,8 +6,9 @@ pub const RULESET_VERSION:u32=29;
 // A dollar journal must not be interpreted as credits by an older binary.
 // Existing rules-29 journals retain their exact historical economy.
 pub const DOLLAR_RULESET_VERSION:u32=30;
-// Switch only after the full UI/transaction and balance qualification.
-pub const NEW_ECONOMY:EconomyVersion=EconomyVersion::LegacyCredits;
+// Candidate on the unreleased economy branch; retain historical journal IDs.
+pub const NEW_ECONOMY:EconomyVersion=EconomyVersion::DollarV1;
+pub const CURRENT_RULESET_VERSION:u32=DOLLAR_RULESET_VERSION;
 pub fn rules_economy(rules:u32)->Option<EconomyVersion>{match rules{RULESET_VERSION=>Some(EconomyVersion::LegacyCredits),DOLLAR_RULESET_VERSION=>Some(EconomyVersion::DollarV1),_=>None}}
 fn is_zero(v:&u32)->bool{*v==0}
 fn unknown_rules()->u32{0}
@@ -94,7 +95,7 @@ impl Save {
     }
     pub fn migration_fresh(&self,seed:u32)->Option<Self>{
         let (xp,points,levels)=self.migration_bank()?;
-        let mut s=Self::new(self.name.clone(),seed,self.difficulty,self.assists);
+        let mut s=Self::new_with_economy(self.name.clone(),seed,self.difficulty,self.assists,NEW_ECONOMY);
         s.meta=true;s.start_xp=xp;s.start_progression_points=points;s.start_progression_levels=levels;
         let offers=drag_engine::vehicle_platform::starter_offers(seed);
         s.starter_model=offers.iter().find(|o|o.model as u32==self.starter_model).unwrap_or(&offers[0]).model as u32;
