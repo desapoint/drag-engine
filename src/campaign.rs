@@ -75,6 +75,38 @@ pub const ROSTER_SERVICE_WEAR:[u8;5]=[5,3,7,6,4];
 pub const AUTO_TOP_PERCENT:u32=70;
 pub const SECOND_CAR_WEIGHT_AFTER_MEDAL:usize=5;
 pub fn tree_credits(tier:u32,base:u32)->u32{base+TREE_CREDIT_FLAT+TREE_CREDIT_RANK_STEP*tier.saturating_sub(2)}
+/// Separate fictional whole-dollar rewards. These are initial calibration
+/// values, not a conversion factor for legacy journal amounts.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum CashReward { Race, Rival, Challenge, MysterySmall, MysteryMedium, MysteryOverflow, CardFallback }
+impl CashReward {
+    pub fn amount(self,version:crate::economy::EconomyVersion,tier:u32)->u32{
+        use CashReward::*;
+        let (legacy,dollars)=match self {
+            Race=>(TREE_CREDIT_BASE,[550,750,1100,1550,2150,3000,4200]),
+            Rival=>(RIVAL_CREDIT_BASE,[850,1150,1700,2400,3300,4600,6200]),
+            Challenge=>(CHALLENGE_CREDIT_BASE,[700,950,1350,1950,2700,3700,5100]),
+            MysterySmall=>(MYSTERY_CREDIT_BASE[0],[300,400,550,750,1000,1450,2000]),
+            MysteryMedium=>(MYSTERY_CREDIT_BASE[1],[450,650,900,1250,1800,2500,3400]),
+            MysteryOverflow=>(MYSTERY_CREDIT_BASE[2],[1000,1400,2000,2800,3900,5400,7300]),
+            CardFallback=>(crate::card_rewards::CASH_FALLBACK,[350,500,700,1050,1450,2050,2800]),
+        };
+        if version==crate::economy::EconomyVersion::DollarV1{
+            dollars[(tier.clamp(1,7)-1)as usize]
+        }else{tree_credits(tier,legacy)}
+    }
+    pub fn mystery(index:usize)->Option<Self>{[Self::MysterySmall,Self::MysteryMedium,Self::MysteryOverflow].get(index).copied()}
+}
+pub fn edition_cash(version:crate::economy::EconomyVersion,tier:u32,first:bool)->u32{
+    if version==crate::economy::EconomyVersion::LegacyCredits{return edition_reward(tier,first)}
+    let tiers=if first{[1800,2600,4200,6200,9000,13500,19000]}else{[1050,1600,2500,3800,5600,8500,12000]};
+    tiers[(tier.clamp(1,7)-1)as usize]
+}
+pub fn package_cash(version:crate::economy::EconomyVersion,tier:u32)->Option<u32>{
+    let p=package(tier)?;
+    Some(if version==crate::economy::EconomyVersion::DollarV1{[6500,9500,14000,20500,29500][(tier-3)as usize]}else{p.price})
+}
+
 
 #[derive(Clone,Copy)]
 pub struct Tier {

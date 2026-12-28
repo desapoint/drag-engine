@@ -579,7 +579,15 @@ impl Garage {
     pub fn fit_running(&mut self,id:u16)->Result<(),Error>{self.ensure_free()?;self.do_fit_running(id,false)}
     pub fn pit_fit_running(&mut self,id:u16,remaining:u32)->Result<u32,Error>{
         if !self.in_event||remaining<self.policy.service_ticks{return Err(Error::InEvent);}
-        self.do_fit_running(id,true)?;Ok(remaining-self.policy.service_ticks)
+        if self.economy==EconomyVersion::DollarV1{
+            let kind=if id==0{RunningPartKind::Street}else{self.running_spares.iter().find(|p|p.id==id).ok_or(Error::NoReplacement)?.kind};
+            // Commit wallet, inventory and pit time atomically, or none.
+            let mut trial=self.clone();
+            trial.credits=trial.credits.checked_sub(self.running_fit_quote(kind).labor).ok_or(Error::InsufficientCredits)?;
+            trial.do_fit_running(id,true)?;
+            *self=trial;
+        }else{self.do_fit_running(id,true)?;}
+        Ok(remaining-self.policy.service_ticks)
     }
     /// Take ownership of a real spare; the reservation occupies its inventory
     /// slot until the removed part is returned when installation completes.
@@ -839,6 +847,7 @@ impl Garage {
         self.clutch_temperature[0]=22.;self.last_clutch_overload[0]=0.;self.gear_temperatures[0]=[22.;2];self.tire_temperature[0]=[22.;4];self.brake_slip_wear_remainder[0]=0.;
         true
     }
+    pub fn job_pay(&self)->u32{self.policy.job_credits}
     pub fn shop_job(&mut self) -> Result<(), Error> {
         self.ensure_free()?;
         self.award(self.policy.job_credits);
@@ -900,7 +909,9 @@ impl Garage {
             remaining < self.policy.service_ticks {return Err(Error::InEvent);}
         if component==Component::Tires{return self.pit_fit_running(0,remaining);}
         let i=component as usize;
-        self.stock[i]=self.stock[i].checked_sub(1).ok_or(Error::NoReplacement)?;
+        let stock=self.stock[i].checked_sub(1).ok_or(Error::NoReplacement)?;
+        if self.economy==EconomyVersion::DollarV1{self.credits=self.credits.checked_sub(self.generic_fit_quote(component).labor).ok_or(Error::InsufficientCredits)?;}
+        self.stock[i]=stock;
         self.health[i]=100;
         self.advance(self.policy.service_ticks);
         Ok(remaining-self.policy.service_ticks)
@@ -945,6 +956,25 @@ mod tests {
             ticks_per_day: 8, service_ticks: 1, prices: [60, 50, 25, 20, 10],
             standard_ticks: 16, express_ticks: 8, express_cost: 15,
             wear_per_pass: [10, 3, 35, 8, 2] }).unwrap()
+    }
+    #[test]
+    fn dollar_pit_jobs_charge_once_and_insufficient_cash_is_atomic(){
+        let mut g=Garage::new_with_economy(Policy{starting_credits:1000,..fixture().policy},EconomyVersion::DollarV1).unwrap();
+        g.buy_stock(Fluids,0).unwrap();g.buy_stock(Tires,0).unwrap();
+        g.set_in_event(true);
+        let cash=g.credits();let t=g.time();
+        assert_eq!(g.pit_service(Fluids,1),Ok(0));
+        assert_eq!(g.credits(),cash-g.generic_fit_quote(Fluids).labor);
+        assert_eq!(g.time(),t+1);
+        let cash=g.credits();let t=g.time();
+        let stock=g.stock(Tires);let fitted=g.fitted_family(0);
+        g.credits=0;
+        assert_eq!(g.pit_service(Tires,1),Err(Error::InsufficientCredits));
+        assert_eq!((g.credits(),g.time(),g.stock(Tires),g.fitted_family(0)),(0,t,stock,fitted));
+        g.credits=cash;
+        assert_eq!(g.pit_service(Tires,1),Ok(0));
+        assert_eq!(g.credits(),cash-g.running_fit_quote(RunningPartKind::Street).labor);
+        assert_eq!(g.stock(Tires),stock-1);
     }
     #[test]
     fn explicit_dollar_orders_debit_exact_material_and_shipping() {

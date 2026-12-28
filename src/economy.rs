@@ -18,6 +18,7 @@ impl EconomyVersion {
     pub const fn starter_budget(self) -> u32 {
         match self { Self::LegacyCredits => STARTER_BUDGET, Self::DollarV1 => 10_000 }
     }
+    pub const fn job_pay(self,legacy:u32)->u32{match self{Self::LegacyCredits=>legacy,Self::DollarV1=>240}}
     pub fn starter_price(self, offer: StarterOffer) -> u32 {
         if self == Self::LegacyCredits { return offer.price; }
         // Used offers are curated, not depreciated from a universal multiplier.

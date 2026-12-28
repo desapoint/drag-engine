@@ -65,3 +65,20 @@ and currency information for later UI wiring. Remaining: pit labor for legacy
 platform in DollarV1, job/recovery pay, legacy build and car purchase fallbacks,
 campaign rewards, public queries and Save/runtime integration. No final
 economy calibration or playable DollarV1 release yet.
+
+Campaign checkpoint: explicit F–S whole-dollar tables select ordinary race
+($550–$4,200), rival ($850–$6,200), challenge ($700–$5,100), mystery
+cash tiers, card fallback, first/second championship ($1,800/$1,050 at
+F), and historical package asks. A regular or emergency recovery job
+pays $240, preserving the existing availability limits and time. Status
+446–450 expose upcoming cash/pit quotes; existing challenge, mystery, job
+and package queries now reflect the same wallet version as actual awards.
+Legacy replay retains its original amounts. Dollar-only quick fitting and
+pit maintenance charge labor once, atomically with the inventory/time
+change, including insufficient-funds rollback. Matched opening-race
+fixtures have identical results and distinct exact awards; mystery claim
+tests cover both currencies with no duplicate claims. Full core suite
+passed (268 passed, 3 ignored), then the expanded tree/award suite passed
+13/13 (one additional test). This is not calibrated campaign playability:
+public creation still uses legacy, UI quoting and journal versioning remain,
+and full matched-seed economy balancing is required before release.
