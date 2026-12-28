@@ -367,3 +367,24 @@ below its measured rank. L is B production, H binary, no new code.
 Compare seed450 first and then independent seed451, without
 modifying thresholds. Continue I452/I453 and K450/K451; record
 any cap, negative test or difficulty inversion exactly.
+
+H independent seed452 (complete, 72 careers) passes every guard
+criterion: 12/9/6 prepared wins vs 9/0/0 fast, wages 18.9/23.3/25.6%
+prepared and 13.4/25.4/37.9% fast. Seed451 H completes 11/6/9
+prepared vs 8/0/0 fast and fails ordering/wage checks. Combined
+451+452 H passes all except Hard fast wage share 42.4%, narrowly
+over the original 40% gate; 23/15/15 prepared vs 17/0/0 fast out
+of 24 per cohort. This is meaningful independent success but still
+not full qualification. Report both, not only the winning seed.
+
+K seed450 complete (J actual production, I legal decision policy):
+prepared 12/11/10 wins vs J fast 9/0/0, no prepared caps, prepared
+wage fractions 15.9/18.4/18.7%; full calibration guard passed.
+Independent seed451 remains running. I453 prep complete 12/8/10
+wins, zero prepared caps; ordering inverted in this particular
+sample, fast control pending. All raw outcomes retained.
+
+The experimental runtime route-label regression passed (1/1) after
+building native release runtime (three pre-existing warnings).
+Actual core card/rival payout tests already passed; this does not
+replace cross-platform visual checks when selecting final code.
