@@ -53,3 +53,15 @@ Fleet/specialist checkpoint: constructor records explicit starter price, factory
 purchases and refueling share the Garage wallet, specialist orders quote shipping
 against their own materials and timed fitting/service uses the same-version labor.
 Prize acquisitions remain free. Session and save selection are still disabled.
+
+Session checkpoint: the internal versioned starter constructor conserves the
+$10,000 budget for all 19 starter offers and retains stock physics and condition.
+Market prices, fitting catalogue and start-work charges share versioned amounts;
+combined wheel/brake/crank labor, differential work, manual rebuilds, suspension,
+ECU/TCU tuning and diagnostics, market refresh and named pit/recovery quotes now
+select explicit service prices. Existing external constructors still choose
+LegacyCredits; status keys 442–445 expose fuel, diagnostic, suspension preset
+and currency information for later UI wiring. Remaining: pit labor for legacy
+platform in DollarV1, job/recovery pay, legacy build and car purchase fallbacks,
+campaign rewards, public queries and Save/runtime integration. No final
+economy calibration or playable DollarV1 release yet.

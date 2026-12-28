@@ -712,7 +712,7 @@ impl Garage {
     pub fn set_suspension_setup(&mut self,preset:u8,diy:bool)->Result<(),Error>{
         self.ensure_free()?;
         if !matches!(self.fitted_family(17).kind,RunningPartKind::StreetCoilovers|RunningPartKind::DragCoilovers)||preset>2||preset==self.suspension_setup[0]&&self.suspension_custom[0].is_none(){return Err(Error::NoReplacement)}
-        if !diy{self.debit(3)?;}
+        if !diy{self.debit(economy::ServiceFee::SuspensionPreset.amount(self.economy))?;}
         self.suspension_setup[0]=preset;self.suspension_custom[0]=None;self.advance(if diy{3}else{2});Ok(())
     }
     pub fn wheel_hardware(&self,healthy:bool,enabled:bool)->crate::powertrain_wheels::Hardware{

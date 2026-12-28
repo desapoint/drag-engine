@@ -81,6 +81,36 @@ impl EconomyVersion {
     }
 }
 
+/// Distinct service fees; legacy values are the historical journal contract.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum ServiceFee {
+    WheelPair, BrakeTrio, CrankPair, WeldShop, WeldMaterial, DifferentialTune,
+    ManualBuildLabor, ManualBuildMaterial, SuspensionTune, SuspensionPreset,
+    EcuTune, EcuDiagnostic, TcuTune, MarketRefresh,
+}
+impl ServiceFee {
+    pub fn amount(self,version:EconomyVersion)->u32{
+        use ServiceFee::*;
+        let (legacy,dollars)=match self {
+            WheelPair=>(crate::workshop::wheel_pair_quote().labor,130),
+            BrakeTrio=>(crate::workshop::brake_trio_quote().labor,260),
+            CrankPair=>(crate::workshop::crank_pair_quote().labor,1850),
+            WeldShop=>(crate::workshop::differential_quote(true).labor,490),
+            WeldMaterial=>(crate::workshop::WELD_DIY_MATERIAL,75),
+            DifferentialTune=>(crate::workshop::differential_quote(false).labor,180),
+            ManualBuildLabor=>(crate::workshop::manual_build_quote().labor,1200),
+            ManualBuildMaterial=>(crate::workshop::MANUAL_BUILD_MATERIAL,1700),
+            SuspensionTune=>(crate::workshop::suspension_tune_quote().labor,220),
+            SuspensionPreset=>(3,140),
+            EcuTune=>(crate::powertrain_ecu::PRESET_FEE,450),
+            EcuDiagnostic=>(5,95),
+            TcuTune=>(crate::powertrain_transmission::TCU_PRESET_FEE,290),
+            MarketRefresh=>(crate::f_market::REFRESH_COST,80),
+        };
+        if version==EconomyVersion::DollarV1{dollars}else{legacy}
+    }
+}
+
 /// Separate material, labor and shipping; an item may not be debited twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CashQuote {
