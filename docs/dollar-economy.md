@@ -232,3 +232,51 @@ economy group, not an additional 33rd group. Four synthetic report
 validator tests passed; those fixtures are not gameplay evidence.
 This is a WIP branch: no PR/merge/release is authorized by these
 incomplete calibration results.
+
+## Independent check and alternate pricing/purchase experiments
+
+Seed451 B independent holdout (identical explicit flags) yielded Easy
+6/12 prepared, 8/12 fast; Normal 3/12 prepared, 0/12 fast; Hard 0/12
+both. Four attempts censored; Normal/Hard fast median wage share exceeded
+40%; the guard failed. We have not selected B for release.
+
+Seed450 D (older high-performance trims cheaper, actual prices changed):
+Easy 12/12 prepared, 10/12 fast; Normal 1/12 prepared, 0/12 fast;
+Hard 0/12 both, five censored. D rejected.
+
+The matched original LegacyCredits control (same seed, policies, flags
+except DOLLARS unset) returned Easy 8/12 prepared, 6/12 fast; Normal
+1/12 prepared, 0/12 fast; Hard 0/12 both; eight censored. Thus the
+underlying named-roster difficulty and acquisition strategy are not
+well qualified by this test even in the previous currency. B improves
+Normal on the same tuning seed but fails independent holdout, so
+neither a simple price scale nor a claim of balance is sufficient.
+Many Normal and Hard terminal losses occurred with substantial wallet
+balances and an actual rival ET slightly faster than the player's.
+This motivates transparent preparation-policy experiments, not changing
+the racing physics, route outcomes, safety or opponent thresholds.
+
+F (only benchmark decision policy on unchanged B) defers park/switch
+into a newly bought/prize model whose advertised healthy ET cannot
+safely meet the already-generated route; it selects the next allowable
+tree ceiling considering the pace of the planned affordable car.
+G additionally allows the prepared policy to spend on legitimate
+upgrades instead of holding the whole next car asking price when the
+current route is unsafe, while retaining the service reserve.
+Both are optional environment flags in the experiment patches, not
+production behavior, and must be evaluated against unchanged fast and
+legacy controls. Partial CSVs are clearly marked and missing rows are
+not losses. All B core tests passed (270, plus three existing ignored).
+
+E completed all 72: Easy 7/12 prepared, 10/12 fast; Normal 3/12
+prepared, 1/12 fast; Hard 0/12 both. Four censored; two fast Hard
+immobilizations. E rejected. All the production economy experiments
+C, D and E remain patches only.
+
+H is another optional benchmark decision experiment on B alone:
+the prepared driver performs actual paid preventive service at
+higher condition when the published rival pace becomes too close
+instead of waiting until 45–55% condition. Uses only legal service
+quotes and known route pace, never rewrites damage, race RNG, balance
+or victory conditions. `BALANCE_RISK_SERVICE=1` is isolated and
+disabled by default. Candidate G and H require more matched evidence.
