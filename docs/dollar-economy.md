@@ -505,3 +505,21 @@ Actual B-compatible WASM locked build succeeded (offline HTML 45 MB);
 the native/browser receipt replay test is still unverified: the local
 Chromium launcher points to a missing binary, and the official
 Playwright download fails with HTTP403. No visual browser pass claimed.
+
+### N exact quick cohort completed (06:39 ET)
+
+The cloud execution container restarted; restored the exact N policy from
+the committed patch, and verified the reconstructed release example has
+the **same SHA256** as the original N binary. An incomplete Git blob
+from the previous UI checkpoint was restored from its intact parent and
+the B-compatible reward-preview patch; the fetched source now matches
+the full local Git blob. Eleven focused dollar tests passed.
+
+Quick seed451: 72 matched actual attempts. Prepared 12/9/9 wins;
+fast 6/0/0 wins (12 per difficulty and strategy), no censor.
+Median prepared wages as a share of cash earned: 17.9/23.2/22.6%;
+fast: 14.9/27.0/29.2%. Every unchanged review bound passes on this
+raw evidence. This is a calibration report from preserved exact rows,
+not the final integrated CI gate. The independent prepared cohort 452
+and separate 450/453 checks are being completed; the original gameplay
+state, thresholds, prices and physics remain unchanged.
