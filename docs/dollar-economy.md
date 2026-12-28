@@ -42,3 +42,9 @@ Initial calibration only; no playability or balance claims until step 4.
 Part/service catalogue foundation: `src/economy_parts.rs` now provides explicit
 material prices, labor, specialist quotes, fuel, nitrous and shipping. Seven
 focused economy tests pass; these prices are not yet wired to live gameplay.
+
+Garage checkpoint: explicit internal wallet currency selection, exact material
+orders and shipping, kit completion, used-component resale, chassis repair,
+fuel and nitrous quotes/debits. Legacy constructor remains unchanged. Fit
+quote helpers are available for the next Session/workshop integration; the
+new session mode is still disabled.
