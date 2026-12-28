@@ -47,11 +47,16 @@
 //! BALANCE_DOLLARS=1 opts into the exact versioned DollarV1 gameplay with
 //! BALANCE_CURRENT=1. Dollar cash reserves are explicit player-budget
 //! preferences; no prices or rewards are invented by this harness.
+//! BALANCE_RACE_FIRST=1 caps discretionary workshop work at two jobs per
+//! race interval, chooses affordable higher-class cars, uses actual safe eligible rank instead of
+//! deliberately farming E, and retains paid recovery and actual damage upkeep.
+//! Use only with BALANCE_CURRENT. It does not change the game or default policy.
 //! BALANCE_PRIOR_META=points,packed,xp0,xp1,xp2,xp3 accepts the exact earned
 //! terminal state emitted to stderr by BALANCE_META_STATE=1. BALANCE_META_ONLY=1
 //! runs meta only. No injected parts, credits, or outcomes in default mode.
 use drag_engine::{economy::EconomyVersion,session::*,vehicle_platform::{STARTERS,StarterOffer,ModelId},platform_workshop::SpecialistWorkshop};
 fn current_policy()->bool{std::env::var_os("BALANCE_CURRENT").is_some()}
+fn race_first()->bool{std::env::var_os("BALANCE_RACE_FIRST").is_some()}
 fn currency()->EconomyVersion{
     if std::env::var_os("BALANCE_DOLLARS").is_some(){EconomyVersion::DollarV1}else{EconomyVersion::LegacyCredits}
 }
@@ -215,7 +220,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
     let mut before_et=0;let mut before_health=String::new();let mut damages=String::new();
     let mut last_race_kind=0;let mut last_et=0.;let mut last_rival=0.;let mut last_foul=0.;
     let mut model:ModelId;
-    let mut saving_days=0u32;let mut fleet_buys=0u32;let mut prize_claims=0u32;let mut acquisition_races=[0u32;3];let mut acquisition_ticks=[0u32;3];let mut last_recovery_race=u32::MAX;
+    let mut saving_days=0u32;let mut jobs_at_last_race=0u32;let mut fleet_buys=0u32;let mut prize_claims=0u32;let mut acquisition_races=[0u32;3];let mut acquisition_ticks=[0u32;3];let mut last_recovery_race=u32::MAX;
     let fleet_goal=ModelId::SequentialCoupe;
     macro_rules! race {($kind:expr,$node:expr,$reward:expr)=>{{
         last_race_kind=$kind;last_node=$node;last_reward=$reward;last_tree_rank=st(44);
@@ -223,7 +228,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
         let lane=if $kind==1 {let stage=st(5);(0..4).find(|&i|de_f_status(64,stage*4+i)==$node).map_or(0,|i|de_f_status(139,stage*4+i))}else{0};
         let trace_torque=if std::env::var_os("BALANCE_TRACE").is_some(){(de_f_vehicle_stat(0,28),de_f_vehicle_stat(0,29))}else{(0.,0.)};
         before_health=(0..drag_engine::platform_upgrade::TARGETS).map(|t|health(model,t).to_string()).collect::<Vec<_>>().join("/");
-        races+=1;saving_days=0;let balance=st(18);pass(seed,races,a,model);ledger(balance,st(18),0);wins+=u32::from(matches!(st(8),1|4));
+        races+=1;saving_days=0;jobs_at_last_race=jobs;let balance=st(18);pass(seed,races,a,model);ledger(balance,st(18),0);wins+=u32::from(matches!(st(8),1|4));
         last_et=de_f_slip(8,0);last_rival=de_f_frame(14);last_foul=de_f_frame(13);
         damages=[34,35,79,83,84,85,86,87,88,89,90,91,62,63,66].into_iter().map(|k|format!("{:.1}",de_f_frame(k))).collect::<Vec<_>>().join("/");
         if std::env::var_os("BALANCE_TRACE").is_some(){eprintln!("m={} seed={} race={} tree={} rank={} type={} node={} ref={} total={:.3} rival={:.3} foul={} cash={} lane={} torque={:.1} clutch_rated={:.1} health={} damage={}",model as u32,seed,races,last_tree_rank,st(35),last_race_kind,last_node,before_et,last_et,last_rival,last_foul,st(18),lane,trace_torque.0,trace_torque.1,before_health,damages);}
@@ -290,7 +295,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             if torque_aware&&st(433)==2&&st(434)!=2&&st(18)>=st(435)+budget(12)&&act(105,2){services+=1;continue}
             // An available job is a real time-for-money tradeoff. Do not
             // synthesize credit, reset its availability or bypass workshop.
-            if policy>=5&&!rushed&&(!current_policy()||st(18)<budget(45))&&st(70)>0&&act(20,0){jobs+=1;continue}
+            if (!race_first()||jobs-jobs_at_last_race<2)&&policy>=5&&!rushed&&(!current_policy()||st(18)<budget(45))&&st(70)>0&&act(20,0){jobs+=1;continue}
             // A player may devote days to real jobs instead of being
             // forced to race a financially stranded, but operable, car.
             // Four days is this profile's preference, not a game limit.
@@ -307,7 +312,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                 let fleet_goal=if class<4{ModelId::ALL.into_iter().filter(|m|m.factory_class()==class+1&&de_f_status(426,*m as u32)!=0).map(|m|price(m)+budget(55)).min().unwrap_or(0)}else{0};
                 budget(90).max(clutch_goal).max(fleet_goal)
             }else{budget(90)};
-            if guided_jobs&&st(18)<cash_goal&&saving_days<if torque_aware{12}else{4} {
+            if guided_jobs&&(!race_first()||jobs-jobs_at_last_race<2)&&st(18)<cash_goal&&saving_days<if race_first(){1}else if torque_aware{12}else{4} {
                 if st(70)>0&&act(20,0){jobs+=1;continue}
                 if act(11,0){saving_days+=1;continue}
             }
@@ -459,10 +464,10 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                         // pace; the rushed player chooses affordable value.
                         let affordable=options.iter().copied().filter(|m|st(18)>=price(*m)+reserve.max(budget(45)));
                         let best=options.iter().copied().max_by(|a,b|value_score(*a).total_cmp(&value_score(*b))).unwrap();
-                        if rushed&&!value_fast{affordable.max_by(|a,b|value_score(*a).total_cmp(&value_score(*b))).unwrap_or(best)}else{best}
+                        if race_first()||rushed&&!value_fast{affordable.max_by(|a,b|value_score(*a).total_cmp(&value_score(*b))).unwrap_or(best)}else{best}
                     }else{next};
                     let price=price(next);
-                    let await_prize=matches!(policy,12|13|15|16|18)&&class==1&&st(46)&2==0&&st(35)<=2;
+                    let await_prize=!race_first()&&matches!(policy,12|13|15|16|18)&&class==1&&st(46)&2==0&&st(35)<=2;
                     // A stronger car is not automatically a viable bracket
                     // entry. Preserve sufficient reserve for actual repairs.
                     if !await_prize&&(class<3||st(37)>12450)&&st(18)>=price+reserve.max(budget(45))&&act(94,next as u32){
@@ -558,7 +563,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
                     let _=(price,q);
                 }
             }
-            if st(70)>0&&st(18)<if reserve_first{reserve+budget(24)}else{budget(38)}&&act(20,0){jobs+=1;continue}
+            if (!race_first()||jobs-jobs_at_last_race<2)&&st(70)>0&&st(18)<if reserve_first{reserve+budget(24)}else{budget(38)}&&act(20,0){jobs+=1;continue}
             if st(159)>0{
                 let order=if random{[1,2,3,4,5,0]}else{[0,5,4,3,2,1]};
                 if order.into_iter().any(|i|act(38,i)){perk_buys+=1;}
@@ -620,7 +625,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
             }).unwrap_or(1);
             // Lower-rank farming remains available; the budget-aware driver keeps
             // a safe E ceiling while awaiting an affordable purchase.
-            let selected=if budget_aware&&st(430)<4&&st(46)!=0{safe.min(2)}else{safe};
+            let selected=if !race_first()&&budget_aware&&st(430)<4&&st(46)!=0{safe.min(2)}else{safe};
             act(33,if selected==high{0}else{selected});
         }else if responsible_fast{
             // Advance at the highest rank the car itself has earned;
@@ -660,6 +665,7 @@ fn run(o:StarterOffer,seed:u32,d:u32,a:u32,meta:bool,policy:u32,opening_mode:u32
 }
 fn main(){
     assert!(currency()==EconomyVersion::LegacyCredits||current_policy(),"DollarV1 requires the current career acquisition policy");
+    assert!(!race_first()||current_policy(),"Race-first witness requires current acquisition");
     println!("model,seed,difficulty,assists,meta,policy,outcome,start_et_ms,start_cash,races,race_wins,champ_attempts,jobs,part_fits,final_cash,elapsed_ticks,medals,final_rank,services,perk_buys,last_race_kind,last_node,last_reward,last_tree_rank,last_total_et,last_rival_et,last_foul,last_ref_et_ms,prepass_health_0_to_26,damage_gear_diff_shafts_prop_rear_rearshafts_center_converter_auto_dct0_dct1_cvt_block_rods_crank,opening_mode,opening_spent,opening_service_plus_one,opening_part,opening_et_ms,opening_ticks,cash_earned,cash_spent,parts_spent,service_spent,fuel_spent,vehicles_spent,jobs_earned,final_model,fleet_buys,prize_claims,highest_vehicle_class,class2_race,class3_race,class4_race,class2_ticks,class3_ticks,class4_ticks");
     if currency()==EconomyVersion::DollarV1{eprintln!("Cash units: DollarV1 (whole dollars)");}
     let n=std::env::args().nth(1).and_then(|s|s.parse::<u32>().ok()).unwrap_or(1);

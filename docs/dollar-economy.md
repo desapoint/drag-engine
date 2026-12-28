@@ -120,3 +120,54 @@ On the activated candidate the three focused actual desktop/S24 starter
 interaction tests passed, including explicit buy, persistence failure
 rollback, and legacy restore. Final native/web/Android and balance gates
 remain pending.
+
+Actual compiled offline WASM (v0.2.130 bindgen), Chromium/Playwright:
+m96 desktop and S24 starter dealer passed including explicit selection,
+cancel, exact purchase, replay; screenshots confirm large prices don't
+overlap. m5 journal archival, exact source bytes, one-time meta bank carry
+and new rules30 persisted. m95 named car mobile Garage tabs and race entry
+passed. A concurrent m19 run timed out during historical retry; rerunning
+in isolation. A focused native/egui retry test now passes both currencies,
+retains the earned XP and abandoned history, and debits the exact offer.
+The transaction tests (9), explicit currency journal (1) and journal
+storage (5) passed against the initial candidate payout adjustment too.
+
+## Calibration experiment A (not selected on this feature commit)
+
+The historical policy 18 explicitly restricts farming to rank E until class
+4 and can voluntarily spend twelve days saving per race, making it a poor
+measure of typical play when dollar prices are larger. The trial
+`BALANCE_RACE_FIRST=1` leaves production rules, simulation and historical
+policies intact; it instead chooses affordable eligible higher-class cars,
+doesn't wait indefinitely for a prize or cap rank at E, uses the real
+advertised race pace, and caps discretionary workshop work to two jobs per
+race interval and one waiting day. Emergency recovery remains available.
+
+Raw matched Focus Titanium seed450 experiment CSV:
+dollar-economy-candidate-a.csv; experiment groups:
+- dollar-race-first: original pricing, no discretionary jobs, still rank-E
+  farming ceiling/price preference. Two Easy dollars careers censored at
+  600 races; four other dollars careers lost at 14 races.
+- dollar-calib-a: candidate A payout tables below, compared both original
+  prepared and fast with no discretionary jobs (still E ceiling).
+- dollar-calib-b: A, no jobs, removes E ceiling.
+- dollar-calib-c: A, additionally chooses affordable cars and does not
+  deliberately wait for a prize.
+- dollar-calib-d: A, same as C but gives up to two jobs per race interval
+  and one waiting day. Easy 2/2 wins (80/76 races; 126/102 jobs),
+  Normal 1/2 (105 races, 175 jobs), Hard 0/2. Class 2 at 9–11 races,
+  versus 90+ in several original price runs. This is encouraging but
+  still excessive workshop dependence, especially Hard; need wider sweep,
+  early prize/affordability and true losses versus censored outcomes.
+  Candidate A is NOT applied in this feature commit.
+
+Candidate A (F to S):
+- ordinary: 900,1250,1800,2500,3400,4700,6500
+- rival: 1200,1700,2450,3400,4700,6500,8800
+- challenge: 1000,1400,2050,2850,3950,5400,7200
+- championship first: 3000,5000,7800,11000,16500,24000,34000
+- championship second: 1600,2700,4200,6000,9000,13000,18500
+No hardware prices, wear, opponent, availability, eligibility or prize
+logic changed. The candidate opening race test expects 900 rather than
+550 only when the above table is selected. All ledgers must balance.
+Broader model/seed tests and final gates remain required on bal/*.

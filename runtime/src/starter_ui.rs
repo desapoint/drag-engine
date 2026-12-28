@@ -348,6 +348,23 @@ mod interaction_tests {
         h.click(1680.,1010.);h.click(1145.,672.);
         assert_eq!(h.app.scene,Scene::Garage);assert_eq!(h.app.saves.len(),1);assert_eq!(h.app.saves[0].economy(),Some(EconomyVersion::DollarV1));assert_eq!(de_f_status(18,0),4_200);assert_eq!(de_f_status(402,0),1);
     }
+    #[test]fn retry_dealer_keeps_the_saved_currency_and_bank(){
+        for version in [EconomyVersion::LegacyCredits,EconomyVersion::DollarV1]{
+            let mut h=Harness::new(vec2(1920.,1080.),false);
+            let mut old=Save::new_with_economy("Retry".into(),450,0,3,version);
+            old.meta=true;assert!(old.restore_new_run());assert!(old.action(1,1));
+            // Finish the actual race before allowing a retry, as in Settings.
+            assert!(old.tick(1,100));for _ in 0..2400{if de_f_status(1,0)==0{break}assert!(old.tick(0,100));}
+            assert_eq!(de_f_status(1,0),0);let expected_xp=std::array::from_fn(|i|de_f_driver_xp(i as u32));
+            h.app.saves.push(old.clone());h.app.current=Some(0);
+            h.app.open_starter(450,Origin::Retry{slot:0,previous:Scene::Settings});h.settle();
+            assert_eq!(h.app.starter.economy,version);h.click(250.,838.);h.click(1680.,1010.);h.click(1145.,672.);
+            assert_eq!(h.app.scene,Scene::Garage,"{}",h.app.message);let saved=&h.app.saves[0];
+            assert_eq!(saved.economy(),Some(version));assert_eq!(saved.start_xp,expected_xp);
+            assert_eq!(de_f_status(18,0),version.starter_remaining(Selection::valid_offer(450,ModelId::FocusTitanium16).unwrap()).unwrap());
+            assert_eq!(saved.history.len(),1);assert_eq!(saved.events,vec![profile::Event::Action(102,0),profile::Event::Action(104,0)]);
+        }
+    }
     #[test]fn explicit_new_offer_guard_preserves_legacy_restore(){
         let mut s=Save::new("Historic".into(),450,1,0);
         assert!(!s.select_new_starter(ModelId::RearCoupe as u32));
