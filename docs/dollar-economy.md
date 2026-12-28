@@ -126,8 +126,8 @@ m96 desktop and S24 starter dealer passed including explicit selection,
 cancel, exact purchase, replay; screenshots confirm large prices don't
 overlap. m5 journal archival, exact source bytes, one-time meta bank carry
 and new rules30 persisted. m95 named car mobile Garage tabs and race entry
-passed. A concurrent m19 run timed out during historical retry; rerunning
-in isolation. A focused native/egui retry test now passes both currencies,
+passed. A concurrent m19 run timed out during historical retry; isolated rerun
+passed both canonical replay resets and paid perk purchases across reload. A focused native/egui retry test now passes both currencies,
 retains the earned XP and abandoned history, and debits the exact offer.
 The transaction tests (9), explicit currency journal (1) and journal
 storage (5) passed against the initial candidate payout adjustment too.
@@ -171,3 +171,25 @@ No hardware prices, wear, opponent, availability, eligibility or prize
 logic changed. The candidate opening race test expects 900 rather than
 550 only when the above table is selected. All ledgers must balance.
 Broader model/seed tests and final gates remain required on bal/*.
+
+
+## Balance branch candidate B (experimental)
+
+Candidate A broad raw results in dollar-economy-candidate-a-broad.csv
+are five starter models, two race-first policies, one seed, three
+difficulties and meta off/on. This snapshot may be incomplete; do not
+count missing rows as losses. Easy prepared no-meta won all five;
+Easy prepared meta won one of five. Normal/Hard fast runs recorded no
+wins so far. Candidate A is insufficient.
+
+Candidate B applies A plus condition-sized specialist partial rebuild
+quotes (minimum 15% materials, 30% labor), preserving repair grade, time
+and expertise; legacy/consumables unchanged. At zero health the full
+quote still applies. New partial service quote unit test passed.
+Actual rebuilt release-mode candidate B yielded Focus seed450 prepared:
+Easy 2/2 wins (79/70 races), Normal 2/2 (114/366), Hard no-meta won
+(117), Hard meta censored at 600. Exact raw results in
+dollar-economy-candidate-b.csv. All six ledgers verified. This is
+promising but uneven; no general balance claim. A wider matched B sweep,
+fast policy, seed variation and existing full dedicated balance
+matrix are mandatory before merging. No physical parameters changed.

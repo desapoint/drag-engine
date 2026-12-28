@@ -83,9 +83,9 @@ impl CashReward {
     pub fn amount(self,version:crate::economy::EconomyVersion,tier:u32)->u32{
         use CashReward::*;
         let (legacy,dollars)=match self {
-            Race=>(TREE_CREDIT_BASE,[550,750,1100,1550,2150,3000,4200]),
-            Rival=>(RIVAL_CREDIT_BASE,[850,1150,1700,2400,3300,4600,6200]),
-            Challenge=>(CHALLENGE_CREDIT_BASE,[700,950,1350,1950,2700,3700,5100]),
+            Race=>(TREE_CREDIT_BASE,[900,1250,1800,2500,3400,4700,6500]),
+            Rival=>(RIVAL_CREDIT_BASE,[1200,1700,2450,3400,4700,6500,8800]),
+            Challenge=>(CHALLENGE_CREDIT_BASE,[1000,1400,2050,2850,3950,5400,7200]),
             MysterySmall=>(MYSTERY_CREDIT_BASE[0],[300,400,550,750,1000,1450,2000]),
             MysteryMedium=>(MYSTERY_CREDIT_BASE[1],[450,650,900,1250,1800,2500,3400]),
             MysteryOverflow=>(MYSTERY_CREDIT_BASE[2],[1000,1400,2000,2800,3900,5400,7300]),
@@ -99,7 +99,7 @@ impl CashReward {
 }
 pub fn edition_cash(version:crate::economy::EconomyVersion,tier:u32,first:bool)->u32{
     if version==crate::economy::EconomyVersion::LegacyCredits{return edition_reward(tier,first)}
-    let tiers=if first{[1800,2600,4200,6200,9000,13500,19000]}else{[1050,1600,2500,3800,5600,8500,12000]};
+    let tiers=if first{[3000,5000,7800,11000,16500,24000,34000]}else{[1600,2700,4200,6000,9000,13000,18500]};
     tiers[(tier.clamp(1,7)-1)as usize]
 }
 pub fn package_cash(version:crate::economy::EconomyVersion,tier:u32)->Option<u32>{

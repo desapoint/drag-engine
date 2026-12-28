@@ -2204,7 +2204,7 @@ mod tree_loop_tests {
         new.garage=Garage::new_with_economy(Policy{starting_credits:5200,job_credits:240,..FIXTURE},EconomyVersion::DollarV1).unwrap();
         let before=(old.status(18,0),new.status(18,0));
         let (legacy,dollars)=(old.status(446,0),new.status(446,0));
-        assert_eq!((legacy,dollars),(40,550));
+        assert_eq!((legacy,dollars),(40,900));
         drive(&mut old,1);drive(&mut new,1);
         assert_eq!(old.result,new.result);assert_eq!(old.race.frame().result,new.race.frame().result);
         assert_eq!(old.status(18,0),before.0+legacy);

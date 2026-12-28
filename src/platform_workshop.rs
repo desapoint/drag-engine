@@ -90,13 +90,27 @@ impl SpecialistWorkshop{
         let fraction=((1.-health)/0.8).clamp(0.35,1.);
         ((material as f32*fraction).ceil()as u32).min(material)
     }
+    /// Reconditioning preserves existing hardware, unlike replacing a part.
+    /// DollarV1 scales only rebuildable partial repairs by missing condition;
+    /// consumables and replacement parts still require the full price/labor.
+    fn service_cash_quote(material:u32,fit:FitQuote,health:f32,target:u32,family:GearboxFamily,version:crate::economy::EconomyVersion)->(u32,FitQuote){
+        let rebuildable=matches!(target,0|1|8|11|12..=26)
+            ||target==2&&matches!(family,GearboxFamily::ConverterAutomatic|GearboxFamily::DualClutch|GearboxFamily::Cvt);
+        if version!=crate::economy::EconomyVersion::DollarV1||!rebuildable{
+            return (Self::recondition_material(material,health,target,family),fit)
+        }
+        let missing=(1.-health).clamp(0.,1.);
+        let material=((material as f32*(missing/0.8).clamp(0.15,1.)).ceil()as u32).min(material);
+        let labor=((fit.labor as f32*(missing/0.65).clamp(0.30,1.)).ceil()as u32).min(fit.labor);
+        (material,FitQuote{labor,..fit})
+    }
     /// Real quoted materials and labor. Specialist rebuilds use the actually
     /// installed grade; only repairable assemblies have condition-sized kits.
     pub fn service_quote(&self,fleet:&Fleet,garage:&Garage,car:u16,target:u32)->Option<(u32,FitQuote)>{
         let d=fleet.car(car)?.drivetrain?;let h=d.service_health(target)?;
         if h>=1.{return None}
         let m=d.model().model();
-        let quote=|(material,q)| (Self::recondition_material(material,h,target,m.gearbox),q);
+        let quote=|(material,q)| Self::service_cash_quote(material,q,h,target,m.gearbox,garage.economy());
         let slot=match target{
             2=>match m.gearbox{GearboxFamily::ConverterAutomatic=>Some(Slot::AutoClutches),GearboxFamily::DualClutch=>Some(Slot::Dct),GearboxFamily::Cvt=>Some(Slot::Cvt),_=>None},
             16=>Some(Slot::Center),17=>Some(Slot::Prop),18=>Some(Slot::Converter),19..=26=>Some(Slot::Upgrade(target as u8)),_=>None,
@@ -324,6 +338,22 @@ mod tests{
         for target in [3,4,6,7,9,10]{assert_eq!(SpecialistWorkshop::recondition_material(100,0.9,target,Cvt),100);}
         assert_eq!(SpecialistWorkshop::recondition_material(100,0.9,2,Manual),100);
         assert_eq!(SpecialistWorkshop::recondition_material(100,0.9,2,Cvt),35);
+    }
+    #[test]fn dollar_partial_service_prices_only_condition_sized_rebuilds(){
+        use crate::economy::EconomyVersion::{DollarV1,LegacyCredits};
+        use crate::driveline::GearboxFamily::Cvt;
+        let fit=FitQuote{labor:950,professional_ticks:4,self_ticks:7,expertise_required:3};
+        let (material,quote)=SpecialistWorkshop::service_cash_quote(2400,fit,0.8,0,Cvt,DollarV1);
+        assert!((599..=601).contains(&material));assert!((292..=293).contains(&quote.labor));
+        assert_eq!((quote.professional_ticks,quote.self_ticks,quote.expertise_required),(4,7,3));
+        let legacy=SpecialistWorkshop::service_cash_quote(2400,fit,0.8,0,Cvt,LegacyCredits);
+        assert_eq!(legacy.0,840);assert_eq!(legacy.1.labor,950);
+        for target in [3,4,6,7,9,10]{
+            let (m,q)=SpecialistWorkshop::service_cash_quote(420,fit,0.8,target,Cvt,DollarV1);
+            assert_eq!((m,q.labor),(420,950));
+        }
+        let (m,q)=SpecialistWorkshop::service_cash_quote(2400,fit,0.,0,Cvt,DollarV1);
+        assert_eq!((m,q.labor),(2400,950));
     }
     #[test]fn service_preserves_part_grade_and_is_timed_and_paid(){
         let mut g=wallet();let mut f=Fleet::starter(ModelId::RearAutomatic).unwrap();let mut w=SpecialistWorkshop::default();w.register(&f,1).unwrap();
