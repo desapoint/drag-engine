@@ -523,3 +523,14 @@ raw evidence. This is a calibration report from preserved exact rows,
 not the final integrated CI gate. The independent prepared cohort 452
 and separate 450/453 checks are being completed; the original gameplay
 state, thresholds, prices and physics remain unchanged.
+
+Both fixed cohorts are now complete, 144 matched rows. N prepared
+23/18/16 wins vs M fast 15/0/0, 24 attempts per group; one Hard
+prepared censor, none elsewhere. Each fixed cohort and the aggregate
+pass all original review bounds on raw evidence. The combined binary
+reproduces the targeted Mazda3 retry and Focus lateral-purchase CSVs
+byte-for-byte. The full restored core suite is 271 passing, zero
+failures, three previously ignored; Python guard unit tests 4/4.
+The combined policy patch is archived; actual integrated quick/full
+executions and independent 450/453 rows continue. Do not treat the
+raw-review result as hosted release qualification.
