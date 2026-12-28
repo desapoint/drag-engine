@@ -182,8 +182,8 @@ fn node_tooltip(p:&Painter,l:Layout,route:&Route,i:usize,units:display_prefs::Di
     if let Some(t)=hint{ui_layout::divider(p,l,x+16.,x+w-16.,y+h-41.,rgb(0x354754));p.text(l.pos(x+16.,y+h-21.),Align2::LEFT_CENTER,t,l.font(13.4,TextRole::Body),DIM);}
 }
 fn mystery_heading(award:u32)->String{match award{
-    1|2=>format!("{} crédits",de_f_status(142,award-1)),
-    3=>"Kit secours complet".into(),4=>format!("{} crédits",de_f_status(142,2)),
+    1|2=>garage_ui::cash_long(de_f_status(142,award-1)),
+    3=>"Kit secours complet".into(),4=>garage_ui::cash_long(de_f_status(142,2)),
     1001..=1420=>reward_ui::card_name(award-1000).into(),
     _=>"Récompense reçue".into(),
 }}
@@ -294,7 +294,7 @@ impl Runtime{
             let n=&route.nodes[i];
             if n.reward==4{
                 // The selection itself is the commitment; no second chance to skip the node.
-                if self.run_action(frame,34,n.id){let award=de_f_status(141,n.id);self.message=match award{1|2=>format!("{} crédits",de_f_status(142,award-1)),3=>"Kit secours complet".into(),4=>format!("{} crédits",de_f_status(142,2)),_=>"Récompense reçue".into()};self.route=Some(std::sync::Arc::new(Route::read()));self.mystery_reveal=true;}
+                if self.run_action(frame,34,n.id){let award=de_f_status(141,n.id);self.message=match award{1|2=>garage_ui::cash_long(de_f_status(142,award-1)),3=>"Kit secours complet".into(),4=>garage_ui::cash_long(de_f_status(142,2)),_=>"Récompense reçue".into()};self.route=Some(std::sync::Arc::new(Route::read()));self.mystery_reveal=true;}
             }
             else if self.run_action(frame,1,n.id){self.enter_race(ctx);return}
         }

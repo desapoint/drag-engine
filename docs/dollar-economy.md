@@ -82,3 +82,17 @@ passed (268 passed, 3 ignored), then the expanded tree/award suite passed
 13/13 (one additional test). This is not calibrated campaign playability:
 public creation still uses legacy, UI quoting and journal versioning remain,
 and full matched-seed economy balancing is required before release.
+
+Runtime checkpoint: explicit versioned session ABI and save journals;
+rules 29 remains LegacyCredits, rules 30 is DollarV1 and unknown/mixed
+rules are archived without replay. History/retry retain the rule version;
+new public runs intentionally still use LegacyCredits pending calibration.
+Starter selection, garage, market, preparation, ECU, pit, route, rewards,
+and header now use versioned quotes and cash labels. Dollar pit labor
+quotes distinguish generic stock tires from a specific running spare.
+The focused journal test passed after these changes (1/1): real workshop
+job, exact wallet, calendar and fleet replay; invalid currency/rule
+combination archived. No public activation or balance claim yet.
+Next: check all active quotes against real charges, test actual dollar
+starter and mobile/desktop/WASM layouts, enable DollarV1 only on the
+feature branch, and run the separate balance branch/release gates.

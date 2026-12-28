@@ -1,7 +1,8 @@
 //! Explicit, seed-bound pre-run acquisition. Previewing never modifies a live
 //! session. Only the final confirmed action is permitted to create a save.
 use super::*;
-use drag_engine::vehicle_platform::{starter_offers,ModelId,StarterOffer,STARTER_BUDGET};
+use drag_engine::{economy::EconomyVersion,vehicle_platform::{starter_offers,ModelId,StarterOffer}};
+#[cfg(test)]use drag_engine::vehicle_platform::STARTER_BUDGET;
 use ui_style::{ButtonRole,ControlSpec,ControlDensity};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -11,18 +12,20 @@ impl Default for Origin { fn default()->Self{Self::Create} }
 enum Tab { #[default] Overview, Specs, Compare }
 #[derive(Default)]
 pub(super) struct Selection{
-    seed:Option<u32>, pub origin:Origin, chosen:Option<ModelId>, comparison:Option<ModelId>,tab:Tab,pub confirm:bool,
+    seed:Option<u32>, economy:EconomyVersion, pub origin:Origin, chosen:Option<ModelId>, comparison:Option<ModelId>,tab:Tab,pub confirm:bool,
 }
 impl Selection {
-    pub fn enter(&mut self,seed:u32,origin:Origin){
-        if self.seed!=Some(seed)||self.origin!=origin{*self=Self{seed:Some(seed),origin,..Self::default()};}
+    pub fn enter(&mut self,seed:u32,origin:Origin){self.enter_with_economy(seed,origin,EconomyVersion::LegacyCredits)}
+    pub fn enter_with_economy(&mut self,seed:u32,origin:Origin,economy:EconomyVersion){
+        if self.seed!=Some(seed)||self.origin!=origin||self.economy!=economy{*self=Self{seed:Some(seed),origin,economy,..Self::default()};}
         self.confirm=false;
     }
-    pub fn valid_offer(seed:u32,id:ModelId)->Option<StarterOffer>{
-        starter_offers(seed).into_iter().find(|o|o.model==id&&o.price<=STARTER_BUDGET)
+    #[cfg(test)]pub fn valid_offer(seed:u32,id:ModelId)->Option<StarterOffer>{Self::offer(seed,id,EconomyVersion::LegacyCredits)}
+    fn offer(seed:u32,id:ModelId,version:EconomyVersion)->Option<StarterOffer>{
+        starter_offers(seed).into_iter().find(|o|o.model==id&&version.starter_remaining(*o).is_some())
     }
     fn choose(&mut self,id:ModelId)->bool{
-        if !self.seed.is_some_and(|seed|Self::valid_offer(seed,id).is_some()){return false}
+        if !self.seed.is_some_and(|seed|Self::offer(seed,id,self.economy).is_some()){return false}
         if self.tab==Tab::Compare&&self.chosen.is_some(){
             if self.chosen!=Some(id){self.comparison=Some(id);}
         }else{self.chosen=Some(id);self.comparison=None;}
@@ -30,7 +33,7 @@ impl Selection {
     }
     pub fn confirmed(&self)->Option<(u32,StarterOffer)>{
         if !self.confirm{return None}
-        let seed=self.seed?;Some((seed,Self::valid_offer(seed,self.chosen?)?))
+        let seed=self.seed?;Some((seed,Self::offer(seed,self.chosen?,self.economy)?))
     }
     pub fn seed(&self)->Option<u32>{self.seed}
     pub fn clear(&mut self){*self=Self::default();}
@@ -106,7 +109,11 @@ fn specs(p:&Painter,l:Layout,o:StarterOffer,x:f32,y:f32,w:f32,row:f32){
 impl Runtime {
     pub(super) fn open_starter(&mut self,seed:u32,origin:Origin){
         let migration=self.migration_from;
-        self.starter.enter(seed,origin);
+        let economy=match origin{
+            Origin::Create=>profile::NEW_ECONOMY,
+            Origin::Retry{slot,..}=>self.saves.get(slot).and_then(Save::economy).unwrap_or(profile::NEW_ECONOMY),
+        };
+        self.starter.enter_with_economy(seed,origin,economy);
         self.change(Scene::Starter);
         self.migration_from=migration;
     }
@@ -142,6 +149,9 @@ impl Runtime {
     }
     pub(super) fn starter_scene(&mut self,ctx:&Context,frame:&mut eframe::Frame,ui:&mut Ui,p:&Painter,l:Layout){
         let Some(seed)=self.starter.seed()else{self.starter_back();return};
+        let version=self.starter.economy;
+        let price_of=|o:StarterOffer|version.format(version.starter_price(o));
+        let reserve_of=|o:StarterOffer|version.format(version.starter_remaining(o).unwrap_or(0));
         let wide=l.wide();p.rect_filled(p.clip_rect(),0.,Color32::from_rgb(19,31,43));p.rect_filled(l.rect(0.,0.,1920.,98.),0.,Color32::from_rgb(16,26,36));
         if Self::back_at(ui,p,l,l.rect(40.,26.,60.,50.),true){self.starter_back();return}
         txt(p,l,125.,21.,12.,"QUART DE MILLE / SOLO",GREEN,TextRole::Kicker);
@@ -164,20 +174,20 @@ impl Runtime {
             let car=l.art_rect(left+12.,y+9.,if wide{136.}else{142.},height-18.);
             self.art.starter_vehicle(p,car,o.model as u32);
             let x=left+if wide{160.}else{162.};
-            let max=rail-(x-left)-110.;
+            let max=rail-(x-left)-if version==EconomyVersion::DollarV1{145.}else{110.};
             let name=trim_name(o.model);let mut size=if wide{23.}else{22.};
             while ui_type::galley(p,l,&name,size,TextRole::Strong,0.,WHITE).size().x>max*l.x_scale&&size>14.{size-=1.;}
             txt(p,l,x,y+12.,size,name,WHITE,TextRole::Strong);
             let subtitle=if o.model==ModelId::CivicLegacy{"1.6 I4 · BVM"}else{o.model.model().name.split(" · ").last().unwrap_or("")};
             txt(p,l,x,y+45.,18.,format!("{} · {}",driveline(o.model),subtitle),DIM,TextRole::Body);
-            let price=format!("{} cr",o.price);p.text(l.pos(left+rail-14.,y+25.),Align2::RIGHT_CENTER,price,l.font(24.,TextRole::Strong),if selected{GREEN}else{WHITE});
-            p.text(l.pos(left+rail-14.,y+58.),Align2::RIGHT_CENTER,format!("{} · {} cr restent",model_rank(o.model),o.remaining_credits()),l.font(16.,TextRole::Body),DIM);
+            let price=price_of(o);p.text(l.pos(left+rail-14.,y+25.),Align2::RIGHT_CENTER,price,l.font(24.,TextRole::Strong),if selected{GREEN}else{WHITE});
+            p.text(l.pos(left+rail-14.,y+58.),Align2::RIGHT_CENTER,format!("{} · {} restent",model_rank(o.model),reserve_of(o)),l.font(16.,TextRole::Body),DIM);
             if hit.clicked(){self.starter.choose(o.model);}
         }
         let width=1850.-right;
         // No offer is silently selected to create the run. The user must
         // activate a row; focus alone never sets a purchase.
-        let chosen=self.starter.chosen.and_then(|m|Selection::valid_offer(seed,m));
+        let chosen=self.starter.chosen.and_then(|m|Selection::offer(seed,m,version));
         if let Some(o)=chosen{
             let name=trim_name(o.model).to_uppercase();let heading_y=if wide{137.}else{237.};
             txt(p,l,right,heading_y,if wide{38.}else{37.},name,WHITE,TextRole::Display);
@@ -199,8 +209,8 @@ impl Runtime {
             let y=if wide||self.starter.tab==Tab::Compare{details+80.}else{details};
             if self.starter.tab==Tab::Compare{
                 txt(p,l,right,y,19.,"Choisir une 2e offre dans la liste",GREEN,TextRole::Strong);
-                if let Some(c)=self.starter.comparison.and_then(|m|Selection::valid_offer(seed,m)){
-                    let rows=[("Modèle",trim_name(o.model),trim_name(c.model)),("Prix / réserve",format!("{} / {} cr",o.price,o.remaining_credits()),format!("{} / {} cr",c.price,c.remaining_credits())),("¼ mile estimé",et(o.model,2),et(c.model,2)),("Moteur / pneus",format!("{} % / {} %",pct(o.engine_health),pct(o.tire_health)),format!("{} % / {} %",pct(c.engine_health),pct(c.tire_health)))];
+                if let Some(c)=self.starter.comparison.and_then(|m|Selection::offer(seed,m,version)){
+                    let rows=[("Modèle",trim_name(o.model),trim_name(c.model)),("Prix / réserve",if version==EconomyVersion::LegacyCredits{format!("{} / {} cr",o.price,o.remaining_credits())}else{format!("{} / {}",price_of(o),reserve_of(o))},if version==EconomyVersion::LegacyCredits{format!("{} / {} cr",c.price,c.remaining_credits())}else{format!("{} / {}",price_of(c),reserve_of(c))}),("¼ mile estimé",et(o.model,2),et(c.model,2)),("Moteur / pneus",format!("{} % / {} %",pct(o.engine_health),pct(o.tire_health)),format!("{} % / {} %",pct(c.engine_health),pct(c.tire_health)))];
                     for (i,(name,a,b)) in rows.iter().enumerate(){let yy=y+43.+i as f32*41.;txt(p,l,right,yy,19.,*name,DIM,TextRole::Body);p.text(l.pos(right+width*0.61,yy+10.),Align2::RIGHT_CENTER,a,l.font(20.,TextRole::Strong),WHITE);p.text(l.pos(1850.,yy+10.),Align2::RIGHT_CENTER,b,l.font(20.,TextRole::Strong),WHITE);}
                 }
             }else if self.starter.tab==Tab::Specs{
@@ -219,7 +229,7 @@ impl Runtime {
         }else{txt(p,l,right,if wide{137.}else{237.},40.,"SÉLECTIONNE UNE OFFRE",WHITE,TextRole::Display);txt(p,l,right,if wide{200.}else{296.},23.,"Compare les prix, l'état et les pièces avant l'achat.",DIM,TextRole::Body);}
         p.rect_filled(l.rect(0.,955.,1920.,125.),0.,Color32::from_rgb(16,26,36));
         p.line_segment([l.pos(0.,955.),l.pos(1920.,955.)],Stroke::new(l.scale,Color32::from_rgb(55,73,86)));
-        for (x,label,value,col) in [(68.,"BUDGET INITIAL",format!("{STARTER_BUDGET} cr"),WHITE),(358.,"PRIX DE LA VOITURE",chosen.map(|o|format!("{} cr",o.price)).unwrap_or("—".into()),WHITE),(696.,"SOLDE APRÈS ACHAT",chosen.map(|o|format!("{} cr",o.remaining_credits())).unwrap_or("—".into()),GREEN)]{
+        for (x,label,value,col) in [(68.,"BUDGET INITIAL",version.format(version.starter_budget()),WHITE),(358.,"PRIX DE LA VOITURE",chosen.map(price_of).unwrap_or("—".into()),WHITE),(696.,"SOLDE APRÈS ACHAT",chosen.map(reserve_of).unwrap_or("—".into()),GREEN)]{
             txt(p,l,x,977.,17.,label,DIM,TextRole::Kicker);txt(p,l,x,1004.,33.,value,col,TextRole::Strong);
         }
         if button(ui,p,l,l.rect(1510.,973.,342.,79.),"starter-buy","Acheter et commencer",ButtonRole::Primary,chosen.is_some()&&self.journal.writable(),false){self.starter.confirm=true;}
@@ -228,7 +238,7 @@ impl Runtime {
             let panel=l.rect(550.,280.,820.,470.);ui_style::modal(ctx,p,l,panel,GREEN,184);
             txt(p,l,600.,325.,39.,"CONFIRMER L'ACHAT",WHITE,TextRole::Display);
             txt(p,l,600.,400.,26.,trim_name(o.model),WHITE,TextRole::Strong);
-            txt(p,l,600.,450.,24.,format!("Prix : {} cr · réserve : {} cr",o.price,o.remaining_credits()),GREEN,TextRole::Strong);
+            txt(p,l,600.,450.,24.,format!("Prix : {} · réserve : {}",price_of(o),reserve_of(o)),GREEN,TextRole::Strong);
             txt(p,l,600.,495.,19.,if matches!(self.starter.origin,Origin::Retry{..}){"La précédente tentative sera archivée."}else{"Une seule voiture sera achetée."},DIM,TextRole::Body);
             if button(ui,p,l,l.rect(600.,640.,320.,65.),"starter-cancel","Annuler",ButtonRole::Secondary,true,false)||ui_style::close_button(ui,p,l,panel,"starter-close"){self.starter.confirm=false;return}
             if button(ui,p,l,l.rect(970.,640.,350.,65.),"starter-confirm","Confirmer",ButtonRole::Primary,true,false){self.starter_purchase(frame);}

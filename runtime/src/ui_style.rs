@@ -348,7 +348,7 @@ impl Runtime{
         if nav_button(ui,p,l,l.rect(if wide{1285.}else{1825.},py,if wide{74.}else{44.},ph),"settings","",enabled,selected,Some(Icon::Settings))&&!selected{self.open_settings();return true}
         if wide{
             let day=garage_ui::status(30).max(1);let time=garage_ui::status(19);
-            p.text(l.pos(1850.,31.),Align2::RIGHT_CENTER,format!("{} CR · {} PTS",garage_ui::status(18),garage_ui::status(159)),l.font(21.,TextRole::Strong),GREEN);
+            p.text(l.pos(1850.,31.),Align2::RIGHT_CENTER,format!("{} · {} PTS",garage_ui::cash(garage_ui::status(18)).to_uppercase(),garage_ui::status(159)),l.font(21.,TextRole::Strong),GREEN);
             p.text(l.pos(1850.,64.),Align2::RIGHT_CENTER,format!("Jour {} · {}/{}",1+time/day,time%day,day),l.font(18.,TextRole::Body),DIM);
         }
         p.line_segment([l.pos(0.,98.),l.pos(1920.,98.)],Stroke::new(l.scale,Color32::from_rgb(54,73,87)));
@@ -361,7 +361,7 @@ impl Runtime{
     pub(super) fn session_budget(&self,p:&Painter,l:Layout,y:f32){
         if l.wide(){return}
         let day=garage_ui::status(30).max(1);let time=garage_ui::status(19);
-        p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} crédits · {} pts · Jour {} · {}/{}",garage_ui::status(18),garage_ui::status(159),1+time/day,time%day,day),l.font(17.,TextRole::Body),GREEN);
+        p.text(l.pos(1851.,y),Align2::RIGHT_CENTER,format!("{} · {} pts · Jour {} · {}/{}",garage_ui::cash_long(garage_ui::status(18)),garage_ui::status(159),1+time/day,time%day,day),l.font(17.,TextRole::Body),GREEN);
     }
 }
 

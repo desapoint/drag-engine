@@ -51,7 +51,7 @@ impl Runtime{
             txt(p,l,94.,361.,23.,format!("Rang {} · Championnats {}",rank(r.rank),medals(r.medals)),WHITE,TextRole::Strong);
             txt(p,l,94.,402.,21.,format!("{} courses · {} arbres achevés · {} jours de jeu",r.races,r.trees,r.day_ticks/8),DIM,TextRole::Body);
             txt(p,l,94.,443.,21.,format!("{} · {} · {}",["Facile","Moyen","Difficile"][r.difficulty.min(2)as usize],if r.assists==0{"Sans aides"}else{"Avec aides"},if r.meta{"Méta"}else{"Sans méta"}),DIM,TextRole::Body);
-            if !row.archived&&r.rules==profile::RULESET_VERSION&&small(ui,p,l,l.rect(94.,526.,420.,56.),"records-retry","Retenter cette seed",true,true){
+            if !row.archived&&profile::rules_economy(r.rules).is_some()&&self.saves.get(row.save).is_some_and(|s|s.rules_version==r.rules)&&small(ui,p,l,l.rect(94.,526.,420.,56.),"records-retry","Retenter cette seed",true,true){
                 let i=row.save;let seed=r.seed;
                 if self.saves.get(i).is_some_and(|s|s.restore())&&de_f_status(1,0)==0{
                     self.current=Some(i);self.settings_origin=Scene::History;self.change(Scene::Settings);self.reset_seed=seed.to_string();self.pending_reset=Some((i,seed));return

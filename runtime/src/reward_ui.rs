@@ -214,8 +214,8 @@ pub(super) fn receipt(ui:&mut Ui,p:&Painter,l:Layout,art:&RewardArt,age:f32,edge
     label(19.2,400.,10.4,"depuis le vert.",false,fine);
     let mut notes=Vec::new();
     if status(8)==4{notes.push("Nouvel arbre disponible.".into());}
-    if status(7)==1{notes.push(format!("Récompense : {} crédits.",status(150)));}
-    if status(7)==3{notes.push(format!("Défi réussi : {} crédits et une carte.",status(136)));}
+    if status(7)==1{notes.push(format!("Récompense : {}.",garage_ui::cash_long(status(150))));}
+    if status(7)==3{notes.push(format!("Défi réussi : {} et une carte.",garage_ui::cash_long(status(136))));}
     let note=runoff(units);
     if !note.trim().is_empty(){notes.push(note.trim().into());}
     if !notes.is_empty(){

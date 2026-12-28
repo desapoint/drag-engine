@@ -115,7 +115,7 @@ impl Session {
     fn configured_starter(seed:u32,difficulty:u32,assists:u32,route_model:u32,model:crate::vehicle_platform::ModelId)->Option<Self>{
         Self::configured_starter_with_economy(seed,difficulty,assists,route_model,model,EconomyVersion::LegacyCredits)
     }
-    // Internal only until all monetary paths and journal versioning are ready.
+    // Explicitly versioned constructor; legacy entry points retain their old contract.
     fn configured_starter_with_economy(seed:u32,difficulty:u32,assists:u32,route_model:u32,model:crate::vehicle_platform::ModelId,version:EconomyVersion)->Option<Self>{
         use crate::vehicle_platform::{Fleet,ModelId,StarterOffer};
         let offer=StarterOffer::by_model(model)?;
@@ -1310,7 +1310,8 @@ impl Session {
             446=>self.cash_reward(campaign::CashReward::Race,self.tier),
             447=>self.cash_reward(campaign::CashReward::Rival,self.tier),
             448|449=>campaign::edition_cash(self.garage.economy(),i,k==448),
-            450=>if self.garage.economy()==EconomyVersion::DollarV1{part.map_or(0,|p|self.garage.generic_fit_quote(p).labor)}else{0},
+            450=>if self.garage.economy()==EconomyVersion::DollarV1{part.map_or(0,|p|if p==Component::Tires{self.garage.running_fit_quote(RunningPartKind::Street).labor}else{self.garage.generic_fit_quote(p).labor})}else{0},
+            451=>if self.garage.economy()==EconomyVersion::DollarV1{self.garage.running_spares().iter().find(|p|u32::from(p.id)==i&&p.kind.family()==0).map_or(0,|p|self.garage.running_fit_quote(p.kind).labor)}else{0},
             428=>self.final_vehicle_ok().into(),
             429=>self.fleet.active_class(),
             430=>self.fleet.highest_class(),
@@ -1692,6 +1693,15 @@ thread_local! { static HOST:RefCell<Session> = RefCell::new(Session::new(123)); 
     if difficulty>2||assists>3||!matches!(route_model,1|2){return 0}
     let Some(model)=u16::try_from(starter_model).ok().and_then(crate::vehicle_platform::ModelId::from_id)else{return 0};
     let Some(s)=Session::configured_starter(seed,difficulty,assists,route_model,model)else{return 0};
+    HOST.with(|h|*h.borrow_mut()=s);1
+}
+/// Explicit currency selection for versioned journals. Unknown versions leave
+/// the existing live session untouched. Old ABI entry points remain legacy.
+#[no_mangle] pub extern "C" fn de_f_configure_starter_economy(seed:u32,difficulty:u32,assists:u32,route_model:u32,starter_model:u32,economy_id:u32)->u32{
+    if difficulty>2||assists>3||!matches!(route_model,1|2){return 0}
+    let Some(version)=EconomyVersion::from_id(economy_id)else{return 0};
+    let Some(model)=u16::try_from(starter_model).ok().and_then(crate::vehicle_platform::ModelId::from_id)else{return 0};
+    let Some(s)=Session::configured_starter_with_economy(seed,difficulty,assists,route_model,model,version)else{return 0};
     HOST.with(|h|*h.borrow_mut()=s);1
 }
 /// Reference estimates for the actual opening configuration; never changes

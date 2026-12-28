@@ -1,8 +1,15 @@
 //! Presentation-side event journal. The existing Rust rules remain authority.
-use drag_engine::session::*;
+use drag_engine::{session::*,economy::EconomyVersion};
 use serde::{Serialize,Deserialize};
 use crate::run_history::{self,Record,Outcome};
 pub const RULESET_VERSION:u32=29;
+// A dollar journal must not be interpreted as credits by an older binary.
+// Existing rules-29 journals retain their exact historical economy.
+pub const DOLLAR_RULESET_VERSION:u32=30;
+// Switch only after the full UI/transaction and balance qualification.
+pub const NEW_ECONOMY:EconomyVersion=EconomyVersion::LegacyCredits;
+pub fn rules_economy(rules:u32)->Option<EconomyVersion>{match rules{RULESET_VERSION=>Some(EconomyVersion::LegacyCredits),DOLLAR_RULESET_VERSION=>Some(EconomyVersion::DollarV1),_=>None}}
+fn is_zero(v:&u32)->bool{*v==0}
 fn unknown_rules()->u32{0}
 fn is_false(v:&bool)->bool{!*v}
 fn default_starter()->u32{1}
@@ -23,6 +30,7 @@ pub enum Event { Action(u32,u32), Ticks(u32,u32,u32) }
 #[derive(Clone,Serialize,Deserialize,Debug,PartialEq,Eq)]
 pub struct Save {
     #[serde(default="unknown_rules")] pub rules_version:u32,
+    #[serde(default,skip_serializing_if="is_zero")] pub economy_version:u32,
     #[serde(default,skip_serializing_if="Option::is_none")] pub incompatible_raw:Option<serde_json::Value>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub legacy_key:Option<String>,
     pub name:String,pub seed:u32,pub difficulty:u32,pub assists:u32,
@@ -43,16 +51,26 @@ pub struct Save {
 }
 impl Save {
     pub fn new(name:String,seed:u32,difficulty:u32,assists:u32)->Self{
-        Self{rules_version:RULESET_VERSION,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,starter_model:1,meta:false,start_xp:[0;4],start_progression_points:0,start_progression_levels:0,started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,migration_claimed:false,archived_by_v29:false,events:Vec::new(),paint:DEFAULT_PAINT,platform_paint:Default::default()}
+        Self{rules_version:RULESET_VERSION,economy_version:0,incompatible_raw:None,legacy_key:None,name,seed,difficulty,assists,starter_model:1,meta:false,start_xp:[0;4],start_progression_points:0,start_progression_levels:0,started_ms:run_history::now_ms(),terminal:None,history:Vec::new(),archive_only:false,migration_claimed:false,archived_by_v29:false,events:Vec::new(),paint:DEFAULT_PAINT,platform_paint:Default::default()}
+    }
+    pub fn new_with_economy(name:String,seed:u32,difficulty:u32,assists:u32,version:EconomyVersion)->Self{
+        let mut s=Self::new(name,seed,difficulty,assists);
+        s.economy_version=version as u32;
+        if version==EconomyVersion::DollarV1{s.rules_version=DOLLAR_RULESET_VERSION;}
+        s
+    }
+    pub fn economy(&self)->Option<EconomyVersion>{
+        EconomyVersion::from_id(self.economy_version).filter(|&v|rules_economy(self.rules_version)==Some(v))
     }
     /// Apply only at an explicit new purchase; legacy journal restoration
     /// continues to use historical model identities without a newer seed gate.
     pub fn select_new_starter(&mut self,model:u32)->bool{
-        if !self.events.is_empty()||!drag_engine::vehicle_platform::starter_offers(self.seed).iter().any(|o|o.model as u32==model&&o.price<=drag_engine::vehicle_platform::STARTER_BUDGET){return false}
+        let Some(version)=self.economy()else{return false};
+        if !self.events.is_empty()||!drag_engine::vehicle_platform::starter_offers(self.seed).iter().any(|o|o.model as u32==model&&version.starter_remaining(*o).is_some()){return false}
         self.starter_model=model;true
     }
     pub fn valid(&self)->bool{
-        !self.archive_only&&self.rules_version==RULESET_VERSION&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&u16::try_from(self.starter_model).ok().and_then(drag_engine::vehicle_platform::ModelId::from_id).and_then(drag_engine::vehicle_platform::StarterOffer::by_model).is_some()&&
+        !self.archive_only&&self.economy().is_some()&&self.incompatible_raw.is_none()&&!self.name.trim().is_empty()&&self.name.chars().count()<=32&&self.difficulty<=2&&self.assists<=3&&u16::try_from(self.starter_model).ok().and_then(drag_engine::vehicle_platform::ModelId::from_id).and_then(drag_engine::vehicle_platform::StarterOffer::by_model).is_some()&&
         drag_engine::run_progression::Progression::from_start(self.meta,self.start_progression_points,self.start_progression_levels).is_some()&&self.start_xp.iter().all(|&xp|xp<=drag_engine::driver_progress::MAX_XP)&&(self.meta||self.start_xp==[0;4])&&
         self.start_xp[if self.assists&1==0{2}else{0}]==0&&self.start_xp[if self.assists&2==0{3}else{1}]==0&&
         self.paint.iter().flatten().all(|&color|valid_paint(color))&&
@@ -84,7 +102,7 @@ impl Save {
     }
 
     pub fn restore_base(&self)->bool{
-        if !self.valid()||de_f_configure_starter_route(self.seed,self.difficulty,self.assists,2,self.starter_model)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
+        if !self.valid()||de_f_configure_starter_economy(self.seed,self.difficulty,self.assists,2,self.starter_model,self.economy_version)==0||de_f_reward_model(3)==0||de_f_launch_model(3)==0||de_f_driver_start(self.start_xp[0],self.start_xp[1],self.start_xp[2],self.start_xp[3])==0||de_f_progression_start(u32::from(self.meta),self.start_progression_points,self.start_progression_levels)==0{return false}
         true
     }
     pub fn restore(&self)->bool{
@@ -148,7 +166,7 @@ pub fn decode_slots(raw:&str)->Vec<Save>{
     let Ok(values)=serde_json::from_str::<Vec<serde_json::Value>>(raw)else{return Vec::new()};
     values.into_iter().map(|v|{
         if let Ok(mut s)=serde_json::from_value::<Save>(v.clone()){
-            if (!s.archive_only&&!s.valid())||(s.archive_only&&s.rules_version!=RULESET_VERSION&&!s.archived_by_v29){
+            if (!s.archive_only&&!s.valid())||(s.archive_only&&s.economy().is_none()&&!s.archived_by_v29){
                 if s.incompatible_raw.is_none(){s.incompatible_raw=Some(v);}
                 s.archive_only=true;s.archived_by_v29=true;
             }
@@ -199,6 +217,36 @@ pub fn delete_legacy_slot(s:&Save)->bool{if let Some(key)=s.legacy_key.as_deref(
 pub fn delete_legacy_slot(_: &Save)->bool{true}
 #[cfg(test)] mod tests{
     use super::*;
+    #[test]fn currency_journals_are_explicit_and_replay_cash_without_rescaling(){
+        use drag_engine::vehicle_platform::{StarterOffer,ModelId};
+        for version in [EconomyVersion::LegacyCredits,EconomyVersion::DollarV1]{
+            let mut s=Save::new_with_economy("Currency witness".into(),450,0,3,version);
+            s.starter_model=ModelId::CivicLegacy as u32;
+            assert!(s.restore_new_run());
+            let initial=version.starter_remaining(StarterOffer::by_model(ModelId::CivicLegacy).unwrap()).unwrap();
+            assert_eq!(de_f_status(18,0),initial);
+            assert_eq!(de_f_status(445,0),version as u32);
+            let pay=de_f_status(32,0);assert!(s.action(20,0));
+            assert_eq!(de_f_status(18,0),initial+pay);
+            // Record a live market quote alongside wallet and calendar for exact replay.
+            let price=de_f_status(39,0);
+            let job_end=de_f_status(19,0);
+            let expected=(de_f_status(18,0),job_end,de_f_status(402,0),de_f_status(35,0),price);
+            let serialized=serde_json::to_value(&s).unwrap();
+            if version==EconomyVersion::LegacyCredits{assert!(serialized.get("economy_version").is_none());}
+            else{assert_eq!(serialized["economy_version"],1);assert_eq!(serialized["rules_version"],DOLLAR_RULESET_VERSION);}
+            let decoded=decode_slots(&serde_json::to_string(&vec![serialized.clone()]).unwrap());
+            assert_eq!(decoded[0],s);assert!(decoded[0].restore());
+            assert_eq!(expected,(de_f_status(18,0),de_f_status(19,0),de_f_status(402,0),de_f_status(35,0),de_f_status(39,0)));
+            let record=Record::capture(&s,Outcome::Abandoned,run_history::now_ms());assert_eq!(record.rules,s.rules_version);
+            let next=s.next_run(451);assert_eq!(next.economy(),Some(version));assert!(next.events.is_empty());
+            let mut invalid=serialized;invalid["economy_version"]=serde_json::json!(if version==EconomyVersion::LegacyCredits{1}else{0});
+            let old=decode_slots(&serde_json::to_string(&vec![invalid.clone()]).unwrap());
+            assert!(old[0].archive_only);assert!(!old[0].restore());assert_eq!(old[0].incompatible_raw,Some(invalid));
+        }
+        assert_eq!(de_f_configure_starter_economy(450,0,3,2,1,999),0);
+        assert_eq!(de_f_status(445,0),EconomyVersion::DollarV1 as u32);
+    }
     #[test]fn named_pit_service_journal_replays_actual_paid_inventory_and_calendar(){
         let mut s=Save::new("Named pit witness".into(),450,0,3);
         s.starter_model=drag_engine::vehicle_platform::ModelId::FocusTitanium16 as u32;
