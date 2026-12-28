@@ -1,0 +1,85 @@
+diff --git a/src/campaign.rs b/src/campaign.rs
+index 67f0441..7270682 100644
+--- a/src/campaign.rs
++++ b/src/campaign.rs
+@@ -78,10 +78,11 @@ pub fn tree_credits(tier:u32,base:u32)->u32{base+TREE_CREDIT_FLAT+TREE_CREDIT_RA
+ /// Separate fictional whole-dollar rewards. These are initial calibration
+ /// values, not a conversion factor for legacy journal amounts.
+ #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+-pub enum CashReward { Race, Rival, Challenge, MysterySmall, MysteryMedium, MysteryOverflow, CardFallback }
++pub enum CashReward { Race, Rival, Challenge, MysterySmall, MysteryMedium, MysteryOverflow, CardFallback, CardRace }
+ impl CashReward {
+     pub fn amount(self,version:crate::economy::EconomyVersion,tier:u32)->u32{
+         use CashReward::*;
++        if self==CardRace&&version==crate::economy::EconomyVersion::LegacyCredits{return 0}
+         let (legacy,dollars)=match self {
+             Race=>(TREE_CREDIT_BASE,[900,1250,1800,2500,3400,4700,6500]),
+             Rival=>(RIVAL_CREDIT_BASE,[1200,1700,2450,3400,4700,6500,8800]),
+@@ -90,6 +91,9 @@ impl CashReward {
+             MysteryMedium=>(MYSTERY_CREDIT_BASE[1],[450,650,900,1250,1800,2500,3400]),
+             MysteryOverflow=>(MYSTERY_CREDIT_BASE[2],[1000,1400,2000,2800,3900,5400,7300]),
+             CardFallback=>(crate::card_rewards::CASH_FALLBACK,[350,500,700,1050,1450,2050,2800]),
++            // A won card event subsidizes routine consumables but pays
++            // distinctly less than a dedicated prize-money race.
++            CardRace=>(0,[350,450,650,900,1200,1650,2300]),
+         };
+         if version==crate::economy::EconomyVersion::DollarV1{
+             dollars[(tier.clamp(1,7)-1)as usize]
+diff --git a/src/f_browser.rs b/src/f_browser.rs
+index 0703867..5e309f5 100644
+--- a/src/f_browser.rs
++++ b/src/f_browser.rs
+@@ -1226,6 +1226,7 @@ impl Session {
+                     if kind==RewardKind::Credits {let cash=self.cash_reward(campaign::CashReward::Race,self.tier);self.garage.award(cash);self.reward_cash=cash;}
+                     else {
+                         if kind==RewardKind::Challenge {let cash=self.cash_reward(campaign::CashReward::Challenge,self.tier);self.garage.award(cash);self.reward_cash=cash;}
++                        if kind==RewardKind::PartCards {let cash=self.cash_reward(campaign::CashReward::CardRace,self.tier);if cash>0{self.garage.award(cash);self.reward_cash=cash;}}
+                         if self.reward_model==1 {self.draft.open(&DECK).expect("legacy pool");}
+                         else if self.reward_model==3{
+                             if !self.open_cumulative_offer(){
+@@ -1312,6 +1313,7 @@ impl Session {
+             448|449=>campaign::edition_cash(self.garage.economy(),i,k==448),
+             450=>if self.garage.economy()==EconomyVersion::DollarV1{part.map_or(0,|p|if p==Component::Tires{self.garage.running_fit_quote(RunningPartKind::Street).labor}else{self.garage.generic_fit_quote(p).labor})}else{0},
+             451=>if self.garage.economy()==EconomyVersion::DollarV1{self.garage.running_spares().iter().find(|p|u32::from(p.id)==i&&p.kind.family()==0).map_or(0,|p|self.garage.running_fit_quote(p.kind).labor)}else{0},
++            452=>self.cash_reward(campaign::CashReward::CardRace,self.tier),
+             428=>self.final_vehicle_ok().into(),
+             429=>self.fleet.active_class(),
+             430=>self.fleet.highest_class(),
+@@ -2211,6 +2213,37 @@ mod tree_loop_tests {
+         assert_eq!(new.status(18,0),before.1+dollars);
+     }
+ 
++    #[test]
++    fn dollar_card_win_pays_partial_purse_and_preserves_old_rewards(){
++        let mut old=Session::configured_route(6,0,3,1);
++        let mut new=Session::configured_route(6,0,3,1);
++        new.garage=Garage::new_with_economy(Policy{starting_credits:5200,job_credits:240,..FIXTURE},EconomyVersion::DollarV1).unwrap();
++        old.reward_model=3;new.reward_model=3;
++        old.rate();new.rate();
++        drive(&mut old,1);drive(&mut new,1);
++        let id=old.run.tree_options().into_iter().find(|n|n.reward_kind==RewardKind::PartCards).unwrap().id;
++        let before=(old.status(18,0),new.status(18,0));
++        assert_eq!(old.status(452,0),0);
++        let purse=new.status(452,0);
++        assert_eq!(purse,350);
++        assert!(purse<new.status(446,0));
++        drive(&mut old,id);drive(&mut new,id);
++        assert_eq!(old.result,1);assert_eq!(new.result,1);
++        assert_eq!(old.race.frame().result,new.race.frame().result);
++        assert_eq!(old.draft.visible(),new.draft.visible());
++        assert_eq!(old.status(18,0),before.0);
++        assert_eq!(new.status(18,0),before.1+purse);
++        assert_eq!(new.status(150,0),purse);
++        // Foul on the same real card node does not receive a cash award.
++        let mut foul=Session::configured_route(6,0,3,1);
++        foul.garage=Garage::new_with_economy(Policy{starting_credits:5200,job_credits:240,..FIXTURE},EconomyVersion::DollarV1).unwrap();
++        foul.reward_model=3;foul.rate();drive(&mut foul,1);
++        let cash=foul.status(18,0);
++        foul.assists=0;assert!(foul.action(1,id.into()));foul.step(1,1.);foul.step(2,1.);
++        for _ in 0..12000{if foul.active.is_none(){break;}foul.step(0,1.);}
++        assert_eq!(foul.result,3);assert_eq!(foul.status(18,0),cash);assert_eq!(foul.status(150,0),0);
++    }
++
+     #[test]
+     fn hard_route_point_preview_matches_real_win_and_foul(){
+         for meta in [false,true]{

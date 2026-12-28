@@ -193,3 +193,42 @@ dollar-economy-candidate-b.csv. All six ledgers verified. This is
 promising but uneven; no general balance claim. A wider matched B sweep,
 fast policy, seed variation and existing full dedicated balance
 matrix are mandatory before merging. No physical parameters changed.
+
+## Candidate B reproduction and expanded qualification
+
+The original six Focus candidate B results were reproduced exactly using
+`BALANCE_CURRENT=1 BALANCE_DOLLARS=1 BALANCE_RACE_FIRST=1 BALANCE_WEAR=1
+BALANCE_PIT=1 BALANCE_FIRST_SEED=450` and policies 18 (prepared) and 22
+(fast). The release build binary SHA-256 was
+`cc62ae6dce7a99bf21297d8e24c09585eb5ad381047271ebbb42aab10fc8a586`.
+With wear and pit disabled it is a different controlled decision policy,
+not nondeterminism. Both 72-row cohorts used the exact same candidate B.
+The raw reports are in `docs/dollar-economy-experiments/`.
+
+| cohort | Easy prepared / fast | Normal prepared / fast | Hard prepared / fast |
+|---|---:|---:|---:|
+| B, wear + pit | 11/12 / 8/12 | 6/12 / 0/12 | 1/12 / 0/12 |
+| B, no wear-score/pit policy | 9/12 / 9/12 | 3/12 / 0/12 | 1/12 / 0/12 |
+| C, wear + pit | 6/12 / 9/12 | 4/12 / 0/12 | 1/12 / 0/12 |
+
+B has four unresolved Hard prepared and one Hard fast in the first
+cohort. The control has one Hard fast unresolved. Candidate C added
+a partial ordinary card-race purse (350,450,650,900,1200,1650,2300,
+legacy zero), with a matching actual card win and foul test passing.
+It fails the prepared Easy advantage and is not selected. Candidate D
+tests selectively more affordable older performance cars; E tests
+higher job pay (350 vs 240) and higher early championship placement
+rewards without changing eligibility. Patches in the experiment folder
+are evidence only, not production code. Do not silently use holdout
+results as tuning inputs.
+
+The dedicated `scripts/dollar_economy_guard.py` verifies exact matched
+cohorts and real cash ledgers, class progression, preparation advantage,
+difficulty ordering, terminal/censored outcomes, job wage dependence,
+and actual expenditures. Its quick/full independent holdout seeds are
+451 / 451–452. Calibration may import existing raw data in report-only
+mode; CI calls the real binary without that option in the existing
+economy group, not an additional 33rd group. Four synthetic report
+validator tests passed; those fixtures are not gameplay evidence.
+This is a WIP branch: no PR/merge/release is authorized by these
+incomplete calibration results.

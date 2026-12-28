@@ -1,0 +1,32 @@
+diff --git a/src/economy.rs b/src/economy.rs
+index bfa1d19..73b542a 100644
+--- a/src/economy.rs
++++ b/src/economy.rs
+@@ -54,19 +54,19 @@ impl EconomyVersion {
+             CivicLxB => 25_500, CivicEx => 28_500, CivicSport => 30_500, CivicTouring => 34_000, CivicSi => 37_000,
+             SentraSv => 24_000, SentraSr => 27_500, CorollaSeUpgrade => 20_500,
+             ElantraEssential => 21_500, ElantraPreferred => 24_000, ElantraLuxury => 28_000, ElantraNLine => 32_500,
+-            Accord18LxManual => 18_500, Accord18SportManual => 21_000, Accord18Sport20Manual => 28_500, Accord24Ex => 34_500,
+-            JettaComfortline19 => 17_000, GolfComfortline19 => 18_500, GolfGtiRabbit19 => 29_000, GolfR19 => 42_500,
++            Accord18LxManual => 18_500, Accord18SportManual => 21_000, Accord18Sport20Manual => 21_000, Accord24Ex => 34_500,
++            JettaComfortline19 => 17_000, GolfComfortline19 => 18_500, GolfGtiRabbit19 => 22_000, GolfR19 => 42_500,
+             FocusSeSport16 => 12_500, FocusTitanium16 => 15_500,
+-            Mazda6Sport18 => 18_000, Mazda6Touring18 => 20_500, Mazda6GrandTouring18 => 26_500,
++            Mazda6Sport18 => 18_000, Mazda6Touring18 => 20_500, Mazda6GrandTouring18 => 20_500,
+             Mx5Sport19 => 25_000, Mx5Club19 => 28_000, Mx5RfGt19 => 32_500,
+             BrzTs24 => 39_500, Gr86Base24 => 33_000, Gr86Premium24 => 37_000,
+             ImprezaBase24 => 26_000, ImprezaSport24 => 29_500, ImprezaRs24 => 33_500,
+             WrxBase21 => 31_000, WrxPremium21 => 35_000,
+-            MustangV615 => 24_000, MustangEco15 => 26_000, MustangGt15 => 40_000,
+-            ChallengerRt15 => 42_000, ChallengerScat15 => 52_000,
+-            CruzeL16 => 11_000, CruzeLs16 => 12_250, CamaroLtTurbo16 => 26_000, CamaroLtV616 => 29_500,
+-            Bmw323i11 => 12_750, Bmw328i11 => 16_000, CamryLe17 => 19_000, CamryXleV617 => 26_000,
+-            AltimaS16 => 14_000, AltimaSlV616 => 21_500, LancerEsMt17 => 13_000,
++            MustangV615 => 17_500, MustangEco15 => 19_500, MustangGt15 => 31_000,
++            ChallengerRt15 => 33_000, ChallengerScat15 => 42_000,
++            CruzeL16 => 11_000, CruzeLs16 => 12_250, CamaroLtTurbo16 => 19_000, CamaroLtV616 => 21_500,
++            Bmw323i11 => 12_750, Bmw328i11 => 16_000, CamryLe17 => 19_000, CamryXleV617 => 20_000,
++            AltimaS16 => 14_000, AltimaSlV616 => 16_500, LancerEsMt17 => 13_000,
+             LancerEsCvt17 => 13_500, Legacy25Mt17 => 18_000,
+         }
+     }
