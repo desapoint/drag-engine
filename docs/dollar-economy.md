@@ -38,3 +38,7 @@ policy is not enabled in playable sessions yet.
    gate, then main PR and validated APK release. Do not weaken existing checks.
 
 Initial calibration only; no playability or balance claims until step 4.
+
+Part/service catalogue foundation: `src/economy_parts.rs` now provides explicit
+material prices, labor, specialist quotes, fuel, nitrous and shipping. Seven
+focused economy tests pass; these prices are not yet wired to live gameplay.

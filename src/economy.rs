@@ -156,3 +156,6 @@ mod tests {
         }
     }
 }
+
+#[path = "economy_parts.rs"]
+pub mod parts;
