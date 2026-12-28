@@ -344,3 +344,26 @@ including the real card pass/foul test and exact preview. Separately
 the actual rival-win receipt test passed (1/1): paid amount uses
 the finished event's tier even after generating the next tree.
 Runtime UI compilation/test and real visual checks are pending.
+
+Independent check I451 (complete, B production): 12/12 Easy,
+8/12 Normal (one cap), 9/12 Hard prepared; prepared median races
+70.5/124/133 and wage shares 17.9%/23.2%/22.6%. Against exact
+B fast controls, the fixed quick guard fails two checks:
+prepared Normal/Hard win fractions inverted by one attempt and
+fast Normal/Hard wage fractions 43.3%/53.4%. The prepared strategy
+is better, but this **is not qualification**. No bounds changed.
+One Normal cap reached a class-4 car, rank6 and medals mask117;
+two other Normal failures involved model69, one Mazda3 GX. Hard
+failures included two model71 cases. The chosen direction should
+avoid tying money tuning to a particular vehicle's unchanged
+physical behavior.
+
+Additional L fast-policy control uses the previously documented
+BALANCE_PRACTICAL_RANK=1, which selects the highest measured rank
+for the car rather than assuming its rating alone guarantees pace.
+It still enters eligible championships without delay, still has
+the same cash and service actions, and is not permitted to farm
+below its measured rank. L is B production, H binary, no new code.
+Compare seed450 first and then independent seed451, without
+modifying thresholds. Continue I452/I453 and K450/K451; record
+any cap, negative test or difficulty inversion exactly.
