@@ -328,3 +328,19 @@ dollar-route-receipt-ui-j.patch includes J's engine reward changes
 as well as UI; if B is selected, card race cash remains zero, and
 legacy reward display is preserved. No release claim until tests,
 actual cross-platform layout and the selected balance are qualified.
+
+J calibration complete, seed450 72 matched attempts: Easy 12/12
+prepared, 9/12 fast; Normal 10/12 prepared, 0/12 fast; Hard
+4/12 prepared, 0/12 fast (three prepared censored). Fast Hard median
+wage share 38.4%, below the unchanged 40% bound. Every guard
+criterion passes on calibration seed450; this does not qualify J
+for release. Compared to I, J's lower Hard completion and
+optional card purse change the economy rather than simply changing
+observable planning. K combines J's purse with I's planning.
+K release binary SHA256 f880642ad80cd0796a9d7875dc07db9895388e249acff2dd0885ed87562cce1d.
+J release binary SHA256 6de73b05d8bde024eb6ebb2279c37c250a7efe660f80e5eee1e9261b81aca05c.
+The UI experiment's updated core dollar tests passed (11/11),
+including the real card pass/foul test and exact preview. Separately
+the actual rival-win receipt test passed (1/1): paid amount uses
+the finished event's tier even after generating the next tree.
+Runtime UI compilation/test and real visual checks are pending.

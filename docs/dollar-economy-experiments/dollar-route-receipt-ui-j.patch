@@ -96,7 +96,7 @@ index 571c882..b332123 100644
 +    }
 +}
 diff --git a/src/f_browser.rs b/src/f_browser.rs
-index 0703867..fa7025e 100644
+index 0703867..69a8dd5 100644
 --- a/src/f_browser.rs
 +++ b/src/f_browser.rs
 @@ -1226,6 +1226,7 @@ impl Session {
@@ -127,10 +127,26 @@ index 0703867..fa7025e 100644
              428=>self.final_vehicle_ok().into(),
              429=>self.fleet.active_class(),
              430=>self.fleet.highest_class(),
-@@ -2211,6 +2216,43 @@ mod tree_loop_tests {
+@@ -2211,6 +2216,59 @@ mod tree_loop_tests {
          assert_eq!(new.status(18,0),before.1+dollars);
      }
  
++    #[test]
++    fn dollar_rival_receipt_uses_won_tier_not_next_tree(){
++        let mut s=Session::configured_route(6,0,3,2);
++        s.reward_model=3;
++        s.garage=Garage::new_with_economy(Policy{starting_credits:5200,job_credits:240,..FIXTURE},EconomyVersion::DollarV1).unwrap();
++        s.reputation=65;s.highest_tier=2;
++        let rival=s.run.rival_id();
++        let cash=s.status(18,0);let expected=s.status(453,0);
++        assert_eq!(expected,1200);
++        drive(&mut s,rival);
++        assert_eq!(s.result,4);
++        assert_eq!(s.status(18,0),cash+expected);
++        assert_eq!(s.status(150,0),expected);
++        assert_eq!(s.tree_number,2);
++    }
++
 +    #[test]
 +    fn dollar_card_win_pays_partial_purse_and_preserves_old_rewards(){
 +        let mut old=Session::configured_route(6,0,3,1);
