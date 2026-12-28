@@ -310,3 +310,21 @@ cash source may reduce excessive dependency on jobs without
 weakening the ledger or difficulty guard. Candidate C alone failed;
 J is an independent combination, not yet selected. Preserve all
 legacy cash and race answers unchanged.
+
+I now has 36/36 prepared calibration attempts (seed450); combined
+with the same candidate B fast controls, it passes the full guard:
+12/12, 11/12, 11/12 prepared wins vs 8/12, 0/12, 0/12 fast.
+Prepared races (median) 82, 122.5, 151; wage shares 18.5%,
+19.3%, 21.0%; no prepared cap. Strong calibration on one seed is
+not sufficient; independent seeds remain mandatory and high Hard
+completion requires checking relative time, exposure, and failure.
+The I strategy is a realistic decision path, not production economy
+changes. Exact 36 prepared rows in i-seed450-medal-first.csv.
+
+Separate unqualified J UI experiment: fixed the route's hardcoded
+legacy credit labels, used actual engine reward preview for dollar
+amounts and included card/rival cash on the result receipt. Its patch
+dollar-route-receipt-ui-j.patch includes J's engine reward changes
+as well as UI; if B is selected, card race cash remains zero, and
+legacy reward display is preserved. No release claim until tests,
+actual cross-platform layout and the selected balance are qualified.
