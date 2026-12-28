@@ -398,3 +398,12 @@ on these metrics than H (15/15 Normal/Hard prepare wins), while
 I451 and I453 individually have a small difficulty inversion.
 Do not change actual physics, rivals or target solely for these
 holdouts. J/K and practical-rank fast control remain unqualified.
+
+J451 fast now complete: Easy7/12, Normal0/12, Hard0/12; four
+unresolved (Normal1, Hard3). Median wages 14.5%,39.7%,46.5%.
+The partial card purse improvement is insufficient for the
+unchanged quick guard. K uses identical fast decisions and production
+economy, so K cannot qualify the fixed quick guard either, irrespective
+of pending prepared cases. K451 prepared Normal already has four
+unresolved out of twelve slots (seven observed); retain complete
+results when available but do not release this candidate.
