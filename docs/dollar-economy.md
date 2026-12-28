@@ -280,3 +280,33 @@ instead of waiting until 45–55% condition. Uses only legal service
 quotes and known route pace, never rewrites damage, race RNG, balance
 or victory conditions. `BALANCE_RISK_SERVICE=1` is isolated and
 disabled by default. Candidate G and H require more matched evidence.
+
+## Preparation calibration H and medal-priority experiment I
+
+Seed450 H complete (36 prepared) with the **unchanged candidate B**
+fast control (36) passes every existing DollarV1 guard criterion.
+Prepared wins Easy 12/12, Normal 10/12, Hard 8/12. Rushed wins
+8/12, 0/12, 0/12. Prepared Hard has two censored and two losses;
+fast Hard has one censored. Median wages share for prepared cohorts
+18.4%, 20.9%, 23.0%; fast 12.1%, 30.8%, 29.0%.
+This is a promising tuning result, not independent qualification.
+H changes only the benchmark driver's observable paid service choices,
+not simulation, health, prices, reward RNG or available actions.
+H release binary SHA256 55d904a5567dab6b1da5ede1b1b75b0dfb6adc625a41996d0bee18f2ae6f4a85.
+
+The four G Hard caps are class-2 vehicles with only the F medal
+despite substantial accumulated funds and rank B. New showroom
+class 3 needs a D-or-higher medal; rank editions require an exact
+healthy car rank, and the original benchmark insists on first place
+for E/B even though second place grants a medal. Optional I combines
+G, H and rational medal-first planning: enter a missing progression
+edition when public pace, vehicle health, fuel and tech are adequate,
+before discretionary upgrades increase the healthy rank. It never
+changes an entry rule or manufactures victory. Compare I separately.
+
+J is C's partial cash purse on won card races (actual game change)
+with H's real paid preventive service decisions. That legitimate
+cash source may reduce excessive dependency on jobs without
+weakening the ledger or difficulty guard. Candidate C alone failed;
+J is an independent combination, not yet selected. Preserve all
+legacy cash and race answers unchanged.
