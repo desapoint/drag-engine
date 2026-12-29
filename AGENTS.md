@@ -130,7 +130,12 @@ step outcomes, checked-out commit/tree, run attempt and offline build digest.
 The existing web-smoke aggregate verifies exact scope coverage across all four,
 rejecting mismatched, missing, failed, skipped-selected or extra results; short
 validated-tree reuse selects only the real desktop initial save/reload test.
-Artifacts from another attempt do not qualify: use a full rerun if necessary.
+A partial retry can inherit a successful shard from an earlier attempt of the
+same run only if authenticated GitHub job history proves that exact execution
+was carried forward unchanged, and its receipt matches the current commit,
+tree, run, build digest, scope and outcomes. Reject future/foreign attempts,
+ambiguous or unavailable history, and any stale receipt from a rerun shard.
+This does not change the first-attempt-only prior-PR reuse policy above.
 The prior-PR proof requires all four shard jobs/artifacts and aggregate success.
 
 When changing CI scope, run `python3 scripts/test_ci_scope.py`,
