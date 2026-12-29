@@ -574,6 +574,9 @@ jobs:
     needs: [scope, web, web-smoke-shard]
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.web == 'true') && needs.web.result == 'success' }}
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
@@ -583,7 +586,7 @@ jobs:
       - run: cd bundle && sha256sum --check --strict checksum-web.txt
       - uses: actions/download-artifact@v4
         with:
-          pattern: Drag-Engine-Race-Smoke-*
+          pattern: Drag-Engine-Race-Smoke-[abcd]
           path: smoke-shards
           merge-multiple: false
       - name: Require exact selected browser test coverage
@@ -591,6 +594,7 @@ jobs:
           PLAN_JSON: ${{ needs.scope.outputs.plan }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           REUSE_FLAG: ${{ needs.scope.outputs.reuse }}
+          GH_TOKEN: ${{ github.token }}
           MATRIX_RESULT: ${{ needs.web-smoke-shard.result }}
         run: python3 scripts/ci_web_smoke.py verify --bundle bundle --input smoke-shards --output smoke-summary.json
       - uses: actions/upload-artifact@v4

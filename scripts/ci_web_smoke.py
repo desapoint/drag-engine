@@ -94,14 +94,80 @@ def record(plan, reuse, shard, steps, ident):
             actual[i]=step.get('outcome')
     return dict(version=1,identity=ident,shard=shard,plan=plan,reuse=reuse,outcomes=actual)
 
-def verify(receipts, plan, reuse, ident, matrix_result):
+def attempt_number(value):
+    require(type(value) is str and re.fullmatch(r'[1-9][0-9]{0,8}', value), 'invalid receipt attempt')
+    return int(value)
+
+def shard_job(jobs, shard, run, attempt):
+    require(type(jobs) is list, 'invalid jobs response')
+    matches=[j for j in jobs if type(j) is dict and j.get('name')==f'web-smoke-shard ({shard})']
+    require(len(matches)==1, f'missing/duplicate job for shard {shard}')
+    job=matches[0]
+    require(str(job.get('run_id'))==run and str(job.get('run_attempt'))==attempt
+            and job.get('workflow_name')=='Rust runtime build and gated release'
+            and job.get('status')=='completed' and job.get('conclusion')=='success',
+            f'unsuccessful or foreign job for shard {shard}')
+    require(all(type(job.get(k)) is str and job[k] for k in ('head_sha','started_at','completed_at')),
+            'missing job execution identity')
+    steps=job.get('steps')
+    require(type(steps) is list, 'missing job steps')
+    for name in ('Record actual tested shard outcomes','Run actions/upload-artifact@v4'):
+        found=[s for s in steps if type(s) is dict and s.get('name')==name]
+        require(len(found)==1 and found[0].get('status')=='completed'
+                and found[0].get('conclusion')=='success', f'missing successful {name}')
+    return job
+
+def prove_inherited(shard, prior, ident, job_history):
+    # GitHub clones the successful job metadata into the newer attempt when
+    # rerunning only failures. Match the actual execution, not its cloned ID.
+    require(type(job_history) is dict, 'missing authenticated attempt history')
+    current=shard_job(job_history.get(ident['attempt']),shard,ident['run'],ident['attempt'])
+    earlier=shard_job(job_history.get(prior),shard,ident['run'],prior)
+    require(all(current[k]==earlier[k] for k in ('head_sha','started_at','completed_at','steps')),
+            f'shard {shard} was not inherited from receipt attempt {prior}')
+
+def get_job_history(receipts, ident, env):
+    current=attempt_number(ident['attempt'])
+    prior=set()
+    for r in receipts.values():
+        require(type(r) is dict and type(r.get('identity')) is dict,'invalid receipt identity')
+        a=r['identity'].get('attempt')
+        n=attempt_number(a)
+        require(n<=current,'future receipt attempt')
+        if n<current:
+            prior.add(a)
+    if not prior:
+        return {}
+    repo=env['GITHUB_REPOSITORY']
+    require(re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',repo), 'invalid repository')
+    history={}
+    for attempt in sorted(prior|{ident['attempt']}, key=int):
+        endpoint=f"repos/{repo}/actions/runs/{ident['run']}/attempts/{attempt}/jobs?per_page=100"
+        pages=json.loads(subprocess.check_output(['gh','api','--paginate','--slurp',endpoint],text=True))
+        require(type(pages) is list and pages, 'missing authenticated job response')
+        jobs=[]
+        for page in pages:
+            require(type(page) is dict and type(page.get('jobs')) is list, 'invalid job response')
+            jobs.extend(page['jobs'])
+        require(len(jobs)==pages[0].get('total_count'), 'incomplete job history')
+        history[attempt]=jobs
+    return history
+
+def verify(receipts, plan, reuse, ident, matrix_result, job_history=None):
     require(matrix_result=='success','browser smoke matrix did not succeed')
     require(set(receipts)==set(SHARDS),'missing/extra browser smoke shard')
     selected=[]
     for shard in SHARDS:
         r=receipts[shard]
         require(type(r) is dict and set(r)=={'version','identity','shard','plan','reuse','outcomes'},'invalid receipt schema')
-        require(r['version']==1 and r['identity']==ident and r['shard']==shard and r['plan']==plan and r['reuse'] is reuse,'wrong receipt identity')
+        require(type(r['version']) is int and r['version']==1 and type(r['identity']) is dict
+                and set(r['identity'])==set(ident) and r['shard']==shard
+                and r['plan']==plan and r['reuse'] is reuse,'wrong receipt identity')
+        origin=r['identity']['attempt']
+        require(attempt_number(origin)<=attempt_number(ident['attempt']), 'future receipt attempt')
+        require(r['identity']==dict(ident,attempt=origin),'wrong receipt identity')
+        if origin!=ident['attempt']:
+            prove_inherited(shard,origin,ident,job_history)
         want=expected(plan,reuse,shard)
         require(r['outcomes']==want, f'wrong selected outcomes in shard {shard}: {r["outcomes"]!r}')
         selected.extend(i for i,v in want.items() if v=='success')
@@ -129,7 +195,7 @@ def main():
         paths=list(a.input.iterdir())
         require({x.name for x in paths}=={PREFIX+s for s in SHARDS} and all(x.is_dir() for x in paths),'unexpected artifact set')
         r={s:json_unique(a.input/(PREFIX+s)/'smoke-receipt.json') for s in SHARDS}
-        result=verify(r,plan,reuse,ident,os.environ['MATRIX_RESULT'])
+        result=verify(r,plan,reuse,ident,os.environ['MATRIX_RESULT'],get_job_history(r,ident,os.environ))
         a.output.write_text(json.dumps(result,sort_keys=True)+'\n')
         print(f"PASS: {len(result['passed'])} exact selected browser test commands across {len(SHARDS)} shards: {', '.join(result['passed'])}")
 if __name__=='__main__':
