@@ -32,7 +32,7 @@ Audio is synthesized by Rust from RPM, load, slip, and race events. Crank phase 
 
 The browser adapter is static and uses relative URLs, so GitHub Pages can serve it under a project path without a server. Select **Settings → Pages → Source → GitHub Actions**, then run **Web build and Pages** from Actions. This produces a static artifact; only a manual dispatch deploys. The host can be replaced by serving the same `dist/` on any HTTPS static host. WebAssembly and AudioWorklet are served from the same origin.
 
-The native build provides the Rust library and command-line checks/WAVs. The portable CI definition covers Windows, macOS, Linux and Android core compilation. A packaged native graphical cockpit and Android APK are not part of this first slice. No live service, package registry or account is required to play the web build once served.
+The native build provides the Rust library and command-line checks/WAVs. Routine portable CI covers Windows, Linux and Android core compilation. macOS compatibility is opt-in via the Portable Rust manual workflow (`include_macos: true`, default for manual dispatch). A packaged native graphical cockpit and Android APK are not part of this first slice. No live service, package registry or account is required to play the web build once served.
 
 ## Layout
 

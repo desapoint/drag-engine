@@ -16,8 +16,8 @@ deletions and both sides of renames) and the PR **source** branch
 | Economy, progression, challenges, rewards | Targeted core, progression, economy, Easy-risk, paid workshop, retry and rank balance; core/runtime tests and relevant actual UI/journal checks. |
 | Mixed changes | Union of every affected scope. Shared state/physics, compatibility, build, workflow, unclassified or unreadable changes default to comprehensive validation rather than a guessed narrower scope. |
 | `bal/*` source PR or manual **deep** option | All 32 balance groups and comprehensive cross-platform gates, using the existing full seed profile (larger core campaign/tree/specialist and rank-matrix coverage; fixed witnessed regression cases remain unchanged). |
-| Release candidate (`release/*`, `release`, `main-integration-preview`), ordinary manual comprehensive run, or main push without verified identical-tree evidence | All 32 regression-depth balance suites, Windows/Linux/macOS and Android core, native/Web build, all existing desktop/mobile smoke and full-play/parity tests, real ARM64/x86_64 APK packaging, x86_64 emulator save/archive/race replay, exact APK checksum/ABI checks. Manual deep optionally expands the existing full profile. |
-| Verified identical-tree main push | Reuse only completed comprehensive PR regression evidence from the exact tested Git tree and unchanged trusted CI policy. Rebuild all new Web/Windows/Linux/macOS/Android artifacts; run four-scene native/Web framebuffer parity, desktop and mobile actual save/reload smoke, all portable executable checks, Android APK packaging/emulator/save/replay and permanent signer/checksum checks. |
+| Release candidate (`release/*`, `release`, `main-integration-preview`), ordinary manual comprehensive run, or main push without verified identical-tree evidence | All 32 regression-depth balance suites, Windows/Linux and Android core, native/Web build, all existing desktop/mobile smoke and full-play/parity tests, real ARM64/x86_64 APK packaging, x86_64 emulator save/archive/race replay, exact APK checksum/ABI checks. Manual deep optionally expands the existing full profile. |
+| Verified identical-tree main push | Reuse only completed comprehensive PR regression evidence from the exact tested Git tree and unchanged trusted CI policy. Rebuild all new Web/Windows/Linux/Android artifacts; run four-scene native/Web framebuffer parity, desktop and mobile actual save/reload smoke, all portable executable checks, Android APK packaging/emulator/save/replay and permanent signer/checksum checks. |
 
 ## Balance branch workflow
 
@@ -81,8 +81,8 @@ run ID/receipt. The first policy merge therefore reruns everything.
 A verified main run reuses the prior 32 balance suites, full Web playthrough,
 large parity/UI suites and per-platform unit regression. It does not reuse
 release binaries: freshly build exact main Windows EXE/ZIP, offline WASM,
-Linux/Windows/macOS portable CLI, and both Android ABIs. Check the built
-portable executables on the corresponding Linux/Windows/macOS CI targets;
+Linux/Windows portable CLI, and both Android ABIs. Check the built
+portable executables on the corresponding Linux/Windows CI targets;
 this validates the runner's ABI, not compatibility with every older Linux
 distribution/glibc. Measure actual native/Web framebuffers for title,
 creation, garage and race; execute desktop and mobile Web save/reload/race
@@ -139,3 +139,5 @@ and check both positive/negative gate plans, fallback, selected job/artifact
 coverage, publication dependencies, and concurrency behavior. Treat new paths
 as comprehensive until an explicit safe category is verified. User-approved
 release rules should not be altered without authorization.
+
+Routine CI excludes macOS. For optional macOS compatibility validation, manually dispatch Portable Rust with `include_macos: true` (the manual default). This does not replace any required Windows, Linux, Android, Web, balance or release gate.

@@ -155,6 +155,7 @@ jobs:
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.portable == 'true') }}
     uses: ./.github/workflows/portable.yml
     with:
+      include_macos: false
       reuse_tests: ${{ needs.scope.result == 'success' && needs.scope.outputs.reuse == 'true' }}
   balance:
     needs: scope

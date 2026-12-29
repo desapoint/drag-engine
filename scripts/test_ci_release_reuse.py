@@ -181,6 +181,20 @@ class WorkflowReuse(unittest.TestCase):
             self.assertFalse(evaluate(ok,cancelled=True))
             self.assertFalse(evaluate(ok,ref='refs/heads/feature'))
             self.assertFalse(evaluate(ok,event='pull_request'))
+    def test_macos_is_opt_in_and_not_required_for_reuse(self):
+        portable=(ROOT/'.github/workflows/portable.yml').read_text()
+        caller=(ROOT/'.github/workflows/rust-runtime-preview.yml').read_text()
+        call, dispatch = portable.split('  workflow_dispatch:',1)
+        self.assertRegex(call, r'include_macos:\n\s+type: boolean\n\s+default: false')
+        self.assertRegex(dispatch, r'include_macos:\n\s+description: [^\n]+\n\s+type: boolean\n\s+default: true')
+        self.assertIn("inputs.include_macos && '[\"ubuntu-latest\",\"windows-latest\",\"macos-latest\"]' || '[\"ubuntu-latest\",\"windows-latest\"]'",portable)
+        self.assertIn('include_macos: false',caller.split('uses: ./.github/workflows/portable.yml',1)[1].split('\n  balance:',1)[0])
+        self.assertNotIn('portable / native (macos-latest)',REQUIRED_JOBS)
+        self.assertNotIn('native-macos-latest',REQUIRED_ARTIFACTS)
+        for os in ('ubuntu-latest','windows-latest'):
+            self.assertIn('portable / native ('+os+')',REQUIRED_JOBS)
+            self.assertIn('native-'+os,REQUIRED_ARTIFACTS)
+
     def test_no_output_or_publication_gate_is_reused(self):
         wf=(ROOT/'.github/workflows/rust-runtime-preview.yml').read_text()
         portable=(ROOT/'.github/workflows/portable.yml').read_text()
