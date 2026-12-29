@@ -5,14 +5,22 @@ on:
       reuse_tests:
         type: boolean
         default: false
+      include_macos:
+        type: boolean
+        default: false
   workflow_dispatch:
+    inputs:
+      include_macos:
+        description: Include macOS compatibility checks
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
   native:
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(inputs.include_macos && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

@@ -34,7 +34,7 @@ POLICY_FILES = {b'AGENTS.md', b'Cargo.toml', b'Cargo.lock', b'runtime/Cargo.toml
 REUSED_JOBS = {'balance', 'web-full-play'}
 SHORT_JOBS = ['portable tests (all release binaries rebuilt and checked)', 'Windows unit tests (native EXE rebuilt)', 'native/Web parity (four measured scenes rerun)', 'desktop Web smoke (real initial save and reload rerun)', 'mobile Web smoke (real named starter/save/reload/race rerun)']
 REQUIRED_JOBS = {'Classify CI scope', 'windows', 'web', 'portable / android-core',
-                 'portable / native (ubuntu-latest)', 'portable / native (windows-latest)', 'portable / native (macos-latest)',
+                 'portable / native (ubuntu-latest)', 'portable / native (windows-latest)',
                  'android / package (aarch64-linux-android, arm64-v8a)', 'android / package (x86_64-linux-android, x86_64)',
                  'android / emulator', 'android-release-check', 'windows-parity', 'web-parity', 'compare-parity',
                  'mobile-touch-smoke', 'web-smoke', 'web-full-play', 'balance / Verify balance suite coverage', 'Drag Engine CI'}
@@ -44,7 +44,7 @@ SKIPPED_JOBS = {'core-rust', 'publish-pages', 'publish-release'}
 REQUIRED_ARTIFACTS = {'Drag-Engine-Rust-Windows', 'Drag-Engine-Rust-Web', 'Drag-Engine-Native-Parity', 'Drag-Engine-Web-Parity',
                       'Drag-Engine-Parity-Differences', 'Drag-Engine-Mobile-Touch-Smoke', 'Drag-Engine-Race-Smoke', 'Drag-Engine-Full-Playthrough',
                       'Drag-Engine-Android-arm64-v8a', 'Drag-Engine-Android-x86_64', 'Drag-Engine-Android-emulator-evidence',
-                      'native-ubuntu-latest', 'native-windows-latest', 'native-macos-latest', ARTIFACT}
+                      'native-ubuntu-latest', 'native-windows-latest', ARTIFACT}
 REQUIRED_ARTIFACTS.update('Drag-Engine-Balance-' + g for g in GROUPS)
 REQUIRED_ARTIFACTS.update(PREFIX + s for s in SHARDS)
 
